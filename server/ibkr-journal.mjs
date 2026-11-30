@@ -3,14 +3,23 @@ import {validateTrade} from '../src/data/journal.mjs';
 
 const PURPOSE='ibkr-journal-flex',INTERVAL=15*60000;
 const fail=(status,message)=>Object.assign(new Error(message),{status});
+function mergeLifecycleReview(records){
+  const byContract=new Map();
+  for(const record of records){
+    const previous=byContract.get(record.contractId);
+    byContract.set(record.contractId,{...record,symbol:record.symbol||previous?.symbol||'',events:[...new Set([...(previous?.events||[]),...record.events])]});
+  }
+  if(byContract.size>20000)throw flexError('The option lifecycle review limit was reached. Saved trades are unchanged.');
+  return [...byContract.values()];
+}
 export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>new Promise(r=>setTimeout(r,ms)),background=false}={}){
   const db=account.db;
   db.exec(`CREATE TABLE IF NOT EXISTS ibkr_journal(id INTEGER PRIMARY KEY CHECK(id=1),credential TEXT,config TEXT,result TEXT NOT NULL,fills TEXT NOT NULL,notes TEXT NOT NULL,revision INTEGER NOT NULL,next_at INTEGER NOT NULL);
     INSERT OR IGNORE INTO ibkr_journal VALUES(1,NULL,NULL,'{}','[]','{}',0,0);`);
   let pending=null,closed=false;
   const row=()=>db.prepare('SELECT * FROM ibkr_journal WHERE id=1').get();
-  function status(){const r=row(),result=JSON.parse(r.result);return {configured:!!r.credential,config:r.config?JSON.parse(r.config):null,syncing:!!pending,revision:r.revision,nextAt:r.next_at?new Date(r.next_at).toISOString():null,...result};}
-  function read(){const r=row();return {...status(),...matchFills(JSON.parse(r.fills),JSON.parse(r.notes))};}
+  function status(r=row()){const result=JSON.parse(r.result);return {configured:!!r.credential,config:r.config?JSON.parse(r.config):null,syncing:!!pending,revision:r.revision,nextAt:r.next_at?new Date(r.next_at).toISOString():null,...result};}
+  function read(){const r=row(),state=status(r);return {...state,...matchFills(JSON.parse(r.fills),JSON.parse(r.notes),state.lifecycleReview)};}
   async function request(action,token,query){
     const url=new URL(action,FLEX_BASE);url.search=new URLSearchParams({t:token,q:query,v:'3'}).toString();
     const chunks=[];let size=0;
@@ -77,6 +86,7 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
     const config={activityQueryId:input.activityQueryId,confirmationQueryId:input.confirmationQueryId||'',accountId:input.accountId,timeZone:input.timeZone};
     const r=row(),previous=r.config&&JSON.parse(r.config),fills=JSON.parse(r.fills);
     if(fills.length&&(fills[0].account!==config.accountId||previous&&previous.timeZone!==config.timeZone))throw flexError('Saved executions belong to this account and report timezone. Reconnecting cannot change their identity.');
+    if(JSON.parse(r.result).lifecycleReview?.length&&previous?.accountId!==config.accountId)throw flexError('Saved lifecycle events belong to this IBKR account. Reconnect using the same account ID.');
     return config;
   }
   function start(input){
@@ -95,8 +105,12 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
         if(closed)return;
         const latest=row(),old=JSON.parse(latest.fills);
         const fills=mergeFills(old,[...(confirmation?.fills||[]),...activity.fills]);
-        const matched=matchFills(fills,JSON.parse(latest.notes));
-        const result={lastAttempt:new Date(now()).toISOString(),lastSuccess:new Date(now()).toISOString(),state:matched.unmatched.length?'attention':'ok',message:matched.unmatched.length?'Opening history is incomplete. Affected contracts are excluded from totals. Extend the Activity query period to include their entries.':null,executionCount:fills.length,tradeCount:matched.journal.trades.length,unmatchedCount:matched.unmatched.length,skipped:activity.skipped+(confirmation?.skipped||0),coverage:activity.coverage};
+        const lifecycleReview=mergeLifecycleReview([...(JSON.parse(latest.result).lifecycleReview||[]),...activity.lifecycleReview,...(confirmation?.lifecycleReview||[])]);
+        const matched=matchFills(fills,JSON.parse(latest.notes),lifecycleReview);
+        const messages=[];
+        if(lifecycleReview.length)messages.push('Contracts with option lifecycle events were held for review and are excluded from journal totals. See Lifecycle review in the IBKR journal.');
+        if(matched.unmatched.length)messages.push('Opening history is incomplete for some closing fills. Extend the Activity query period to include their entries.');
+        const result={lastAttempt:new Date(now()).toISOString(),lastSuccess:new Date(now()).toISOString(),state:messages.length?'attention':'ok',message:messages.join(' ')||null,executionCount:fills.length,tradeCount:matched.journal.trades.length,unmatchedCount:matched.unmatched.length,skipped:activity.skipped+(confirmation?.skipped||0),coverage:activity.coverage,lifecycleReview};
         db.prepare('UPDATE ibkr_journal SET credential=?,config=?,fills=?,result=?,revision=revision+1,next_at=? WHERE id=1').run(account.encrypt(token,PURPOSE),JSON.stringify(config),JSON.stringify(fills),JSON.stringify(result),now()+INTERVAL);
       }catch(error){
         if(closed)return;
@@ -114,7 +128,7 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
   }
   function saveNote(input){
     const r=row();if(input?.revision!==r.revision)throw fail(409,'IBKR records changed. Copy your unsaved notes, then reload the journal before saving.');
-    const notes=JSON.parse(r.notes),journal=matchFills(JSON.parse(r.fills),notes).journal;
+    const notes=JSON.parse(r.notes),journal=matchFills(JSON.parse(r.fills),notes,JSON.parse(r.result).lifecycleReview).journal;
     const trade=journal.trades.find(t=>t.id===input.id);if(!trade)throw fail(404,'This IBKR trade is no longer in the current matching. Reload the journal.');
     let checked;try{checked=validateTrade({...trade,notes:input.notes,tags:input.tags,review:input.review,risk:input.risk});}catch{throw flexError('Check the note, tags, risk and strategy review values.');}
     notes[trade.id]={notes:checked.notes,tags:checked.tags,review:checked.review,risk:checked.risk,quantity:trade.quantity};

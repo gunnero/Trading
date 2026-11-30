@@ -69,7 +69,56 @@ test('Trade Confirmation field aliases and codes normalize to the same activity 
   const confirmation=execution({tradePrice:undefined,price:'2.34',ibExecID:undefined,execID:'001.01',ibOrderID:undefined,orderID:'100',openCloseIndicator:undefined,code:'O;P',ibCommission:undefined,commission:'-1.50',ibCommissionCurrency:undefined,commissionCurrency:'USD',taxes:undefined,tax:'0'});
   const fills=parse([confirmation],'confirmation');assert.equal(fills[0].fees,1.5);assert.equal(fills[0].openClose,'O');
   assert.equal(mergeFills(fills,parse([execution()])).length,1);
-  for(const code of ['A;C','Ep','Ex;C','Ca;O','Co;O','O;C'])assert.throws(()=>parse([{...confirmation,code}],'confirmation'));
+  for(const code of ['Ca;O','Co;O','O;C'])assert.throws(()=>parse([{...confirmation,code}],'confirmation'));
+  for(const [code,event] of [['A;C','Assignment'],['Ep','Expiration'],['Ex;C','Exercise']]){
+    const result=parseFlexReport(report([{...confirmation,code}],'confirmation'),FLEX_CONFIG,'confirmation');
+    assert.deepEqual(result.fills,[]);
+    assert.deepEqual(result.lifecycleReview,[{contractId:confirmation.conid,symbol:confirmation.underlyingSymbol,events:[event]}]);
+  }
+});
+test('a first sync holds identifiable lifecycle contracts, imports unrelated trades and remembers the hold',async t=>{
+  const affected=execution(),ordinary=execution({conid:'999',ibExecID:'004.01',ibOrderID:'104',underlyingSymbol:'SPY'});
+  const expired=exit({notes:'Ep;C',transactionType:'BookTrade',ibExecID:undefined,ibOrderID:undefined});
+  let rows=[affected,ordinary,expired,expired];
+  const a=setup(t,async url=>new Response(url.includes('SendRequest')?accepted:report(rows)));
+  a.service.start(FLEX_CONFIG);await a.service.settled();
+  const original=a.service.read();
+  assert.equal(original.configured,true);
+  assert.equal(original.state,'attention');
+  assert.equal(original.executionCount,2);
+  assert.deepEqual(original.journal.trades.map(trade=>trade.symbol),['SPY']);
+  assert.deepEqual(original.unmatched,[]);
+  assert.deepEqual(original.lifecycleReview,[{contractId:'123456',symbol:'QQQ',events:['Expiration']}]);
+
+  // The event may roll out of the next report before the earlier fill does.
+  rows=[affected,ordinary];
+  a.advance();a.service.start();await a.service.settled();
+  assert.deepEqual(a.service.read().journal,original.journal);
+  assert.deepEqual(a.service.read().lifecycleReview,original.lifecycleReview);
+  a.service.disconnect();
+  assert.deepEqual(a.service.read().lifecycleReview,original.lifecycleReview);
+});
+test('a newly reported lifecycle event holds earlier saved records and corrections still stop the sync',async t=>{
+  let rows=[execution()];
+  const a=setup(t,async url=>new Response(url.includes('SendRequest')?accepted:report(rows)));
+  a.service.start(FLEX_CONFIG);await a.service.settled();
+  const trade=a.service.read().journal.trades[0];
+  a.service.saveNote({id:trade.id,revision:a.service.read().revision,notes:'Review afterward',tags:[],review:{},risk:null});
+
+  rows=[...rows,exit({transactionType:'Expiration'})];
+  a.advance();a.service.start();await a.service.settled();
+  const held=a.service.read();
+  assert.equal(held.journal.trades.length,0);
+  assert.equal(held.executionCount,1);
+  assert.equal(held.lifecycleReview.length,1);
+  assert.equal(JSON.parse(a.account.db.prepare('SELECT notes FROM ibkr_journal').get().notes)[trade.id].notes,'Review afterward');
+
+  rows=[execution({notes:'Ep',code:'Co'})];
+  a.advance();a.service.start();await a.service.settled();
+  assert.equal(a.service.read().state,'error');
+  assert.match(a.service.read().message,/correction.*Original Trade ID/);
+  assert.deepEqual(a.service.read().lifecycleReview,held.lifecycleReview);
+  assert.throws(()=>parse([execution({notes:'Ep',conid:'0'})]),/Conid/);
 });
 test('automatic connection encrypts its token, uses only the fixed endpoint and survives restart/disconnect',async t=>{
   const urls=[],a=setup(t,async(url,options)=>{urls.push(url);assert.equal(options.redirect,'error');assert.ok(options.headers['User-Agent']);return new Response(url.includes('SendRequest')?accepted:report());});
