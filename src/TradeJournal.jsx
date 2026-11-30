@@ -8,7 +8,7 @@ import {useDisplayTime} from './DisplayTime';
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
 import {ArrowLeft,Plus,UploadSimple,DownloadSimple,X,Trash,ArrowUpRight,CheckCircle,ImageSquare,ArrowCounterClockwise} from '@phosphor-icons/react';
 import {apiFetch} from './auth-client';
-import {REVIEW_ITEMS,JOURNAL_TAGS,emptyJournal,validateTrade,validateJournal,localStamp,localToInstant,journalDay,journalPeriodRange,journalDateInRange,parseJournalImport,planJournalImport,tradeResult,journalStats,money,duration} from './data/journal.mjs';
+import {REVIEW_ITEMS,JOURNAL_TAGS,emptyJournal,validateTrade,validateJournal,localStamp,localToInstant,journalDay,journalPeriodRange,journalDateInRange,journalAccountKey as accountKey,matchesJournalFilters,parseJournalImport,planJournalImport,tradeResult,journalStats,money,duration} from './data/journal.mjs';
 import './journal.css';
 import './journal-trades.css';
 import {JournalAnalysis,JournalFilters,JournalResults,JournalSummary} from './JournalDashboard';
@@ -17,8 +17,8 @@ import {marketDay} from './data/calendar.mjs';
 
 import {useJournalReplay} from './useJournalReplay';
 import JournalTradeReview from './JournalTradeReview';
+import JournalReports from './JournalReports';
 const contract=t=>`${t.symbol} ${t.strike} ${t.optionType==='CALL'?'Call':'Put'}`;
-const accountKey=t=>JSON.stringify([t.firm,t.account]);
 const tone=n=>n>0?'green':n<0?'red':'muted';
 function download(trades,label){const blob=new Blob([JSON.stringify({format:'opening-bell-journal-v1',currency:'USD',label,trades})],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`opening-bell-trades-${journalDay(new Date())}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function JournalModal({title,children,onClose,review=false}){
@@ -99,7 +99,7 @@ function ImportTrades({prepared,existing,onImport,onClose}){
   </div></JournalModal>;
 }
 export function JournalTrades({workspace,tradeId,onClearTrade,nav,missing,managed=false,title="Vanquish journal",extra,onConnect}){
-  const [symbol,setSymbol]=useState('');
+  const [symbol,setSymbol]=useState(''),[displayBasis,setDisplayBasis]=useState('auto');
   const today=journalDay(new Date());
   const [month,setMonth]=useState(today.slice(0,7)),[period,setPeriod]=useState(month),[customRange,setCustomRange]=useState(null);
   const trades=workspace.data.journal?.trades||[],[account,setAccount]=useState(''),[query,setQuery]=useState(''),[day,setDay]=useState(''),[editor,setEditor]=useState(null),[importing,setImporting]=useState(null),[drafts,setDrafts]=useState([]),[draftError,setDraftError]=useState(''),[notice,setNotice]=useState(''),[removed,setRemoved]=useState(null);
@@ -109,8 +109,7 @@ export function JournalTrades({workspace,tradeId,onClearTrade,nav,missing,manage
   const closeEditor=()=>{setEditor(null);if(tradeId)onClearTrade();};
   useEffect(()=>{if(managed)return;const controller=new AbortController();apiFetch('/api/journal/drafts',{signal:controller.signal}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.message);if(!controller.signal.aborted){setDrafts(d.drafts);setDraftError(d.message||'');}}).catch(e=>{if(!controller.signal.aborted)setDraftError(e.message);});return()=>controller.abort();},[]);
   const accounts=[...new Map(trades.map(t=>[accountKey(t),t])).values()];
-  const matching=useMemo(()=>trades.filter(t=>(!symbol||t.symbol===symbol)&&(!account||accountKey(t)===account)
-    &&(!query||[t.symbol,t.optionType,...t.tags].join(' ').toLowerCase().includes(query.toLowerCase()))),[trades,symbol,account,query]);
+  const matching=useMemo(()=>trades.filter(t=>matchesJournalFilters(t,{account,symbol,query})),[trades,symbol,account,query]);
   const {from,to}=range;
   const rangeTrades=useMemo(()=>matching.filter(t=>journalDateInRange(journalDay(t.exitAt||t.entryAt),{from,to})),[matching,from,to]);
   const filtered=useMemo(()=>day?rangeTrades.filter(t=>journalDay(t.exitAt||t.entryAt)===day):rangeTrades,[rangeTrades,day]);
@@ -153,11 +152,11 @@ export function JournalTrades({workspace,tradeId,onClearTrade,nav,missing,manage
     {draftError&&<p className="journal-help amber" role="status">{draftError}</p>}
     {notice&&<div className="journal-notice" role="status"><CheckCircle size={18}/><span>{notice}</span>{removed&&<button className="text-button" onClick={()=>{try{update(j=>({...j,trades:[...j.trades,removed]}));setRemoved(null);setNotice('Trade restored.');}catch(e){setNotice(e.message);}}}><ArrowCounterClockwise size={15}/>Undo removal</button>}<button className="icon-button" aria-label="Dismiss journal message" onClick={()=>setNotice('')}><X size={15}/></button></div>}
     <JournalFilters trades={trades} accounts={accounts} accountKey={accountKey} month={month} period={period} today={today} range={range} customRange={customRange} managed={managed}
-      onPeriod={selectPeriod} account={account} onAccount={setAccount}
+      onPeriod={selectPeriod} displayBasis={displayBasis} onBasis={setDisplayBasis} account={account} onAccount={setAccount}
       symbol={symbol} onSymbol={setSymbol} query={query} onQuery={setQuery} day={day} onClearDay={()=>setDay('')}/>
     <JournalSummary stats={stats} managed={managed}/>
     <JournalAnalysis stats={stats} trades={filtered} calendarStats={calendarStats} month={month} onMonth={moveCalendar} day={day} managed={managed}
-      onDay={setDay} range={range} limitMonths={period!==month} onOpen={openTrade} onViewTrades={viewTrades}/>
+      onDay={setDay} displayBasis={displayBasis} range={range} limitMonths={period!==month} onOpen={openTrade} onViewTrades={viewTrades}/>
     <JournalResults trades={filtered} stats={stats} hasTrades={!!trades.length} managed={managed} onOpen={openTrade} resultsRef={resultsRef}
       addLabel={managed?'Connection settings':undefined} onAdd={()=>managed?onConnect?.():setEditor({trade:null})}/>
     {editor&&<TradeEditor managed={managed} key={editor.trade?.id??'new'} trade={editor.trade} initialView={editor.view} workspace={workspace.data} workspaceStatus={workspace.status} accounts={[...new Set(trades.map(t=>t.account))]} onSave={save} onClose={closeEditor} onDelete={remove}/>}
@@ -171,7 +170,8 @@ export default function TradeJournal({workspace,tab='trades',tradeId:encodedId,o
   const vanquish=brokerWorkspace(workspace,'trades');
   const other=brokerWorkspace(workspace,'other');
   const selected=workspace.data.journal?.trades.find(trade=>trade.id===tradeId);
-  const nav=<nav ref={tabs} className="journal-page-tabs" aria-label="Trade journal sections"><button aria-current={tab==='trades'?'page':undefined} onClick={()=>onTab('trades')}>Vanquish</button><button aria-current={tab==='ibkr'?'page':undefined} onClick={()=>onTab('ibkr')}>IBKR</button><button aria-current={tab==='broker'?'page':undefined} onClick={()=>onTab('broker')}>Trading 212</button>{other.data.journal.trades.length>0&&<button aria-current={tab==='other'?'page':undefined} onClick={()=>onTab('other')}>Other imports</button>}<button aria-current={tab==='plans'?'page':undefined} onClick={()=>onTab('plans')}>Plans{tab!=='plans'&&tab!=='review'&&<span>{workspace.data.plans.length}</span>}</button><button aria-current={tab==='review'?'page':undefined} onClick={()=>onReview(selected?marketDay(selected.entryAt):undefined)}>Session review</button><button aria-current={tab==='coach'?'page':undefined} onClick={()=>onTab('coach')}>Journal Coach</button></nav>;
+  const nav=<nav ref={tabs} className="journal-page-tabs" aria-label="Trade journal sections"><button aria-current={tab==='trades'?'page':undefined} onClick={()=>onTab('trades')}>Vanquish</button><button aria-current={tab==='ibkr'?'page':undefined} onClick={()=>onTab('ibkr')}>IBKR</button><button aria-current={tab==='broker'?'page':undefined} onClick={()=>onTab('broker')}>Trading 212</button>{other.data.journal.trades.length>0&&<button aria-current={tab==='other'?'page':undefined} onClick={()=>onTab('other')}>Other imports</button>}<button aria-current={tab==='reports'?'page':undefined} onClick={()=>onTab(['ibkr','broker','other'].includes(tab)?'reports/'+tab:'reports')}>Reports</button><button aria-current={tab==='plans'?'page':undefined} onClick={()=>onTab('plans')}>Plans{tab!=='plans'&&tab!=='review'&&<span>{workspace.data.plans.length}</span>}</button><button aria-current={tab==='review'?'page':undefined} onClick={()=>onReview(selected?marketDay(selected.entryAt):undefined)}>Session review</button><button aria-current={tab==='coach'?'page':undefined} onClick={()=>onTab('coach')}>Journal Coach</button></nav>;
+  if(tab==='reports')return <JournalReports key={tradeId} workspace={workspace} nav={nav} onTab={onTab} initialBroker={tradeId}/>;
   if(tab==='coach')return <JournalCoach workspace={workspace} nav={nav} onTab={onTab}/>;
   if(tab==='ibkr')return <IbkrJournal workspace={workspace} nav={nav} tradeId={tradeId} onClearTrade={onClearTrade}/>;
   if(tab==='other')return <JournalTrades workspace={other} title="Other imported trades" nav={nav} managed onClearTrade={onClearTrade}/>;

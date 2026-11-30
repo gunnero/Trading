@@ -1,7 +1,7 @@
 import {addDays} from './calendar.mjs';
 import {JOURNAL_ZONE, REVIEW_ITEMS, journalDay, roundMoney, tradeResult} from './journal.mjs';
 
-const groups = [
+export const JOURNAL_ENTRY_GROUPS = [
   ['followed', 'Followed rules'],
   ['early', 'Early or chased entry'],
   ['other', 'Other or unclassified'],
@@ -12,7 +12,7 @@ const hasTag = (trade, value) => trade.tags.some(tag => tag.toLowerCase() === va
 const sorted = trades => [...trades].sort((left, right) => right.exitAt.localeCompare(left.exitAt));
 export const coachAccount = trade => JSON.stringify([trade.firm, trade.account]);
 
-function entryEvidence(trade) {
+export function journalEntryEvidence(trade) {
   const failures = REVIEW_ITEMS.filter(([key]) => trade.review?.[key] === false).map(([key]) => key);
   const allPassed = REVIEW_ITEMS.every(([key]) => trade.review?.[key] === true);
   const plan = hasTag(trade, 'Followed plan');
@@ -85,8 +85,8 @@ export function journalCoach(trades, {period = '30', account = '', now = Date.no
     if (!trade.exitAt || Date.parse(trade.exitAt) > now || account && coachAccount(trade) !== account) return false;
     return !from || journalDay(trade.exitAt) >= from;
   });
-  const records = closed.map(trade => ({trade, evidence: entryEvidence(trade)}));
-  const partitions = groups.map(([id, label]) => summarize(id, label, records.filter(record => record.evidence.group === id).map(record => record.trade)));
+  const records = closed.map(trade => ({trade, evidence: journalEntryEvidence(trade)}));
+  const partitions = JOURNAL_ENTRY_GROUPS.map(([id, label]) => summarize(id, label, records.filter(record => record.evidence.group === id).map(record => record.trade)));
   const counts = Object.fromEntries(partitions.map(group => [group.id, group.count]));
   const tagged = records.filter(record => record.evidence.group === 'early');
   const early = tagged.filter(record => record.evidence.early).length;

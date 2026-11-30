@@ -5,6 +5,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createServer} from 'node:http';
 import {emptyJournal,validateTrade,validateJournal,localToInstant,localStamp,journalDay,journalPeriodRange,journalDateInRange,parseJournalImport,planJournalImport,tradeResult,journalStats,journalDrawdown} from '../src/data/journal.mjs';
+import {journalScore} from '../src/data/journal-score.mjs';
+import {compareReportGroups,groupReport,previousReportRange,reportCalendarWeeks,reportRows,reportSeries,reportStreaks,summarizeReport} from '../src/data/journal-reports.mjs';
 import {initialWorkspace,openWorkspaceStore} from '../server/workspace.mjs';
 import {journalDraftsMiddleware} from '../server/journal-drafts.mjs';
 import {fixture,screenshotFixtures} from './fixtures/journal.mjs';
@@ -15,6 +17,26 @@ test('Net uses explicit fees only; gross statistics exclude opens and keep zero/
  const a=fixture({fees:4,risk:30}),b=fixture({id:'loss',entryPrice:2.96,exitPrice:2.42,fees:0}),c=fixture({id:'flat',exitPrice:2.42,fees:0}),d=fixture({id:'open',exitPrice:null,exitAt:null});
  assert.equal(tradeResult(a).net,50);assert.equal(tradeResult(a).r,1.8);assert.equal(tradeResult(d).gross,null);const stats=journalStats([a,b,c,d]);assert.equal(stats.gross,0);assert.equal(stats.net,-4);assert.equal(stats.profitFactor,1);assert.equal(stats.closed,3);assert.equal(stats.open,1);assert.equal(stats.breakeven,1);assert.ok(Math.abs(stats.winRate-100/3)<1e-10);
  assert.equal(tradeResult(fixture({position:'short',entryPrice:2.96,exitPrice:2.42})).gross,54);assert.equal(tradeResult(fixture({position:'short'})).returnPct,null);
+});
+test('DESK Score uses closed trades after fees and exposes the six equally weighted inputs',()=>{
+ const win=fixture({fees:4}),loss=fixture({entryPrice:2.96,exitPrice:2.42,fees:0,exitAt:'2026-10-26T16:25:00+01:00'});
+ const flat=fixture({exitPrice:2.42,fees:0}),open=fixture({exitPrice:null,exitAt:null});
+ const trades=[loss,win,flat,open],score=journalScore(trades,journalStats(trades));
+ assert.equal(score.score,29);
+ assert.deepEqual(score.metrics.map(metric=>metric.value),[100/3,50/54,50/54,-4/54,54,0]);
+ assert.equal(score.closed,3);assert.equal(score.activeDays,1);assert.equal(score.smallSample,true);
+ for(const metric of score.metrics)assert.ok(metric.score>=0&&metric.score<=100);
+ const sameExit=[win,{...loss,exitAt:win.exitAt,exitPrice:2.62}];
+ const result=journalScore(sameExit,journalStats(sameExit));
+ assert.equal(result.metrics[3].value,null);
+ assert.equal(result.metrics[3].score,100);
+ assert.equal(result.metrics[4].value,0);
+});
+test('DESK Score identifies missing evidence, including fees and one-sided samples',()=>{
+ const win=fixture({fees:0}),open=fixture({exitPrice:null,exitAt:null});
+ for(const [trades,reason] of [[[open],'empty'],[[win,fixture()],'fees'],[[win,open],'outcomes']]){
+  assert.equal(journalScore(trades,journalStats(trades)).reason,reason);
+ }
 });
 test('Calendar and cumulative net include explicit zero fees and stop at missing fees',()=>{
  const first=fixture({fees:0}),late=fixture({id:'overnight',fees:4,exitAt:'2026-10-26T23:30:00Z'});
@@ -95,4 +117,59 @@ test('Journal saves survive restart and revision conflicts while existing worksp
 test('Private draft staging reads bounded valid files, ignores symlinks and never saves workspace data',async t=>{
  const directory=mkdtempSync(join(tmpdir(),'journal-drafts-'));t.after(()=>rmSync(directory,{recursive:true,force:true}));mkdirSync(join(directory,'journal-drafts'));const raw=JSON.stringify({format:'opening-bell-journal-v1',currency:'USD',label:'Fixture',trades:[fixture()]});writeFileSync(join(directory,'journal-drafts','valid.json'),raw);writeFileSync(join(directory,'journal-drafts','invalid.json'),'invalid');symlinkSync(join(directory,'journal-drafts','valid.json'),join(directory,'journal-drafts','link.json'));
  const middleware=journalDraftsMiddleware(directory),server=createServer((req,res)=>middleware(req,res,()=>{res.writeHead(404);res.end();}));await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>server.close(r)));const url=`http://127.0.0.1:${server.address().port}/api/journal/drafts`,r=await fetch(url),data=await r.json();assert.equal(data.drafts.length,1);assert.equal(data.drafts[0].id,'valid');assert.equal(r.headers.get('cache-control'),'no-store');assert.ok(data.message);assert.equal((await fetch(url,{method:'POST'})).status,405);
+});
+
+test('Journal reports reconcile source fee precision and preserve unknown net values',()=>{
+ const first=fixture({fees:.0049,symbol:'QQQ'}),second=fixture({fees:.0049,id:'later',entryAt:'2026-10-26T22:30:00Z',exitAt:'2026-10-26T23:00:00Z'});
+ const rows=reportRows([second,first,fixture({id:'open',exitPrice:null,exitAt:null})]);
+ assert.deepEqual(rows.map(row=>row.day),['2026-10-26','2026-10-27']);
+ let daily=reportSeries(groupReport(rows,'day','net'),'net');
+ assert.deepEqual(daily.map(row=>row.total),[54,54]);
+ assert.deepEqual(daily.map(row=>row.cumulative),[54,107.99]);
+ assert.equal(summarizeReport(rows,'net').total,journalStats([first,second]).net);
+ const incomplete=reportRows([first,{...second,fees:null}]);
+ assert.equal(summarizeReport(incomplete,'net').winRate,null);
+ assert.equal(summarizeReport(incomplete,'gross').winRate,100);
+ daily=reportSeries(groupReport(incomplete,'day','net'),'net');
+ assert.deepEqual(daily.map(row=>row.cumulative),[54,null]);
+ assert.deepEqual(daily.map(row=>row.drawdown),[0,null]);
+});
+
+test('Journal report buckets use matched option contracts, saved risk and exclusive review evidence',()=>{
+ const followed=fixture({fees:0,risk:54,tags:['Followed plan'],quantity:2});
+ const conflicting=fixture({id:'mixed',fees:0,tags:['Followed plan','Early entry'],quantity:5});
+ const rows=reportRows([followed,conflicting]);
+ assert.deepEqual(groupReport(rows,'quantity','gross').map(group=>group.label),['1–4','5–9']);
+ assert.deepEqual(groupReport(rows,'risk','gross').map(group=>group.label),['2R or more','Unavailable']);
+ assert.deepEqual(groupReport(rows,'strategy','gross').map(group=>[group.label,group.count]),[['Followed rules',1],['Conflicting records',1]]);
+ assert.deepEqual(reportStreaks([1,1,0,-1,-1,-1,1]),{maxWin:2,maxLoss:3});
+ assert.deepEqual(previousReportRange({from:'2026-11-01',to:'2026-11-30'}),{from:'2026-10-02',to:'2026-10-31'});
+ assert.equal(previousReportRange({from:'',to:''}),null);
+});
+
+test('Report calendar puts leap days and partial weeks in their actual Sunday–Saturday positions',()=>{
+ const leap=reportCalendarWeeks('2024-02');
+ assert.equal(leap.length,5);
+ assert.deepEqual(leap[0],[null,null,null,null,'2024-02-01','2024-02-02','2024-02-03']);
+ assert.deepEqual(leap.at(-1),['2024-02-25','2024-02-26','2024-02-27','2024-02-28','2024-02-29',null,null]);
+ assert.equal(reportCalendarWeeks('2026-05').length,6);
+ assert.equal(reportCalendarWeeks('2026-02').length,4);
+});
+
+test('Comparison applies independent filters with one P/L basis and keeps unknown outcomes distinct from flat',()=>{
+ const win=fixture({id:'win',symbol:'QQQ',fees:0,tags:['Followed plan']});
+ const flat=fixture({id:'flat',symbol:'QQQ',fees:54,tags:['Followed plan']});
+ const unknown=fixture({id:'unknown',symbol:'QQQ',fees:null,tags:['Followed plan']});
+ const short=fixture({id:'short',symbol:'SPY',position:'short',fees:0,tags:['Chased entry']});
+ const rows=reportRows([win,flat,unknown,short]);
+ const groupA={symbols:['QQQ','AMD'],tags:['Followed plan','Early exit'],side:'long',outcome:'0'};
+ const groupB={symbols:['SPY'],tags:[],side:'short',outcome:'-1'};
+ const ranges=[{from:'2026-10-26',to:'2026-10-26'},{from:'',to:'2026-10-26'}];
+ const net=compareReportGroups(rows,[groupA,groupB],ranges,'net');
+ assert.deepEqual(net.groups.map(group=>group.rows.map(row=>row.trade.id)),[['flat'],['short']]);
+ assert.deepEqual(net.groups.map(group=>group.unclassified),[1,0]);
+ const auto=compareReportGroups(rows,[{...groupA,outcome:'1'},groupB],ranges,'auto');
+ assert.equal(auto.basis,'gross');
+ assert.deepEqual(auto.groups.map(group=>group.rows.length),[3,1]);
+ assert.equal(compareReportGroups(rows,[groupA,groupB],[ranges[0],{from:'2026-10-27'}],'net').groups[1].rows.length,0);
 });

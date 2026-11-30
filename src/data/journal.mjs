@@ -34,6 +34,14 @@ export function journalPeriodRange(period,today,custom){
   return {from,to:end.toISOString().slice(0,10)};
 }
 export const journalDateInRange=(date,{from,to})=>(!from||date>=from)&&(!to||date<=to);
+export const journalAccountKey = trade => JSON.stringify([trade.firm, trade.account]);
+
+export function matchesJournalFilters(trade, {account, symbol, query}) {
+  return (!account || journalAccountKey(trade) === account)
+    && (!symbol || trade.symbol === symbol)
+    && (!query || [trade.symbol, trade.optionType, ...trade.tags].join(' ').toLowerCase().includes(query.toLowerCase()));
+}
+
 export function localToInstant(value){
   const v=value.length===16?value+':00':value;
   if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(v)||!validDate(v.slice(0,10)))fail('Enter a valid Skopje date and time.');

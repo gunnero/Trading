@@ -1,13 +1,14 @@
-import {lazy,Suspense,useMemo,useState} from 'react';
-import {ArrowDown,ArrowDownRight,ArrowUp,CalendarBlank,CaretLeft,CaretRight,CaretUpDown,Clock,FileText,MagnifyingGlass,Notebook,Play,Plus,Stack,Tag,X} from '@phosphor-icons/react';
+import {lazy,Suspense,useId,useMemo,useRef,useState} from 'react';
+import {ArrowDown,ArrowDownRight,ArrowUp,CalendarBlank,CaretDown,CaretLeft,CaretRight,CaretUpDown,Clock,FileText,Notebook,Play,Plus,SlidersHorizontal,X} from '@phosphor-icons/react';
 import {useDisplayTime} from './DisplayTime';
 import {duration,journalDay,journalDateInRange,JOURNAL_PERIOD_OPTIONS,journalDrawdown,localStamp,money,tradeResult} from './data/journal.mjs';
+import {journalScore} from './data/journal-score.mjs';
 
 const Curve=lazy(()=>import('./JournalCurve'));
+const Score=lazy(()=>import('./JournalScore'));
 const InsightChart=lazy(()=>import('./JournalInsightChart'));
 const monthFormat=new Intl.DateTimeFormat('en-US',{month:'long',year:'numeric',timeZone:'UTC'});
-const expiryFormat=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
-const rangeFormat=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+const shortDate=new Intl.DateTimeFormat('en-US',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
 const dollars=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:0,maximumFractionDigits:2});
 const premium=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:4});
 const color=value=>value>0?'green':value<0?'red':'';
@@ -21,58 +22,106 @@ function moveMonth(month,delta){
   return date.toISOString().slice(0,7);
 }
 
-export function JournalFilters({trades,accounts,accountKey,month,period,today,range,customRange,onPeriod,account,onAccount,symbol,onSymbol,query,onQuery,day,onClearDay,managed}){
+function placeFilterPanel(panel,trigger){
+  const box=trigger.getBoundingClientRect();
+  const spaceBelow=window.innerHeight-box.bottom-12;
+  panel.style.setProperty('--jt-menu-left',box.left+'px');
+  const above=spaceBelow<260&&box.top-12>spaceBelow;
+  panel.style.setProperty('--jt-menu-top',above?'auto':box.bottom+6+'px');
+  panel.style.setProperty('--jt-menu-bottom',above?window.innerHeight-box.top+6+'px':'auto');
+  panel.style.setProperty('--jt-menu-space',(above?box.top-12:spaceBelow)+'px');
+}
+
+export function JournalFilters({trades,accounts,accountKey,month,period,today,range,customRange,onPeriod,account,onAccount,symbol,onSymbol,query,onQuery,day,onClearDay,managed,displayBasis,onBasis}){
+  const dateId=useId(),filterId=useId();
+  const datePanel=useRef(null),filterPanel=useRef(null),dateTrigger=useRef(null);
   const [editing,setEditing]=useState('');
   const [draft,setDraft]=useState({from:'',to:''});
   const [dateError,setDateError]=useState('');
-  const [searching,setSearching]=useState(false);
   const months=new Set([month,today.slice(0,7)]);
   const symbols=new Set();
   for(const trade of trades){
     months.add(journalDay(trade.exitAt||trade.entryAt).slice(0,7));
     symbols.add(trade.symbol);
   }
+  const allLabel=managed?'All saved dates':'All time';
+  const dateLabel=range.from?shortDate.formatRange(new Date(range.from+'T00:00:00Z'),new Date(range.to+'T00:00:00Z')):allLabel;
+  const filterCount=Number(Boolean(symbol))+Number(Boolean(query));
+
+  function openDates(event){
+    if(datePanel.current.matches(':popover-open'))return;
+    placeFilterPanel(datePanel.current,event.currentTarget.parentElement);
+    setEditing('');
+    setDateError('');
+    setDraft(customRange||{from:range.from||today.slice(0,4)+'-01-01',to:range.to||today});
+  }
+  function commitPeriod(value,dates){
+    if(!onPeriod(value,dates))return false;
+    datePanel.current.hidePopover();
+    dateTrigger.current.focus({preventScroll:true});
+    return true;
+  }
   function selectPeriod(value){
     setDateError('');
-    if(value==='custom'){
-      setDraft(customRange||{from:range.from||today.slice(0,4)+'-01-01',to:range.to||today});
-      setEditing(value);
-    }else if(value==='choose')setEditing(value);
-    else{onPeriod(value);setEditing('');}
+    if(value==='custom'||value==='choose')setEditing(value);
+    else commitPeriod(value);
   }
   function applyDates(event){
     event.preventDefault();
-    if(!onPeriod('custom',draft)){setDateError('Choose valid dates with From on or before To.');return;}
-    setDateError('');
-    setEditing('');
+    if(!commitPeriod('custom',draft))setDateError('Choose valid dates with From on or before To.');
   }
   function editDate(key,value){setDraft(current=>({...current,[key]:value}));setDateError('');}
-  return <div className="jt-filters journal-filters">
-    <label className="jt-filter"><CalendarBlank className="jt-filter-icon" aria-hidden="true"/><select aria-label="Journal period" value={editing||period} onChange={e=>selectPeriod(e.target.value)}>
-      {JOURNAL_PERIOD_OPTIONS.map(([value,label])=><option key={value} value={value}>{label}</option>)}
-      <option value="all">{managed?'All saved dates':'All time'}</option><option value="custom">Custom range…</option>
-      <optgroup label="Months">{[...months].sort().reverse().map(value=><option key={value} value={value}>{monthFormat.format(monthDate(value))}</option>)}
-        <option value="choose">Choose month…</option>
-      </optgroup>
-    </select><CaretUpDown className="jt-filter-caret" aria-hidden="true"/></label>
-    {editing==='choose'&&<input aria-label="Choose journal month" type="month" autoFocus value={month} onChange={e=>{if(onPeriod(e.target.value))setEditing('');}}/>}
-    <label className="jt-filter"><Stack className="jt-filter-icon" aria-hidden="true"/><select aria-label="Trading account" value={account} onChange={e=>onAccount(e.target.value)}>
-      <option value="">All accounts</option>{accounts.map(t=><option key={accountKey(t)} value={accountKey(t)}>{t.firm} · {t.account}</option>)}
-    </select><CaretUpDown className="jt-filter-caret" aria-hidden="true"/></label>
-    <label className="jt-filter"><Tag className="jt-filter-icon" aria-hidden="true"/><select aria-label="Symbol" value={symbol} onChange={e=>onSymbol(e.target.value)}>
-      <option value="">All symbols</option>{[...symbols].sort().map(value=><option key={value}>{value}</option>)}
-    </select><CaretUpDown className="jt-filter-caret" aria-hidden="true"/></label>
-    <button className="icon-button" aria-label="Search trades" aria-expanded={searching} onClick={()=>{setSearching(!searching);if(searching)onQuery('');}}><MagnifyingGlass size={17}/></button>
-    {searching&&<input aria-label="Search" type="search" autoFocus placeholder="Symbol or review tag" value={query} onChange={e=>onQuery(e.target.value)}/>}
-    {day&&<button className="text-button" aria-label={'Clear selected day '+day} onClick={onClearDay}>{day}<X size={14}/></button>}
-    {(editing==='custom'||period==='custom'&&editing!=='choose')&&<form className="jt-date-range" aria-label="Custom journal range" onSubmit={applyDates}>
-      <label>From<input type="date" value={draft.from} onChange={e=>editDate('from',e.target.value)} aria-invalid={!!dateError} required autoFocus={editing==='custom'}/></label>
-      <label>To<input type="date" value={draft.to} onChange={e=>editDate('to',e.target.value)} aria-invalid={!!dateError} required/></label>
-      <button className="button primary">Apply dates</button>
-      {editing==='custom'&&period!=='custom'&&<button type="button" className="text-button" onClick={()=>{setEditing('');setDateError('');}}>Cancel</button>}
-      {dateError&&<p role="alert" className="amber">{dateError}</p>}
-    </form>}
-    {range.from&&period!==month&&<small className="jt-date-scope" aria-live="polite">{rangeFormat.formatRange(new Date(range.from+'T00:00:00Z'),new Date(range.to+'T00:00:00Z'))} · Skopje dates</small>}
+  const shownPeriod=editing||period;
+  return <div className="jt-filters journal-filters" role="group" aria-label="Journal filters">
+    <label className="jt-filter jt-filter-basis">
+      <select aria-label="P/L view" value={displayBasis} onChange={e=>onBasis(e.target.value)}>
+        <option value="auto">USD · Auto</option><option value="net">USD · Net</option><option value="gross">USD · Gross</option>
+      </select><CaretDown className="jt-filter-caret" aria-hidden="true"/>
+    </label>
+    <button className="jt-filter-button" type="button" popoverTarget={filterId} aria-label={filterCount?'Filters ('+filterCount+' active)':'Filters'} onClick={event=>placeFilterPanel(filterPanel.current,event.currentTarget)}>
+      <SlidersHorizontal aria-hidden="true"/>Filters{filterCount>0&&<span className="jt-filter-count" aria-hidden="true">{filterCount}</span>}<CaretDown aria-hidden="true"/>
+    </button>
+    <div className="jt-filter-dates">
+      <button ref={dateTrigger} className="jt-filter-button" type="button" popoverTarget={dateId} aria-label={'Date range, '+dateLabel} onClick={openDates}>
+        <CalendarBlank aria-hidden="true"/><span>{dateLabel}</span><CaretDown aria-hidden="true"/>
+      </button>
+      {range.from&&<button className="jt-filter-reset" type="button" aria-label="Clear journal date range" title={allLabel}
+        onClick={()=>{onPeriod('all');dateTrigger.current.focus({preventScroll:true});}}><X aria-hidden="true"/></button>}
+    </div>
+    <label className="jt-filter jt-filter-account">
+      <select aria-label="Trading account" value={account} onChange={e=>onAccount(e.target.value)}>
+        <option value="">All accounts</option>{accounts.map(t=><option key={accountKey(t)} value={accountKey(t)}>{t.firm} · {t.account}</option>)}
+      </select><CaretDown className="jt-filter-caret" aria-hidden="true"/>
+    </label>
+    {day&&<button className="text-button jt-filter-day" aria-label={'Clear selected day '+day} onClick={onClearDay}>{day}<X size={14}/></button>}
+
+    <div className="jt-filter-panel" id={filterId} popover="auto" ref={filterPanel} aria-label="Trade filters">
+      <label>Symbol<select aria-label="Symbol" value={symbol} onChange={e=>onSymbol(e.target.value)}>
+        <option value="">All symbols</option>{[...symbols].sort().map(value=><option key={value}>{value}</option>)}
+      </select></label>
+      <label>Search<input aria-label="Search" type="search" placeholder="Symbol or review tag" value={query} onChange={e=>onQuery(e.target.value)}/></label>
+      {filterCount>0&&<button className="text-button" type="button" onClick={()=>{onSymbol('');onQuery('');}}>Clear filters</button>}
+    </div>
+    <div className="jt-filter-panel jt-date-panel" id={dateId} popover="auto" ref={datePanel} aria-label="Journal date range">
+      <div className="jt-date-presets" role="group" aria-label="Date presets">
+        {[['all',allLabel],...JOURNAL_PERIOD_OPTIONS,['custom','Custom range…'],['choose','Choose month…']].map(([value,label])=><button
+          key={value} type="button" aria-pressed={shownPeriod===value} onClick={()=>selectPeriod(value)}>{label}</button>)}
+      </div>
+      {shownPeriod==='choose'&&<div className="jt-date-range">
+        <label>Saved month<select aria-label="Saved month" value="" onChange={e=>commitPeriod(e.target.value)}>
+          <option value="" disabled>Select month</option>
+          {[...months].sort().reverse().map(value=><option key={value} value={value}>{monthFormat.format(monthDate(value))}</option>)}
+        </select></label>
+        <label>Choose journal month<input type="month" defaultValue={month} onChange={e=>commitPeriod(e.target.value)}/></label>
+      </div>}
+      {shownPeriod==='custom'&&<form className="jt-date-range" aria-label="Custom journal range" onSubmit={applyDates}>
+        <label>From<input type="date" value={draft.from} onChange={e=>editDate('from',e.target.value)} aria-invalid={!!dateError} required/></label>
+        <label>To<input type="date" value={draft.to} onChange={e=>editDate('to',e.target.value)} aria-invalid={!!dateError} required/></label>
+        <button className="button primary">Apply dates</button>
+        {dateError&&<p role="alert" className="amber">{dateError}</p>}
+      </form>}
+      <small>Inclusive dates · Europe/Skopje</small>
+    </div>
   </div>;
 }
 
@@ -99,14 +148,13 @@ export function JournalSummary({stats,managed}){
   </>;
 }
 
-function JournalCalendar({month,onMonth,stats,selected,onSelect,range,limitMonths}){
+export function JournalCalendar({month,onMonth,stats,selected,onSelect,range,limitMonths,basis}){
   const first=monthDate(month),offset=first.getUTCDay();
   const previous=moveMonth(month,-1),next=moveMonth(month,1);
   const end=monthDate(month);
   end.setUTCMonth(end.getUTCMonth()+1,0);
   const last=end.getUTCDate();
   const cells=Math.ceil((offset+last)/7)*7,byDate=new Map(stats.series.map(d=>[d.date,d]));
-  const basis=stats.missingFees?'gross':'net';
   return <section className="jt-panel jt-calendar">
     <header><div className="jt-calendar-title"><h3>{monthFormat.format(first)} P/L calendar</h3>{stats.closed>0&&<small>{signed(stats[basis])} · {stats.series.length} active {stats.series.length===1?'day':'days'}</small>}</div><div>
       <button className="icon-button" aria-label="Previous journal month" disabled={month==='0000-01'||limitMonths&&!!range.from&&previous<range.from.slice(0,7)} onClick={()=>onMonth(previous)}><CaretLeft/></button>
@@ -119,7 +167,7 @@ function JournalCalendar({month,onMonth,stats,selected,onSelect,range,limitMonth
         const date=month+'-'+String(n).padStart(2,'0'),day=byDate.get(date),value=day?.[basis];
         const inRange=journalDateInRange(date,range);
         return <button key={i} className={day?`jt-session-day ${color(value)}`:undefined} aria-pressed={selected===date} disabled={!inRange} onClick={()=>onSelect(selected===date?'':date)}
-          aria-label={date+', '+(day?money(value)+' '+basis+', '+day.count+' trades':inRange?'no closed trades':'outside selected range')}>
+          aria-label={date+', '+(day?(value===null?'net P/L unavailable':money(value)+' '+basis)+', '+day.count+' trades':inRange?'no closed trades':'outside selected range')}>
           <span>{n}</span><strong className={color(value)}>{value==null?'–':signed(value)}</strong>
           {day&&<small>{day.count} {day.count===1?'close':'closes'}</small>}
         </button>;
@@ -149,21 +197,24 @@ function RecentJournalTrades({trades,basis,onOpen,onViewTrades}){
   </section>;
 }
 
-function InsightPanel({title,kind,points,basis,caption,value}){
+function InsightPanel({title,kind,points,basis,caption,value,missingNet}){
   return <section className={`jt-panel jt-insight jt-${kind}`}>
     <header><h3>{title}</h3>{value!==undefined&&<strong className={'jt-total '+color(value)}>{signed(value)}</strong>}</header>
-    {points.length?<Suspense fallback={<div className="jt-chart-empty">Loading chart…</div>}><InsightChart kind={kind} points={points} basis={basis} label={title}/></Suspense>:<div className="jt-chart-empty">No closed records in this selection.</div>}
+    {points.length?<Suspense fallback={<div className="jt-chart-empty">Loading chart…</div>}><InsightChart kind={kind} points={points} basis={basis} label={title}/></Suspense>:<div className="jt-chart-empty">{missingNet?'Net P/L requires recorded fees for all selected closes.':'No closed records in this selection.'}</div>}
     <small>{caption}</small>
   </section>;
 }
 
-export function JournalAnalysis({stats,trades,calendarStats,month,onMonth,day,onDay,range,limitMonths,managed,onOpen,onViewTrades}){
-  const basis=stats.missingFees?'gross':'net';
+export function JournalAnalysis({stats,trades,calendarStats,month,onMonth,day,onDay,range,limitMonths,managed,onOpen,onViewTrades,displayBasis}){
+  const basis=displayBasis==='auto'?(stats.missingFees?'gross':'net'):displayBasis;
+  const missingNet=basis==='net'&&stats.missingFees>0;
+  const score=useMemo(()=>journalScore(trades,stats),[trades,stats]);
   const firstExit=stats.series[0]?.date,lastExit=stats.series.at(-1)?.date;
-  const daily=useMemo(()=>stats.series.map(date=>({x:date.date,y:date[basis]})),[stats.series,basis]);
-  const drawdown=useMemo(()=>stats.exits.length?[{x:'Start',y:0},...journalDrawdown(stats.exits,basis)]:[],[stats.exits,basis]);
+  const daily=useMemo(()=>missingNet?[]:stats.series.map(date=>({x:date.date,y:date[basis]})),[stats.series,basis,missingNet]);
+  const drawdown=useMemo(()=>!missingNet&&stats.exits.length?[{x:'Start',y:0},...journalDrawdown(stats.exits,basis)]:[],[stats.exits,basis,missingNet]);
   const [entries,holds]=useMemo(()=>{
     const entries=[],holds=[];
+    if(missingNet)return [entries,holds];
     for(const trade of trades){
       if(!trade.exitAt)continue;
       const result=tradeResult(trade),stamp=localStamp(trade.entryAt),time=stamp.slice(11,16);
@@ -172,22 +223,23 @@ export function JournalAnalysis({stats,trades,calendarStats,month,onMonth,day,on
       holds.push({x:result.seconds,y:result[basis],name:`${contract} · held ${duration(result.seconds)}`});
     }
     return [entries,holds];
-  },[trades,basis]);
+  },[trades,basis,missingNet]);
   const basisLabel=`${basis==='net'?'Net':'Gross'} P/L · USD`;
   return <div className="jt-analysis">
+    <Suspense fallback={<div className="jt-panel jt-score">Loading DESK Score…</div>}><Score result={score}/></Suspense>
     <section className="jt-panel jt-curve"><header><h3>{managed?'Cumulative recorded option P/L':`Cumulative ${basis==='net'?'realized':'gross'} P/L`}</h3>
-      {stats.closed>0&&<strong className={'jt-total '+color(stats[basis])}>{signed(stats[basis])}</strong>}
+      {stats.closed>0&&!missingNet&&<strong className={'jt-total '+color(stats[basis])}>{signed(stats[basis])}</strong>}
     </header>
-      {stats.series.length?<Suspense fallback={<div className="jt-chart-empty">Loading chart…</div>}><Curve series={stats.exits} basis={basis}/></Suspense>:
+      {missingNet?<div className="jt-chart-empty">Net P/L requires recorded fees for all selected closes.</div>:stats.series.length?<Suspense fallback={<div className="jt-chart-empty">Loading chart…</div>}><Curve series={stats.exits} basis={basis}/></Suspense>:
         <div className="jt-chart-empty"><Notebook size={26}/><strong>No closed trades in this period</strong><span>Realized P/L appears when a trade has an exit.</span></div>}
       <small>{basis==='net'?'After recorded fees':'Before fees'} · USD · {managed&&firstExit?`exits ${firstExit}${lastExit!==firstExit?` – ${lastExit}`:''} (Skopje)`:'recorded exits'}</small>
     </section>
-    <InsightPanel title="Drawdown" kind="drawdown" points={drawdown} basis={basis} value={drawdown.length?drawdown.reduce((lowest,point)=>Math.min(lowest,point.y),0):undefined} caption={`${basisLabel} · from the highest cumulative result in this range`}/>
-    <InsightPanel title="Daily P/L" kind="daily" points={daily} basis={basis} caption={`${basisLabel} · Skopje exit dates`}/>
+    <InsightPanel missingNet={missingNet} title="Drawdown" kind="drawdown" points={drawdown} basis={basis} value={drawdown.length?drawdown.reduce((lowest,point)=>Math.min(lowest,point.y),0):undefined} caption={`${basisLabel} · from the highest cumulative result in this range`}/>
+    <InsightPanel missingNet={missingNet} title="Daily P/L" kind="daily" points={daily} basis={basis} caption={`${basisLabel} · Skopje exit dates`}/>
     <RecentJournalTrades trades={trades} basis={basis} onOpen={onOpen} onViewTrades={onViewTrades}/>
-    <JournalCalendar month={month} onMonth={onMonth} stats={calendarStats} selected={day} onSelect={onDay} range={range} limitMonths={limitMonths}/>
-    <InsightPanel title="P/L by entry time" kind="entry" points={entries} basis={basis} caption={`${basisLabel} · Skopje entry time`}/>
-    <InsightPanel title="P/L by holding time" kind="duration" points={holds} basis={basis} caption={`${basisLabel} · elapsed time from entry to exit`}/>
+    <JournalCalendar month={month} onMonth={onMonth} stats={calendarStats} selected={day} onSelect={onDay} range={range} limitMonths={limitMonths} basis={basis}/>
+    <InsightPanel missingNet={missingNet} title="P/L by entry time" kind="entry" points={entries} basis={basis} caption={`${basisLabel} · Skopje entry time`}/>
+    <InsightPanel missingNet={missingNet} title="P/L by holding time" kind="duration" points={holds} basis={basis} caption={`${basisLabel} · elapsed time from entry to exit`}/>
   </div>;
 }
 
@@ -206,7 +258,7 @@ export function JournalResults({trades,stats,hasTrades,onOpen,onAdd,addLabel,man
         <td data-label="Date"><time dateTime={t.exitAt||t.entryAt} title={(t.exitAt?'Exit':'Entry')+' · '+journalStamp(t.exitAt||t.entryAt)}>{clockDate(t.exitAt||t.entryAt)} {clockTime(t.exitAt||t.entryAt)}</time>{!t.exitAt&&<small>Open</small>}</td>
         <td data-label="Account" title={t.firm+' · '+t.account}>{t.account}</td>
         <td data-label="Contract"><button className="jt-contract" aria-label={t.symbol+' '+t.strike+' '+call} onClick={()=>onOpen(t,'chart')}>
-          <b>{t.symbol}</b><span>{call}</span><span>{expiryFormat.format(new Date(t.expiration+'T00:00:00Z'))}</span><span>{t.strike}</span>
+          <b>{t.symbol}</b><span>{call}</span><span>{shortDate.format(new Date(t.expiration+'T00:00:00Z'))}</span><span>{t.strike}</span>
         </button></td>
         <td data-label="Opening side"><span className={'jt-side '+(buy?'jt-buy':'jt-sell')} title={buy?'Buy to open':'Sell to open'}>{buy?'Buy':'Sell'}</span></td>
         <td data-label="Qty">{t.quantity}</td><td data-label="Entry">{premium.format(t.entryPrice)}</td>
