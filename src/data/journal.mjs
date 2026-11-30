@@ -118,8 +118,21 @@ export function journalStats(trades){
     days.set(date,day);
   }
   const series=[...days.values()].map(({fees:dayFees,...day})=>({...day,net:netAfterFees(day.gross,dayFees)}));
+  const winningDays=series.filter(day=>day.gross>0).length,losingDays=series.filter(day=>day.gross<0).length;
   return {closed:closed.length,open:trades.length-closed.length,gross,missingFees,
+    winningDays,losingDays,flatDays:series.length-winningDays-losingDays,dayWinRate:series.length?winningDays/series.length*100:null,
+    averageWin:wins.length?winning/wins.length:null,averageLoss:losses.length?-losing/losses.length:null,
     fees:closed.length&&fees!==null?roundMoney(fees):null,net:exits.at(-1)?.cumulativeNet??null,wins:wins.length,losses:losses.length,breakeven:closed.length-wins.length-losses.length,winRate:closed.length?wins.length/closed.length*100:null,profitFactor:losing>0?winning/losing:null,averageHold:closed.length?results.reduce((s,r)=>s+r.seconds,0)/closed.length:null,series,exits};
+}
+export function journalDrawdown(exits,basis){
+  const field=basis==='net'?'cumulativeNet':'cumulative';
+  let peak=0;
+  return exits.map(point=>{
+    const value=point[field];
+    if(value===null)return {x:point.at,y:null};
+    peak=Math.max(peak,value);
+    return {x:point.at,y:roundMoney(value-peak)};
+  });
 }
 const premiumFormat=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:4});
 export const optionPremium=value=>value==null?'—':premiumFormat.format(value);

@@ -26,6 +26,7 @@ try{
   const {token,...config}=FLEX_CONFIG;
   auth.db.prepare('UPDATE ibkr_journal SET config=?,fills=?,revision=1,result=?').run(JSON.stringify(config),JSON.stringify(fills),JSON.stringify({state:'attention',executionCount:4,tradeCount:2,lastSuccess:'2026-11-24T16:00:00.000Z',lifecycleReview:[{contractId:'987654',symbol:'SPY',events:['Expiration']}]}));auth.close();await runtime.start();
   const page=await browser.newPage({viewport:{width:1488,height:1000}});page.on('pageerror',e=>errors.push(e.message));await mockMarket(page);await mockBriefing(page);
+  await page.addInitScript(()=>localStorage.setItem('trading-desk.appearance','dark'));
   await page.clock.setFixedTime(new Date('2026-11-30T12:00:00Z'));
   await page.route('**/api/market/trade-history?*',r=>r.fulfill({json:{status:'unavailable',message:'No historical chart in this connection test.'}}));
   await page.goto(runtime.url+'/#journal');await expect(page.getByRole('heading',{name:'Vanquish journal',exact:true})).toBeVisible();await page.getByLabel('Journal period').selectOption('all');await expect(page.locator('.journal-trades tbody tr')).toHaveCount(3);
@@ -57,6 +58,18 @@ try{
   await expect(page.locator('.jt-results header')).toContainText('IBKR journal · USD');
   await expect(page.locator('.journal-stats').getByText('+$138.5',{exact:true})).toBeVisible();
   await expect(page.locator('.journal-stats').getByText('-$0.5',{exact:true})).toBeVisible();
+  await expect(page.getByText('Day win rate · gross',{exact:true})).toBeVisible();
+  for(const title of ['Drawdown','Daily P/L','P/L by entry time','P/L by holding time']){
+    const chart=page.getByRole('img',{name:new RegExp('^'+title.replace('/','\\/')+' in USD, net basis')});
+    await expect(chart.locator('canvas')).toBeVisible();
+  }
+  const activity=page.getByRole('region',{name:'Journal activity'});
+  await expect(activity).toContainText('QQQ');
+  await activity.getByRole('button',{name:'Open records'}).click();await expect(activity).toContainText('No open records in this selection.');
+  await activity.getByRole('button',{name:'Recent trades'}).click();
+  await activity.getByRole('button',{name:'View trade list'}).click();await expect(page.getByRole('region',{name:'Trade list'})).toBeFocused();
+  await page.locator('.jt-analysis').screenshot({path:dir+'/performance-dashboard.png'});
+  mark('The filtered journal renders performance charts and the activity panel opens the existing trade list');
   await page.getByText('Lifecycle review · 1 contract',{exact:true}).click();await expect(page.getByText('SPY · Conid 987654 · Expiration',{exact:true})).toBeVisible();
   await page.locator('.journal-trades tbody tr').getByRole('button',{name:'Notes',exact:true}).click();const dialog=page.getByRole('dialog');await expect(dialog.getByRole('button',{name:'Edit execution details'})).toHaveCount(0);await dialog.getByLabel('Review notes').fill('IBKR-specific journal note');await dialog.getByRole('button',{name:'Save trade',exact:true}).click();await expect(dialog).toHaveCount(0);await expect(page.getByText('IBKR notes saved.',{exact:true})).toBeVisible();
   await page.reload();await page.getByLabel('Journal period').selectOption('ytd');await page.locator('.journal-trades tbody tr').getByRole('button',{name:'Notes',exact:true}).click();await expect(page.getByLabel('Review notes')).toHaveValue('IBKR-specific journal note');await page.getByRole('button',{name:'Close trade dialog'}).click();

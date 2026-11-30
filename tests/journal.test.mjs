@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync,mkdirSync,writeFileSync,symlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createServer} from 'node:http';
-import {emptyJournal,validateTrade,validateJournal,localToInstant,localStamp,journalDay,journalPeriodRange,journalDateInRange,parseJournalImport,planJournalImport,tradeResult,journalStats} from '../src/data/journal.mjs';
+import {emptyJournal,validateTrade,validateJournal,localToInstant,localStamp,journalDay,journalPeriodRange,journalDateInRange,parseJournalImport,planJournalImport,tradeResult,journalStats,journalDrawdown} from '../src/data/journal.mjs';
 import {initialWorkspace,openWorkspaceStore} from '../server/workspace.mjs';
 import {journalDraftsMiddleware} from '../server/journal-drafts.mjs';
 import {fixture,screenshotFixtures} from './fixtures/journal.mjs';
@@ -42,6 +42,20 @@ test('allocated sub-cent fees reconcile net totals, daily totals and the cumulat
  assert.equal(bothDays.net,161.99);
  assert.deepEqual(bothDays.series.map(d=>[d.net,d.cumulativeNet]),[[107.97,107.97],[54.02,161.99]]);
  assert.equal(bothDays.exits.at(-1).cumulativeNet,bothDays.net);
+});
+test('journal performance uses gross outcomes by trade and active day, and measures drawdown from the prior high',()=>{
+ const first=fixture({id:'gain',fees:4});
+ const loss=fixture({id:'loss',fees:2,entryPrice:2.96,exitPrice:2.42,exitAt:'2026-10-26T23:30:00Z'});
+ const flat=fixture({id:'flat',fees:1,exitPrice:2.42,exitAt:'2026-10-27T23:30:00Z',expiration:'2026-10-28'});
+ const open=fixture({id:'open',exitPrice:null,exitAt:null});
+ const stats=journalStats([flat,open,loss,first]);
+ assert.deepEqual([stats.winningDays,stats.losingDays,stats.flatDays],[1,1,1]);
+ assert.ok(Math.abs(stats.dayWinRate-100/3)<1e-10);
+ assert.deepEqual([stats.averageWin,stats.averageLoss],[54,-54]);
+ assert.deepEqual(journalDrawdown(stats.exits,'gross').map(p=>p.y),[0,-54,-54]);
+ assert.deepEqual(journalDrawdown(stats.exits,'net').map(p=>p.y),[0,-56,-57]);
+ assert.deepEqual(journalDrawdown(journalStats([loss]).exits,'net').map(p=>p.y),[-56]);
+ assert.equal(journalStats([open]).dayWinRate,null);
 });
 test('Skopje conversion follows DST, preserves seconds and rejects nonexistent or ambiguous wall times',()=>{
  assert.equal(localToInstant('2026-10-26T16:19:54'),'2026-10-26T15:19:54.000Z');assert.equal(localToInstant('2026-10-23T16:19:54'),'2026-10-23T14:19:54.000Z');assert.equal(localStamp('2026-10-26T23:30:00Z'),'2026-10-27T00:30:00');assert.throws(()=>localToInstant('2026-03-29T02:30'));assert.throws(()=>localToInstant('2026-10-25T02:30'));assert.throws(()=>localToInstant('2026-02-30T12:00'));

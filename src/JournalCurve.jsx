@@ -25,7 +25,7 @@ export default function JournalCurve({series,basis}){
         axisLine:{lineStyle:{color:palette.chartAxis}},axisTick:{show:false},splitLine:{...gridLine,show:true},
         axisLabel:{color:palette.muted,hideOverlap:true,formatter:axisLabel}},
       yAxis:{type:'value',splitLine:gridLine,axisLabel:{color:palette.muted,formatter:v=>Math.abs(v)>=1000?(v/1000)+'k':String(v)}},
-      series:[{type:'line',step:'end',data:[0,...series.map(d=>d[field])],showSymbol:true,symbol:'emptyCircle',
+      series:[{type:'line',step:'end',data:[0,...series.map(d=>d[field])],showSymbol:series.length<80,symbol:'emptyCircle',
         symbolSize:5,lineStyle:{width:2,color:palette.primary},itemStyle:{color:palette.primary},areaStyle:{color:palette.primary,opacity:.13}}]
     });
     const resize=new ResizeObserver(()=>chart.resize());

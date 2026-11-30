@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {journalBroker} from './data/journal-brokers.mjs';
 import {PageHeader} from './PageHeader';
 import {JournalTrades} from './TradeJournal';
@@ -8,9 +8,13 @@ import {useDisplayTime} from './DisplayTime';
 export default function IbkrJournal({workspace,nav,tradeId,onClearTrade}){
   const [data,setData]=useState(null),[error,setError]=useState(''),[saving,setSaving]=useState(false),[connection,setConnection]=useState(false);
   const {journalStamp,zoneLabel}=useDisplayTime(),busy=useRef(false);
-  useEffect(()=>{let alive=true;const poll=()=>{if(busy.current)return;ibkrRequest('/api/journal/ibkr').then(value=>{if(alive&&!busy.current)setData(old=>old?.revision>value.revision?old:value);}).catch(e=>{if(alive)setError(e.message);});};poll();const timer=setInterval(poll,5000);return()=>{alive=false;clearInterval(timer);};},[]);
-  const legacy=(workspace.data.journal?.trades||[]).filter(t=>journalBroker(t)==='ibkr');
-  const combined=data?{version:1,trades:[...data.journal.trades,...legacy]}:null;
+  useEffect(()=>{let alive=true;const poll=()=>{if(busy.current)return;ibkrRequest('/api/journal/ibkr').then(value=>{if(alive&&!busy.current)setData(old=>{
+    if(old?.revision>value.revision)return old;
+    return old?.revision===value.revision?{...value,journal:old.journal}:value;
+  });}).catch(e=>{if(alive)setError(e.message);});};poll();const timer=setInterval(poll,5000);return()=>{alive=false;clearInterval(timer);};},[]);
+  const savedTrades=workspace.data.journal?.trades,syncedTrades=data?.journal.trades;
+  const legacy=useMemo(()=>(savedTrades||[]).filter(t=>journalBroker(t)==='ibkr'),[savedTrades]);
+  const combined=useMemo(()=>syncedTrades?{version:1,trades:[...syncedTrades,...legacy]}:null,[syncedTrades,legacy]);
   async function update(change){
     busy.current=true;setSaving(true);setError('');
     try{

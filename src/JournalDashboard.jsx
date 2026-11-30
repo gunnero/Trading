@@ -1,9 +1,10 @@
-import {lazy,Suspense,useState} from 'react';
-import {ArrowDown,ArrowUp,CalendarBlank,CaretLeft,CaretRight,CaretUpDown,Clock,FileText,MagnifyingGlass,Notebook,Play,Plus,Stack,Tag,X} from '@phosphor-icons/react';
+import {lazy,Suspense,useMemo,useState} from 'react';
+import {ArrowDown,ArrowDownRight,ArrowUp,CalendarBlank,CaretLeft,CaretRight,CaretUpDown,Clock,FileText,MagnifyingGlass,Notebook,Play,Plus,Stack,Tag,X} from '@phosphor-icons/react';
 import {useDisplayTime} from './DisplayTime';
-import {duration,journalDay,journalDateInRange,JOURNAL_PERIOD_OPTIONS,money,tradeResult} from './data/journal.mjs';
+import {duration,journalDay,journalDateInRange,JOURNAL_PERIOD_OPTIONS,journalDrawdown,localStamp,money,tradeResult} from './data/journal.mjs';
 
 const Curve=lazy(()=>import('./JournalCurve'));
+const InsightChart=lazy(()=>import('./JournalInsightChart'));
 const monthFormat=new Intl.DateTimeFormat('en-US',{month:'long',year:'numeric',timeZone:'UTC'});
 const expiryFormat=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
 const rangeFormat=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
@@ -12,6 +13,7 @@ const premium=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',max
 const color=value=>value>0?'green':value<0?'red':'';
 const amount=value=>value==null?'—':dollars.format(value);
 const signed=value=>value>0?'+'+amount(value):amount(value);
+const percent=value=>value===null?'—':value.toFixed(1)+'%';
 const monthDate=month=>new Date(month+'-01T00:00:00Z');
 function moveMonth(month,delta){
   const date=monthDate(month);
@@ -74,14 +76,25 @@ export function JournalFilters({trades,accounts,accountKey,month,period,today,ra
   </div>;
 }
 
+function OutcomeBar({win,flat,loss}){
+  const outcomes=[['Won',win,'win'],['Flat',flat,'flat'],['Lost',loss,'loss']];
+  return <div className="jt-outcomes">
+    <div className="jt-outcome-bar" aria-hidden="true">{outcomes.filter(([,count])=>count>0).map(([label,count,tone])=><span key={label} className={tone} style={{flexGrow:count}}/>)}</div>
+    <small>{outcomes.map(([label,count,tone])=><span key={label} className={tone}>{label} {count}</span>)}</small>
+  </div>;
+}
+
 export function JournalSummary({stats,managed}){
   const missing=stats.missingFees;
+  const ratio=stats.averageWin!==null&&stats.averageLoss!==null?stats.averageWin/Math.abs(stats.averageLoss):null;
   return <>
-    <dl className="jt-metrics journal-stats">{[
-      [managed?'Closed records':'Closed trades',stats.closed],['Gross P/L',stats.closed?signed(stats.gross):'—',color(stats.gross)],
-      ['Fees',amount(stats.fees)],[managed?'Recorded net P/L':'Net P/L',signed(stats.net),color(stats.net)],
-      ['Win rate · gross',stats.winRate===null?'—':stats.winRate.toFixed(1)+'%']
-    ].map(([label,value,tone])=><div key={label}><dt>{label}</dt><dd className={tone}>{value}</dd></div>)}</dl>
+    <dl className="jt-metrics journal-stats">
+      <div className="jt-metric-lead"><dt>{managed?'Recorded net P/L':'Net P/L'}</dt><dd className={color(stats.net)}>{signed(stats.net)}</dd><dd className="jt-metric-detail"><span>Gross <b className={color(stats.gross)}>{stats.closed?signed(stats.gross):'—'}</b></span><span>Fees <b>{amount(stats.fees)}</b></span></dd></div>
+      <div><dt>Trade win rate · gross</dt><dd>{percent(stats.winRate)}</dd><dd className="jt-metric-detail"><OutcomeBar win={stats.wins} flat={stats.breakeven} loss={stats.losses}/></dd></div>
+      <div><dt>Profit factor · gross</dt><dd>{stats.profitFactor?.toFixed(2)??'—'}</dd><dd className="jt-metric-detail">{stats.closed} {managed?'closed records':'closed trades'}</dd></div>
+      <div><dt>Day win rate · gross</dt><dd>{percent(stats.dayWinRate)}</dd><dd className="jt-metric-detail"><OutcomeBar win={stats.winningDays} flat={stats.flatDays} loss={stats.losingDays}/></dd></div>
+      <div><dt>Average win / loss · gross</dt><dd>{ratio?.toFixed(2)??'—'}</dd><dd className="jt-metric-detail"><b className="green">{signed(stats.averageWin)}</b><b className="red">{signed(stats.averageLoss)}</b></dd></div>
+    </dl>
     {missing>0&&<p className="jt-fee-note">Net P/L unavailable · fees missing on {missing} closed {missing===1?'trade':'trades'}.</p>}
   </>;
 }
@@ -95,7 +108,7 @@ function JournalCalendar({month,onMonth,stats,selected,onSelect,range,limitMonth
   const cells=Math.ceil((offset+last)/7)*7,byDate=new Map(stats.series.map(d=>[d.date,d]));
   const basis=stats.missingFees?'gross':'net';
   return <section className="jt-panel jt-calendar">
-    <header><h3>{monthFormat.format(first)} P/L calendar</h3><div>
+    <header><div className="jt-calendar-title"><h3>{monthFormat.format(first)} P/L calendar</h3>{stats.closed>0&&<small>{signed(stats[basis])} · {stats.series.length} active {stats.series.length===1?'day':'days'}</small>}</div><div>
       <button className="icon-button" aria-label="Previous journal month" disabled={month==='0000-01'||limitMonths&&!!range.from&&previous<range.from.slice(0,7)} onClick={()=>onMonth(previous)}><CaretLeft/></button>
       <button className="icon-button" aria-label="Next journal month" disabled={month==='9999-12'||limitMonths&&!!range.to&&next>range.to.slice(0,7)} onClick={()=>onMonth(next)}><CaretRight/></button>
     </div></header>
@@ -105,18 +118,62 @@ function JournalCalendar({month,onMonth,stats,selected,onSelect,range,limitMonth
         if(n<1||n>last)return <span key={i} className="jt-pad" aria-hidden="true"/>;
         const date=month+'-'+String(n).padStart(2,'0'),day=byDate.get(date),value=day?.[basis];
         const inRange=journalDateInRange(date,range);
-        return <button key={i} aria-pressed={selected===date} disabled={!inRange} onClick={()=>onSelect(selected===date?'':date)}
+        return <button key={i} className={day?`jt-session-day ${color(value)}`:undefined} aria-pressed={selected===date} disabled={!inRange} onClick={()=>onSelect(selected===date?'':date)}
           aria-label={date+', '+(day?money(value)+' '+basis+', '+day.count+' trades':inRange?'no closed trades':'outside selected range')}>
           <span>{n}</span><strong className={color(value)}>{value==null?'–':signed(value)}</strong>
+          {day&&<small>{day.count} {day.count===1?'close':'closes'}</small>}
         </button>;
       })}
     </div><small>{basis==='net'?'Net':'Gross'} P/L · Skopje exit date</small>
   </section>;
 }
 
-export function JournalAnalysis({stats,calendarStats,month,onMonth,day,onDay,range,limitMonths,managed}){
+function RecentJournalTrades({trades,basis,onOpen,onViewTrades}){
+  const [view,setView]=useState('closed');
+  const {clockDate,clockTime}=useDisplayTime();
+  const closed=view==='closed';
+  const rows=useMemo(()=>trades.filter(t=>Boolean(t.exitAt)===closed).sort((a,b)=>(b.exitAt||b.entryAt).localeCompare(a.exitAt||a.entryAt)).slice(0,5),[trades,closed]);
+  return <section className="jt-panel jt-activity" aria-label="Journal activity">
+    <header><div className="jt-activity-tabs" role="group" aria-label="Trade activity">
+      <button type="button" aria-pressed={closed} onClick={()=>setView('closed')}>Recent trades</button>
+      <button type="button" aria-pressed={!closed} onClick={()=>setView('open')}>Open records</button>
+    </div></header>
+    {rows.length?<ul>{rows.map(t=>{
+      const stamp=t.exitAt||t.entryAt,amount=t.exitAt?tradeResult(t)[basis]:t.entryPrice;
+      return <li key={t.id}><button type="button" onClick={()=>onOpen(t,'details')}>
+        <span><b>{t.symbol}</b> {t.strike} {t.optionType==='CALL'?'Call':'Put'}<small>{t.position==='short'?'Short':'Long'} · {t.quantity} {t.quantity===1?'contract':'contracts'}</small></span>
+        <span className="jt-activity-value"><strong className={closed?color(amount):''}>{closed?signed(amount):premium.format(t.entryPrice)}</strong><small>{clockDate(stamp)} {clockTime(stamp)}</small></span>
+      </button></li>;
+    })}</ul>:<p className="jt-chart-empty">{closed?'No closed records in this selection.':'No open records in this selection.'}</p>}
+    <footer><small>{closed?`${basis==='net'?'Net':'Gross'} P/L · USD`:'Entry premium · USD'}</small><button type="button" className="text-button" onClick={onViewTrades}>View trade list <ArrowDownRight size={13}/></button></footer>
+  </section>;
+}
+
+function InsightPanel({title,kind,points,basis,caption,value}){
+  return <section className={`jt-panel jt-insight jt-${kind}`}>
+    <header><h3>{title}</h3>{value!==undefined&&<strong className={'jt-total '+color(value)}>{signed(value)}</strong>}</header>
+    {points.length?<Suspense fallback={<div className="jt-chart-empty">Loading chart…</div>}><InsightChart kind={kind} points={points} basis={basis} label={title}/></Suspense>:<div className="jt-chart-empty">No closed records in this selection.</div>}
+    <small>{caption}</small>
+  </section>;
+}
+
+export function JournalAnalysis({stats,trades,calendarStats,month,onMonth,day,onDay,range,limitMonths,managed,onOpen,onViewTrades}){
   const basis=stats.missingFees?'gross':'net';
   const firstExit=stats.series[0]?.date,lastExit=stats.series.at(-1)?.date;
+  const daily=useMemo(()=>stats.series.map(date=>({x:date.date,y:date[basis]})),[stats.series,basis]);
+  const drawdown=useMemo(()=>stats.exits.length?[{x:'Start',y:0},...journalDrawdown(stats.exits,basis)]:[],[stats.exits,basis]);
+  const [entries,holds]=useMemo(()=>{
+    const entries=[],holds=[];
+    for(const trade of trades){
+      if(!trade.exitAt)continue;
+      const result=tradeResult(trade),stamp=localStamp(trade.entryAt),time=stamp.slice(11,16);
+      const contract=`${trade.symbol} ${trade.strike} ${trade.optionType==='CALL'?'Call':'Put'}`;
+      entries.push({x:Number(time.slice(0,2))*60+Number(time.slice(3)),y:result[basis],name:`${contract} · ${stamp.replace('T',' ')} Skopje`});
+      holds.push({x:result.seconds,y:result[basis],name:`${contract} · held ${duration(result.seconds)}`});
+    }
+    return [entries,holds];
+  },[trades,basis]);
+  const basisLabel=`${basis==='net'?'Net':'Gross'} P/L · USD`;
   return <div className="jt-analysis">
     <section className="jt-panel jt-curve"><header><h3>{managed?'Cumulative recorded option P/L':`Cumulative ${basis==='net'?'realized':'gross'} P/L`}</h3>
       {stats.closed>0&&<strong className={'jt-total '+color(stats[basis])}>{signed(stats[basis])}</strong>}
@@ -125,15 +182,20 @@ export function JournalAnalysis({stats,calendarStats,month,onMonth,day,onDay,ran
         <div className="jt-chart-empty"><Notebook size={26}/><strong>No closed trades in this period</strong><span>Realized P/L appears when a trade has an exit.</span></div>}
       <small>{basis==='net'?'After recorded fees':'Before fees'} · USD · {managed&&firstExit?`exits ${firstExit}${lastExit!==firstExit?` – ${lastExit}`:''} (Skopje)`:'recorded exits'}</small>
     </section>
+    <InsightPanel title="Drawdown" kind="drawdown" points={drawdown} basis={basis} value={drawdown.length?drawdown.reduce((lowest,point)=>Math.min(lowest,point.y),0):undefined} caption={`${basisLabel} · from the highest cumulative result in this range`}/>
+    <InsightPanel title="Daily P/L" kind="daily" points={daily} basis={basis} caption={`${basisLabel} · Skopje exit dates`}/>
+    <RecentJournalTrades trades={trades} basis={basis} onOpen={onOpen} onViewTrades={onViewTrades}/>
     <JournalCalendar month={month} onMonth={onMonth} stats={calendarStats} selected={day} onSelect={onDay} range={range} limitMonths={limitMonths}/>
+    <InsightPanel title="P/L by entry time" kind="entry" points={entries} basis={basis} caption={`${basisLabel} · Skopje entry time`}/>
+    <InsightPanel title="P/L by holding time" kind="duration" points={holds} basis={basis} caption={`${basisLabel} · elapsed time from entry to exit`}/>
   </div>;
 }
 
-export function JournalResults({trades,stats,hasTrades,onOpen,onAdd,addLabel,managed}){
+export function JournalResults({trades,stats,hasTrades,onOpen,onAdd,addLabel,managed,resultsRef}){
   const {zoneLabel,formatLabel,journalStamp,clockDate,clockTime}=useDisplayTime(),[ascending,setAscending]=useState(false);
   const rows=[...trades].sort((a,b)=>(ascending?1:-1)*(a.exitAt||a.entryAt).localeCompare(b.exitAt||b.entryAt));
   const sortButton=<button onClick={()=>setAscending(!ascending)}>Date {ascending?<ArrowUp/>:<ArrowDown/>}</button>;
-  return <section className="jt-results journal-trades"><header><h2>Trades</h2>
+  return <section className="jt-results journal-trades" ref={resultsRef} tabIndex={-1} aria-label="Trade list"><header><h2>Trades</h2>
     {rows.length>1&&<span className="jt-mobile-sort">{sortButton}</span>}<small>{managed?'IBKR journal':'Manual journal'} · USD · {zoneLabel} / {formatLabel}</small></header>
     {rows.length?<div className="jt-table-wrap"><table><thead><tr>
       <th aria-sort={ascending?'ascending':'descending'}>{sortButton}</th>

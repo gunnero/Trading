@@ -104,6 +104,7 @@ export function JournalTrades({workspace,tradeId,onClearTrade,nav,missing,manage
   const [month,setMonth]=useState(today.slice(0,7)),[period,setPeriod]=useState(month),[customRange,setCustomRange]=useState(null);
   const trades=workspace.data.journal?.trades||[],[account,setAccount]=useState(''),[query,setQuery]=useState(''),[day,setDay]=useState(''),[editor,setEditor]=useState(null),[importing,setImporting]=useState(null),[drafts,setDrafts]=useState([]),[draftError,setDraftError]=useState(''),[notice,setNotice]=useState(''),[removed,setRemoved]=useState(null);
   const range=journalPeriodRange(period,today,customRange);
+  const resultsRef=useRef(null);
   useEffect(()=>{const trade=tradeId?trades.find(t=>t.id===tradeId):null;setEditor(trade?{trade}:null);},[tradeId]);
   const closeEditor=()=>{setEditor(null);if(tradeId)onClearTrade();};
   useEffect(()=>{if(managed)return;const controller=new AbortController();apiFetch('/api/journal/drafts',{signal:controller.signal}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.message);if(!controller.signal.aborted){setDrafts(d.drafts);setDraftError(d.message||'');}}).catch(e=>{if(!controller.signal.aborted)setDraftError(e.message);});return()=>controller.abort();},[]);
@@ -129,6 +130,11 @@ export function JournalTrades({workspace,tradeId,onClearTrade,nav,missing,manage
     if(period===month)selectPeriod(value);
     else{setMonth(value);setDay('');}
   }
+  const openTrade=(trade,view)=>setEditor({trade,view});
+  function viewTrades(){
+    resultsRef.current?.focus({preventScroll:true});
+    resultsRef.current?.scrollIntoView({block:'start'});
+  }
   function update(change){return workspace.update(current=>({...current,journal:validateJournal(change(current.journal||emptyJournal()))}));}
   async function save(trade){if(!managed&&journalBroker(trade)!=='trades')throw Error('Use the matching broker journal for this trade.');if(managed&&JSON.stringify(trades.find(t=>t.id===trade.id))!==JSON.stringify(editor.trade))throw Error('This IBKR trade changed during review. Copy your notes, then reopen it before saving.');await update(j=>({...j,trades:editor?.trade?j.trades.map(t=>t.id===trade.id?trade:t):[...j.trades,trade]}));closeEditor();setNotice(managed?'IBKR notes saved.':'Trade updated. Changes save to your workspace.');}
   function importRows(rows){if(rows.some(t=>journalBroker(t)!=='trades'))throw Error('Import Vanquish trades here. IBKR and Trading 212 have separate journals.');let n=0;update(j=>{const plan=planJournalImport(j.trades,rows);n=plan.added.length;return {...j,trades:[...j.trades,...plan.added]};});setImporting(null);setNotice(`${n} trades added. Changes save to your workspace.`);if(rows.length)selectPeriod(journalDay(rows[0].exitAt||rows[0].entryAt).slice(0,7));}
@@ -150,9 +156,9 @@ export function JournalTrades({workspace,tradeId,onClearTrade,nav,missing,manage
       onPeriod={selectPeriod} account={account} onAccount={setAccount}
       symbol={symbol} onSymbol={setSymbol} query={query} onQuery={setQuery} day={day} onClearDay={()=>setDay('')}/>
     <JournalSummary stats={stats} managed={managed}/>
-    <JournalAnalysis stats={stats} calendarStats={calendarStats} month={month} onMonth={moveCalendar} day={day} managed={managed}
-      onDay={setDay} range={range} limitMonths={period!==month}/>
-    <JournalResults trades={filtered} stats={stats} hasTrades={!!trades.length} managed={managed} onOpen={(trade,view)=>setEditor({trade,view})}
+    <JournalAnalysis stats={stats} trades={filtered} calendarStats={calendarStats} month={month} onMonth={moveCalendar} day={day} managed={managed}
+      onDay={setDay} range={range} limitMonths={period!==month} onOpen={openTrade} onViewTrades={viewTrades}/>
+    <JournalResults trades={filtered} stats={stats} hasTrades={!!trades.length} managed={managed} onOpen={openTrade} resultsRef={resultsRef}
       addLabel={managed?'Connection settings':undefined} onAdd={()=>managed?onConnect?.():setEditor({trade:null})}/>
     {editor&&<TradeEditor managed={managed} key={editor.trade?.id??'new'} trade={editor.trade} initialView={editor.view} workspace={workspace.data} workspaceStatus={workspace.status} accounts={[...new Set(trades.map(t=>t.account))]} onSave={save} onClose={closeEditor} onDelete={remove}/>}
     {importing&&<ImportTrades prepared={importing.prepared} existing={trades} onImport={importRows} onClose={()=>setImporting(null)}/>}
