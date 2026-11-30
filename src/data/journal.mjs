@@ -1,4 +1,5 @@
 export const JOURNAL_ZONE='Europe/Skopje';
+export const MAX_JOURNAL_FEES=1_000_000;
 export const REVIEW_ITEMS=[['break','Closed 2m candle beyond the full zone'],['retest','Separate retest held the broken zone'],['ema','9 / 21 EMA aligned with the direction'],['vwap','Price on the correct side of session VWAP']];
 export const JOURNAL_TAGS=['Followed plan','Chased entry','Early entry','Early exit','Late exit','Oversized','News event'];
 export const emptyJournal=()=>({version:1,trades:[]});
@@ -33,7 +34,8 @@ export function validateTrade(value){
   // Expiration is the exchange calendar date, not the user's local display date.
   const exchangeDay=stamp=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(stamp));
   if(exchangeDay(entryAt)>value.expiration||exitAt&&exchangeDay(exitAt)>value.expiration)fail('An execution cannot be after the option expiration date.');
-  const fees=optionalNumber(value.fees,'total fees',0,1000000),risk=optionalNumber(value.risk,'initial risk',0.01,10000000),reportedPnl=optionalNumber(value.reportedPnl,'reported P/L',-100000000,100000000);
+  const minimumFees=firm.toUpperCase()==='IBKR'&&value.source==='import'?-MAX_JOURNAL_FEES:0;
+  const fees=optionalNumber(value.fees,'total fees',minimumFees,MAX_JOURNAL_FEES),risk=optionalNumber(value.risk,'initial risk',0.01,10000000),reportedPnl=optionalNumber(value.reportedPnl,'reported P/L',-100000000,100000000);
   const review={};for(const [key] of REVIEW_ITEMS){const v=value.review?.[key]??null;if(v!==null&&typeof v!=='boolean')fail('Invalid strategy review.');review[key]=v;}
   if(!['manual','screenshot','import'].includes(value.source))fail('Invalid trade source.');
   if(!Array.isArray(value.tags)||value.tags.length>10)fail('Invalid trade tags.');

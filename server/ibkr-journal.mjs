@@ -1,8 +1,14 @@
 import {FLEX_BASE,FLEX_MAX_BYTES,flexXml,flexError,parseFlexReport,mergeFills,matchFills} from './ibkr-flex.mjs';
 import {validateTrade} from '../src/data/journal.mjs';
 
-const PURPOSE='ibkr-journal-flex',INTERVAL=15*60000;
+const PURPOSE='ibkr-journal-flex',INTERVAL=15*60000,FIRST_RETRY=60_000;
 const fail=(status,message)=>Object.assign(new Error(message),{status});
+function nextRetry(r,result){
+  const lastAttempt=Date.parse(result.lastAttempt);
+  // Older failed first connections saved the full automatic sync interval.
+  if(!r.credential&&result.state==='error'&&!result.lastSuccess&&Number.isFinite(lastAttempt))return Math.min(r.next_at,lastAttempt+FIRST_RETRY);
+  return r.next_at;
+}
 function mergeLifecycleReview(records){
   const byContract=new Map();
   for(const record of records){
@@ -18,7 +24,7 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
     INSERT OR IGNORE INTO ibkr_journal VALUES(1,NULL,NULL,'{}','[]','{}',0,0);`);
   let pending=null,closed=false;
   const row=()=>db.prepare('SELECT * FROM ibkr_journal WHERE id=1').get();
-  function status(r=row()){const result=JSON.parse(r.result);return {configured:!!r.credential,config:r.config?JSON.parse(r.config):null,syncing:!!pending,revision:r.revision,nextAt:r.next_at?new Date(r.next_at).toISOString():null,...result};}
+  function status(r=row()){const result=JSON.parse(r.result),retryAt=nextRetry(r,result);return {configured:!!r.credential,config:r.config?JSON.parse(r.config):null,syncing:!!pending,revision:r.revision,nextAt:retryAt?new Date(retryAt).toISOString():null,...result};}
   function read(){const r=row(),state=status(r);return {...state,...matchFills(JSON.parse(r.fills),JSON.parse(r.notes),state.lifecycleReview)};}
   async function request(action,token,query){
     const url=new URL(action,FLEX_BASE);url.search=new URLSearchParams({t:token,q:query,v:'3'}).toString();
@@ -92,12 +98,13 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
   function start(input){
     if(closed)throw fail(503,'Journal is shutting down.');
     if(pending)throw fail(409,'An IBKR sync is already running.');
-    const r=row();
-    if(r.next_at>now())throw fail(429,'Please wait until the next sync time before retrying IBKR.');
+    const r=row(),previous=JSON.parse(r.result),startedAt=now();
+    if(nextRetry(r,previous)>startedAt)throw fail(429,'Please wait until the next sync time before retrying IBKR.');
     const config=input?validateConfig(input):r.config&&JSON.parse(r.config);
     if(!config||!input&&!r.credential)throw flexError('Connect IBKR first.');
     const token=input?input.token:account.decrypt(r.credential,PURPOSE);
-    db.prepare('UPDATE ibkr_journal SET next_at=? WHERE id=1').run(now()+INTERVAL);
+    const retryInterval=r.credential?INTERVAL:FIRST_RETRY;
+    db.prepare('UPDATE ibkr_journal SET result=?,next_at=? WHERE id=1').run(JSON.stringify({...previous,lastAttempt:new Date(startedAt).toISOString()}),startedAt+retryInterval);
     const task=(async()=>{
       try{
         const activity=await report(token,config,'activity');
@@ -114,8 +121,8 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
         db.prepare('UPDATE ibkr_journal SET credential=?,config=?,fills=?,result=?,revision=revision+1,next_at=? WHERE id=1').run(account.encrypt(token,PURPOSE),JSON.stringify(config),JSON.stringify(fills),JSON.stringify(result),now()+INTERVAL);
       }catch(error){
         if(closed)return;
-        const previous=JSON.parse(row().result);
-        db.prepare('UPDATE ibkr_journal SET result=?,next_at=? WHERE id=1').run(JSON.stringify({...previous,state:'error',lastAttempt:new Date(now()).toISOString(),message:error.status?error.message:'The report could not be safely reconciled. Check the execution fields; saved trades are unchanged.'}),now()+INTERVAL);
+        const failedAt=now();
+        db.prepare('UPDATE ibkr_journal SET result=?,next_at=? WHERE id=1').run(JSON.stringify({...previous,state:'error',lastAttempt:new Date(failedAt).toISOString(),message:error.status?error.message:'The report could not be safely reconciled. Check the execution fields; saved trades are unchanged.'}),failedAt+retryInterval);
       }
     })();
     pending=task;void task.finally(()=>{if(pending===task)pending=null;});

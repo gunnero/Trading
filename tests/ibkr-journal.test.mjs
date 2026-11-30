@@ -7,7 +7,7 @@ import {createServer} from 'node:http';
 import {openAuthStore,authMiddleware,authConfig} from '../server/auth.mjs';
 import {createIbkrJournal} from '../server/ibkr-journal.mjs';
 import {FLEX_BASE,flexInstant,flexXml,parseFlexReport,mergeFills,matchFills} from '../server/ibkr-flex.mjs';
-import {validateJournal,tradeResult} from '../src/data/journal.mjs';
+import {validateJournal,validateTrade,tradeResult,journalStats} from '../src/data/journal.mjs';
 import {execution,report,accepted,FLEX_TOKEN,FLEX_CONFIG} from './fixtures/ibkr-flex.mjs';
 
 const parse=(rows,kind='activity')=>parseFlexReport(report(rows,kind),FLEX_CONFIG,kind).fills;
@@ -17,7 +17,7 @@ function setup(t,fetcher){
   const account=openAuthStore({directory}),options={fetcher:fetcher|| (async url=>new Response(url.includes('SendRequest')?accepted:report())),now:()=>clock,delay:async()=>{}};
   const service=createIbkrJournal(account,options);
   t.after(async()=>{service.close();await service.settled();account.close();rmSync(directory,{recursive:true,force:true});});
-  return {service,account,directory,options,advance:()=>clock+=16*60000};
+  return {service,account,directory,options,advance:(ms=16*60000)=>clock+=ms};
 }
 test('report timestamps preserve seconds and use the configured report timezone through DST',()=>{
   assert.equal(flexInstant('20261124;104615','America/New_York'),'2026-11-24T15:46:15.000Z');
@@ -58,12 +58,31 @@ test('scheduled sync runs without any journal or settings read and stops after d
 test('missing fees remain unknown; malformed, unsupported and corrected option reports are not silently imported',()=>{
   assert.equal(parse([execution({ibCommission:undefined})])[0].fees,null);
   assert.equal(parse([execution({ibCommissionCurrency:'EUR'})])[0].fees,null);
+  assert.equal(parse([execution({taxes:'invalid'})])[0].fees,null);
+  assert.equal(parse([execution({taxes:'-2000000'})])[0].fees,null);
   assert.equal(parseFlexReport(report([execution({assetCategory:'STK'})]),FLEX_CONFIG).skipped,1);
-  for(const change of [{currency:'EUR'},{ibExecID:undefined},{openCloseIndicator:undefined},{levelOfDetail:'ORDER'},{origTradeID:'42'},{transactionType:'BookTrade'},{quantity:'1.5'},{tradePrice:'NaN'},{dateTime:'bad'},{putCall:'X'},{ibCommission:'1'}])assert.throws(()=>parse([execution(change)]));
+  for(const change of [{currency:'EUR'},{ibExecID:undefined},{openCloseIndicator:undefined},{levelOfDetail:'ORDER'},{origTradeID:'42'},{transactionType:'BookTrade'},{quantity:'1.5'},{tradePrice:'NaN'},{dateTime:'bad'},{putCall:'X'}])assert.throws(()=>parse([execution(change)]));
   assert.throws(()=>parseFlexReport(report([], 'activity',{accountId:'other'}),FLEX_CONFIG),/account/);
   assert.throws(()=>parseFlexReport(report().replace('count="1"','count="2"'),FLEX_CONFIG),/incomplete/);
   assert.throws(()=>flexXml('<!DOCTYPE x [<!ENTITY x SYSTEM "file:///etc/passwd">]><x>&x;</x>'),/XML/);
   assert.throws(()=>flexXml('<broken>'),/XML/);
+});
+test('signed IBKR fees preserve commission rebates, tax costs and tax credits through partial fills',()=>{
+  const fills=parse([
+    execution({ibCommission:'0.90',taxes:'-0.30'}),
+    exit({ibCommission:'-0.10',taxes:'0.40'}),
+  ]);
+  assert.deepEqual(fills.map(fill=>Number(fill.fees.toFixed(8))),[-0.6,-0.3]);
+  const journal=matchFills(mergeFills([],fills)).journal;
+  const closed=journal.trades.find(trade=>trade.exitAt);
+  const open=journal.trades.find(trade=>!trade.exitAt);
+  assert.equal(open.fees,-0.4);
+  assert.equal(closed.fees,-0.5);
+  assert.equal(tradeResult(closed).net,46.5);
+  assert.equal(journalStats(journal.trades).net,46.5);
+  assert.deepEqual(validateJournal(journal),journal);
+  assert.throws(()=>validateTrade({...closed,firm:'Vanquish'}),/fees/);
+  assert.throws(()=>validateTrade({...closed,source:'manual'}),/fees/);
 });
 test('Trade Confirmation field aliases and codes normalize to the same activity execution identity',()=>{
   const confirmation=execution({tradePrice:undefined,price:'2.34',ibExecID:undefined,execID:'001.01',ibOrderID:undefined,orderID:'100',openCloseIndicator:undefined,code:'O;P',ibCommission:undefined,commission:'-1.50',ibCommissionCurrency:undefined,commissionCurrency:'USD',taxes:undefined,tax:'0'});
@@ -77,7 +96,7 @@ test('Trade Confirmation field aliases and codes normalize to the same activity 
   }
 });
 test('a first sync holds identifiable lifecycle contracts, imports unrelated trades and remembers the hold',async t=>{
-  const affected=execution(),ordinary=execution({conid:'999',ibExecID:'004.01',ibOrderID:'104',underlyingSymbol:'SPY'});
+  const affected=execution(),ordinary=execution({conid:'999',ibExecID:'004.01',ibOrderID:'104',underlyingSymbol:'SPY',ibCommission:'0.90'});
   const expired=exit({notes:'Ep;C',transactionType:'BookTrade',ibExecID:undefined,ibOrderID:undefined});
   let rows=[affected,ordinary,expired,expired];
   const a=setup(t,async url=>new Response(url.includes('SendRequest')?accepted:report(rows)));
@@ -87,6 +106,7 @@ test('a first sync holds identifiable lifecycle contracts, imports unrelated tra
   assert.equal(original.state,'attention');
   assert.equal(original.executionCount,2);
   assert.deepEqual(original.journal.trades.map(trade=>trade.symbol),['SPY']);
+  assert.equal(original.journal.trades[0].fees,-0.9);
   assert.deepEqual(original.unmatched,[]);
   assert.deepEqual(original.lifecycleReview,[{contractId:'123456',symbol:'QQQ',events:['Expiration']}]);
 
@@ -140,19 +160,32 @@ test('bad credentials, provider errors, oversized reports and failed replacement
   a.service.start(FLEX_CONFIG);await a.service.settled();const original=a.service.read().journal;
   for(mode of ['network','oversize','token']){a.advance();a.service.start({...FLEX_CONFIG,token:'999999999999'});await a.service.settled();assert.equal(a.service.status().configured,true);assert.deepEqual(a.service.read().journal,original);assert.equal(a.service.status().state,'error');assert.equal(JSON.stringify(a.service.status()).includes(FLEX_TOKEN),false);}
 });
-test('a failed first connection identifies the Activity report format and waits for a manual retry',async t=>{
+test('a failed first connection uses a one-minute manual retry and then keeps the automatic sync interval',async t=>{
   let calls=0;
+  let ready=false;
   const a=setup(t,async url=>{
     calls++;
-    return new Response(url.includes('SendRequest')?accepted:'"Account ID","Quantity"\n"U1234567","3"');
+    return new Response(url.includes('SendRequest')?accepted:ready?report():'"Account ID","Quantity"\n"U1234567","3"');
   });
   a.service.start(FLEX_CONFIG);await a.service.settled();
   const status=a.service.status();
   assert.equal(status.configured,false);
   assert.match(status.message,/Activity Flex Query.*non-XML report.*Format to XML/);
-  assert.ok(status.nextAt);
-  a.advance();a.service.tick();
+  assert.equal(Date.parse(status.nextAt)-Date.parse(status.lastAttempt),60_000);
+  a.advance(59_999);assert.throws(()=>a.service.start(FLEX_CONFIG),/wait/);
+  a.advance(1);a.service.tick();
   assert.equal(calls,2);
+  ready=true;a.service.start(FLEX_CONFIG);await a.service.settled();
+  const connected=a.service.status();
+  assert.equal(connected.configured,true);
+  assert.equal(Date.parse(connected.nextAt)-Date.parse(connected.lastSuccess),15*60_000);
+});
+test('the shorter first-connection retry also applies to a failure saved by the previous release',async t=>{
+  const a=setup(t),failedAt=a.options.now();
+  a.account.db.prepare('UPDATE ibkr_journal SET result=?,next_at=?').run(JSON.stringify({state:'error',lastAttempt:new Date(failedAt).toISOString()}),failedAt+15*60_000);
+  assert.equal(Date.parse(a.service.status().nextAt),failedAt+60_000);
+  a.advance(60_000);a.service.start(FLEX_CONFIG);await a.service.settled();
+  assert.equal(a.service.status().configured,true);
 });
 test('report diagnostics distinguish an optional query failure from Activity and keep upstream data private',async t=>{
   let body;

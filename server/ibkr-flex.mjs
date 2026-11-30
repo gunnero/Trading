@@ -1,6 +1,6 @@
 import {XMLParser,XMLValidator} from 'fast-xml-parser';
 import {createHash} from 'node:crypto';
-import {validateTrade} from '../src/data/journal.mjs';
+import {MAX_JOURNAL_FEES,validateTrade} from '../src/data/journal.mjs';
 
 export const FLEX_BASE='https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService/';
 export const FLEX_MAX_BYTES=8_000_000;
@@ -26,6 +26,8 @@ export function flexInstant(value,zone){
 }
 const required=(value,label,pattern=/^[\w.:-]{1,80}$/)=>{if(typeof value!=='string'||!pattern.test(value))throw flexError(`Include a valid ${label} in the execution report.`);return value;};
 const numeric=(value,label)=>{if(typeof value!=='string'||!value.trim()||!Number.isFinite(Number(value)))throw flexError(`Include ${label} in the execution report.`);return Number(value);};
+const feeAmount=value=>typeof value==='string'&&/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim())?Number(value):NaN;
+const usableFee=amount=>Number.isFinite(amount)&&Math.abs(amount)<=MAX_JOURNAL_FEES;
 const symbolPattern=/^[A-Z][A-Z0-9.]{0,11}$/;
 const lifecycleEvents=new Map([
   ['A','Assignment'],['AEx','Exercise'],['Ex','Exercise'],['Ep','Expiration'],['GEA','Expiration or assignment'],
@@ -70,13 +72,11 @@ export function parseFlexReport(raw,config,kind='activity'){
       if(!['O','C'].includes(openClose)||!['BUY','SELL'].includes(row.buySell))throw flexError('Include Buy/Sell and an unambiguous Open/Close Indicator (O or C).');
       const quantity=Math.abs(numeric(row.quantity,'Quantity')),price=numeric(row.tradePrice??row.price,'Trade Price');
       const at=flexInstant(row.dateTime||`${row.tradeDate};${row.tradeTime}`,config.timeZone);
-      const commissionValue=row.ibCommission??row.commission,commissionCurrency=row.ibCommissionCurrency??row.commissionCurrency,taxValue=row.taxes??row.tax;
-      let fees=null;
-      if(commissionValue!==undefined&&commissionValue!==''&&commissionCurrency==='USD'&&taxValue!==undefined&&taxValue!==''){
-        const commission=numeric(commissionValue,'IB Commission'),tax=numeric(taxValue,'Taxes');
-        if(commission>0||tax<0)throw flexError('A commission rebate or tax adjustment needs review before importing.');
-        fees=-commission+tax;
-      }
+      const commission=feeAmount(row.ibCommission??row.commission),tax=feeAmount(row.taxes??row.tax);
+      const commissionCurrency=row.ibCommissionCurrency??row.commissionCurrency;
+      // IBKR adds both signed amounts to proceeds. The journal subtracts its net fee from gross P/L.
+      const netFee=0-commission-tax;
+      const fees=commissionCurrency==='USD'&&usableFee(commission)&&usableFee(tax)&&usableFee(netFee)?netFee:null;
       const fill={id:hash([config.accountId,executionId]),account:config.accountId,executionId,contractId,symbol:required(row.underlyingSymbol,'Underlying Symbol',symbolPattern),expiration:date(row.expiry),optionType:row.putCall==='C'?'CALL':row.putCall==='P'?'PUT':'',strike:numeric(row.strike,'Strike'),multiplier:numeric(row.multiplier,'Multiplier'),quantity,price,at,side:row.buySell,openClose,orderId:required(row.ibOrderID||row.orderID,'IB Order ID'),fees,kind};
       // Reuse the journal's bounds and precision checks without manufacturing a close.
       validateTrade({id:fill.id,firm:'IBKR',account:fill.account,symbol:fill.symbol,expiration:fill.expiration,optionType:fill.optionType,strike:fill.strike,multiplier:fill.multiplier,quantity,entryPrice:price||0.0001,entryAt:at,exitPrice:null,exitAt:null,position:fill.side==='BUY'?'long':'short',source:'import',tags:[]});
@@ -124,7 +124,7 @@ export function matchFills(fills,notes={},lifecycleReview=[]){
     const id='ibkr-'+hash([entry.id,exit?.id||'open']);
     const note=notes[id]||notes['ibkr-'+hash([entry.id,'open'])]||{};
     const fees=entry.fees===null||exit?.fees===null?null:entry.fees*quantity/entry.quantity+(exit?exit.fees*quantity/exit.quantity:0);
-    trades.push(validateTrade({id,firm:'IBKR',account:entry.account,symbol:entry.symbol,expiration:entry.expiration,optionType:entry.optionType,strike:entry.strike,multiplier:entry.multiplier,quantity,position:entry.side==='BUY'?'long':'short',entryPrice:entry.price,entryAt:entry.at,exitPrice:exit?.price??null,exitAt:exit?.at??null,fees:fees===null?null:Math.round(fees*1e8)/1e8,risk:notes[id]?.risk==null?null:notes[id].risk*quantity/(notes[id].quantity||quantity),reportedPnl:null,notes:note.notes||'',tags:note.tags||[],review:note.review||{},source:'import',sourceLabel:'IBKR Flex · FIFO matched executions',entryOrderId:entry.orderId,exitOrderId:exit?.orderId||'',entryExecutionId:entry.executionId,exitExecutionId:exit?.executionId||''}));
+    trades.push(validateTrade({id,firm:'IBKR',account:entry.account,symbol:entry.symbol,expiration:entry.expiration,optionType:entry.optionType,strike:entry.strike,multiplier:entry.multiplier,quantity,position:entry.side==='BUY'?'long':'short',entryPrice:entry.price,entryAt:entry.at,exitPrice:exit?.price??null,exitAt:exit?.at??null,fees:usableFee(fees)?Math.round(fees*1e8)/1e8:null,risk:notes[id]?.risk==null?null:notes[id].risk*quantity/(notes[id].quantity||quantity),reportedPnl:null,notes:note.notes||'',tags:note.tags||[],review:note.review||{},source:'import',sourceLabel:'IBKR Flex · FIFO matched executions',entryOrderId:entry.orderId,exitOrderId:exit?.orderId||'',entryExecutionId:entry.executionId,exitExecutionId:exit?.executionId||''}));
   }
   for(const fill of fills){
     if(needsReview.has(fill.contractId))continue;
