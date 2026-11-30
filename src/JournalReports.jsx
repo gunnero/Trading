@@ -532,7 +532,8 @@ export default function JournalReports({workspace,nav,onTab,initialBroker}) {
         {Object.hasOwn(dimensions,view)&&<Breakdown key={view} rows={rows} basis={basis} view={view}/>}
         {view==='outcomes'&&<Outcomes rows={rows} basis={basis} missingFees={result.missingFees}/>}
         {isCompare&&<Compare key={broker} rows={comparisonRows} range={range} displayBasis={displayBasis} applied={comparison} setApplied={setComparison}/>}
-        {isRecap&&<JournalRecaps key={broker} rows={rows} range={range} today={today} basis={basis} onTrade={openTrade}/>}
+        {isRecap&&<JournalRecaps key={broker} rows={rows} range={range} today={today} basis={basis} onTrade={openTrade}
+          onDashboard={()=>onTab(broker)}/>}
         {isCalendar&&<CalendarReport month={month} today={today} range={range} rows={rows} calendarRows={calendarRows} result={result}
           open={open} basis={basis} day={day} onDay={setDay} onMonth={browseMonth} onYear={browseYear} onFullYear={()=>browseYear(0)} onTrade={openTrade}/>}
       </>}

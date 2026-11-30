@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {createServer} from 'node:http';
 import {emptyJournal,validateTrade,validateJournal,localToInstant,localStamp,journalDay,journalPeriodRange,journalDateInRange,parseJournalImport,planJournalImport,tradeResult,journalStats,journalDrawdown} from '../src/data/journal.mjs';
 import {journalScore} from '../src/data/journal-score.mjs';
-import {journalRecaps,recapInsights} from '../src/data/journal-recaps.mjs';
+import {journalRecaps,recapEntryTiming,recapInsights} from '../src/data/journal-recaps.mjs';
 import {compareReportGroups,groupReport,previousReportRange,reportCalendarWeeks,reportRows,reportSeries,reportStreaks,summarizeReport} from '../src/data/journal-reports.mjs';
 import {initialWorkspace,openWorkspaceStore} from '../server/workspace.mjs';
 import {journalDraftsMiddleware} from '../server/journal-drafts.mjs';
@@ -203,6 +203,35 @@ test('Recap insights keep unknown fees out of standout rankings and show only sa
  assert.deepEqual(net.tags,[['Followed plan',1]]);
  assert.deepEqual(net.checks.map(check=>[check.count,check.missed]),[[2,1],[0,0],[0,0],[0,0]]);
  assert.equal(recapInsights(rows,'gross').loss.trade.id,'unknown');
+});
+
+test('Recap entry timing groups in Skopje by entry day and quarter-hour without assuming missing fees',()=>{
+ const overnight=fixture({id:'overnight',fees:2,expiration:'2026-10-27',entryAt:'2026-10-26T22:44:00Z',exitAt:'2026-10-26T23:05:00Z'});
+ const unknown=fixture({id:'unknown',fees:null,expiration:'2026-10-27',entryAt:'2026-10-26T22:46:00Z',exitAt:'2026-10-26T23:06:00Z'});
+ const rows=reportRows([overnight,unknown]);
+ assert.equal(rows[0].day,'2026-10-27');
+ const [,monday,tuesday]=recapEntryTiming(rows,'net');
+ assert.deepEqual([monday.label,monday.total,monday.count,monday.wins],['Monday',null,2,null]);
+ assert.deepEqual(monday.times.map(({label,total,count})=>[label,total,count]),[['23:30',52,1],['23:45',null,1]]);
+ assert.equal(tuesday.count,0);
+ assert.equal(recapEntryTiming(rows,'gross')[1].total,108);
+});
+
+test('Recaps rank multiple standout closes by the selected basis and describe observed patterns',()=>{
+ const trades=[
+  fixture({id:'best',fees:0,tags:['Followed plan'],review:{retest:true}}),
+  fixture({id:'second-win',fees:10,tags:['Followed plan','Chased entry']}),
+  fixture({id:'worst',fees:0,entryPrice:3,exitPrice:1,quantity:2}),
+  fixture({id:'second-loss',fees:0,entryPrice:3,exitPrice:2}),
+  fixture({id:'unknown',fees:null,entryPrice:7,exitPrice:1}),
+ ];
+ const rows=reportRows(trades),net=recapInsights(rows,'net');
+ assert.deepEqual(net.wins.map(row=>row.trade.id),['best','second-win']);
+ assert.deepEqual(net.losses.map(row=>row.trade.id),['worst','second-loss']);
+ assert.equal(recapInsights(rows,'gross').loss.trade.id,'unknown');
+ assert.deepEqual(Object.fromEntries(net.patterns.map(({label,count})=>[label,count])),{
+  'Followed entry rules':1,'Early or chased entry':1,'Conflicting entry evidence':1,'Larger matched size':1,
+ });
 });
 
 test('Recap takeaways distinguish recorded discipline, larger losses and a concrete review action',()=>{

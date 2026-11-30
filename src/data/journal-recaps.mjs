@@ -103,12 +103,11 @@ export function recapInsights(rows,basis){
   const curve=reportSeries(groupReport(rows,'day',basis),basis);
   const weekdays=groupReport(rows,'weekday',basis);
   const ranked=weekdays.filter(row=>row.total!==null).sort((a,b)=>b.total-a.total);
-  const {win,loss}=rows.reduce((result,row)=>{
-    const value=row[basis];
-    if(value>0&&(!result.win||value>result.win[basis]))result.win=row;
-    if(value<0&&(!result.loss||value<result.loss[basis]))result.loss=row;
-    return result;
-  },{win:null,loss:null});
+  const wins=rows.filter(row=>row[basis]>0).sort((a,b)=>b[basis]-a[basis]);
+  const losses=rows.filter(row=>row[basis]<0).sort((a,b)=>a[basis]-b[basis]);
+  const [win=null]=wins,[loss=null]=losses;
+  const medianHold=median(rows.map(row=>row.seconds));
+  const medianSize=median(rows.map(row=>row.trade.quantity));
   const tags=new Map();
   for(const {trade} of rows){
     for(const tag of new Set(trade.tags))tags.set(tag,(tags.get(tag)||0)+1);
@@ -119,6 +118,42 @@ export function recapInsights(rows,basis){
   });
   const notes=rows.filter(({trade})=>trade.notes?.trim()).reverse();
   const drawdown=summary.total===null?null:curve.reduce((min,point)=>Math.min(min,point.drawdown),0);
-  return {summary,curve,weekdays,ranked,win,loss,checks,notes,drawdown,takeaways:recapTakeaways(rows,basis,summary,checks,win,loss),
+  const entries=rows.map(({trade})=>journalEntryEvidence(trade));
+  const patterns=[
+    {label:'Followed entry rules',description:'Saved entry evidence met the plan-following criteria.',count:entries.filter(entry=>entry.group==='followed').length,tone:'strength'},
+    {label:'Early or chased entry',description:'Saved tags included Early entry or Chased entry.',count:entries.filter(entry=>entry.early||entry.chased).length,tone:'improve'},
+    {label:'Conflicting entry evidence',description:'Plan-following evidence was recorded alongside a missed check or an early or chased entry tag.',count:entries.filter(entry=>entry.group==='mixed').length,tone:'improve'},
+    {label:'Held longer than the recap median',description:'Elapsed holding time for a matched record.',count:rows.filter(row=>row.seconds>medianHold).length,tone:'neutral'},
+    {label:'Larger matched size',description:'More contracts than the recap median per matched record.',count:rows.filter(row=>row.trade.quantity>medianSize).length,tone:'neutral'},
+  ].filter(pattern=>pattern.count>0).sort((a,b)=>b.count-a.count);
+  return {summary,curve,weekdays,ranked,win,loss,wins,losses,medianHold,medianSize,checks,notes,drawdown,patterns,
+    takeaways:recapTakeaways(rows,basis,summary,checks,win,loss),
     tags:[...tags].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))};
+}
+
+function median(values){
+  if(!values.length)return null;
+  const sorted=values.sort((a,b)=>a-b),middle=Math.floor(sorted.length/2);
+  return sorted.length%2?sorted[middle]:(sorted[middle-1]+sorted[middle])/2;
+}
+
+const weekdays=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const entryWeekday=entry=>new Date(entry.slice(0,10)+'T12:00:00Z').getUTCDay();
+function entryBucket(entry){
+  const hour=entry.slice(11,13),minute=Number(entry.slice(14,16));
+  return hour+':'+String(Math.floor(minute/15)*15).padStart(2,'0');
+}
+
+export function recapEntryTiming(rows,basis){
+  return weekdays.map((label,day)=>{
+    const selected=rows.filter(row=>entryWeekday(row.entry)===day);
+    const byTime=new Map();
+    for(const row of selected){
+      const key=entryBucket(row.entry);
+      if(!byTime.has(key))byTime.set(key,[]);
+      byTime.get(key).push(row);
+    }
+    const times=[...byTime.keys()].sort().map(label=>({label,...summarizeReport(byTime.get(label),basis)}));
+    return {label,...summarizeReport(selected,basis),times};
+  });
 }
