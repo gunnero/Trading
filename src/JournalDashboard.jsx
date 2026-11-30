@@ -1,5 +1,5 @@
 import {lazy,Suspense,useState} from 'react';
-import {ArrowDown,ArrowUp,CalendarBlank,CaretLeft,CaretRight,Clock,FileText,MagnifyingGlass,Notebook,Play,Plus,Stack,Tag,X} from '@phosphor-icons/react';
+import {ArrowDown,ArrowUp,CalendarBlank,CaretLeft,CaretRight,CaretUpDown,Clock,FileText,MagnifyingGlass,Notebook,Play,Plus,Stack,Tag,X} from '@phosphor-icons/react';
 import {useDisplayTime} from './DisplayTime';
 import {duration,journalDay,money,tradeResult} from './data/journal.mjs';
 
@@ -33,17 +33,17 @@ export function JournalFilters({trades,accounts,accountKey,month,allTime,onMonth
     else if(value!=='choose')onMonth(value);
   }
   return <div className="jt-filters journal-filters">
-    <label className="jt-filter"><CalendarBlank/><select aria-label="Journal period" value={allTime?'all':month} onChange={e=>selectPeriod(e.target.value)}>
+    <label className="jt-filter"><CalendarBlank className="jt-filter-icon" aria-hidden="true"/><select aria-label="Journal period" value={allTime?'all':month} onChange={e=>selectPeriod(e.target.value)}>
       {[...months].sort().reverse().map(value=><option key={value} value={value}>{monthFormat.format(monthDate(value))}</option>)}
       <option value="all">All time</option><option value="choose">Choose month…</option>
-    </select></label>
+    </select><CaretUpDown className="jt-filter-caret" aria-hidden="true"/></label>
     {chooseMonth&&<input aria-label="Choose journal month" type="month" autoFocus value={month} onChange={e=>{if(e.target.value){onMonth(e.target.value);setChooseMonth(false);}}}/>}
-    <label className="jt-filter"><Stack/><select aria-label="Trading account" value={account} onChange={e=>onAccount(e.target.value)}>
+    <label className="jt-filter"><Stack className="jt-filter-icon" aria-hidden="true"/><select aria-label="Trading account" value={account} onChange={e=>onAccount(e.target.value)}>
       <option value="">All accounts</option>{accounts.map(t=><option key={accountKey(t)} value={accountKey(t)}>{t.firm} · {t.account}</option>)}
-    </select></label>
-    <label className="jt-filter"><Tag/><select aria-label="Symbol" value={symbol} onChange={e=>onSymbol(e.target.value)}>
+    </select><CaretUpDown className="jt-filter-caret" aria-hidden="true"/></label>
+    <label className="jt-filter"><Tag className="jt-filter-icon" aria-hidden="true"/><select aria-label="Symbol" value={symbol} onChange={e=>onSymbol(e.target.value)}>
       <option value="">All symbols</option>{[...symbols].sort().map(value=><option key={value}>{value}</option>)}
-    </select></label>
+    </select><CaretUpDown className="jt-filter-caret" aria-hidden="true"/></label>
     <button className="icon-button" aria-label="Search trades" aria-expanded={searching} onClick={()=>{setSearching(!searching);if(searching)onQuery('');}}><MagnifyingGlass size={17}/></button>
     {searching&&<input aria-label="Search" type="search" autoFocus placeholder="Symbol or review tag" value={query} onChange={e=>onQuery(e.target.value)}/>}
     {day&&<button className="text-button" onClick={onClearDay}>{day}<X size={14}/></button>}

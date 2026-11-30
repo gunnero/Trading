@@ -35,10 +35,19 @@ try{
 
  for(const width of [320,390,820,1024,1488]){
   await page.setViewportSize({width,height:900});await page.evaluate(()=>scrollTo(0,0));expect(await page.evaluate(()=>[...document.querySelectorAll('.jt-page>*')].filter(n=>n.getBoundingClientRect().right>innerWidth+1).map(n=>n.className))).toEqual([]);expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);for(const section of await page.locator('.journal-page > :not(.page-header):not(.journal-page-tabs)').all())expect(await section.evaluate(n=>n.scrollWidth-n.clientWidth)).toBeLessThanOrEqual(1);
+  const filters=await page.locator('.jt-filter').evaluateAll(labels=>labels.map(label=>{
+   const select=label.querySelector('select'),style=getComputedStyle(select),box=select.getBoundingClientRect();
+   const icon=label.querySelector('.jt-filter-icon').getBoundingClientRect();
+   const caret=label.querySelector('.jt-filter-caret').getBoundingClientRect();
+   const textLeft=box.left+parseFloat(style.paddingLeft),textRight=box.right-parseFloat(style.paddingRight);
+   return {appearance:style.appearance,iconGap:textLeft-icon.right,caretGap:caret.left-textRight};
+  }));
+  expect(filters).toHaveLength(3);
+  for(const filter of filters){expect(filter.appearance).toBe('none');expect(filter.iconGap).toBeGreaterThanOrEqual(4);expect(filter.caretGap).toBeGreaterThanOrEqual(4);}
   if([390,820].includes(width))await page.screenshot({path:`${dir}/dashboard-${width}.png`,fullPage:true});
   await page.getByRole('button',{name:'Add trade',exact:true}).click();dialog=page.getByRole('dialog');expect(await dialog.evaluate(n=>n.scrollWidth-n.clientWidth)).toBeLessThanOrEqual(1);await dialog.evaluate(n=>{n.scrollTop=n.scrollHeight;});await expect(dialog.getByRole('button',{name:'Close trade dialog'})).toBeInViewport();await expect(dialog.getByRole('button',{name:'Add trade',exact:true})).toBeInViewport();if(width===390)await page.screenshot({path:dir+'/editor-phone.png'});await dialog.getByRole('button',{name:'Close trade dialog'}).click();
  }
- mark('Journal, calendar and editor fit phone/tablet/desktop; phone trades use stacked cards and modal controls stay reachable');
+ mark('Journal filters reserve space for the text at five widths; calendar, trade cards and editor fit those widths');
  await page.getByRole('button',{name:/^Plans/}).click();await expect(page).toHaveURL(/#journal\/plans$/);await expect(page.getByRole('heading',{name:'Saved plans',exact:true})).toBeVisible();await page.goBack();await expect(page).toHaveURL(/#journal$/);await expect(page.locator('.journal-trades tbody tr')).toHaveCount(4);
  expect(errors).toEqual([]);writeFileSync(dir+'/checks.json',JSON.stringify({result:'passed',checks,errors},null,2)+'\n');
 }finally{await browser.close();await runtime.close();}

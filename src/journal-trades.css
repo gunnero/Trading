@@ -7,9 +7,11 @@
 .jt-page .journal-page-tabs button span:empty { display:none; }
 .jt-page .jt-filters { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin:0 0 14px; }
 .jt-page .jt-filter { position:relative; display:flex; align-items:center; flex:0 1 clamp(155px,17vw,250px); min-width:0; margin:0; }
-.jt-page .jt-filter svg { position:absolute; left:11px; width:16px; height:16px; color:var(--muted); pointer-events:none; }
+.jt-page .jt-filter svg { position:absolute; color:var(--muted); pointer-events:none; }
+.jt-page .jt-filter-icon { inset-inline-start:11px; width:16px; height:16px; }
+.jt-page .jt-filter-caret { inset-inline-end:8px; width:12px; height:12px; }
 .jt-page .jt-filters select,.jt-page .jt-filters input:not([type=checkbox]) { min-height:34px; height:34px; min-width:0; max-width:100%; margin:0; padding:4px 8px; font:inherit; font-size:12px; background-color:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:6px; }
-.jt-page .jt-filter select { width:100%; padding-left:34px; }
+.jt-page .jt-filter select { -webkit-appearance:none; appearance:none; width:100%; padding-inline:34px 26px; text-overflow:ellipsis; }
 .jt-page .jt-filters input { width:180px; }
 .jt-page .jt-metrics { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); margin:0 0 14px; gap:0; padding:10px 0; border-radius:7px; background:var(--panel); }
 .jt-metrics>div { padding:0 clamp(10px,1.5vw,23px); border-left:1px solid var(--border); }
