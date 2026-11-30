@@ -28,12 +28,13 @@ const sentimentConnection=createSentimentConnection(account);
 const store=openWorkspaceStore(),workspace=workspaceMiddleware(store);
 const feedService=cachedFeedService({sentimentApi:sentimentConnection.get});
 const earningsService=createEarningsService({cachePath:new URL('../.cache/earnings.json',import.meta.url).pathname,onError:(error,date)=>console.warn(`Earnings ${date}: ${error.message}`)});
-const feeds=feedMiddleware(feedService),markets=marketDataMiddleware(),companies=companyMiddleware(),earnings=earningsMiddleware(earningsService);
+const feeds=feedMiddleware(feedService),companies=companyMiddleware(),earnings=earningsMiddleware(earningsService);
 const nlb=createNlbConnection(dirname(store.filename));
 const portfolios=createPortfolioService(account,dirname(store.filename),{background:process.env.NODE_ENV!=='test',workspace:()=>store.read().data});
 const assistant=createDeskAssistant({workspace:()=>store.read().data,feeds:feedService,earnings:earningsService,market:defaultMarketService(),accounts:()=>portfolios.read().data.accounts,db:account.db});
 const ibkrJournal=createIbkrJournal(account,{background:process.env.NODE_ENV!=='test'});
 const ibkrMarket=createIbkrMarketPreview({watchText:()=>store.read().data.watchText});
+const markets=marketDataMiddleware(defaultMarketService(),{readPrimaryChart:ibkrMarket.primaryChart});
 const journalDrafts=journalDraftsMiddleware(dirname(store.filename));
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.txt':'text/plain; charset=utf-8','.woff':'font/woff','.woff2':'font/woff2','.png':'image/png'};
 async function assets(req,res){

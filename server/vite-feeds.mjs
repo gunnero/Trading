@@ -38,7 +38,7 @@ export function marketFeeds() {
     const ibkrMarket=createIbkrMarketPreview({watchText:()=>store.read().data.watchText});
     server.httpServer?.once('close',ibkrMarket.close);
     server.middlewares.use(ibkrMarket.middleware);
-    server.middlewares.use(marketDataMiddleware(market));
+    server.middlewares.use(marketDataMiddleware(market,{readPrimaryChart:ibkrMarket.primaryChart}));
     server.middlewares.use(companyMiddleware(defaultCompanyService()));
     server.middlewares.use(earningsMiddleware(earnings));
     server.middlewares.use(feedMiddleware(service));

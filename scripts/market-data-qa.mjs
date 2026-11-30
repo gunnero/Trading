@@ -70,6 +70,20 @@ try{
  await page.unroute(watchRoute);
  await page.goto(process.env.OPENING_BELL_TEST_URL);
  mark('Live-first watchlist quotes show the provider, time and explicit fallback in Overview and Settings');
+ const overviewChart='**/api/market/chart?symbol=QQQ&interval=2m&view=overview';
+ let activeChart={...fixtureQuote('QQQ'),provider:'IBKR',symbol:'QQQ',timeframe:'2m',quote:{...fixtureQuote('QQQ').quote,provider:'IBKR',live:true,price:602.01},candles:preview.snapshot()[0].candles};
+ await page.route(overviewChart,route=>activeChart?route.fulfill({json:activeChart}):route.fallback());
+ await page.getByRole('button',{name:'2m',exact:true}).click();
+ await expect(page.getByRole('img',{name:/QQQ IBKR 2m candlestick chart/})).toBeVisible();
+ await expect(page.locator('.chart-source')).toHaveText('2m · IBKR · Live');
+ await expect(page.locator('.chart-quote')).toHaveText('602.01');
+ await expect(page.locator('.chart-footnote')).toContainText('IBKR candles · Yahoo daily indicators');
+ activeChart={...activeChart,provider:undefined,quote:fixtureQuote('QQQ').quote,liveFallback:true};
+ await expect(page.locator('.chart-source')).toHaveText('2m · Yahoo Finance · Fallback',{timeout:10_000});
+ await expect(page.getByRole('img',{name:/QQQ Yahoo Finance 2m candlestick chart/})).toBeVisible();
+ await page.getByRole('button',{name:'4h',exact:true}).click();await page.unroute(overviewChart);
+ await expect(page.getByRole('img',{name:/QQQ Yahoo Finance 4h/})).toBeVisible();
+ mark('The main QQQ 2m chart and its price switch together between IBKR and Yahoo fallback');
  // Hold one request while changing symbol again. No old chart may appear under the new heading.
  let release;const held=new Promise(r=>release=r);
  await page.route('**/api/market/chart?symbol=SPY&interval=4h',async route=>{await held;await route.fallback();});

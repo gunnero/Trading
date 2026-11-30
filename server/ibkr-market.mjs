@@ -8,7 +8,7 @@ import {createBitstampWatchlist,createLiveWatchlistState,liveBasket} from './liv
 
 const symbols=['SPY','QQQ'];
 const modes={1:'live',2:'frozen',3:'delayed',4:'delayed-frozen'};
-const barLength=120, maxBars=120, retryMs=30_000;
+const barLength=120, displayBars=120, maxBars=800, retryMs=30_000;
 const positive=value=>Number.isFinite(value)&&value>0&&value<1_000_000;
 const track=()=>({conId:null,mode:null,trade:null,bars:new Map(),historyReady:false,barUpdatedAt:null,issues:{}});
 
@@ -34,7 +34,7 @@ export function createIbkrPreviewState(now=Date.now){
     // Only a later source bar confirms closure. An unchanged cached bar can never
     // become completed just because the clock moved forward.
     const complete=item.bars.get(timestamp)?.complete||false;
-    item.bars.set(timestamp,{timestamp,date,ohlc:[open,close,low,high],volume:Number.isFinite(volume)&&volume>=0?volume:null,end,complete});
+    item.bars.set(timestamp,{timestamp,date,sessionDate:date,start:session.open,ohlc:[open,close,low,high],volume:Number.isFinite(volume)&&volume>=0?volume:null,end,complete});
     const sorted=[...item.bars.keys()].sort((a,b)=>a-b);
     for(const prior of sorted.slice(0,-1))item.bars.get(prior).complete=true;
     for(const removed of sorted.slice(0,-maxBars))item.bars.delete(removed);
@@ -73,23 +73,29 @@ export function createIbkrPreviewState(now=Date.now){
     }
     if(message.event==='bar'&&item.historyReady&&saveBar(item,message.row))item.barUpdatedAt=now();
   }
-  function snapshot(){
+  function reading(symbol){
+    const item=instruments.get(symbol);
+    if(!item)return null;
     const clock=now(),date=marketDay(clock),session=sessionFor(date);
     const open=!!session&&clock>=session.open*1000&&clock<session.close*1000;
+    const trade=item.trade,usable=open&&trade&&trade.at>=session.open*1000&&clock-trade.at<=30_000;
+    const status=item.issues.listing?'listing-unavailable':item.issues.quote?'quote-unavailable':!open?'outside-session':item.mode&&item.mode!=='live'?item.mode:usable?'live':trade?'stale':'waiting';
+    const quote=status==='live'?{price:trade.price,currency:'USD',observedAt:new Date(trade.at).toISOString()}:null;
+    const rows=[...item.bars.values()].sort((a,b)=>a.timestamp-b.timestamp);
+    const last=rows.at(-1),latestClosed=rows.findLast(bar=>bar.complete);
+    const historyStatus=item.issues.history?'unavailable':!last?'waiting':open&&last.date===date&&item.mode==='live'&&item.barUpdatedAt!==null&&clock-item.barUpdatedAt<=30_000&&clock-last.end*1000<=30_000?'updating':'historical';
+    return {symbol,status,quote,historyStatus,rows,observedAt:item.barUpdatedAt,
+      lastCompletedAt:latestClosed?new Date(latestClosed.end*1000).toISOString():null,
+      developing:!!last&&!last.complete,issueCode:[item.issues.listing,item.issues.quote,item.issues.history].find(Number.isInteger)??null};
+  }
+  function snapshot(){
     return symbols.map(symbol=>{
-      const item=instruments.get(symbol),trade=item.trade;
-      const usable=open&&trade&&trade.at>=session.open*1000&&clock-trade.at<=30_000;
-      const status=item.issues.listing?'listing-unavailable':item.issues.quote?'quote-unavailable':!open?'outside-session':item.mode&&item.mode!=='live'?item.mode:usable?'live':trade?'stale':'waiting';
-      const quote=status==='live'?{price:trade.price,currency:'USD',observedAt:new Date(trade.at).toISOString()}:null;
-      const bars=[...item.bars.values()].sort((a,b)=>a.timestamp-b.timestamp);
-      const last=bars.at(-1),latestClosed=bars.findLast(bar=>bar.complete);
-      const historyStatus=item.issues.history?'unavailable':!last?'waiting':open&&item.mode==='live'&&item.barUpdatedAt!==null&&clock-item.barUpdatedAt<=30_000&&clock-last.end*1000<=30_000?'updating':'historical';
-      return {symbol,status,quote,historyStatus,candles:bars.map(({end,complete,...bar})=>({...bar,partial:!complete})),
-        lastCompletedAt:latestClosed?new Date(latestClosed.end*1000).toISOString():null,
-        developing:!!last&&!last.complete,issueCode:[item.issues.listing,item.issues.quote,item.issues.history].find(Number.isInteger)??null};
+      const {rows,observedAt,...read}=reading(symbol);
+      const candles=rows.slice(-displayBars).map(({timestamp,date,ohlc,volume,complete})=>({timestamp,date,ohlc,volume,partial:!complete}));
+      return {...read,candles};
     });
   }
-  return {reset,ingest,snapshot};
+  return {reset,ingest,snapshot,reading};
 }
 
 export function createIbkrMarketPreview({
@@ -151,14 +157,24 @@ export function createIbkrMarketPreview({
       }
     });
   }
+  function requestFeed(){
+    clearTimeout(idleTimer);
+    idleTimer=setTimeout(stopFeeds,120_000);idleTimer.unref();
+    start();
+  }
+  function primaryChart(symbol){
+    if(!enabled||!symbols.includes(symbol))return null;
+    requestFeed();
+    if(!connected)return null;
+    const read=state.reading(symbol),quote=watch.read(basket.ibkr.get(symbol)).quote;
+    return read.status==='live'&&read.historyStatus==='updating'&&quote?.sessionType==='regular'?{...read,quote}:null;
+  }
   async function middleware(req,res,next){
     const url=new URL(req.url,'http://localhost');
     if(!['/api/market/ibkr-preview','/api/market/watchlist-live'].includes(url.pathname))return next();
     res.setHeader('Cache-Control','no-store');
     if(req.method!=='GET'){res.writeHead(405,{Allow:'GET'});res.end();return;}
-    clearTimeout(idleTimer);
-    idleTimer=setTimeout(stopFeeds,120_000);idleTimer.unref();
-    start();
+    requestFeed();
     const status=!enabled?'disabled':connected?'connected':child?'connecting':'unavailable';
     res.setHeader('Content-Type','application/json; charset=utf-8');
     if(url.pathname==='/api/market/watchlist-live'){
@@ -176,5 +192,5 @@ export function createIbkrMarketPreview({
     res.end(JSON.stringify({status,connectionCode,instruments:connected?state.snapshot():[]}));
   }
   function close(){closed=true;clearTimeout(idleTimer);stopFeeds();}
-  return {middleware,close};
+  return {middleware,close,primaryChart};
 }

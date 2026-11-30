@@ -67,8 +67,8 @@ export function useMarketQuotes(watchlist,full=false,extra=[],active=true,includ
   },[keyString,active]);
   return Object.fromEntries(keys.map(k=>[k,state[k]||empty]));
 }
-export function useMarketChart(symbol,timeframe,active=true,pollMs=60000){
-  const key=`${symbol}:${timeframe}`;
+export function useMarketChart(symbol,timeframe,active=true,pollMs=60000,{view}={}){
+  const key=`${symbol}:${timeframe}:${view||''}`;
   const [state,setState]=useState({key:null,status:'loading'}),manualRefresh=useRef(null);
   useEffect(()=>{
     if(!active){setState({key:null,status:'loading'});return;}
@@ -79,7 +79,7 @@ export function useMarketChart(symbol,timeframe,active=true,pollMs=60000){
       busy=true;
       if(manual)setState(previous=>({...previous,refreshing:true}));
       try{
-        const response=await apiFetch(`/api/market/chart?${new URLSearchParams({symbol,interval:timeframe})}`,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])});
+        const response=await apiFetch(`/api/market/chart?${new URLSearchParams({symbol,interval:timeframe,...(view?{view}:{})})}`,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])});
         if(!response.ok)throw new Error();
         const body=await response.json();
         if(!cancelled)setState({...body,key});

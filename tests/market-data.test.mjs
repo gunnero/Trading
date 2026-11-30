@@ -8,7 +8,35 @@ import {initialWorkspace,validateWorkspace} from '../server/workspace.mjs';
 import {entryState} from '../src/data/quotes.mjs';
 import {parseLevels} from '../src/data/market.js';
 import {NOW,yahooPayload} from './fixtures/market.mjs';
+import {createIbkrPreviewState} from '../server/ibkr-market.mjs';
 const asset=resolveSymbol('QQQ');
+test('Overview 2-minute charts use live IBKR candles with full-session VWAP and fall back when disconnected',async()=>{
+ const open=Date.parse('2026-11-30T14:30Z'),now=open+162*120_000+8000;
+ const state=createIbkrPreviewState(()=>now),bar=index=>[open/1000+index*120,600,602,598,604,100];
+ state.ingest({event:'listing',symbol:'QQQ',conId:7});state.ingest({event:'mode',symbol:'QQQ',mode:1});
+ state.ingest({event:'trade',symbol:'QQQ',price:602,at:now-1000});
+ state.ingest({event:'history',symbol:'QQQ',rows:Array.from({length:162},(_,index)=>bar(index))});
+ state.ingest({event:'bar',symbol:'QQQ',row:bar(162)});
+ let connected=true;
+ const service=createMarketService({now:()=>now,fetcher:async()=>Response.json(yahooPayload('QQQ',{price:604,start:open/1000,minutes:324,step:2}))});
+ const middleware=marketDataMiddleware(service,{readPrimaryChart:symbol=>{
+   const read=state.reading(symbol);
+   return connected&&read?.status==='live'&&read.historyStatus==='updating'?{...read,quote:{...read.quote,provider:'IBKR',live:true}}:null;
+ }});
+ async function chart(query){
+   let result;
+   await middleware({url:'/api/market/chart?'+query,method:'GET'},{setHeader(){},end(body){result=JSON.parse(body);}},()=>assert.fail('Chart route missed'));
+   return result;
+ }
+ const live=await chart('symbol=QQQ&interval=2m&view=overview');
+ assert.equal(live.provider,'IBKR');assert.equal(live.quote.price,602);assert.equal(live.candles.length,120);
+ assert.equal(live.indicators.series.vwap.length,120);assert.ok(live.indicators.series.vwap.every(Number.isFinite));
+ assert.equal(live.candles.at(-2).partial,false);assert.equal(live.candles.at(-1).partial,true);
+ assert.equal((await chart('symbol=QQQ&interval=2m')).quote.provider,'Yahoo Finance');
+ connected=false;
+ const fallback=await chart('symbol=QQQ&interval=2m&view=overview');
+ assert.equal(fallback.quote.provider,'Yahoo Finance');assert.equal(fallback.liveFallback,true);
+});
 test('Verified symbol mappings preserve futures/stock identity and reject unsupported venues',()=>{
  assert.equal(resolveSymbol('NASDAQ:BRK.B').symbol,'BRK-B');assert.equal(resolveSymbol('CME_MINI:NQ1!').symbol,'NQ=F');assert.equal(resolveSymbol('US10Y').symbol,'^TNX');assert.equal(resolveSymbol('US2Y').kind,'treasury');
  for(const key of ['BITSTAMP:BTCUSD','LSE:QQQ','https://bad.test','NASDAQ:AAPL?x','NASDAQ:NQ1!'])assert.equal(resolveSymbol(key),null);
