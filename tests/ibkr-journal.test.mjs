@@ -91,6 +91,44 @@ test('bad credentials, provider errors, oversized reports and failed replacement
   a.service.start(FLEX_CONFIG);await a.service.settled();const original=a.service.read().journal;
   for(mode of ['network','oversize','token']){a.advance();a.service.start({...FLEX_CONFIG,token:'999999999999'});await a.service.settled();assert.equal(a.service.status().configured,true);assert.deepEqual(a.service.read().journal,original);assert.equal(a.service.status().state,'error');assert.equal(JSON.stringify(a.service.status()).includes(FLEX_TOKEN),false);}
 });
+test('a failed first connection identifies the Activity report format and waits for a manual retry',async t=>{
+  let calls=0;
+  const a=setup(t,async url=>{
+    calls++;
+    return new Response(url.includes('SendRequest')?accepted:'"Account ID","Quantity"\n"U1234567","3"');
+  });
+  a.service.start(FLEX_CONFIG);await a.service.settled();
+  const status=a.service.status();
+  assert.equal(status.configured,false);
+  assert.match(status.message,/Activity Flex Query.*non-XML report.*Format to XML/);
+  assert.ok(status.nextAt);
+  a.advance();a.service.tick();
+  assert.equal(calls,2);
+});
+test('report diagnostics distinguish an optional query failure from Activity and keep upstream data private',async t=>{
+  let body;
+  const a=setup(t,async url=>{
+    const {pathname,searchParams}=new URL(url);
+    if(pathname.endsWith('SendRequest'))return new Response(searchParams.get('q')==='222'?accepted.replace('12345','67890'):accepted);
+    return new Response(searchParams.get('q')==='67890'?body:report());
+  });
+  a.service.start(FLEX_CONFIG);await a.service.settled();
+  const original=a.service.read().journal;
+  for(const [response,diagnostic] of [
+    [`<!DOCTYPE html><html>${FLEX_TOKEN}</html>`,/web page/],
+    [`PK\x03\x04${FLEX_TOKEN}`,/ZIP file/],
+    [`<FlexQueryResponse>${FLEX_TOKEN}`,/unreadable XML/],
+    ['x'.repeat(8_000_001),/exceeds 8 MB/],
+  ]){
+    body=response;
+    a.advance();a.service.start({...FLEX_CONFIG,confirmationQueryId:'222'});await a.service.settled();
+    const status=a.service.status();
+    assert.match(status.message,/^Trade Confirmation Flex Query/);
+    assert.match(status.message,diagnostic);
+    assert.equal(status.message.includes(FLEX_TOKEN),false);
+    assert.deepEqual(a.service.read().journal,original);
+  }
+});
 test('notes use revision checks and survive sync, partial closure and reconnect',async t=>{
   let rows=[execution()];const a=setup(t,async url=>new Response(url.includes('SendRequest')?accepted:report(rows)));
   a.service.start(FLEX_CONFIG);await a.service.settled();let data=a.service.read(),trade=data.journal.trades[0];

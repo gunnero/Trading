@@ -45,5 +45,11 @@ try{
     await page.locator('.ibkr-connection').screenshot({path:`${dir}/connection-${theme}-${width}.png`});
   }
   mark('Connection controls fit both themes at phone, tablet and desktop widths');
+  const retryAt=new Date(Date.now()+5*60_000).toISOString();
+  await page.route('**/api/settings/ibkr-journal',route=>route.fulfill({json:{configured:false,syncing:false,nextAt:retryAt,state:'error',message:'Activity Flex Query — IBKR returned a non-XML report.'}}));
+  await expect(page.getByText('You can retry after', {exact:false})).toBeVisible();
+  await expect(page.getByText('Next automatic attempt', {exact:false})).toHaveCount(0);
+  await expect(page.getByText('IBKR returned a non-XML report', {exact:false})).toBeVisible();
+  mark('Initial connection failure shows a manual retry time and identifies the failing report');
   expect(errors).toEqual([]);writeFileSync(dir+'/checks.json',JSON.stringify({checks,errors},null,2));
 }finally{await browser.close();await runtime.close();}

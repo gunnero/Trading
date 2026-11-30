@@ -3,12 +3,15 @@ import {createHash} from 'node:crypto';
 import {validateTrade} from '../src/data/journal.mjs';
 
 export const FLEX_BASE='https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService/';
+export const FLEX_MAX_BYTES=8_000_000;
 export const flexError=message=>Object.assign(new Error(message),{status:400});
 const list=value=>value===undefined?[]:Array.isArray(value)?value:[value];
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export function flexXml(raw){
-  if(typeof raw!=='string'||Buffer.byteLength(raw)>8_000_000||/<!DOCTYPE|<!ENTITY/i.test(raw)||XMLValidator.validate(raw)!==true)throw flexError('IBKR returned invalid or oversized XML. Choose XML output in the Flex query.');
-  return new XMLParser({ignoreAttributes:false,attributeNamePrefix:'',parseTagValue:false,parseAttributeValue:false,processEntities:false}).parse(raw);
+  const unreadable='IBKR returned unreadable XML. Run the saved query in Client Portal to check the export.';
+  if(typeof raw!=='string'||Buffer.byteLength(raw)>FLEX_MAX_BYTES||/<!DOCTYPE|<!ENTITY/i.test(raw)||XMLValidator.validate(raw)!==true)throw flexError(unreadable);
+  try{return new XMLParser({ignoreAttributes:false,attributeNamePrefix:'',parseTagValue:false,parseAttributeValue:false,processEntities:false}).parse(raw);}
+  catch{throw flexError(unreadable);}
 }
 function date(value){const s=String(value||'').replace(/-/g,'');if(!/^\d{8}$/.test(s))throw flexError('Select yyyyMMdd dates in the Flex query.');const result=`${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6,8)}`;if(!Number.isFinite(Date.parse(result))||new Date(result).toISOString().slice(0,10)!==result)throw flexError('Invalid execution date in the report.');return result;}
 export function flexInstant(value,zone){

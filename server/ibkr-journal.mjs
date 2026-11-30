@@ -1,4 +1,4 @@
-import {FLEX_BASE,flexXml,flexError,parseFlexReport,mergeFills,matchFills} from './ibkr-flex.mjs';
+import {FLEX_BASE,FLEX_MAX_BYTES,flexXml,flexError,parseFlexReport,mergeFills,matchFills} from './ibkr-flex.mjs';
 import {validateTrade} from '../src/data/journal.mjs';
 
 const PURPOSE='ibkr-journal-flex',INTERVAL=15*60000;
@@ -13,14 +13,24 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
   function read(){const r=row();return {...status(),...matchFills(JSON.parse(r.fills),JSON.parse(r.notes))};}
   async function request(action,token,query){
     const url=new URL(action,FLEX_BASE);url.search=new URLSearchParams({t:token,q:query,v:'3'}).toString();
-    let response;
+    const chunks=[];let size=0;
     try{
-      response=await fetcher(url.href,{headers:{Accept:'application/xml','User-Agent':'Node/24 TradingDesk/1'},redirect:'error',signal:AbortSignal.timeout(15000)});
+      const response=await fetcher(url.href,{headers:{Accept:'application/xml','User-Agent':'Node/24 TradingDesk/1'},redirect:'error',signal:AbortSignal.timeout(15000)});
       if(!response.ok)throw Error();
-      const reader=response.body.getReader(),chunks=[];let size=0;
-      while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>8_000_000){await reader.cancel();throw Error();}chunks.push(value);}
-      return Buffer.concat(chunks).toString('utf8');
-    }catch{throw fail(502,'IBKR could not return the report. Saved trades are unchanged; automatic sync will retry later.');}
+      const reader=response.body.getReader();
+      while(true){
+        const {done,value}=await reader.read();
+        if(done)break;
+        size+=value.byteLength;
+        if(size>FLEX_MAX_BYTES){
+          await reader.cancel().catch(()=>{});
+          break;
+        }
+        chunks.push(value);
+      }
+    }catch{throw fail(502,'IBKR could not return the report. Try again when the retry time has passed.');}
+    if(size>FLEX_MAX_BYTES)throw flexError('The Flex response exceeds 8 MB. Limit the saved query to one account and the execution section, or shorten its period while keeping the matching entries and exits.');
+    return Buffer.concat(chunks).toString('utf8');
   }
   function checkResponse(doc){
     const response=doc.FlexStatementResponse;
@@ -32,20 +42,31 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
     if(['1001','1004','1005','1006','1007','1008','1009','1018','1019'].includes(code))return 'wait';
     throw flexError('IBKR rejected the report request. Check the token, query IDs, account access and any token IP restriction.');
   }
-  async function report(token,query){
-    const doc=flexXml(await request('SendRequest',token,query));checkResponse(doc);
-    const reference=doc.FlexStatementResponse?.ReferenceCode;
-    if(!/^\d{1,30}$/.test(reference||''))throw flexError('IBKR has not prepared this report. Automatic sync will retry later.');
-    // Never follow the report-supplied URL or redirects with a credential.
-    for(let attempt=0;attempt<4;attempt++){
-      await delay(attempt?3000:1000);
-      if(closed)throw Error('Closed');
-      const raw=await request('GetStatement',token,reference),result=flexXml(raw);
-      if(checkResponse(result)==='wait')continue;
-      if(result.FlexQueryResponse)return raw;
-      throw flexError('IBKR returned an unexpected report. Select XML output.');
+  async function report(token,config,kind){
+    const isActivity=kind==='activity',label=isActivity?'Activity Flex Query':'Trade Confirmation Flex Query';
+    const query=isActivity?config.activityQueryId:config.confirmationQueryId;
+    try{
+      const doc=flexXml(await request('SendRequest',token,query));checkResponse(doc);
+      const reference=doc.FlexStatementResponse?.ReferenceCode;
+      if(!/^\d{1,30}$/.test(reference||''))throw flexError('IBKR could not start report generation. Try again when the retry time has passed.');
+      // Never follow the report-supplied URL or redirects with a credential.
+      for(let attempt=0;attempt<4;attempt++){
+        await delay(attempt?3000:1000);
+        if(closed)throw Error('Closed');
+        const raw=await request('GetStatement',token,reference),start=raw.trimStart();
+        if(/^<\s*(?:!doctype\s+html|html\b)/i.test(start)||!start)throw flexError('IBKR returned an empty response or a web page. Run the saved query in Client Portal and check that it downloads a report.');
+        if(start.startsWith('PK\x03\x04'))throw flexError('IBKR returned a ZIP file. Set the saved query to XML and select a single account.');
+        if(!start.startsWith('<'))throw flexError('IBKR returned a non-XML report. Edit the saved query, set its Format to XML, and save it.');
+        const result=flexXml(raw);
+        if(checkResponse(result)==='wait')continue;
+        if(result.FlexQueryResponse)return parseFlexReport(raw,config,kind);
+        throw flexError('IBKR returned an unexpected XML response. Run the saved query in Client Portal to check the export.');
+      }
+      throw flexError('IBKR is still preparing the report. Try again when the retry time has passed.');
+    }catch(error){
+      if(error.status)throw fail(error.status,`${label} — ${error.message}`);
+      throw error;
     }
-    throw flexError('IBKR is still preparing the report. Automatic sync will retry later.');
   }
   function validateConfig(input){
     if(!input||typeof input.token!=='string'||!/^\d{10,128}$/.test(input.token))throw flexError('Enter the full numeric Flex Web Service token.');
@@ -69,8 +90,8 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
     db.prepare('UPDATE ibkr_journal SET next_at=? WHERE id=1').run(now()+INTERVAL);
     const task=(async()=>{
       try{
-        const activity=parseFlexReport(await report(token,config.activityQueryId),config,'activity');
-        const confirmation=config.confirmationQueryId?parseFlexReport(await report(token,config.confirmationQueryId),config,'confirmation'):null;
+        const activity=await report(token,config,'activity');
+        const confirmation=config.confirmationQueryId?await report(token,config,'confirmation'):null;
         if(closed)return;
         const latest=row(),old=JSON.parse(latest.fills);
         const fills=mergeFills(old,[...(confirmation?.fills||[]),...activity.fills]);

@@ -26,15 +26,16 @@ export function IbkrConnection(){
     <p>Automatically import USD option executions into the separate IBKR journal every 15 minutes, including while the desk is closed. Reports can lag executions; this is not a live trading feed.</p>
     <details><summary>Set up IBKR Flex reports</summary>
       <ol><li>In IBKR Client Portal, open Performance & Reports → Flex Queries and enable Flex Web Service. Create a token with an expiry suitable for ongoing sync.</li>
-        <li>Create an <strong>Activity Flex Query</strong> in XML format. Choose Trades → Executions only, and a rolling period covering your entries and exits (for example, Last 365 Calendar Days). Filter to USD options.</li>
-        <li>Include Account ID, Asset Class, Currency, Conid, Underlying Symbol, Expiry, Strike, Put/Call, Multiplier, Quantity, Trade Price, Date/Time (or Trade Date and Trade Time), Buy/Sell, Open/Close Indicator, IB Order ID, IB Execution ID, IB Commission, IB Commission Currency, Taxes, Transaction Type, Notes/Codes and Original Trade ID.</li>
+        <li>Edit or create an <strong>Activity Flex Query</strong>. In the saved query’s Delivery Configuration, set Format to XML and select the account you want to import. Choose Trades → Executions only and a rolling period covering your entries and exits. Save the query, then copy its ID from the Activity Flex Query list.</li>
+        <li>Include Account ID, Asset Class, Currency, Level of Detail, Conid, Underlying Symbol, Expiry, Strike, Put/Call, Multiplier, Quantity, Trade Price, Date/Time (or Trade Date and Trade Time), Buy/Sell, Open/Close Indicator, IB Order ID, IB Execution ID, IB Commission, IB Commission Currency, Taxes, Transaction Type, Notes/Codes and Original Trade ID.</li>
         <li>Use yyyyMMdd dates and HHmmss times with a semicolon separator. Select the report’s actual timezone below; it is independent of your desk display timezone.</li>
-        <li>Optionally create a separate <strong>Trade Confirmation Flex Query</strong>, XML, Execution detail, with equivalent fields (Price, Commission, Commission Currency, Tax, Code, Order ID and Exec ID), canceled trades and audit fields included, and a rolling recent period for newer fills. The Activity query reconciles the final fees.</li></ol>
+        <li>Leave the optional Trade Confirmation Query ID blank for the first sync. To add newer fills later, save a separate <strong>Trade Confirmation Flex Query</strong> in XML with Execution detail, equivalent fields (Price, Commission, Commission Currency, Tax, Code, Order ID and Exec ID), canceled trades and audit fields included, and a rolling recent period. The Activity query reconciles the final fees.</li></ol>
       <p>Matching uses FIFO within each account and option contract. Missing opening history excludes the affected contract from totals until backfilled. Corrections and exercise/assignment events need review. Missing USD fee information stays unknown. This does not add stock prices at fill time.</p>
       <a href="https://www.ibkrguides.com/clientportal/performanceandstatements/flex-web-service.htm" target="_blank" rel="noreferrer">IBKR Flex Web Service instructions ↗</a>
     </details>
     {state?.lastSuccess&&<p>Last successful sync: {journalStamp(state.lastSuccess)} {zoneLabel} · {state.executionCount} executions · {state.tradeCount} matched/open records.</p>}
-    {state?.nextAt&&<p className="small-copy">Next automatic attempt: {journalStamp(state.nextAt)} {zoneLabel}.</p>}
+    {!waiting&&state?.configured&&state.nextAt&&<p className="small-copy">Next automatic attempt: {journalStamp(state.nextAt)} {zoneLabel}.</p>}
+    {!waiting&&!state?.configured&&next&&<p className="small-copy">You can retry after {journalStamp(state.nextAt)} {zoneLabel}.</p>}
     {state?.message&&<p role="status" className="amber">{state.message}</p>}
     <form onSubmit={e=>{e.preventDefault();action('connect');}}>
       <div className="ibkr-fields">
