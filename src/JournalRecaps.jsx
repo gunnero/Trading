@@ -1,5 +1,5 @@
 import {lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react';
-import {ArrowLeft,ArrowRight,NotePencil} from '@phosphor-icons/react';
+import {ArrowLeft,ArrowRight,CheckCircle,Flag,NotePencil} from '@phosphor-icons/react';
 import {duration,money,optionPremium} from './data/journal.mjs';
 import {reportDayLabel} from './data/journal-reports.mjs';
 import {journalRecaps,recapInsights} from './data/journal-recaps.mjs';
@@ -17,6 +17,7 @@ const positive=value=>value>0?'green':value<0?'red':'';
 const percent=value=>value===null?'—':value.toFixed(1)+'%';
 const ratio=value=>value===null?'—':value.toFixed(2)+'×';
 const dates=({from,to})=>from===to?reportDayLabel(from):reportDayLabel(from)+' – '+reportDayLabel(to);
+const evidenceLabels={win:'See largest win',loss:'See largest loss',review:'See review notes and checks',patterns:'See saved trade tags'};
 
 function Values({items,label}){
   return <dl className="jrr-values" aria-label={label}>
@@ -33,13 +34,40 @@ function RecapChart({label,rows,metric}){
   </section>;
 }
 
-function Performance({insights,basis}){
+function InsightCard({title,items,empty,onSection,tone,Icon}){
+  return <section className={'jt-panel jrr-insight-card '+tone}>
+    <header><h5><Icon size={17} aria-hidden="true"/>{title}</h5></header>
+    {items.length?<ul>{items.map(item=><li key={item.title}>
+      <strong>{item.title}</strong><p>{item.text}</p>
+      {item.section&&<button className="text-button jr-no-print" onClick={()=>onSection(item.section)}>
+        {evidenceLabels[item.section]} <ArrowRight size={13}/>
+      </button>}
+    </li>)}</ul>:<p>{empty}</p>}
+  </section>;
+}
+
+function Takeaways({takeaways,onSection}){
+  const {strengths,review,next}=takeaways;
+  return <div className="jrr-takeaways jr-charts" role="region" aria-label="Recap takeaways">
+    <InsightCard title="What went well" items={strengths} Icon={CheckCircle} tone="jrr-strength"
+      empty="No profitable closes with known P/L or confirmed entry checks were recorded." onSection={onSection}/>
+    <InsightCard title="What to improve" items={review} Icon={Flag} tone="jrr-improve"
+      empty="No missed checks or losing closes were found in the available records." onSection={onSection}/>
+    <section className="jt-panel jrr-next">
+      <div><h5>Next review action</h5><p>{next.text}</p></div>
+      <button className="text-button jr-no-print" onClick={()=>onSection(next.section)}>Open related evidence <ArrowRight size={13}/></button>
+    </section>
+  </div>;
+}
+
+function Performance({insights,basis,onSection}){
   const {summary,curve,drawdown}=insights;
   const finding=summary.total!==null&&summary.total<0&&summary.winRate>50
     ? 'Winning closes outnumbered losing closes, and total P/L was negative.'
     : summary.missingFees&&basis==='net'
       ? 'Some closes are missing recorded fees. Net performance totals and outcome rates are unavailable for this recap.' : '';
   return <>
+    <Takeaways takeaways={insights.takeaways} onSection={onSection}/>
     <Values label="Recap performance" items={[
       [basis==='net'?'Net P/L':'Gross P/L',money(summary.total),positive(summary.total)],
       ['Win rate',percent(summary.winRate)],['Profit factor',ratio(summary.profitFactor)],
@@ -126,13 +154,17 @@ function Review({insights,onTrade}){
 
 function RecapReader({recap,basis,onTrade,onClose}){
   const [page,setPage]=useState(0);
-  const heading=useRef(null);
+  const heading=useRef(null),sectionHeading=useRef(null);
   useEffect(()=>{
     heading.current.focus({preventScroll:true});
     heading.current.scrollIntoView({block:'nearest'});
   },[]);
   const insights=useMemo(()=>recapInsights(recap.rows,basis),[recap.rows,basis]);
   const [section,label]=pages[page];
+  function openEvidence(key){
+    setPage(pages.findIndex(([id])=>id===key));
+    requestAnimationFrame(()=>sectionHeading.current?.focus());
+  }
   return <section className="jrr-reader" aria-label="Recap reader">
     <header className="jrr-reader-header">
       <div><h3 tabIndex={-1} ref={heading}>{labels[recap.kind]}</h3>
@@ -144,8 +176,8 @@ function RecapReader({recap,basis,onTrade,onClose}){
       {pages.map(([key,text],index)=><button type="button" key={key} aria-current={section===key?'step':undefined} onClick={()=>setPage(index)}>{text}</button>)}
     </nav>
     <section className="jrr-reader-body" aria-label={label}>
-      <h4 className="jrr-section-title">{label}</h4>
-      {section==='performance'&&<Performance insights={insights} basis={basis}/>}
+      <h4 className="jrr-section-title" ref={sectionHeading} tabIndex={-1}>{label}</h4>
+      {section==='performance'&&<Performance insights={insights} basis={basis} onSection={openEvidence}/>}
       {section==='patterns'&&<Patterns insights={insights}/>}
       {(section==='win'||section==='loss')&&<StandoutTrade row={insights[section]} kind={section} basis={basis} onTrade={onTrade} missingFees={insights.summary.missingFees}/>}
       {section==='review'&&<Review insights={insights} onTrade={onTrade}/>}

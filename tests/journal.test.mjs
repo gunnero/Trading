@@ -204,3 +204,29 @@ test('Recap insights keep unknown fees out of standout rankings and show only sa
  assert.deepEqual(net.checks.map(check=>[check.count,check.missed]),[[2,1],[0,0],[0,0],[0,0]]);
  assert.equal(recapInsights(rows,'gross').loss.trade.id,'unknown');
 });
+
+test('Recap takeaways distinguish recorded discipline, larger losses and a concrete review action',()=>{
+ const planned=fixture({id:'plan',fees:0,tags:['Followed plan'],review:{retest:true}});
+ const missed=fixture({id:'missed',fees:0,entryPrice:3,exitPrice:2,review:{retest:false}});
+ const conflicting=fixture({id:'conflict',fees:0,tags:['Followed plan','Chased entry'],review:{retest:false}});
+ const {takeaways}=recapInsights(reportRows([planned,missed,conflicting]),'net');
+ assert.equal(takeaways.strengths.find(item=>item.title==='Entry rules followed').text.startsWith('1 of 3 closes'),true);
+ assert.equal(takeaways.review[0].title,'Most frequently missed entry check');
+ assert.match(takeaways.review[0].text,/2 of 3 reviewed closes/);
+ assert.equal(takeaways.review[1].title,'Losses were larger on average');
+ assert.match(takeaways.review[1].text,/-\$100\.00.*\$54\.00/);
+ assert.equal(takeaways.next.section,'review');
+ assert.match(takeaways.next.text,/next five trade reviews.*confirmed the retest/);
+});
+
+test('Recap takeaways preserve unknown net amounts and fall back to review coverage when needed',()=>{
+ const unknown=fixture({id:'unknown',fees:null});
+ const {takeaways}=recapInsights(reportRows([unknown]),'net');
+ assert.deepEqual(takeaways.strengths,[]);
+ assert.equal(takeaways.review[0].title,'Entry review coverage');
+ assert.match(takeaways.review[0].text,/^0 of 1 close/);
+ assert.match(takeaways.next.text,/entry trigger and complete the four entry checks/);
+ const gain=recapInsights(reportRows([fixture({fees:0})]),'net').takeaways;
+ assert.equal(gain.strengths[0].title,'Positive net result');
+ assert.equal(gain.review.some(item=>item.section==='loss'),false);
+});
