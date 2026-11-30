@@ -56,7 +56,7 @@ try{
  mark('IBKR preview is authenticated, opt-in and clears charts on disconnect');
  const currentRoute='**/api/market/quotes?*',nvda=page.locator('[data-watchlist-id="NASDAQ:NVDA"]');
  let phase='watchlist';
- const livePrices={QQQ:602.01,'NASDAQ:QQQ':602.01,'NASDAQ:NVDA':212.26};
+ const livePrices={QQQ:602.01,'NASDAQ:QQQ':602.01,'NASDAQ:NVDA':212.26,VIX:22.15};
  await page.route(currentRoute,route=>{
    const keys=new URL(route.request().url()).searchParams.get('symbols').split(',');
    const quotes=Object.fromEntries(keys.map(key=>{
@@ -64,7 +64,8 @@ try{
      if(!livePrice||!reading.quote)return [key,reading];
      if(phase==='offline')return [key,{...reading,liveFallback:'Mac TWS data is unavailable.'}];
      if(phase==='watchlist'&&key!=='NASDAQ:NVDA')return [key,reading];
-     return [key,{...reading,quote:{...reading.quote,observedAt:new Date().toISOString(),provider:'IBKR',live:true,price:livePrice}}];
+     return [key,{...reading,quote:{...reading.quote,observedAt:new Date().toISOString(),provider:'IBKR',live:true,price:livePrice,
+       ...(key==='VIX'&&{priceSource:'stream-receipt',session:'Cboe regular session',delayMinutes:null})}}];
    }));
    return route.fulfill({json:{quotes}});
  });
@@ -106,8 +107,19 @@ try{
  await expect(page.getByRole('img',{name:/QQQ IBKR 2m.*Latest price 602.01/})).toBeVisible();
  await page.getByRole('button',{name:'4h',exact:true}).click();await page.unroute(overviewChart);
  await expect(page.getByRole('img',{name:/QQQ Yahoo Finance 4h/})).toBeVisible();
- await page.unroute(currentRoute);
  mark('Current prices switch to Yahoo on disconnect and back to IBKR on reconnect across chart intervals');
+ const vix=page.getByRole('button',{name:'Open VIX chart',exact:true});
+ await expect(vix).toContainText('22.15');await expect(vix).toHaveAttribute('title',/Live · IBKR/);
+ await vix.click();
+ const vixChart=page.getByRole('dialog',{name:/Cboe Volatility Index/});
+ await expect(vixChart.locator('.context-quote')).toContainText('Live · IBKR');
+ await expect(vixChart.locator('.context-quote')).toContainText('received');
+ await expect(vixChart.getByRole('img',{name:/VIX Yahoo Finance 4h.*Latest price 22.15/})).toBeVisible();
+ phase='offline';
+ await expect(vixChart.locator('.context-quote')).toContainText('Yahoo Finance · Fallback',{timeout:10_000});
+ await expect(vixChart.getByRole('img',{name:/VIX Yahoo Finance 4h.*Latest price 19.6/})).toBeVisible();
+ await page.keyboard.press('Escape');await page.unroute(currentRoute);
+ mark('VIX switches sources on the indicator and chart price line while preserving Yahoo candle history');
  // Hold one request while changing symbol again. No old chart may appear under the new heading.
  let release;const held=new Promise(r=>release=r);
  await page.route('**/api/market/chart?symbol=SPY&interval=4h',async route=>{await held;await route.fallback();});

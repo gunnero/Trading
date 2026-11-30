@@ -29,7 +29,7 @@ export function createDisplayTime(value){
   const clockRange=(start,end)=>`${clockTime(start)}–${clockTime(end)}${displayDay(start)!==displayDay(end)?' (+1 day)':''}`;
   const briefingTime=(value,options={})=>format(value,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',...options},'en-US');
   const eventDisplayDate=event=>event.date?briefingTime(event.date,{hour:undefined,minute:undefined}):briefingTime(`${eventDay(event)}T12:00:00Z`,{timeZone:'UTC',hour:undefined,minute:undefined});
-  const quoteStamp=q=>q?.observedAt?`${clockStamp(q.observedAt)} · ${zoneLabel}${q.priceSource==='chart-close'?' · bar time':''}`:q?.sessionDate?`${q.sessionDate} · daily`:'Awaiting quote';
+  const quoteStamp=q=>q?.observedAt?`${clockStamp(q.observedAt)} · ${zoneLabel}${q.priceSource==='chart-close'?' · bar time':q.priceSource==='stream-receipt'?' · received':''}`:q?.sessionDate?`${q.sessionDate} · daily`:'Awaiting quote';
   const windowReference=event=>{const day=tradingDay(event.date),instant=event.window==='before'?day.open:event.window==='after'?day.close:null;return instant?`U.S. ${event.window==='before'?'open':'close'}: ${briefingTime(instant)} ${zoneLabel}`:null;};
   const journalStamp=value=>value?`${displayDay(value)} · ${clockTime(value,true)}`:'Open';
   return {settings,zoneLabel,formatLabel,clockDate,clockTime,clockStamp,clockRange,briefingTime,marketTime:briefingTime,eventDisplayDate,quoteStamp,windowReference,displayDay,journalStamp};

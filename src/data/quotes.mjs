@@ -9,7 +9,7 @@ export const quoteSourceLabel=result=>[result?.quote?.live?'Live':null,result?.q
 export const quotePrice=q=>q&&Number.isFinite(q.price)?`${q.kind==='yield'?q.price.toFixed(3):formatPrice(q.price)}${['yield','treasury'].includes(q.kind)?'%':''}`:'—';
 export const quoteChange=q=>!Number.isFinite(q?.change)?'—':`${q.change>=0?'+':''}${['yield','treasury'].includes(q.kind)?`${(q.change*100).toFixed(1)} bp`:q.kind==='index'?q.change.toFixed(2):`${q.changePercent.toFixed(2)}%`}`;
 export const quoteTone=q=>!Number.isFinite(q?.change)?'muted':q.change>0?'green':q.change<0?'red':'muted';
-export function quoteStamp(q){return q?.observedAt?`${clockStamp(q.observedAt)} · Skopje${q.priceSource==='chart-close'?' · bar time':''}`:q?.sessionDate?`${q.sessionDate} · daily`:'Awaiting quote';}
+export function quoteStamp(q){return q?.observedAt?`${clockStamp(q.observedAt)} · Skopje${q.priceSource==='chart-close'?' · bar time':q.priceSource==='stream-receipt'?' · received':''}`:q?.sessionDate?`${q.sessionDate} · daily`:'Awaiting quote';}
 export function quoteDelay(q){return q?.live?`${q.session} · live`:q?.kind==='treasury'?'Daily par yield':q?.delayMinutes?`${q.delayMinutes} min delayed`:q?.kind==='index'?'Delayed · timing varies':`${q?.session||'Regular session'}${q?.priceSource==='chart-close'?' · chart price':''} · delay varies`;}
 export const isExtendedQuote=q=>['pre','post'].includes(q?.sessionType);
 export function awaitingSessionQuote(sourceDate,quote,now=Date.now()){

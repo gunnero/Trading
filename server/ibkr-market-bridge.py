@@ -14,6 +14,7 @@ REQUEST_ERRORS = {162, 165, 166, 200, 321, 354, 420, 10167, 10168, 10186,
                   10187, 10197, 10276, 10089, 10090, 10091, 101, 2117, 2186, 2187, 2188}
 QUOTE_ID = 1000
 HISTORY_ID = 2000
+INDEX_RETRY_SECONDS = 60
 
 
 def emit(event, **data):
@@ -29,6 +30,10 @@ class MarketClient(EWrapper, EClient):
         self.pending_history = {}
         self.started = False
         self.next_send = 0
+        self.index_contract = None
+        self.index_req_id = 3000
+        self.index_key = None
+        self.index_retry_at = None
 
     def paced(self, request, *args):
         wait = self.next_send - time.monotonic()
@@ -53,7 +58,10 @@ class MarketClient(EWrapper, EClient):
                 contract.primaryExchange = listing["venue"]
             else:
                 contract.exchange = listing["venue"]
+            if contract.secType == "FUT":
                 contract.tradingClass = listing["symbol"]
+            if contract.secType == "IND":
+                contract.conId = listing["conId"]
             self.paced(self.reqContractDetails, req_id, contract)
 
     def contractDetails(self, reqId, contractDetails):
@@ -68,6 +76,9 @@ class MarketClient(EWrapper, EClient):
         if contract.secType == "STK":
             venues = {venue, "ISLAND"} if venue == "NASDAQ" else {venue}
             if contract.primaryExchange in venues:
+                self.contracts[reqId][contract.conId] = (contract, "")
+        elif contract.secType == "IND":
+            if contract.exchange == venue and contract.conId == listing["conId"]:
                 self.contracts[reqId][contract.conId] = (contract, "")
         else:
             expiry = contract.lastTradeDateOrContractMonth.split(" ")[0]
@@ -84,6 +95,7 @@ class MarketClient(EWrapper, EClient):
         symbol = listing["key"]
         contracts = self.contracts[reqId]
         is_stock = listing["type"] == "STK"
+        is_index = listing["type"] == "IND"
         if not contracts or (is_stock and len(contracts) != 1):
             emit("issue", symbol=symbol, channel="listing")
             return
@@ -95,6 +107,11 @@ class MarketClient(EWrapper, EClient):
         if is_stock:
             contract.exchange = "SMART"
             emit("listing", symbol=symbol, conId=contract.conId)
+        elif is_index:
+            emit("listing", symbol=symbol, conId=contract.conId)
+            self.index_contract, self.index_key = contract, symbol
+            self.subscribe_index()
+            return
         else:
             emit("listing", symbol=symbol, conId=contract.conId, contract=contract.localSymbol, expires=expiry)
         self.paced(self.reqMktData, reqId + QUOTE_ID, contract, "375" if is_stock else "233", False, False, [])
@@ -102,12 +119,38 @@ class MarketClient(EWrapper, EClient):
             self.pending_history[reqId + HISTORY_ID] = []
             self.paced(self.reqHistoricalData, reqId + HISTORY_ID, contract, "", "3 D", "2 mins", "TRADES", 1, 2, True, [])
 
+    def subscribe_index(self):
+        if self.index_req_id > 3000:
+            self.paced(self.cancelMktData, self.index_req_id)
+        self.index_req_id += 1
+        self.index_retry_at = None
+        self.paced(self.reqMktData, self.index_req_id, self.index_contract, "", False, False, [])
+
+    def retry_index(self):
+        if self.index_retry_at is not None and time.monotonic() >= self.index_retry_at and self.isConnected():
+            self.subscribe_index()
+
+    # The SDK calls these on the same thread for busy and idle connections.
+    msgLoopRec = retry_index
+    msgLoopTmo = retry_index
+
     def marketDataType(self, reqId, marketDataType):
+        if self.index_key and reqId == self.index_req_id:
+            self.index_retry_at = None if marketDataType == 1 else time.monotonic() + INDEX_RETRY_SECONDS
+            emit("mode", symbol=self.index_key, mode=marketDataType)
+            return
         listing = self.listings.get(reqId - QUOTE_ID)
         if listing:
             emit("mode", symbol=listing["key"], mode=marketDataType)
 
     def tickPrice(self, reqId, tickType, price, attrib):
+        if self.index_key and reqId == self.index_req_id:
+            if 0 < price < 1_000_000:
+                if tickType == 4:
+                    emit("index", symbol=self.index_key, price=price, at=time.time_ns() // 1_000_000)
+                elif tickType == 9:
+                    emit("close", symbol=self.index_key, price=price)
+            return
         listing = self.listings.get(reqId - QUOTE_ID)
         if listing and tickType == 9 and 0 < price < 1_000_000:
             emit("close", symbol=listing["key"], price=price)
@@ -161,6 +204,10 @@ class MarketClient(EWrapper, EClient):
             emit("disconnected", code=errorCode)
             self.disconnect()
         elif errorCode in REQUEST_ERRORS:
+            if self.index_key and reqId == self.index_req_id:
+                emit("issue", symbol=self.index_key, channel="quote", code=errorCode)
+                self.index_retry_at = time.monotonic() + INDEX_RETRY_SECONDS
+                return
             for base, channel in [(0, "listing"), (QUOTE_ID, "quote"), (HISTORY_ID, "history")]:
                 listing = self.listings.get(reqId - base)
                 if listing:

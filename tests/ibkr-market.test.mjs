@@ -102,7 +102,7 @@ test('the opt-in bridge is shared, loopback-only and clears state before a bound
     assert.equal(Object.hasOwn(preview.readQuotes(['NYSE:SPY']),'NYSE:SPY'),false);
     const watchRoute='/api/market/watchlist-live?symbols=NASDAQ:NVDA';
     assert.deepEqual(Object.keys((await request('GET',watchRoute)).value.quotes),['NYSE:IBM']);
-    assert.deepEqual(children[0].listings.map(item=>item.key),['SPY','QQQ','NYSE:IBM']);
+    assert.deepEqual(children[0].listings.map(item=>item.key),['SPY','QQQ','VIX','NYSE:IBM']);
     send({event:'disconnected',code:1100});
     assert.deepEqual((await request()).value,{status:'unavailable',connectionCode:1100,instruments:[]});
     assert.equal(children.length,1);
@@ -114,8 +114,49 @@ test('the opt-in bridge is shared, loopback-only and clears state before a bound
     watchText='###STOCKS,NASDAQ:NVDA';
     assert.deepEqual(Object.keys((await request('GET',watchRoute)).value.quotes),['NASDAQ:NVDA']);
     assert.equal(children.length,3);
-    assert.deepEqual(children[2].listings.map(item=>item.key),['SPY','QQQ','NASDAQ:NVDA']);
+    assert.deepEqual(children[2].listings.map(item=>item.key),['SPY','QQQ','VIX','NASDAQ:NVDA']);
   }finally{preview.close();}
+});
+
+test('VIX switches from Yahoo to fresh Cboe index values, then falls back when the stream stalls',async()=>{
+  let now=open+6000;
+  const {ibkr,byKey}=liveBasket([]),listing=byKey.get('VIX');
+  const state=createLiveWatchlistState(()=>now);
+  state.reset(ibkr);
+  const market=withCurrentQuotes({quote:async()=>({status:'ok',quote:{price:19,provider:'Yahoo Finance'}})},
+    ()=>({VIX:state.read(listing)}),()=>now);
+  const read=()=>market.quote('VIX');
+  const event=(type,fields)=>state.ingest({event:type,symbol:'VIX',...fields});
+  const index=price=>event('index',{price,at:now});
+
+  event('listing',{conId:42});event('mode',{mode:1});index(20);
+  assert.equal((await read()).quote.provider,'Yahoo Finance');
+  event('listing',{conId:13455763});event('issue',{channel:'quote',code:354});
+  assert.match((await read()).liveFallback,/354/);
+  event('mode',{mode:3});index(21);now+=1000;index(22);
+  assert.equal((await read()).quote.provider,'Yahoo Finance');
+
+  event('mode',{mode:1});event('close',{price:19.5});index(20);now+=1000;index(20);
+  assert.equal((await read()).quote.provider,'Yahoo Finance');
+  now+=14_000;index(20.5);
+  const live=await read();
+  assert.equal(live.quote.provider,'IBKR');
+  assert.equal(live.quote.kind,'index');
+  assert.equal(live.quote.change,1);
+  assert.equal(live.quote.priceSource,'stream-receipt');
+  assert.equal(live.quote.observedAt,new Date(now).toISOString());
+  assert.equal(live.liveFallback,undefined);
+
+  now+=30_001;
+  assert.equal((await read()).quote.provider,'Yahoo Finance');
+  index(21);now+=15_000;index(21.5);
+  assert.equal((await read()).quote.price,21.5);
+  event('mode',{mode:3});index(22);
+  assert.match((await read()).liveFallback,/delayed/);
+  event('mode',{mode:1});
+  now=Date.parse('2026-12-01T21:15:00Z');
+  index(22);
+  assert.match((await read()).liveFallback,/publishing hours/);
 });
 
 test('current quotes fall back per listing and resume Mac TWS after reconnect',async()=>{

@@ -23,7 +23,7 @@ const sourceNotes={
   US10Y:'Yahoo’s 10-year Treasury yield index. Quotes and axes are percentages.',
   DXY:'ICE U.S. Dollar Index via Yahoo Finance. Tracks the dollar against six currencies.',
   VIX1D:'Cboe’s one-day measure of expected S&P 500 volatility uses regular U.S. trading hours. Before the open, the last published session is shown. Yahoo coverage may omit the final 15 minutes.',
-  VIX:'Cboe Volatility Index via Yahoo Finance. The source delay applies to both the quote and the chart.',
+  VIX:'Cboe Volatility Index. Fresh quotes from Mac TWS take priority. Yahoo Finance supplies fallback quotes and chart history.',
 };
 
 function ImportedLevels({instrument,roles,historical,quoteDate}){
