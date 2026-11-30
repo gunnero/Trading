@@ -20,7 +20,7 @@ export const EXTRA_FUTURES_CHART_KEYS=FUTURES_CONTEXT.map(item=>item.key).filter
 export function marketGroups(watchlist){
   return [
     {id:'indicators',label:'Market indicators',source:'Yahoo Finance · U.S. Treasury',items:INDICATOR_CONTEXT.map(([key,label])=>({key,label}))},
-    {id:'futures',label:'Futures',source:'Yahoo Finance · futures contracts',items:watchlist.filter(entry=>entry.group==='FUTURES').map(entry=>({key:FUTURES_CONTEXT.find(item=>item.id===entry.id)?.key||entry.id,label:entry.symbol,entry}))},
-    {id:'funds',label:'Funds / ETFs',source:'Yahoo Finance · regular session',items:watchlist.filter(entry=>entry.group==='FUND').map(entry=>({key:quoteKey(entry),label:entry.symbol,entry}))},
+    {id:'futures',label:'Futures',source:'IBKR dated futures when available · Yahoo Finance fallback',items:watchlist.filter(entry=>entry.group==='FUTURES').map(entry=>({key:FUTURES_CONTEXT.find(item=>item.id===entry.id)?.key||entry.id,label:entry.symbol,entry}))},
+    {id:'funds',label:'Funds / ETFs',source:'IBKR when available · Yahoo Finance fallback',items:watchlist.filter(entry=>entry.group==='FUND').map(entry=>({key:quoteKey(entry),label:entry.symbol,entry}))},
   ];
 }

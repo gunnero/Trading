@@ -2,7 +2,7 @@ import {testFetch as fetch} from '../tests/fixtures/auth.mjs';
 import {chromium,expect} from '@playwright/test';
 import {writeFileSync} from 'node:fs';
 import {testRuntime} from './qa-runtime.mjs';
-import {mockMarket,indicatorFixture} from '../tests/fixtures/market.mjs';
+import {mockMarket,fixtureQuote,indicatorFixture} from '../tests/fixtures/market.mjs';
 import {mockBriefing} from '../tests/fixtures/briefing.mjs';
 import {parseLevels} from '../src/data/market.js';
 const runtime=await testRuntime(),browser=await chromium.launch({headless:true,executablePath:'/home/gunner/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome',env:{...process.env,LD_LIBRARY_PATH:'/home/gunner/.cache/mediahub/browser-libs/root/usr/lib/x86_64-linux-gnu'}}),page=await browser.newPage({viewport:{width:1488,height:1100}});
@@ -18,7 +18,9 @@ try{
  await expect(page.getByRole('button',{name:'Select QQQ levels',exact:true})).toHaveAttribute('aria-pressed','true');await expect(page.getByRole('button',{name:'Select SPY levels',exact:true})).toBeVisible();
  await page.getByRole('button',{name:/more instruments/}).click();await expect(page.getByRole('button',{name:/^Select .* levels$/})).toHaveCount(40);await page.getByRole('button',{name:'Show focus list',exact:true}).click();await expect(page.getByRole('button',{name:/^Select .* levels$/})).toHaveCount(6);
  await page.getByLabel('Search levels').fill('NOTSUPPLIED');await expect(page.getByRole('heading',{name:'No matching levels'})).toBeVisible();await page.getByRole('button',{name:'Clear search'}).click();await chart('QQQ');
- await expect.poll(()=>requests.filter(u=>u.pathname.endsWith('/quotes')).length).toBe(0);
+ const quoteRequests=requests.filter(u=>u.pathname.endsWith('/quotes'));
+ expect(quoteRequests.length).toBeGreaterThan(0);
+ expect(quoteRequests.every(u=>u.searchParams.get('symbols')==='QQQ')).toBe(true);
  await focus().locator('.level-sheet-details>summary').click();await expect(focus().locator('.level-row')).toHaveCount(7);await expect(focus().locator('.level-card-date time')).toHaveAttribute('datetime','2026-10-23');await focus().locator('.level-sheet-details>summary').click();
  const instruments=Object.values(parseLevels(before.data.levelText).instruments).filter(i=>!i.futures);
  for(const item of instruments){await pick(item.symbol);await chart(item.symbol);await expect(focus().getByRole('button',{name:`Open setup for ${item.symbol}`,exact:true})).toBeVisible();}
@@ -36,7 +38,9 @@ try{
  await page.route('**/api/market/chart?symbol=SPY&interval=4h',route=>{pending=route;});
  await page.getByLabel('Search levels').fill('SPY');await expect.poll(()=>!!pending).toBe(true);await expect(focus()).toHaveAttribute('data-level-symbol','SPY');await expect(focus().locator('.price-chart')).toHaveCount(0);await expect(focus()).toContainText('Loading chart');await pending.fulfill({json:indicatorFixture('SPY','4h')});await chart('SPY');await page.unroute('**/api/market/chart?symbol=SPY&interval=4h');
  // Cached quotes can be displayed, but may not drive distances or setup claims.
- await page.route('**/api/market/chart?symbol=QQQ&interval=4h',r=>r.fulfill({json:{...indicatorFixture('QQQ','4h'),status:'stale'}}));await pick('QQQ');await chart('QQQ');await expect(focus()).toContainText('Cached / old quote');await expect(focus()).toContainText('Distances paused');await page.unroute('**/api/market/chart?symbol=QQQ&interval=4h');
+ const staleQuote='**/api/market/quotes?symbols=QQQ';
+ await page.route(staleQuote,route=>route.fulfill({json:{quotes:{QQQ:{...fixtureQuote('QQQ'),status:'stale'}}}}));
+ await pick('QQQ');await chart('QQQ');await expect(focus()).toContainText('Cached / old quote');await expect(focus()).toContainText('Distances paused');await page.unroute(staleQuote);
  mark('Switching symbols hides prior history while loading; stale quotes keep their chart but pause distances');
  await pick('NVDA');await chart('NVDA');
  for(const width of [1717,1488,1024,820,390,320]){

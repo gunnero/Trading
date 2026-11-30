@@ -10,7 +10,7 @@ import './data-connections.css';
 const minute=60000;
 const marketSources=[
   {id:'stocks',name:'Yahoo stock history',description:'Equity price history · U.S. listings',scope:'AAPL · NASDAQ',url:'https://finance.yahoo.com/quote/AAPL/history/',provider:'Yahoo Finance',cadence:'Every minute'},
-  {id:'futures',name:'Yahoo futures',description:'Futures prices and history',scope:'NQ=F · E-mini Nasdaq-100',url:'https://finance.yahoo.com/quote/NQ%3DF/history/',provider:'Yahoo Finance',cadence:'Every minute'},
+  {id:'futures',name:'Yahoo futures',description:'Futures candle history',scope:'NQ=F · E-mini Nasdaq-100',url:'https://finance.yahoo.com/quote/NQ%3DF/history/',provider:'Yahoo Finance',cadence:'Every minute'},
   {id:'treasury',name:'U.S. Treasury daily yield',description:'Daily 2-year Treasury par yield',scope:'U.S. 2-year par yield',url:'https://home.treasury.gov/resource-center/data-chart-center/interest-rates',provider:'U.S. Treasury',cadence:'Daily · checked hourly'},
 ];
 
@@ -30,7 +30,7 @@ function marketSource(source,feed,display){
   const hasData=Number.isFinite(q?.price)&&count>0;
   const health=sourceHealth(feed,hasData,{history:true});
   if(health.label==='Available')health.message=treasury?'Published yield available.':`${q.providerSymbol||source.scope} history available.`;
-  return {...source,feed,health,observation:hasData?(treasury?`${q.price}%`:q.price.toLocaleString('en-US',{maximumFractionDigits:4})):'—',
+  return {...source,feed,health,observationLabel:treasury?'Last published yield':'Last history observation',observation:hasData?(treasury?`${q.price}%`:q.price.toLocaleString('en-US',{maximumFractionDigits:4})):'—',
     observationNote:hasData?(q.observedAt?display.stamp(q.observedAt):q.sessionDate):null,
     scopeLabel:'Checked series',scopeNote:hasData?(treasury?`${count} daily observations`:`${count} bars · 15m history`):null};
 }

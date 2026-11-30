@@ -5,6 +5,7 @@ import {PassThrough} from 'node:stream';
 import test from 'node:test';
 import {createIbkrMarketPreview,createIbkrPreviewState} from '../server/ibkr-market.mjs';
 import {createBitstampWatchlist,createLiveWatchlistState,ibkrLineLimit,liveBasket} from '../server/live-watchlist.mjs';
+import {withCurrentQuotes} from '../server/market-data.mjs';
 import {readWatchlist} from '../src/data/watchlist.mjs';
 
 const open=Date.parse('2026-12-01T14:30:00Z');
@@ -97,6 +98,8 @@ test('the opt-in bridge is shared, loopback-only and clears state before a bound
     const send=(event)=>children.at(-1).stdout.write(JSON.stringify(event)+'\n');
     send({event:'ready'});send(spy('listing',{conId:42}));send(spy('mode',{mode:1}));send(spy('trade',{price:602,at:open+1000}));
     assert.equal((await request()).value.instruments[0].status,'live');
+    assert.equal(preview.readQuotes(['SPY','NYSE:SPY']).SPY.quote.provider,'IBKR');
+    assert.equal(Object.hasOwn(preview.readQuotes(['NYSE:SPY']),'NYSE:SPY'),false);
     const watchRoute='/api/market/watchlist-live?symbols=NASDAQ:NVDA';
     assert.deepEqual(Object.keys((await request('GET',watchRoute)).value.quotes),['NYSE:IBM']);
     assert.deepEqual(children[0].listings.map(item=>item.key),['SPY','QQQ','NYSE:IBM']);
@@ -113,6 +116,29 @@ test('the opt-in bridge is shared, loopback-only and clears state before a bound
     assert.equal(children.length,3);
     assert.deepEqual(children[2].listings.map(item=>item.key),['SPY','QQQ','NASDAQ:NVDA']);
   }finally{preview.close();}
+});
+
+test('current quotes fall back per listing and resume Mac TWS after reconnect',async()=>{
+  const at=open+6000;
+  const yahooCalls=[];
+  const live={status:'ok',quote:{price:602,provider:'IBKR',live:true,observedAt:new Date(at).toISOString()}};
+  const offline={status:'unavailable',message:'Mac TWS data is unavailable.'};
+  let spyReading=live;
+  const market=withCurrentQuotes({async quote(key){
+    yahooCalls.push(key);
+    return {status:'ok',quote:{price:601,provider:'Yahoo Finance'}};
+  }},keys=>Object.fromEntries(keys.map(key=>[key,key==='SPY'?spyReading:offline])),()=>at);
+  const first=await market.quotes(['SPY','QQQ']);
+  assert.equal(first.SPY.quote.provider,'IBKR');
+  assert.equal(first.SPY.fetchedAt,new Date(at).toISOString());
+  assert.equal(first.QQQ.quote.provider,'Yahoo Finance');
+  assert.equal(first.QQQ.liveFallback,offline.message);
+  assert.deepEqual(yahooCalls,['QQQ']);
+  spyReading=offline;
+  assert.equal((await market.quote('SPY')).quote.provider,'Yahoo Finance');
+  spyReading=live;
+  assert.equal((await market.quote('SPY')).quote.provider,'IBKR');
+  assert.deepEqual(yahooCalls,['QQQ','SPY']);
 });
 
 test('the included watchlist has mappings for all saved asset types and the bridge bounds data lines',()=>{

@@ -5,9 +5,9 @@ import {formatDate,formatPrice,parseLevels,zoneText,zoneName} from './data/marke
 import {levelDestination} from './data/level-listings.mjs';
 import {levelSnapshots,compareLevelInstruments,LEVEL_HISTORY_DAYS} from './data/level-history.mjs';
 import {FOCUS_SYMBOLS,CONTEXT_SYMBOLS,levelChartKey,nearestLevelZones,zoneDistance,levelRoleRows} from './data/level-focus.mjs';
-import {quotePrice,quoteDelay,entryState,isExtendedQuote} from './data/quotes.mjs';
+import {quotePrice,quoteSourceLabel,quoteDelay,entryState,isExtendedQuote} from './data/quotes.mjs';
 import {useDisplayTime} from './DisplayTime';
-import {useMarketChart} from './useMarketData';
+import {useMarketChart,useMarketQuotes} from './useMarketData';
 import {useZoneRoles} from './ZoneRoles';
 import {ChartHeader,ChartLevels,useSavedTimeframe} from './ChartSettings';
 import {PriceChart} from './Charts';
@@ -43,29 +43,30 @@ function LevelFocus({item,old,sheet,previous,historical,destination,onSelect}){
   const [timeframe,setTimeframe]=useSavedTimeframe(marketKey),history=useMarketChart(marketKey,timeframe,!!marketKey);
   const confirmation=useZoneRoles(item,sheet.date,marketKey,!!marketKey&&!historical);
   const roles=marketKey&&!historical&&confirmation.status!=='unsupported'?confirmation:null;
+  const quoteResult=useMarketQuotes([],false,[marketKey],!!marketKey,false)[marketKey];
+  const quote=quoteResult?.quote,sourceDate=imported.sourceDate;
   // Pre-market is context from imported zones; regular-session flips remain separate.
-  const instrument=isExtendedQuote(history.quote)?imported:roles?.instrument||imported;
+  const instrument=isExtendedQuote(quote)?imported:roles?.instrument||imported;
   const {quoteStamp,zoneLabel}=useDisplayTime();
-  const quote=history.quote,sourceDate=imported.sourceDate;
   const diff=previous?compareLevelInstruments(item,old):null;
 
-  const context=historical?{label:'Historical reference',reason:'Original roles · setup checks use your latest list.',tone:'muted'}:!item?{label:'Comparison only',reason:'Not in the selected list.',tone:'muted'}:imported.futures?{label:'Futures reference',reason:'Contract basis may differ from your levels.',tone:'muted'}:!marketKey?{label:'Listing needed',reason:'Choose an exact exchange to connect a chart.',tone:'muted'}:entryState(destination.entry,{...sheet,instruments:{...sheet.instruments,[item.symbol]:instrument}},history);
-  const distancePrice=context.location&&history.status==='ok'?quote?.price:null;
+  const context=historical?{label:'Historical reference',reason:'Original roles · setup checks use your latest list.',tone:'muted'}:!item?{label:'Comparison only',reason:'Not in the selected list.',tone:'muted'}:imported.futures?{label:'Futures reference',reason:'Contract basis may differ from your levels.',tone:'muted'}:!marketKey?{label:'Listing needed',reason:'Choose an exact exchange to connect a chart.',tone:'muted'}:entryState(destination.entry,{...sheet,instruments:{...sheet.instruments,[item.symbol]:instrument}},quoteResult);
+  const distancePrice=context.location&&quoteResult?.status==='ok'?quote?.price:null;
   const openLabel=historical?'Open reference':destination.kind==='setup'?'Open setup':destination.kind==='chart'?'Open chart':destination.kind==='choose'?'Choose listing':destination.label;
   return <div className="level-focus" data-level-symbol={imported.symbol}>
     <header className="level-focus-heading">
       <div className="level-focus-name"><h2>{imported.symbol}</h2><div><span>{imported.futures?'Futures':destination.entry?.exchange||'Listing not connected'}</span><small>Levels · {imported.timeframe} · <time dateTime={sourceDate}>{formatDate(sourceDate)}</time>{imported.carriedForward?' · Carried forward':''}</small></div></div>
-      <div className="level-focus-price"><small>Last · Yahoo Finance</small><strong>{quotePrice(quote)}</strong></div>
+      <div className="level-focus-price"><small>Last{quote&&` · ${quoteSourceLabel(quoteResult)}`}</small><strong>{quotePrice(quote)}</strong></div>
       <div className="level-focus-location"><strong className={context.tone}>{context.label}</strong><small>{context.location?.zone?zoneText(context.location.zone):context.location?'No active level':historical?'Saved level list':imported.futures?'Reference overlays':history.status==='loading'?'Loading source…':'Comparisons paused'}</small></div>
       {item&&<button className="button outline level-focus-open" aria-label={`${openLabel} for ${item.symbol}`} onClick={()=>onSelect(item,sheet,historical)}><ArrowSquareOut size={18}/>{openLabel}</button>}
     </header>
-    <div className="level-focus-source" role="status"><span>{quote?`${quoteStamp(quote)} · ${quoteDelay(quote)}`:marketKey?history.status==='loading'?'Loading Yahoo history…':'Yahoo history unavailable':'No verified chart mapping'}{history.status==='stale'?' · Cached / old history':''}</span><span>{historical?'Original supplied roles':roles?.status==='ok'&&!isExtendedQuote(quote)?`Auto-flip · ${imported.timeframe} closes`:'Imported reference zones'}</span></div>
+    <div className="level-focus-source" role="status"><span>{quote?`${quoteStamp(quote)} · ${quoteDelay(quote)}`:marketKey?quoteResult?.status==='loading'?'Loading quote…':'Quote unavailable':'No verified chart mapping'}{quoteResult?.status==='stale'?' · Cached / old quote':''}</span><span>{historical?'Original supplied roles':roles?.status==='ok'&&!isExtendedQuote(quote)?`Auto-flip · ${imported.timeframe} closes`:'Imported reference zones'}</span></div>
     {(historical||!item||imported.futures||!context.location||isExtendedQuote(quote))&&<p className="level-focus-note">{historical?'These saved levels are shown over the available price history, not a historical replay.':context.reason}{quote&&sourceDate!==quote.sessionDate?` Levels ${sourceDate}; quote session ${quote.sessionDate}.`:''}</p>}
     {marketKey?<section className="level-focus-chart chart-panel" aria-label={`${imported.symbol} level chart`}>
       <ChartHeader symbol={imported.symbol} marketKey={marketKey} timeframe={timeframe} onTimeframe={setTimeframe} roles={roles}/>
       <ChartLevels scope={`${marketKey}|${timeframe}`} instrument={instrument} date={sourceDate} roles={roles} quoteDate={quote?.sessionDate}/>
       {history.candles?.length?<PriceChart symbol={imported.symbol} drawingKey={marketKey} timeframe={timeframe} candles={history.candles} price={quote?.price} instrument={instrument} indicators={history.indicators}/>:<div className="empty" role="status"><Clock size={28}/><h3>{history.status==='loading'?'Loading chart…':'Chart unavailable'}</h3><p>{history.message||'Your exact imported zones remain available below.'}</p></div>}
-      <div className="chart-footnote"><span>{history.status==='stale'?'Cached / old history · ':''}{timeframe==='4h'?'4h from hourly bars · ':''}{zoneLabel} time · partial bars marked</span><span>{imported.futures?'Yahoo contract history':'Regular-session candles'}</span></div>
+      <div className="chart-footnote"><span>{history.status==='stale'?'Cached / old history · ':''}{timeframe==='4h'?'4h from hourly bars · ':''}{zoneLabel} time · partial bars marked</span><span>{imported.futures?'Yahoo contract history':'Yahoo regular-session candles'}</span></div>
     </section>:<div className="level-focus-unavailable" role="status"><Info size={28}/><h3>{!item?'Instrument missing from this list':destination.kind==='choose'?'Choose a listing for this symbol':'Chart not connected'}</h3><p>{!item?'The zones below belong to the comparison list.':imported.futures?'No verified chart mapping is available for this instrument. Your supplied levels are shown below.':'Use the listing action above to choose the exact exchange. Your supplied levels are shown below.'}</p></div>}
     <section className="level-zone-details" aria-label={`${imported.symbol} zone details`}>
     <div className="level-nearest">{['S','D','G'].map(type=><NearZones key={type} instrument={instrument} type={type} price={distancePrice}/>)}</div>

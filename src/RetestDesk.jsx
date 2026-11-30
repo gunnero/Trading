@@ -2,7 +2,7 @@ import {useDisplayTime} from './DisplayTime';
 import {CaretRight,FileText} from '@phosphor-icons/react';
 import {chartableEntry,SETUP_INTERVALS} from './data/instruments.mjs';
 import {stageLabel,compareSetups,RETEST_WINDOW,CONFIRMATION_WINDOW} from './data/retests.mjs';
-import {quotePrice,quoteChange,quoteTone,entryState} from './data/quotes.mjs';
+import {quotePrice,quoteChange,quoteTone,quoteSourceLabel,entryState} from './data/quotes.mjs';
 import {formatPrice,zoneText} from './data/market';
 import {tradingDay} from './data/market-session.mjs';
 import {marketDay} from './data/calendar.mjs';
@@ -10,7 +10,7 @@ const tone=result=>result?.stage==='confirmed'?(result.direction==='bullish'?'gr
 export function FocusTabs({focus,onFocus,quotes,qqqRoles,spyRoles,sheet,scan,customEntry}){
   return <div className="instrument-tabs" role="tablist" aria-label="Primary instruments">
     {['QQQ','SPY'].map(ticker=>{const result=quotes[ticker],q=result?.quote,roles=ticker==='QQQ'?qqqRoles:spyRoles,state=entryState({symbol:ticker,group:'FUND'},{...sheet,instruments:{...sheet.instruments,[ticker]:roles.instrument||sheet.instruments[ticker]}},result);
-      return <button key={ticker} role="tab" aria-selected={focus===ticker} className={`instrument-tab ${focus===ticker?'selected':''}`} onClick={()=>onFocus(ticker)}><strong>{ticker}</strong><span className="tab-price">{quotePrice(q)}</span><span className={quoteTone(q)}>{q?quoteChange(q):'—'}</span><small className="amber">{state.label}</small></button>;
+      return <button key={ticker} role="tab" aria-selected={focus===ticker} className={`instrument-tab ${focus===ticker?'selected':''}`} onClick={()=>onFocus(ticker)}><strong>{ticker}</strong><span className="tab-price">{quotePrice(q)}</span><span className={quoteTone(q)} title={quoteSourceLabel(result)}>{q?quoteChange(q):'—'}</span><small className="amber">{state.label}</small></button>;
     })}
     <button role="tab" aria-selected={focus==='hot'} className={`instrument-tab focus-tab ${focus==='hot'?'selected':''}`} onClick={()=>onFocus('hot')}><strong>TOP / HOT</strong><span>{scan.top?.entry.symbol||'—'}</span><small className={tone(scan.top)}>{scan.status==='loading'?'Scanning watchlist…':scan.top?`${scan.top.direction==='bullish'?'Bullish':'Bearish'} · ${stageLabel(scan.top.stage)}`:'No qualifying setup'}</small></button>
     <button role="tab" aria-selected={focus==='custom'} className={`instrument-tab focus-tab ${focus==='custom'?'selected':''}`} onClick={()=>onFocus('custom')}><strong>CUSTOM</strong><span>{customEntry?.symbol||'Choose stock'}</span><small className="muted">{customEntry?`${customEntry.exchange} · from your watchlist`:'Pick from your watchlist'}</small></button>

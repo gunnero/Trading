@@ -403,6 +403,26 @@ export function createMarketService({fetcher=fetch,now=()=>Date.now(),cachePath=
 }
 let sharedMarket;
 export const defaultMarketService=()=>sharedMarket??=createMarketService({cachePath:new URL('../.cache/market-data.json',import.meta.url).pathname});
+
+export function withCurrentQuotes(service,readLive,now=Date.now){
+  async function quotes(keys){
+    const live=readLive(keys);
+    const missing=keys.filter(key=>!live[key]?.quote?.live);
+    const fallback=await Promise.all(missing.map(key=>service.quote(key)));
+    // A Yahoo request can outlast a TWS reconnect or the last live trade.
+    const current=missing.length?readLive(keys):live;
+    const yahoo=new Map(missing.map((key,index)=>[key,fallback[index]]));
+    const fetchedAt=new Date(now()).toISOString();
+    return Object.fromEntries(await Promise.all(keys.map(async key=>{
+      const item=current[key];
+      if(item?.quote?.live)return [key,{...item,fetchedAt}];
+      const reading=yahoo.get(key)??await service.quote(key);
+      return [key,item?{...reading,liveFallback:item.message,...(!reading.quote&&{message:item.message||reading.message})}:reading];
+    })));
+  }
+  return {...service,quotes,quote:async key=>(await quotes([key]))[key]};
+}
+
 export function marketDataMiddleware(service=defaultMarketService(),{readPrimaryChart}={}){
   return async(req,res,next)=>{
     const url=new URL(req.url,'http://localhost');if(!url.pathname.startsWith('/api/market/'))return next();
@@ -412,7 +432,8 @@ export function marketDataMiddleware(service=defaultMarketService(),{readPrimary
     if(url.pathname==='/api/market/quotes'){
       const keys=[...new Set((url.searchParams.get('symbols')||'').split(','))];
       if(keys.length>8||keys.some(k=>!k||k.length>32||!/^[A-Z0-9:.!_-]+$/.test(k)))return send(400,{message:'Request 1–8 instrument identifiers.'});
-      return send(200,{quotes:Object.fromEntries(await Promise.all(keys.map(async k=>[k,await service.quote(k)])))});
+      const quotes=service.quotes?await service.quotes(keys):Object.fromEntries(await Promise.all(keys.map(async key=>[key,await service.quote(key)])));
+      return send(200,{quotes});
     }
     if(url.pathname==='/api/market/price-history'){
       const symbol=url.searchParams.get('symbol'),range=url.searchParams.get('range');

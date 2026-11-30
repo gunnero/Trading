@@ -2,7 +2,8 @@ import {locate, matchingInstrument, formatPrice} from './market.js';
 import {clockStamp,tradingDay} from './market-session.mjs';
 import {marketDay} from './calendar.mjs';
 export const PRIMARY_QUOTES=['QQQ','SPY','NQ','ES','VIX','US10Y','US2Y'];
-export const quoteKey=entry=>['QQQ','SPY'].includes(entry.symbol)&&['FUND','STOCKS','DEPOSITARY RECEIPT'].includes(entry.group)&&['NASDAQ','NYSE','AMEX','CBOE','NYSEARCA','NYSEAMERICAN','BATS'].includes(entry.exchange)?entry.symbol:entry.id;
+export const quoteKey=entry=>((entry.id==='NASDAQ:QQQ'||['AMEX:SPY','NYSEARCA:SPY'].includes(entry.id))
+  &&['FUND','STOCKS','DEPOSITARY RECEIPT'].includes(entry.group))?entry.symbol:entry.id;
 export const listingQuote=(entry,quotes)=>quotes[entry.id]??quotes[quoteKey(entry)];
 export const quoteSourceLabel=result=>[result?.quote?.live?'Live':null,result?.quote?.provider,result?.liveFallback?'Fallback':null].filter(Boolean).join(' · ');
 export const quotePrice=q=>q&&Number.isFinite(q.price)?`${q.kind==='yield'?q.price.toFixed(3):formatPrice(q.price)}${['yield','treasury'].includes(q.kind)?'%':''}`:'—';

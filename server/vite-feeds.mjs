@@ -1,4 +1,4 @@
-import { defaultMarketService, marketDataMiddleware } from './market-data.mjs';
+import { defaultMarketService, marketDataMiddleware, withCurrentQuotes } from './market-data.mjs';
 import {defaultCompanyService,companyMiddleware} from './company-data.mjs';
 import {createEarningsService,earningsMiddleware} from './earnings.mjs';
 import { feedMiddleware } from './feeds.mjs';
@@ -25,7 +25,8 @@ export function marketFeeds() {
     const service=globalThis[feedKey] ||= cachedFeedService({sentimentApi:sentiment.get});
     const store=globalThis[storeKey] ||= openWorkspaceStore();
     const earnings=globalThis[Symbol.for('opening-bell.earnings-service')] ||= createEarningsService({cachePath:new URL('../.cache/earnings.json',import.meta.url).pathname});
-    const market=defaultMarketService();
+    const ibkrMarket=createIbkrMarketPreview({watchText:()=>store.read().data.watchText});
+    const market=withCurrentQuotes(defaultMarketService(),ibkrMarket.readQuotes);
     server.middlewares.use(workspaceMiddleware(store));
     const nlb=globalThis[Symbol.for('opening-bell.nlb-connection')] ||= createNlbConnection(dirname(store.filename));
     server.middlewares.use(nlb.middleware);
@@ -35,7 +36,6 @@ export function marketFeeds() {
     const ibkr=globalThis[Symbol.for('opening-bell.ibkr-journal')] ||= createIbkrJournal(account,{background:process.env.NODE_ENV!=='test'});
     server.middlewares.use(ibkr.middleware);
     server.middlewares.use(journalDraftsMiddleware(dirname(store.filename)));
-    const ibkrMarket=createIbkrMarketPreview({watchText:()=>store.read().data.watchText});
     server.httpServer?.once('close',ibkrMarket.close);
     server.middlewares.use(ibkrMarket.middleware);
     server.middlewares.use(marketDataMiddleware(market,{readPrimaryChart:ibkrMarket.primaryChart}));

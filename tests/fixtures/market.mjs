@@ -25,7 +25,7 @@ export function fixtureQuote(key){
  const asset=resolveSymbol(key);
  if(!asset)return {status:'unavailable',quote:null,message:'No verified Yahoo mapping for this exchange/instrument.'};
  const prices={QQQ:707.85,SPY:764.82,NQ:29240,ES:7712,VIX:19.6,US10Y:4.42,US2Y:4.05,'NASDAQ:NVDA':211.95,'NASDAQ:AMD':495.6,'NASDAQ:MU':865,'NASDAQ:TSLA':385.1,'NASDAQ:SMH':526.2};
- const price=prices[key]||100;
+ const price=prices[key]||prices[asset.symbol]||100;
  return {status:'ok',fetchedAt:new Date(NOW).toISOString(),quote:{provider:asset.kind==='treasury'?'U.S. Treasury':'Yahoo Finance',providerSymbol:asset.symbol,price,change:1,changePercent:key==='NASDAQ:NVDA'?6:1,kind:asset.kind,sessionDate:'2026-10-23',observedAt:asset.kind==='treasury'?null:'2026-10-23T20:00:00.000Z',delayMinutes:asset.delayMinutes,trend:[price-2,price-1,price-1.2,price],name:`Test fixture ${key}`,volume:100000}};
 }
 export function priceHistoryFixture(symbol,range){

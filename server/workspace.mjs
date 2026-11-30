@@ -60,11 +60,11 @@ export function validateWorkspace(value) {
   const plans=value.plans.map(plan=>{
     if(!plan||typeof plan.id!=='string'||plan.id.length>80||!plan.id||ids.has(plan.id))throw bad('Invalid or duplicate plan identifier.');
     ids.add(plan.id);
-    if(!/^[A-Z][A-Z0-9.]{0,9}$/.test(plan.symbol)||!['rejection','continuation'].includes(plan.scenario)||!['Long call','Long put','Call debit spread','Put debit spread'].includes(plan.strategy)||!validDate(plan.expiration)||!validDate(plan.sessionDate)||!['sample','yahoo'].includes(plan.priceMode))throw bad('Invalid plan details.');
+    if(!/^[A-Z][A-Z0-9.]{0,9}$/.test(plan.symbol)||!['rejection','continuation'].includes(plan.scenario)||!['Long call','Long put','Call debit spread','Put debit spread'].includes(plan.strategy)||!validDate(plan.expiration)||!validDate(plan.sessionDate)||!['sample','yahoo','ibkr'].includes(plan.priceMode))throw bad('Invalid plan details.');
     if((!['QQQ','SPY'].includes(plan.symbol)||plan.marketKey!==undefined)&&(!isEquityKey(plan.marketKey)||plan.marketKey.split(':').at(-1)!==plan.symbol))throw bad('A verified listing is required for a stock plan.');
     if(typeof plan.budget!=='string'||plan.budget.length>20||(plan.budget!==''&&(!Number.isFinite(Number(plan.budget))||Number(plan.budget)<=0)))throw bad('Invalid premium loss budget.');
     let marketQuote;
-    if(plan.priceMode==='yahoo'){const q=plan.marketQuote;if(!q||q.provider!=='Yahoo Finance'||typeof q.price!=='number'||!Number.isFinite(q.price)||q.price<=0||typeof q.observedAt!=='string'||!Number.isFinite(Date.parse(q.observedAt)))throw bad('Invalid plan reference quote.');marketQuote={price:q.price,observedAt:new Date(q.observedAt).toISOString(),provider:'Yahoo Finance'};}
+    if(plan.priceMode!=='sample'){const q=plan.marketQuote,provider=plan.priceMode==='ibkr'?'IBKR':'Yahoo Finance';if(!q||q.provider!==provider||typeof q.price!=='number'||!Number.isFinite(q.price)||q.price<=0||typeof q.observedAt!=='string'||!Number.isFinite(Date.parse(q.observedAt)))throw bad('Invalid plan reference quote.');marketQuote={price:q.price,observedAt:new Date(q.observedAt).toISOString(),provider};}
     return {id:plan.id,symbol:plan.symbol,scenario:plan.scenario,scenarioTitle:bounded(plan.scenarioTitle,'scenario title',100),strategy:plan.strategy,expiration:plan.expiration,budget:plan.budget,thesis:bounded(plan.thesis,'thesis'),notes:bounded(plan.notes,'notes'),sessionDate:plan.sessionDate,priceMode:plan.priceMode,...planSnapshotFields(plan),...(marketQuote?{marketQuote}:{}),...(plan.marketKey?{marketKey:plan.marketKey}:{})};
   });
   let manualSentiment=null;

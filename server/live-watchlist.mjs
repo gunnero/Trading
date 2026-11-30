@@ -29,7 +29,19 @@ export function liveBasket(entries){
     if(listing?.type==='CRYPTO')crypto.set(listing.key,listing);
     else if(listing&&ibkr.size<ibkrLineLimit)ibkr.set(listing.key,listing);
   }
-  return {rows,ibkr,crypto};
+  const byKey=new Map(primaryListings.map(listing=>[listing.key,listing]));
+  const equities=new Map();
+  for(const {entry,listing} of rows){
+    if(!listing)continue;
+    byKey.set(entry.id,listing);
+    if(listing.type==='STK'&&entry.group==='STOCKS')equities.set(entry.symbol,equities.has(entry.symbol)?null:listing);
+  }
+  for(const [symbol,listing] of equities)if(listing)byKey.set(`EARNINGS:${symbol}`,listing);
+  for(const symbol of ['ES','NQ']){
+    const listing=byKey.get(`CME_MINI:${symbol}1!`);
+    if(listing)byKey.set(symbol,listing);
+  }
+  return {rows,ibkr,crypto,byKey};
 }
 
 const number=(value,max=1_000_000)=>typeof value==='number'&&Number.isFinite(value)&&value>0&&value<max;

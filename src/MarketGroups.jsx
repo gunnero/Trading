@@ -3,14 +3,14 @@ import {useEffect,useId,useRef,useState} from 'react';
 import {CaretLeft,CaretRight,CaretDown,ChartLine,Stack,Gauge,Info} from '@phosphor-icons/react';
 import {Sparkline} from './Charts';
 import {CONTEXT_INSTRUMENTS} from './data/market-context.mjs';
-import {quotePrice,quoteChange,quoteTone,quoteDelay} from './data/quotes.mjs';
+import {quotePrice,quoteChange,quoteTone,quoteDelay,quoteSourceLabel} from './data/quotes.mjs';
 import './market-ticker.css';
 
 const icons={indicators:Gauge,futures:ChartLine,funds:Stack};
 const labels={indicators:'Market Indicators',futures:'Futures',funds:'Funds / ETFs'};
 function readingStatus(result){
   if(!result?.quote)return result?.status==='loading'?'Fetching source…':'No source reading';
-  return `${result.status==='stale'?'Cached / old · ':''}${quoteDelay(result.quote)}`;
+  return `${result.status==='stale'?'Cached / old · ':''}${quoteSourceLabel(result)} · ${quoteDelay(result.quote)}`;
 }
 
 export function MarketGroups({groups,quotes,onOpen}){

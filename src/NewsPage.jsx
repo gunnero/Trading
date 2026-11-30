@@ -4,7 +4,7 @@ import {PageHeader} from './PageHeader';
 import {NewsImage} from './Briefing';
 import {useDisplayTime} from './DisplayTime';
 import {useFeed,useMinuteClock,Unavailable} from './Feeds';
-import {quotePrice,quoteTone,quoteDelay} from './data/quotes.mjs';
+import {quotePrice,quoteTone,quoteDelay,quoteSourceLabel} from './data/quotes.mjs';
 import './news.css';
 
 const YAHOO='https://finance.yahoo.com/';
@@ -12,7 +12,7 @@ function NewsQuotes({quotes,onOpen}){
   const {quoteStamp}=useDisplayTime();
   return <section className="news-quotes" aria-label="Market context">{['NQ','ES','VIX'].map(symbol=>{
     const result=quotes[symbol],q=result?.quote,percent=q?.changePercent;
-    const detail=q?`Yahoo Finance · ${quoteDelay(q)} · ${quoteStamp(q)}${result.status==='stale'?' · Cached / old quote':''}`:result?.message||'Source reading unavailable';
+    const detail=q?`${quoteSourceLabel(result)} · ${quoteDelay(q)} · ${quoteStamp(q)}${result.status==='stale'?' · Cached / old quote':''}`:result?.message||'Source reading unavailable';
     return <button key={symbol} aria-label={`Open ${symbol} chart`} aria-haspopup="dialog" title={detail} onClick={()=>onOpen(symbol)}><strong>{symbol}</strong><span>{quotePrice(q)}</span><b className={quoteTone(q)}>{Number.isFinite(percent)?`${percent>=0?'+':''}${percent.toFixed(2)}%`:'—'}</b>{(!q||result.status==='stale')&&<small className="amber">{q?'Cached':result?.status==='loading'?'Loading…':'Unavailable'}</small>}<span className="sr-only">{detail}</span></button>;
   })}</section>;
 }

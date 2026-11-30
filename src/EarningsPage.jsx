@@ -8,7 +8,7 @@ import {RevenueCell,revenueDetail,useEarningsRevenue} from './EarningsRevenue';
 import {formatEarningsRevenue,revenueSurprise} from './data/earnings-revenue.mjs';
 import {useFeed,SourceLink,Unavailable} from './Feeds';
 import {useMarketQuotes} from './useMarketData';
-import {quoteKey} from './data/quotes.mjs';
+import {quoteSourceLabel,quoteKey} from './data/quotes.mjs';
 import {tradingDay} from './data/market-session.mjs';
 import {validDay,marketDay} from './data/calendar.mjs';
 import {earningsDate,reportWindow,EARNINGS_SOURCE} from './data/earnings.mjs';
@@ -26,7 +26,7 @@ function PriceMove({event,quotes,small=false}){
  const {quoteStamp,briefingTime}=useDisplayTime();
  const result=quotes[earningsQuoteKey(event)],q=result?.quote,percent=q?.changePercent;
  const label=q?.sessionType==='post'?'after hours':q?.sessionType==='pre'?'pre-market':'day change';
- return <div className={`earnings-price-move ${small?'compact':''}`} title={q?`Yahoo Finance · ${quoteStamp(q)} · ${label}${result.status==='stale'?' · Cached / old quote':''}`:'Yahoo quote unavailable'}><div><strong className={Number.isFinite(percent)?percent>0?'green':percent<0?'red':'muted':'muted'}>{Number.isFinite(percent)?`${percent>0?'+':''}${percent.toFixed(2)}%`:'—'}</strong><span>{q?label:result?.status==='loading'?'Loading price':'Price unavailable'}</span></div>{q?<small>{result.status==='stale'?'Cached · ':''}{small?briefingTime(q.observedAt,{month:'short',day:'numeric'}):quoteStamp(q)}</small>:!small&&<small>Yahoo Finance · Quote unavailable</small>}</div>;
+ return <div className={`earnings-price-move ${small?'compact':''}`} title={q?`${quoteSourceLabel(result)} · ${quoteStamp(q)} · ${label}${result.status==='stale'?' · Cached / old quote':''}`:'Quote unavailable'}><div><strong className={Number.isFinite(percent)?percent>0?'green':percent<0?'red':'muted':'muted'}>{Number.isFinite(percent)?`${percent>0?'+':''}${percent.toFixed(2)}%`:'—'}</strong><span>{q?label:result?.status==='loading'?'Loading price':'Price unavailable'}</span></div>{q?<small>{result.status==='stale'?'Cached · ':''}{quoteSourceLabel(result)} · {small?briefingTime(q.observedAt,{month:'short',day:'numeric'}):quoteStamp(q)}</small>:!small&&<small>Quote unavailable</small>}</div>;
 }
 function More({count,limit,onMore}){return count>limit?<button className="button earnings-more" onClick={onMore}>{count<=60?`Show all ${count}`:`Show more (${Math.min(count,limit)} of ${count})`}<CaretDown size={12}/></button>:null;}
 function ReportTable({events,selected,quotes,onSelect,onLevels,limit,onMore}){

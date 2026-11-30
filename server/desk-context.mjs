@@ -149,7 +149,7 @@ export function createDeskContext({workspace, feeds, earnings, market, accounts 
           if (!quote || !Number.isFinite(quote.price)) return {title: symbol, detail: 'No usable quote for this listing.'};
           return {
             title: `${symbol} · ${formatPrice(quote.price)}${quote.currency ? ' ' + quote.currency : ''}`,
-            detail: [quote.session, quote.sessionDate, quote.observedAt ? time(quote.observedAt) : '', item.status === 'stale' ? 'Cached or old' : '', quote.delayMinutes ? `${quote.delayMinutes} min source delay` : 'Delivery may be delayed'].filter(Boolean).join(' · '),
+            detail: [quote.provider, quote.live ? 'Live' : item.liveFallback ? 'Fallback' : '', quote.session, quote.sessionDate, quote.observedAt ? time(quote.observedAt) : '', item.status === 'stale' ? 'Cached or old' : '', quote.delayMinutes ? `${quote.delayMinutes} min source delay` : quote.live ? '' : 'Delivery may be delayed'].filter(Boolean).join(' · '),
             href: quote.sourceUrl,
           };
         });
@@ -157,7 +157,7 @@ export function createDeskContext({workspace, feeds, earnings, market, accounts 
         const feed = {
           status: available.length === items.length && available.every(({item}) => item.status === 'ok') ? 'ok' : 'stale',
           data: available.length ? {} : null, fetchedAt: available.map(({item}) => item.fetchedAt).filter(Boolean).sort()[0],
-          source: {name: 'Yahoo Finance', url: 'https://finance.yahoo.com/'},
+          source: {name: [...new Set(available.map(({item}) => item.quote.provider).filter(Boolean))].join(' / ') || 'Market data'},
         };
         return result('quotes', 'Market quotes', 'overview', feed, rows);
       }));

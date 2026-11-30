@@ -1,72 +1,56 @@
 import {apiFetch} from './auth-client';
 import {useEffect, useMemo, useRef, useState} from 'react';
-import {PRIMARY_QUOTES, listingQuote, quoteKey} from './data/quotes.mjs';
+import {PRIMARY_QUOTES, quoteKey} from './data/quotes.mjs';
 import {overviewWatchlist} from './data/watchlist.mjs';
 const empty={status:'loading',quote:null};
-export function useLiveWatchlist(watchlist,yahoo,active){
-  const key=watchlist.map(entry=>`${entry.group}:${entry.id}`).join(',');
-  const [state,setState]=useState(null);
-  useEffect(()=>{
-    if(!active||!key){setState(null);return;}
-    const controller=new AbortController();
-    let busy=false,supported=true;
-    async function refresh(){
-      if(document.hidden||busy||!supported)return;
-      busy=true;
-      try{
-        const response=await apiFetch('/api/market/watchlist-live',{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(6000)])});
-        if(response.status===404){supported=false;return;}
-        if(!response.ok)throw Error();
-        const data=await response.json();
-        if(!data.quotes||typeof data.quotes!=='object')throw Error();
-        if(!controller.signal.aborted&&!document.hidden)setState({key,quotes:data.quotes});
-      }catch{if(!controller.signal.aborted)setState(null);}
-      finally{busy=false;}
-    }
-    const visibility=()=>{if(document.hidden)setState(null);else refresh();};
-    refresh();const timer=setInterval(refresh,5000);
-    document.addEventListener('visibilitychange',visibility);
-    return()=>{controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',visibility);};
-  },[key,active]);
-  return useMemo(()=>{
-    if(!active||state?.key!==key)return yahoo;
-    const rows=watchlist.flatMap(entry=>{
-      const live=state.quotes[entry.id];
-      if(!live)return [];
-      if(live.status==='ok'&&live.quote?.live)return [[entry.id,live]];
-      const fallback=listingQuote(entry,yahoo);
-      return [[entry.id,fallback?.quote?{...fallback,liveFallback:live.message}:fallback?.status==='loading'?fallback:{...live,quote:null}]];
-    });
-    return {...yahoo,...Object.fromEntries(rows)};
-  },[active,key,state,watchlist,yahoo]);
-}
-
 export function useMarketQuotes(watchlist,full=false,extra=[],active=true,includePrimary=true){
   const extraKey=extra.filter(Boolean).join(',');
-  const keys=useMemo(()=>[...new Set([...(includePrimary?PRIMARY_QUOTES:[]),...extraKey.split(',').filter(Boolean),...(full?watchlist:overviewWatchlist(watchlist)).map(quoteKey)])],[watchlist,full,extraKey,includePrimary]);
+  const keys=useMemo(()=>[...new Set([...(includePrimary?PRIMARY_QUOTES:[]),...extraKey.split(',').filter(Boolean),
+    ...(full?watchlist:overviewWatchlist(watchlist)).flatMap(entry=>[entry.id,quoteKey(entry)])])],[watchlist,full,extraKey,includePrimary]);
   const keyString=keys.join(',');
-  const [state,setState]=useState({});
+  const [state,setState]=useState({}),lastFallback=useRef(new Map());
   useEffect(()=>{
-    if(!active)return;
-    let cancelled=false,busy=false;const controller=new AbortController();
-    async function refresh(){
-      if(busy||document.hidden)return;busy=true;
-      // Keep the primary instruments first. Each response updates the page independently.
-      for(let offset=0;offset<keys.length&&!cancelled&&!document.hidden;offset+=8){
-        const batch=keys.slice(offset,offset+8);
-        try{
-          const response=await apiFetch(`/api/market/quotes?${new URLSearchParams({symbols:batch.join(',')})}`,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])});
-          if(!response.ok)throw new Error();const body=await response.json();if(!body.quotes)throw new Error();
-          if(!cancelled)setState(s=>({...s,...Object.fromEntries(batch.map(k=>[k,body.quotes[k]||{status:'unavailable',quote:null}]))}));
-        }catch{if(!cancelled)setState(s=>({...s,...Object.fromEntries(batch.map(k=>[k,s[k]?.quote?{...s[k],status:'stale',message:'Refresh unavailable. Showing the previous reading.'}:{status:'unavailable',quote:null,message:'Market data unavailable. Retrying automatically.'}]))}));}
-      }
-      busy=false;
+    if(!active||!keyString)return;
+    const controller=new AbortController(),pending=new Set(),cache=lastFallback.current;
+    const requested=keyString.split(','),batches=[];
+    for(let offset=0;offset<requested.length;offset+=8)batches.push(requested.slice(offset,offset+8));
+    const unavailable={status:'unavailable',quote:null,message:'Market data unavailable. Retrying automatically.'};
+    function stale(reading,liveFallback){
+      return reading?.quote&&Date.now()-Date.parse(reading.fetchedAt)<86_400_000?{...reading,status:'stale',liveFallback:liveFallback||reading.liveFallback,message:'Showing the previous source reading.'}:unavailable;
     }
-    refresh();const interval=setInterval(refresh,60000);document.addEventListener('visibilitychange',refresh);
-    return()=>{cancelled=true;controller.abort();clearInterval(interval);document.removeEventListener('visibilitychange',refresh);};
+    async function refreshBatch(batch){
+      if(pending.has(batch))return;
+      pending.add(batch);
+      try{
+        const response=await apiFetch(`/api/market/quotes?${new URLSearchParams({symbols:batch.join(',')})}`,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])});
+        if(!response.ok)throw new Error();
+        const body=await response.json();
+        if(!body.quotes||controller.signal.aborted)return;
+        const readings=batch.map(key=>{
+          const value=body.quotes[key]||unavailable;
+          if(value.quote&&!value.quote.live)cache.set(key,value);
+          if(cache.size>256)cache.delete(cache.keys().next().value);
+          return [key,value];
+        });
+        setState(previous=>({...previous,...Object.fromEntries(readings)}));
+      }catch{
+        if(!controller.signal.aborted)setState(previous=>({...previous,...Object.fromEntries(batch.map(key=>[key,stale(cache.get(key),previous[key]?.quote?.live?'Live quote refresh unavailable.':null)]))}));
+      }finally{pending.delete(batch);}
+    }
+    function refresh(){
+      const now=Date.now();
+      setState(previous=>{
+        const expired=requested.filter(key=>previous[key]?.quote?.live&&now-Date.parse(previous[key].quote.observedAt)>30_000);
+        return expired.length?{...previous,...Object.fromEntries(expired.map(key=>[key,stale(cache.get(key),'Live trade is stale.')]))}:previous;
+      });
+      if(!document.hidden)batches.forEach(refreshBatch);
+    }
+    refresh();const interval=setInterval(refresh,5000);document.addEventListener('visibilitychange',refresh);
+    return()=>{controller.abort();clearInterval(interval);document.removeEventListener('visibilitychange',refresh);};
   },[keyString,active]);
-  return Object.fromEntries(keys.map(k=>[k,state[k]||empty]));
+  return Object.fromEntries(keys.map(key=>[key,state[key]||empty]));
 }
+
 export function useMarketChart(symbol,timeframe,active=true,pollMs=60000,{view}={}){
   const key=`${symbol}:${timeframe}:${view||''}`;
   const [state,setState]=useState({key:null,status:'loading'}),manualRefresh=useRef(null);

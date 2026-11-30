@@ -162,6 +162,20 @@ export function createIbkrMarketPreview({
     idleTimer=setTimeout(stopFeeds,120_000);idleTimer.unref();
     start();
   }
+  function readListing(listing){
+    if(listing.type==='CRYPTO')return bitstamp?.read(listing);
+    if(!enabled)return null;
+    if(!basket.ibkr.has(listing.key))return {status:'unavailable',message:'Watchlist exceeds the configured IBKR data-line capacity.'};
+    return connected?watch.read(listing):{status:'unavailable',message:child?'IBKR market data is connecting.':'Mac TWS data is unavailable.'};
+  }
+  function readQuotes(keys){
+    refreshBasket();
+    const readings=keys.flatMap(key=>basket.byKey.has(key)?[[key,basket.byKey.get(key)]]:[]);
+    if(!readings.length)return {};
+    requestFeed();
+    if(readings.some(([,listing])=>listing.type==='CRYPTO'))bitstamp?.ensure(basket.crypto);
+    return Object.fromEntries(readings.map(([key,listing])=>[key,readListing(listing)]));
+  }
   function primaryChart(symbol){
     if(!enabled||!symbols.includes(symbol))return null;
     requestFeed();
@@ -182,9 +196,7 @@ export function createIbkrMarketPreview({
       const quotes=Object.fromEntries(basket.rows.map(({entry,listing})=>{
         let result;
         if(!listing)result={status:'unavailable',message:'No verified live mapping for this listing.'};
-        else if(listing.type==='CRYPTO')result=bitstamp?.read(listing);
-        else if(enabled)result=!basket.ibkr.has(listing.key)?{status:'unavailable',message:'Watchlist exceeds the configured IBKR data-line capacity.'}
-          :connected?watch.read(listing):{status:'unavailable',message:status==='connecting'?'IBKR market data is connecting.':'IB Gateway unavailable.'};
+        else result=readListing(listing);
         return [entry.id,result];
       }).filter(([,result])=>result));
       res.end(JSON.stringify({status,quotes}));return;
@@ -192,5 +204,5 @@ export function createIbkrMarketPreview({
     res.end(JSON.stringify({status,connectionCode,instruments:connected?state.snapshot():[]}));
   }
   function close(){closed=true;clearTimeout(idleTimer);stopFeeds();}
-  return {middleware,close,primaryChart};
+  return {middleware,close,primaryChart,readQuotes};
 }

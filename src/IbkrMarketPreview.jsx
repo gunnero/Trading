@@ -43,7 +43,7 @@ export function IbkrMarketPreview(){
   return <section className="ibkr-market-preview" aria-label="IBKR market data preview">
     <h3>IBKR market data preview</h3>
     <p>SPY and QQQ · U.S. regular session · checks every 5 seconds while visible</p>
-    {feed.status!=='connected'?<p role="status">{feed.status==='connecting'?'Connecting to IB Gateway…':'IB Gateway unavailable. Retrying automatically.'}{feed.connectionCode?` IBKR code ${feed.connectionCode}.`:''}</p>:<>
+    {feed.status!=='connected'?<p role="status">{feed.status==='connecting'?'Connecting to Mac TWS…':'Mac TWS unavailable. Retrying automatically.'}{feed.connectionCode?` IBKR code ${feed.connectionCode}.`:''}</p>:<>
       <div className="ibkr-preview-quotes" role="group" aria-label="Select a preview chart">
         {feed.instruments.map(item=><button className="button outline" key={item.symbol} aria-pressed={selected===item.symbol} onClick={()=>setSelected(item.symbol)}>
           <strong>{item.symbol} <span>{item.quote?`$${formatPrice(item.quote.price)}`:'—'}</span></strong>

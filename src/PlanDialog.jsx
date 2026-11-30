@@ -26,7 +26,7 @@ export function PlanDialog({ symbol, marketKey, setup, context, quote, onClose, 
       <div className="edit-fields">
         <dl className="plan-observation">
           <div><dt>Listing</dt><dd>{symbol}</dd><small>{marketKey?.includes(':')?marketKey:quote.name}</small></div>
-          <div><dt>Quote at observation</dt><dd>{formatPrice(quote.price)} <span className={quoteTone(quote)}>{quoteChange(quote)}</span></dd><small>Yahoo · {quoteStamp(quote)}</small></div>
+          <div><dt>Quote at observation</dt><dd>{formatPrice(quote.price)} <span className={quoteTone(quote)}>{quoteChange(quote)}</span></dd><small>{quote.provider} · {quoteStamp(quote)}</small></div>
         </dl>
         <label className="edit-field">Setup<select aria-label="Setup" value={scenario} onChange={event=>setScenario(event.target.value)}>
           <option value="rejection">Bearish break &amp; retest</option><option value="continuation">Bullish break &amp; retest</option></select></label>

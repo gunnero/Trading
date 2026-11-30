@@ -6,7 +6,7 @@ import {stageLabel} from './data/retests.mjs';
 import './saved-plans.css';
 
 function matches(plan,symbol,status){
-  return (!symbol||plan.symbol===symbol)&&(!status||plan.priceMode===status);
+  return (!symbol||plan.symbol===symbol)&&(!status||(status==='yahoo'?['yahoo','ibkr'].includes(plan.priceMode):plan.priceMode===status));
 }
 
 function PlanFacts({plan}){
