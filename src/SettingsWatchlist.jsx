@@ -2,7 +2,7 @@ import {useRef,useState} from 'react';
 import {CaretDown,CaretRight,FunnelSimple,MagnifyingGlass,Plus,Trash,UploadSimple,XCircle} from '@phosphor-icons/react';
 import {useDisplayTime} from './DisplayTime';
 import {filterWatchlist} from './data/watchlist.mjs';
-import {entryState,isExtendedQuote,quoteChange,quoteDelay,quoteKey,quotePrice,quoteTone} from './data/quotes.mjs';
+import {entryState,isExtendedQuote,listingQuote,quoteChange,quoteDelay,quotePrice,quoteSourceLabel,quoteTone} from './data/quotes.mjs';
 import {zoneName,zoneText} from './data/market';
 import './settings-watchlist.css';
 
@@ -27,7 +27,8 @@ function ListingRow({entry,sheet,result,onInspect,onRemove}){
     <td className="listing-venue">{entry.exchange}</td>
     <td className="listing-kind"><span>{types.get(entry.group)||entry.group||'Unspecified'}</span></td>
     <td className="listing-price" data-label="Last price"><strong>{quotePrice(quote)}</strong>
-      {quote&&<small title={quoteDelay(quote)}>{isExtendedQuote(quote)&&quote.session+' · '}{quoteStamp(quote)}</small>}</td>
+      {quote&&<><small title={quoteDelay(quote)}>{isExtendedQuote(quote)&&quote.session+' · '}{quoteStamp(quote)}</small>
+        <small title={result.liveFallback}>{quoteSourceLabel(result)}</small></>}</td>
     <td className={'listing-change '+quoteTone(quote)} data-label="Day change">{quoteChange(quote)}</td>
     <td className="listing-context">{zone&&<b>{zoneName(zone.type)} {zoneText(zone)} · </b>}
       {['Cached / old quote','Dated levels','Today’s levels ready','Checking level roles'].includes(state.label)&&<b>{state.label} · </b>}{state.reason}</td>
@@ -44,7 +45,7 @@ export function SettingsWatchlist({watchlist,sheet,quotes,onInspect,onAdd,onImpo
   const hasFilters=movement!=='All'||status!=='All'||sort!=='Biggest move';
   const clearFilters=()=>{setQuery('');setAsset('All');setMovement('All');setStatus('All');setSort('Biggest move');};
   const matches=filterWatchlist(watchlist,quotes,{query,group:asset,movement,sort})
-    .filter(entry=>status==='All'||entryState(entry,sheet,quotes[quoteKey(entry)]).label===status);
+    .filter(entry=>status==='All'||entryState(entry,sheet,listingQuote(entry,quotes)).label===status);
   const buckets=new Map();
   for(const entry of matches){
     if(!buckets.has(entry.group))buckets.set(entry.group,[]);
@@ -52,7 +53,8 @@ export function SettingsWatchlist({watchlist,sheet,quotes,onInspect,onAdd,onImpo
   }
   const extraGroups=[...new Set(watchlist.map(entry=>entry.group))].filter(key=>!groups.has(key));
   const filters=['STOCKS','FUND','FUTURES','CRYPTO',...(watchlist.some(e=>e.group==='DEPOSITARY RECEIPT')?['DEPOSITARY RECEIPT']:[]),...extraGroups];
-  const pending=watchlist.filter(entry=>!quotes[quoteKey(entry)]||quotes[quoteKey(entry)].status==='loading').length;
+  const pending=watchlist.filter(entry=>!listingQuote(entry,quotes)||listingQuote(entry,quotes).status==='loading').length;
+  const liveCount=watchlist.filter(entry=>listingQuote(entry,quotes)?.quote?.live).length;
   function toggleGroup(key){
     setCollapsed(previous=>{const next=new Set(previous);if(next.has(key))next.delete(key);else next.add(key);return next;});
   }
@@ -66,7 +68,7 @@ export function SettingsWatchlist({watchlist,sheet,quotes,onInspect,onAdd,onImpo
     requestAnimationFrame(()=>document.querySelector('.listing-table tr[data-watchlist-id="'+CSS.escape(id)+'"] .listing-symbol')?.focus({preventScroll:true}));
   }
   return <section className="listing-manager" aria-labelledby="listing-title">
-    <header className="listing-heading"><div><h2 id="listing-title">Watchlist · {watchlist.length} {watchlist.length===1?'symbol':'symbols'}</h2><p>Exact listings for your charts and scanner.</p></div>
+    <header className="listing-heading"><div><h2 id="listing-title">Watchlist · {watchlist.length} {watchlist.length===1?'symbol':'symbols'}</h2>{watchlist.length>0&&<p>{liveCount} of {watchlist.length} live now</p>}</div>
       <div className="listing-heading-actions"><button className="button primary" onClick={()=>{clearFilters();setCollapsed(new Set());onAdd();}}><Plus/>Add symbol</button>
         <button className="button outline" onClick={onImport}><UploadSimple/>Import watchlist</button></div></header>
     <div className="listing-toolbar">
@@ -85,14 +87,14 @@ export function SettingsWatchlist({watchlist,sheet,quotes,onInspect,onAdd,onImpo
       {[...groups.keys(),...extraGroups].filter(key=>buckets.has(key)).map(key=>{
         const rows=buckets.get(key),open=!collapsed.has(key);
         return <tbody key={key}><tr className="listing-group"><th scope="rowgroup" colSpan={7}><button onClick={()=>toggleGroup(key)} aria-expanded={open}>{open?<CaretDown/>:<CaretRight/>}{groups.get(key)||key||'Unspecified'} ({rows.length})</button></th></tr>
-          {open&&rows.map(entry=><ListingRow key={entry.id} entry={entry} result={quotes[quoteKey(entry)]} sheet={sheet} onInspect={onInspect} onRemove={remove}/>)}</tbody>;
+          {open&&rows.map(entry=><ListingRow key={entry.id} entry={entry} result={listingQuote(entry,quotes)} sheet={sheet} onInspect={onInspect} onRemove={remove}/>)}</tbody>;
       })}</table>
       {!matches.length&&<div className="listing-empty">
         {!watchlist.length?<><h3>Your watchlist is empty</h3><button className="button primary" onClick={onAdd}><Plus/>Add your first symbol</button></>:<><h3>No symbols match</h3><button className="button outline" onClick={clearFilters}>Reset filters</button></>}
       </div>}</div>
     <footer className={'listing-source'+(removedEntry?' has-undo':'')}>
       {removedEntry&&<div className="listing-undo"><button className="icon-button" aria-label="Dismiss removal notice" onClick={onDismissRemove}><XCircle weight="fill"/></button><span role="status">Removed {removedEntry.entry.id}</span><button ref={undo} className="text-button" onClick={restore}>Undo</button></div>}
-      <div className="listing-attribution"><span>Yahoo Finance · Source times shown per quote</span><span role="status">{pending>0?'Loading '+pending+' quotes…':'Missing data is not a trading recommendation.'}</span></div>
+      <div className="listing-attribution"><span>Source and trade time shown per quote</span><span role="status">{pending>0?'Loading '+pending+' quotes…':''}</span></div>
     </footer>
   </section>;
 }

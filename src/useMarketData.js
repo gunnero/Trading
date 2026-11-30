@@ -1,8 +1,46 @@
 import {apiFetch} from './auth-client';
 import {useEffect, useMemo, useRef, useState} from 'react';
-import {PRIMARY_QUOTES, quoteKey} from './data/quotes.mjs';
+import {PRIMARY_QUOTES, listingQuote, quoteKey} from './data/quotes.mjs';
 import {overviewWatchlist} from './data/watchlist.mjs';
 const empty={status:'loading',quote:null};
+export function useLiveWatchlist(watchlist,yahoo,active){
+  const key=watchlist.map(entry=>`${entry.group}:${entry.id}`).join(',');
+  const [state,setState]=useState(null);
+  useEffect(()=>{
+    if(!active||!key){setState(null);return;}
+    const controller=new AbortController();
+    let busy=false,supported=true;
+    async function refresh(){
+      if(document.hidden||busy||!supported)return;
+      busy=true;
+      try{
+        const response=await apiFetch('/api/market/watchlist-live',{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(6000)])});
+        if(response.status===404){supported=false;return;}
+        if(!response.ok)throw Error();
+        const data=await response.json();
+        if(!data.quotes||typeof data.quotes!=='object')throw Error();
+        if(!controller.signal.aborted&&!document.hidden)setState({key,quotes:data.quotes});
+      }catch{if(!controller.signal.aborted)setState(null);}
+      finally{busy=false;}
+    }
+    const visibility=()=>{if(document.hidden)setState(null);else refresh();};
+    refresh();const timer=setInterval(refresh,5000);
+    document.addEventListener('visibilitychange',visibility);
+    return()=>{controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',visibility);};
+  },[key,active]);
+  return useMemo(()=>{
+    if(!active||state?.key!==key)return yahoo;
+    const rows=watchlist.flatMap(entry=>{
+      const live=state.quotes[entry.id];
+      if(!live)return [];
+      if(live.status==='ok'&&live.quote?.live)return [[entry.id,live]];
+      const fallback=listingQuote(entry,yahoo);
+      return [[entry.id,fallback?.quote?{...fallback,liveFallback:live.message}:fallback?.status==='loading'?fallback:{...live,quote:null}]];
+    });
+    return {...yahoo,...Object.fromEntries(rows)};
+  },[active,key,state,watchlist,yahoo]);
+}
+
 export function useMarketQuotes(watchlist,full=false,extra=[],active=true,includePrimary=true){
   const extraKey=extra.filter(Boolean).join(',');
   const keys=useMemo(()=>[...new Set([...(includePrimary?PRIMARY_QUOTES:[]),...extraKey.split(',').filter(Boolean),...(full?watchlist:overviewWatchlist(watchlist)).map(quoteKey)])],[watchlist,full,extraKey,includePrimary]);

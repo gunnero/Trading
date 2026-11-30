@@ -1,5 +1,5 @@
 import {parseWatchlist} from './market.js';
-import {quoteKey} from './quotes.mjs';
+import {listingQuote} from './quotes.mjs';
 
 export const WATCH_GROUPS = {STOCKS:'Stocks','DEPOSITARY RECEIPT':'Depositary receipts',FUND:'Funds / ETFs',FUTURES:'Futures',CRYPTO:'Crypto'};
 const equityExchanges = ['NASDAQ','NYSE','AMEX','CBOE','NYSEARCA','NYSEAMERICAN','BATS'];
@@ -12,14 +12,14 @@ export function overviewWatchlist(entries) {
 
 // Rank source percentages, never dollar changes or a missing value treated as zero.
 export function watchlistMove(entry,quotes) {
-  const result=quotes[quoteKey(entry)],change=result?.quote?.changePercent;
+  const result=listingQuote(entry,quotes),change=result?.quote?.changePercent;
   return result?.status==='ok'&&Number.isFinite(change)?change:null;
 }
 export function filterWatchlist(entries,quotes,{query='',group='All',movement='All',sort='Biggest move'}={}) {
   const search=query.trim().toLowerCase();
   const rows=entries.filter(entry=>{
     if(group!=='All'&&entry.group!==group)return false;
-    const name=quotes[quoteKey(entry)]?.quote?.name||'';
+    const name=listingQuote(entry,quotes)?.quote?.name||'';
     if(!`${entry.id} ${entry.symbol} ${entry.exchange} ${name}`.toLowerCase().includes(search))return false;
     const change=watchlistMove(entry,quotes);
     return movement==='All'||change!==null&&(movement==='Gainers'?change>0:movement==='Losers'?change<0:movement==='Unchanged'&&change===0);

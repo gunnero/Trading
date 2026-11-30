@@ -9,7 +9,7 @@ import {ChartHeader,ChartLevels,useSavedTimeframe} from './ChartSettings';
 import {SetupExplanation} from './SetupExplanation';
 import {useMarketChart,useMarketQuotes} from './useMarketData';
 import {useZoneRoles} from './ZoneRoles';
-import {quoteKey,quotePrice,quoteChange,quoteTone,quoteDelay} from './data/quotes.mjs';
+import {quoteKey,quotePrice,quoteChange,quoteTone,quoteDelay,quoteSourceLabel} from './data/quotes.mjs';
 import {matchingInstrument,formatDate,zoneName,zoneText} from './data/market';
 
 import {marketDay} from './data/calendar.mjs';
@@ -169,7 +169,7 @@ export function CompanyDetail({entry,sheet,result,setupInterval,onUseCustom,posi
  const history=useMarketChart(key,timeframe,tab==='overview'&&!simpleChart),roles=useZoneRoles(matchingInstrument(entry,sheet),sheet.date,key);
  const listingQuotes=useMarketQuotes([],false,[key],!result,false);
  const quoteResult=result||listingQuotes[key],q=quoteResult?.quote;
- const chartQuote=q||history.quote;
+ const chartQuote=q?.live?history.quote:q||history.quote;
  const setup=useStockSetup(entry,sheet,setupInterval),stale=quoteResult?.status==='stale',instrument=roles.instrument;
  const [showAverage,setShowAverage]=useState(true),averageLine=portfolioAverageLine(position?.holding,history.quote,entry);
  const [showOrders,setShowOrders]=useState(true),canReadOrders=!!position?.connected&&position.platform==='Trading 212'&&!hideBalances;
@@ -187,7 +187,7 @@ export function CompanyDetail({entry,sheet,result,setupInterval,onUseCustom,posi
      <h3><strong>{data?.name||q?.name||entry.symbol}</strong><span> · {entry.symbol} · {entry.exchange} · {q?.currency||data?.currency||'—'}</span></h3>
      <div className="company-quote">
       <strong>{quotePrice(q)}</strong><span className={quoteTone(q)}>{quoteChange(q)}</span>
-      <small>{q?`Yahoo Finance · ${quoteStamp(q)} · ${quoteDelay(q)}`:quoteResult?.status==='loading'?'Loading quote…':'Quote unavailable'}{stale?' · Cached / old market data':''}</small>
+      <small title={quoteResult?.liveFallback}>{q?`${quoteSourceLabel(quoteResult)} · ${quoteStamp(q)} · ${quoteDelay(q)}`:quoteResult?.status==='loading'?'Loading quote…':'Quote unavailable'}{stale?' · Cached / old market data':''}</small>
      </div>
     </div>
     {onUseCustom&&<button className="button primary company-use" onClick={onUseCustom}><SlidersHorizontal size={15}/>Use as Custom</button>}

@@ -9,6 +9,7 @@ import {createSentimentConnection} from './sentiment-connection.mjs';
 import {dirname} from 'node:path';
 import {createNlbConnection} from './nlb-connection.mjs';
 import {createIbkrJournal} from './ibkr-journal.mjs';
+import {createIbkrMarketPreview} from './ibkr-market.mjs';
 import {journalDraftsMiddleware} from './journal-drafts.mjs';
 import {createPortfolioService} from './portfolio.mjs';
 import {createDeskAssistant} from './desk-assistant.mjs';
@@ -34,6 +35,9 @@ export function marketFeeds() {
     const ibkr=globalThis[Symbol.for('opening-bell.ibkr-journal')] ||= createIbkrJournal(account,{background:process.env.NODE_ENV!=='test'});
     server.middlewares.use(ibkr.middleware);
     server.middlewares.use(journalDraftsMiddleware(dirname(store.filename)));
+    const ibkrMarket=createIbkrMarketPreview({watchText:()=>store.read().data.watchText});
+    server.httpServer?.once('close',ibkrMarket.close);
+    server.middlewares.use(ibkrMarket.middleware);
     server.middlewares.use(marketDataMiddleware(market));
     server.middlewares.use(companyMiddleware(defaultCompanyService()));
     server.middlewares.use(earningsMiddleware(earnings));

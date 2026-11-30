@@ -1,0 +1,180 @@
+import {spawn} from 'node:child_process';
+import {isAbsolute} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {marketDay} from '../src/data/calendar.mjs';
+import {tradingDay} from '../src/data/market-session.mjs';
+import {readWatchlist} from '../src/data/watchlist.mjs';
+import {createBitstampWatchlist,createLiveWatchlistState,liveBasket} from './live-watchlist.mjs';
+
+const symbols=['SPY','QQQ'];
+const modes={1:'live',2:'frozen',3:'delayed',4:'delayed-frozen'};
+const barLength=120, maxBars=120, retryMs=30_000;
+const positive=value=>Number.isFinite(value)&&value>0&&value<1_000_000;
+const track=()=>({conId:null,mode:null,trade:null,bars:new Map(),historyReady:false,barUpdatedAt:null,issues:{}});
+
+export function createIbkrPreviewState(now=Date.now){
+  let sessionCache=new Map(),instruments;
+  function reset(){instruments=new Map(symbols.map(symbol=>[symbol,track()]));sessionCache=new Map();}
+  reset();
+  function sessionFor(date){
+    if(!sessionCache.has(date)){
+      const day=tradingDay(date);
+      sessionCache.set(date,day.kind==='session'?{open:Date.parse(day.open)/1000,close:Date.parse(day.close)/1000}:null);
+      if(sessionCache.size>10)sessionCache.delete(sessionCache.keys().next().value);
+    }
+    return sessionCache.get(date);
+  }
+  function saveBar(item,row){
+    if(!Array.isArray(row)||row.length!==6)return;
+    const [timestamp,open,close,low,high,volume]=row;
+    if(!Number.isSafeInteger(timestamp)||timestamp<1_500_000_000||timestamp*1000>now()||![open,close,low,high].every(positive)||low>Math.min(open,close)||high<Math.max(open,close))return;
+    const date=marketDay(timestamp*1000),session=sessionFor(date);
+    if(!session||timestamp<session.open||timestamp>=session.close||(timestamp-session.open)%barLength!==0)return;
+    const end=Math.min(timestamp+barLength,session.close);
+    // Only a later source bar confirms closure. An unchanged cached bar can never
+    // become completed just because the clock moved forward.
+    const complete=item.bars.get(timestamp)?.complete||false;
+    item.bars.set(timestamp,{timestamp,date,ohlc:[open,close,low,high],volume:Number.isFinite(volume)&&volume>=0?volume:null,end,complete});
+    const sorted=[...item.bars.keys()].sort((a,b)=>a-b);
+    for(const prior of sorted.slice(0,-1))item.bars.get(prior).complete=true;
+    for(const removed of sorted.slice(0,-maxBars))item.bars.delete(removed);
+    return sorted.at(-1)===timestamp;
+  }
+  function ingest(message){
+    const item=instruments.get(message?.symbol);
+    if(!item)return;
+    if(message.event==='issue'&&['listing','quote','history'].includes(message.channel)){
+      item.issues[message.channel]=Number.isInteger(message.code)?message.code:true;
+      if(message.channel==='quote')item.trade=null;
+      if(message.channel==='history'){item.historyReady=false;item.barUpdatedAt=null;item.bars.clear();}
+      return;
+    }
+    if(message.event==='listing'&&Number.isSafeInteger(message.conId)&&message.conId>0){
+      if(item.conId!==null&&item.conId!==message.conId)return;
+      item.conId=message.conId;delete item.issues.listing;
+    }
+    if(!item.conId)return;
+    if(message.event==='mode'&&Object.hasOwn(modes,message.mode)){
+      if(item.mode!==modes[message.mode]){item.trade=null;item.barUpdatedAt=null;}
+      item.mode=modes[message.mode];
+    }
+    if(message.event==='trade'&&item.mode==='live'&&positive(message.price)&&Number.isSafeInteger(message.at)&&message.at>=1_500_000_000_000&&message.at<=now()+1000){
+      const at=message.at,date=marketDay(at),session=sessionFor(date);
+      if(session&&at>=session.open*1000&&at<session.close*1000&&at>=(item.trade?.at??0)){
+        item.trade={price:message.price,at};delete item.issues.quote;
+      }
+    }
+    if(message.event==='history'&&Array.isArray(message.rows)&&message.rows.length<=1500){
+      item.bars.clear();
+      item.barUpdatedAt=null;
+      for(const row of message.rows)saveBar(item,row);
+      item.historyReady=item.bars.size>0;
+      if(item.historyReady)delete item.issues.history;
+    }
+    if(message.event==='bar'&&item.historyReady&&saveBar(item,message.row))item.barUpdatedAt=now();
+  }
+  function snapshot(){
+    const clock=now(),date=marketDay(clock),session=sessionFor(date);
+    const open=!!session&&clock>=session.open*1000&&clock<session.close*1000;
+    return symbols.map(symbol=>{
+      const item=instruments.get(symbol),trade=item.trade;
+      const usable=open&&trade&&trade.at>=session.open*1000&&clock-trade.at<=30_000;
+      const status=item.issues.listing?'listing-unavailable':item.issues.quote?'quote-unavailable':!open?'outside-session':item.mode&&item.mode!=='live'?item.mode:usable?'live':trade?'stale':'waiting';
+      const quote=status==='live'?{price:trade.price,currency:'USD',observedAt:new Date(trade.at).toISOString()}:null;
+      const bars=[...item.bars.values()].sort((a,b)=>a.timestamp-b.timestamp);
+      const last=bars.at(-1),latestClosed=bars.findLast(bar=>bar.complete);
+      const historyStatus=item.issues.history?'unavailable':!last?'waiting':open&&item.mode==='live'&&item.barUpdatedAt!==null&&clock-item.barUpdatedAt<=30_000&&clock-last.end*1000<=30_000?'updating':'historical';
+      return {symbol,status,quote,historyStatus,candles:bars.map(({end,complete,...bar})=>({...bar,partial:!complete})),
+        lastCompletedAt:latestClosed?new Date(latestClosed.end*1000).toISOString():null,
+        developing:!!last&&!last.complete,issueCode:[item.issues.listing,item.issues.quote,item.issues.history].find(Number.isInteger)??null};
+    });
+  }
+  return {reset,ingest,snapshot};
+}
+
+export function createIbkrMarketPreview({
+  python=process.env.NODE_ENV==='test'?undefined:process.env.OPENING_BELL_IBKR_MARKET_PYTHON,
+  port=process.env.OPENING_BELL_IBKR_MARKET_PORT||4001,
+  clientId=process.env.OPENING_BELL_IBKR_MARKET_CLIENT_ID||71,
+  watchText=()=>'',
+  bitstamp=process.env.NODE_ENV==='test'?null:createBitstampWatchlist(),
+  launch=spawn,now=Date.now,
+}={}){
+  const enabled=typeof python==='string'&&isAbsolute(python)&&/^[0-9]+$/.test(port)&&Number(port)>=1024&&Number(port)<=65535&&/^[0-9]+$/.test(clientId)&&Number(clientId)>0&&Number(clientId)<=2_147_483_647;
+  const state=createIbkrPreviewState(now);
+  const watch=createLiveWatchlistState(now);
+  let child=null,connected=false,closed=false,nextRetry=0,connectionCode=null,restarting=false,basketKey='',lastText=null,basket,idleTimer;
+  function stopFeeds(){
+    if(child&&!restarting){restarting=true;connected=false;child.kill();}
+    bitstamp?.close();
+  }
+  function refreshBasket(){
+    const currentText=watchText();
+    if(currentText!==lastText){basket=liveBasket(readWatchlist(currentText));lastText=currentText;}
+    // Re-resolve the nearest dated futures every New York date change.
+    const day=marketDay(now()).replaceAll('-',''),listings=[...basket.ibkr.values()];
+    const signature=JSON.stringify(listings);
+    const key=listings.some(listing=>listing.type==='FUT')?`${day}:${signature}`:signature;
+    if(key!==basketKey){
+      basketKey=key;connected=false;connectionCode=null;state.reset();watch.reset(basket.ibkr);
+      if(child&&!restarting){restarting=true;child.kill();}
+    }
+    return {signature,day};
+  }
+  function start(){
+    const {signature,day}=refreshBasket();
+    if(!enabled||closed||child||now()<nextRetry)return;
+    const script=fileURLToPath(new URL('./ibkr-market-bridge.py',import.meta.url));
+    const worker=launch(python,['-I',script,String(port),String(clientId),signature,day],{stdio:['ignore','pipe','ignore'],env:{PATH:'/usr/bin:/bin',LANG:'C.UTF-8'}});
+    child=worker;let buffered='';
+    const limit=setTimeout(()=>{if(child===worker&&!connected)worker.kill();},15_000);
+    limit.unref();
+    function finish(){
+      if(child!==worker)return;
+      clearTimeout(limit);child=null;connected=false;nextRetry=now()+(restarting?0:retryMs);restarting=false;state.reset();watch.reset(basket.ibkr);
+    }
+    worker.once('error',finish);
+    worker.once('exit',finish);
+    worker.stdout.setEncoding('utf8');
+    worker.stdout.on('data',chunk=>{
+      if(child!==worker||closed||restarting)return;
+      buffered+=chunk;
+      const lines=buffered.split('\n');buffered=lines.pop();
+      if(buffered.length>200_000){worker.kill();return;}
+      for(const line of lines){
+        if(line.length>200_000){worker.kill();return;}
+        let message;try{message=JSON.parse(line);}catch{continue;}
+        if(message?.event==='ready'){connected=true;connectionCode=null;clearTimeout(limit);}
+        else if(message?.event==='disconnected'){
+          connectionCode=Number.isInteger(message.code)?message.code:null;connected=false;state.reset();watch.reset(basket.ibkr);worker.kill();return;
+        }else if(connected){state.ingest(message);watch.ingest(message);}
+      }
+    });
+  }
+  async function middleware(req,res,next){
+    const url=new URL(req.url,'http://localhost');
+    if(!['/api/market/ibkr-preview','/api/market/watchlist-live'].includes(url.pathname))return next();
+    res.setHeader('Cache-Control','no-store');
+    if(req.method!=='GET'){res.writeHead(405,{Allow:'GET'});res.end();return;}
+    clearTimeout(idleTimer);
+    idleTimer=setTimeout(stopFeeds,120_000);idleTimer.unref();
+    start();
+    const status=!enabled?'disabled':connected?'connected':child?'connecting':'unavailable';
+    res.setHeader('Content-Type','application/json; charset=utf-8');
+    if(url.pathname==='/api/market/watchlist-live'){
+      bitstamp?.ensure(basket.crypto);
+      const quotes=Object.fromEntries(basket.rows.map(({entry,listing})=>{
+        let result;
+        if(!listing)result={status:'unavailable',message:'No verified live mapping for this listing.'};
+        else if(listing.type==='CRYPTO')result=bitstamp?.read(listing);
+        else if(enabled)result=!basket.ibkr.has(listing.key)?{status:'unavailable',message:'Watchlist exceeds the configured IBKR data-line capacity.'}
+          :connected?watch.read(listing):{status:'unavailable',message:status==='connecting'?'IBKR market data is connecting.':'IB Gateway unavailable.'};
+        return [entry.id,result];
+      }).filter(([,result])=>result));
+      res.end(JSON.stringify({status,quotes}));return;
+    }
+    res.end(JSON.stringify({status,connectionCode,instruments:connected?state.snapshot():[]}));
+  }
+  function close(){closed=true;clearTimeout(idleTimer);stopFeeds();}
+  return {middleware,close};
+}
