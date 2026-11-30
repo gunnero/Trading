@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync,mkdirSync,writeFileSync,symlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createServer} from 'node:http';
-import {emptyJournal,validateTrade,validateJournal,localToInstant,localStamp,parseJournalImport,planJournalImport,tradeResult,journalStats} from '../src/data/journal.mjs';
+import {emptyJournal,validateTrade,validateJournal,localToInstant,localStamp,journalDay,journalPeriodRange,journalDateInRange,parseJournalImport,planJournalImport,tradeResult,journalStats} from '../src/data/journal.mjs';
 import {initialWorkspace,openWorkspaceStore} from '../server/workspace.mjs';
 import {journalDraftsMiddleware} from '../server/journal-drafts.mjs';
 import {fixture,screenshotFixtures} from './fixtures/journal.mjs';
@@ -45,6 +45,25 @@ test('allocated sub-cent fees reconcile net totals, daily totals and the cumulat
 });
 test('Skopje conversion follows DST, preserves seconds and rejects nonexistent or ambiguous wall times',()=>{
  assert.equal(localToInstant('2026-10-26T16:19:54'),'2026-10-26T15:19:54.000Z');assert.equal(localToInstant('2026-10-23T16:19:54'),'2026-10-23T14:19:54.000Z');assert.equal(localStamp('2026-10-26T23:30:00Z'),'2026-10-27T00:30:00');assert.throws(()=>localToInstant('2026-03-29T02:30'));assert.throws(()=>localToInstant('2026-10-25T02:30'));assert.throws(()=>localToInstant('2026-02-30T12:00'));
+});
+test('journal date presets use inclusive Skopje dates and distinguish last calendar year from year to date',()=>{
+ const today=journalDay('2026-01-02T23:30:00Z');
+ assert.equal(today,'2026-01-03');
+ assert.deepEqual(journalPeriodRange('7',today),{from:'2025-12-28',to:'2026-01-03'});
+ assert.deepEqual(journalPeriodRange('30','2026-11-30'),{from:'2026-11-01',to:'2026-11-30'});
+ assert.deepEqual(journalPeriodRange('90',today),{from:'2025-10-06',to:'2026-01-03'});
+ assert.deepEqual(journalPeriodRange('ytd',today),{from:'2026-01-01',to:'2026-01-03'});
+ assert.deepEqual(journalPeriodRange('last-year',today),{from:'2025-01-01',to:'2025-12-31'});
+ assert.deepEqual(journalPeriodRange('month-to-date','2026-11-27'),{from:'2026-11-01',to:'2026-11-27'});
+ assert.deepEqual(journalPeriodRange('2024-02',today),{from:'2024-02-01',to:'2024-02-29'});
+ assert.deepEqual(journalPeriodRange('9999-12',today),{from:'9999-12-01',to:'9999-12-31'});
+ const range=journalPeriodRange('custom',today,{from:'2026-01-01',to:'2026-11-27'});
+ assert.equal(journalDateInRange('2026-01-01',range),true);
+ assert.equal(journalDateInRange('2026-11-27',range),true);
+ assert.equal(journalDateInRange('2026-11-28',range),false);
+ assert.equal(journalDateInRange('2025-12-31',journalPeriodRange('all',today)),true);
+ assert.equal(journalPeriodRange('custom',today,{from:'2026-02-29',to:'2026-03-01'}),null);
+ assert.equal(journalPeriodRange('custom',today,{from:'2026-03-01',to:'2026-02-28'}),null);
 });
 test('Duplicate imports are skipped by actual execution identity; conflicting IDs and duplicate persisted trades fail',()=>{
  const a=fixture(),copy={...a,id:'other',fees:10};assert.deepEqual(planJournalImport([a],[copy]),{added:[],duplicates:1});assert.equal(planJournalImport([],[a,copy]).added.length,1);assert.equal(planJournalImport([a],[{...a,id:'account-two',account:'Other'}]).added.length,1);assert.throws(()=>planJournalImport([a],[{...a,quantity:2}]),/different values/);assert.throws(()=>validateJournal({version:1,trades:[a,copy]}),/already/);const identified={...a,entryOrderId:'buy-1',exitOrderId:'sell-1'},separate={...identified,id:'separate',entryOrderId:'buy-2',exitOrderId:'sell-2'};assert.equal(planJournalImport([identified],[separate]).added.length,1);assert.throws(()=>planJournalImport([a],[{...identified,id:'identified'}]),/order IDs/);

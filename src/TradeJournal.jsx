@@ -8,7 +8,7 @@ import {useDisplayTime} from './DisplayTime';
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
 import {ArrowLeft,Plus,UploadSimple,DownloadSimple,X,Trash,ArrowUpRight,CheckCircle,ImageSquare,ArrowCounterClockwise} from '@phosphor-icons/react';
 import {apiFetch} from './auth-client';
-import {REVIEW_ITEMS,JOURNAL_TAGS,emptyJournal,validateTrade,validateJournal,localStamp,localToInstant,journalDay,parseJournalImport,planJournalImport,tradeResult,journalStats,money,duration} from './data/journal.mjs';
+import {REVIEW_ITEMS,JOURNAL_TAGS,emptyJournal,validateTrade,validateJournal,localStamp,localToInstant,journalDay,journalPeriodRange,journalDateInRange,parseJournalImport,planJournalImport,tradeResult,journalStats,money,duration} from './data/journal.mjs';
 import './journal.css';
 import './journal-trades.css';
 import {JournalAnalysis,JournalFilters,JournalResults,JournalSummary} from './JournalDashboard';
@@ -100,24 +100,38 @@ function ImportTrades({prepared,existing,onImport,onClose}){
 }
 export function JournalTrades({workspace,tradeId,onClearTrade,nav,missing,managed=false,title="Vanquish journal",extra,onConnect}){
   const [symbol,setSymbol]=useState('');
-  const trades=workspace.data.journal?.trades||[],[month,setMonth]=useState(()=>journalDay(new Date()).slice(0,7)),[allTime,setAllTime]=useState(false),[account,setAccount]=useState(''),[query,setQuery]=useState(''),[day,setDay]=useState(''),[editor,setEditor]=useState(null),[importing,setImporting]=useState(null),[drafts,setDrafts]=useState([]),[draftError,setDraftError]=useState(''),[notice,setNotice]=useState(''),[removed,setRemoved]=useState(null);
+  const today=journalDay(new Date());
+  const [month,setMonth]=useState(today.slice(0,7)),[period,setPeriod]=useState(month),[customRange,setCustomRange]=useState(null);
+  const trades=workspace.data.journal?.trades||[],[account,setAccount]=useState(''),[query,setQuery]=useState(''),[day,setDay]=useState(''),[editor,setEditor]=useState(null),[importing,setImporting]=useState(null),[drafts,setDrafts]=useState([]),[draftError,setDraftError]=useState(''),[notice,setNotice]=useState(''),[removed,setRemoved]=useState(null);
+  const range=journalPeriodRange(period,today,customRange);
   useEffect(()=>{const trade=tradeId?trades.find(t=>t.id===tradeId):null;setEditor(trade?{trade}:null);},[tradeId]);
   const closeEditor=()=>{setEditor(null);if(tradeId)onClearTrade();};
   useEffect(()=>{if(managed)return;const controller=new AbortController();apiFetch('/api/journal/drafts',{signal:controller.signal}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.message);if(!controller.signal.aborted){setDrafts(d.drafts);setDraftError(d.message||'');}}).catch(e=>{if(!controller.signal.aborted)setDraftError(e.message);});return()=>controller.abort();},[]);
   const accounts=[...new Map(trades.map(t=>[accountKey(t),t])).values()];
   const matching=useMemo(()=>trades.filter(t=>(!symbol||t.symbol===symbol)&&(!account||accountKey(t)===account)
     &&(!query||[t.symbol,t.optionType,...t.tags].join(' ').toLowerCase().includes(query.toLowerCase()))),[trades,symbol,account,query]);
-  const filtered=useMemo(()=>matching.filter(t=>{
-    const date=journalDay(t.exitAt||t.entryAt);
-    return (allTime||date.startsWith(month))&&(!day||date===day);
-  }),[matching,allTime,month,day]);
+  const {from,to}=range;
+  const rangeTrades=useMemo(()=>matching.filter(t=>journalDateInRange(journalDay(t.exitAt||t.entryAt),{from,to})),[matching,from,to]);
+  const filtered=useMemo(()=>day?rangeTrades.filter(t=>journalDay(t.exitAt||t.entryAt)===day):rangeTrades,[rangeTrades,day]);
   const stats=useMemo(()=>journalStats(filtered),[filtered]);
-  const calendarStats=useMemo(()=>journalStats(matching.filter(t=>t.exitAt&&journalDay(t.exitAt).startsWith(month))),[matching,month]);
+  const calendarStats=useMemo(()=>journalStats(rangeTrades.filter(t=>t.exitAt&&journalDay(t.exitAt).startsWith(month))),[rangeTrades,month]);
   const prepared=drafts.filter(d=>d.trades.every(t=>journalBroker(t)==='trades')).filter(d=>{try{return planJournalImport(trades,d.trades).added.length;}catch{return true;}});
-  const changeMonth=value=>{if(!/^\d{4}-\d{2}$/.test(value))return;setMonth(value);setAllTime(false);setDay('');};
+  function selectPeriod(value,dates=customRange){
+    const next=journalPeriodRange(value,today,dates);
+    if(!next)return false;
+    if(value==='custom')setCustomRange(dates);
+    if(next.to)setMonth(next.to.slice(0,7));
+    setPeriod(value);
+    setDay('');
+    return true;
+  }
+  function moveCalendar(value){
+    if(period===month)selectPeriod(value);
+    else{setMonth(value);setDay('');}
+  }
   function update(change){return workspace.update(current=>({...current,journal:validateJournal(change(current.journal||emptyJournal()))}));}
   async function save(trade){if(!managed&&journalBroker(trade)!=='trades')throw Error('Use the matching broker journal for this trade.');if(managed&&JSON.stringify(trades.find(t=>t.id===trade.id))!==JSON.stringify(editor.trade))throw Error('This IBKR trade changed during review. Copy your notes, then reopen it before saving.');await update(j=>({...j,trades:editor?.trade?j.trades.map(t=>t.id===trade.id?trade:t):[...j.trades,trade]}));closeEditor();setNotice(managed?'IBKR notes saved.':'Trade updated. Changes save to your workspace.');}
-  function importRows(rows){if(rows.some(t=>journalBroker(t)!=='trades'))throw Error('Import Vanquish trades here. IBKR and Trading 212 have separate journals.');let n=0;update(j=>{const plan=planJournalImport(j.trades,rows);n=plan.added.length;return {...j,trades:[...j.trades,...plan.added]};});setImporting(null);setNotice(`${n} trades added. Changes save to your workspace.`);if(rows.length)changeMonth(journalDay(rows[0].exitAt||rows[0].entryAt).slice(0,7));}
+  function importRows(rows){if(rows.some(t=>journalBroker(t)!=='trades'))throw Error('Import Vanquish trades here. IBKR and Trading 212 have separate journals.');let n=0;update(j=>{const plan=planJournalImport(j.trades,rows);n=plan.added.length;return {...j,trades:[...j.trades,...plan.added]};});setImporting(null);setNotice(`${n} trades added. Changes save to your workspace.`);if(rows.length)selectPeriod(journalDay(rows[0].exitAt||rows[0].entryAt).slice(0,7));}
   function remove(id){const t=trades.find(t=>t.id===id);update(j=>({...j,trades:j.trades.filter(t=>t.id!==id)}));setRemoved(t);closeEditor();setNotice('Trade removed.');}
   const actions=<>
     {!managed&&<><button className="button primary" onClick={()=>setEditor({trade:null})}><Plus size={17}/>Add trade</button>
@@ -132,12 +146,12 @@ export function JournalTrades({workspace,tradeId,onClearTrade,nav,missing,manage
     {prepared.map(d=><div className="journal-prepared" key={d.id}><ImageSquare size={23}/><div><strong>Screenshot ready to review</strong><span>{d.label} · not yet added to your results</span></div><button className="button outline" onClick={()=>setImporting({prepared:d})}>Review import<ArrowUpRight size={16}/></button></div>)}
     {draftError&&<p className="journal-help amber" role="status">{draftError}</p>}
     {notice&&<div className="journal-notice" role="status"><CheckCircle size={18}/><span>{notice}</span>{removed&&<button className="text-button" onClick={()=>{try{update(j=>({...j,trades:[...j.trades,removed]}));setRemoved(null);setNotice('Trade restored.');}catch(e){setNotice(e.message);}}}><ArrowCounterClockwise size={15}/>Undo removal</button>}<button className="icon-button" aria-label="Dismiss journal message" onClick={()=>setNotice('')}><X size={15}/></button></div>}
-    <JournalFilters trades={trades} accounts={accounts} accountKey={accountKey} month={month} allTime={allTime} managed={managed}
-      onMonth={changeMonth} onAllTime={()=>{setAllTime(true);setDay('');}} account={account} onAccount={setAccount}
+    <JournalFilters trades={trades} accounts={accounts} accountKey={accountKey} month={month} period={period} today={today} range={range} customRange={customRange} managed={managed}
+      onPeriod={selectPeriod} account={account} onAccount={setAccount}
       symbol={symbol} onSymbol={setSymbol} query={query} onQuery={setQuery} day={day} onClearDay={()=>setDay('')}/>
     <JournalSummary stats={stats} managed={managed}/>
-    <JournalAnalysis stats={stats} calendarStats={calendarStats} month={month} onMonth={changeMonth} day={day} managed={managed}
-      onDay={value=>{setDay(value);setAllTime(false);}}/>
+    <JournalAnalysis stats={stats} calendarStats={calendarStats} month={month} onMonth={moveCalendar} day={day} managed={managed}
+      onDay={setDay} range={range} limitMonths={period!==month}/>
     <JournalResults trades={filtered} stats={stats} hasTrades={!!trades.length} managed={managed} onOpen={(trade,view)=>setEditor({trade,view})}
       addLabel={managed?'Connection settings':undefined} onAdd={()=>managed?onConnect?.():setEditor({trade:null})}/>
     {editor&&<TradeEditor managed={managed} key={editor.trade?.id??'new'} trade={editor.trade} initialView={editor.view} workspace={workspace.data} workspaceStatus={workspace.status} accounts={[...new Set(trades.map(t=>t.account))]} onSave={save} onClose={closeEditor} onDelete={remove}/>}

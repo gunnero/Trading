@@ -1,11 +1,12 @@
 import {lazy,Suspense,useState} from 'react';
 import {ArrowDown,ArrowUp,CalendarBlank,CaretLeft,CaretRight,CaretUpDown,Clock,FileText,MagnifyingGlass,Notebook,Play,Plus,Stack,Tag,X} from '@phosphor-icons/react';
 import {useDisplayTime} from './DisplayTime';
-import {duration,journalDay,money,tradeResult} from './data/journal.mjs';
+import {duration,journalDay,journalDateInRange,JOURNAL_PERIOD_OPTIONS,money,tradeResult} from './data/journal.mjs';
 
 const Curve=lazy(()=>import('./JournalCurve'));
 const monthFormat=new Intl.DateTimeFormat('en-US',{month:'long',year:'numeric',timeZone:'UTC'});
 const expiryFormat=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+const rangeFormat=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
 const dollars=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:0,maximumFractionDigits:2});
 const premium=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:4});
 const color=value=>value>0?'green':value<0?'red':'';
@@ -18,26 +19,41 @@ function moveMonth(month,delta){
   return date.toISOString().slice(0,7);
 }
 
-export function JournalFilters({trades,accounts,accountKey,month,allTime,onMonth,onAllTime,account,onAccount,symbol,onSymbol,query,onQuery,day,onClearDay,managed}){
-  const [chooseMonth,setChooseMonth]=useState(false);
+export function JournalFilters({trades,accounts,accountKey,month,period,today,range,customRange,onPeriod,account,onAccount,symbol,onSymbol,query,onQuery,day,onClearDay,managed}){
+  const [editing,setEditing]=useState('');
+  const [draft,setDraft]=useState({from:'',to:''});
+  const [dateError,setDateError]=useState('');
   const [searching,setSearching]=useState(false);
-  const months=new Set([month,journalDay(new Date()).slice(0,7)]);
+  const months=new Set([month,today.slice(0,7)]);
   const symbols=new Set();
   for(const trade of trades){
     months.add(journalDay(trade.exitAt||trade.entryAt).slice(0,7));
     symbols.add(trade.symbol);
   }
   function selectPeriod(value){
-    setChooseMonth(value==='choose');
-    if(value==='all')onAllTime();
-    else if(value!=='choose')onMonth(value);
+    setDateError('');
+    if(value==='custom'){
+      setDraft(customRange||{from:range.from||today.slice(0,4)+'-01-01',to:range.to||today});
+      setEditing(value);
+    }else if(value==='choose')setEditing(value);
+    else{onPeriod(value);setEditing('');}
   }
+  function applyDates(event){
+    event.preventDefault();
+    if(!onPeriod('custom',draft)){setDateError('Choose valid dates with From on or before To.');return;}
+    setDateError('');
+    setEditing('');
+  }
+  function editDate(key,value){setDraft(current=>({...current,[key]:value}));setDateError('');}
   return <div className="jt-filters journal-filters">
-    <label className="jt-filter"><CalendarBlank className="jt-filter-icon" aria-hidden="true"/><select aria-label="Journal period" value={allTime?'all':month} onChange={e=>selectPeriod(e.target.value)}>
-      {[...months].sort().reverse().map(value=><option key={value} value={value}>{monthFormat.format(monthDate(value))}</option>)}
-      <option value="all">{managed?'All saved dates':'All time'}</option><option value="choose">Choose month…</option>
+    <label className="jt-filter"><CalendarBlank className="jt-filter-icon" aria-hidden="true"/><select aria-label="Journal period" value={editing||period} onChange={e=>selectPeriod(e.target.value)}>
+      {JOURNAL_PERIOD_OPTIONS.map(([value,label])=><option key={value} value={value}>{label}</option>)}
+      <option value="all">{managed?'All saved dates':'All time'}</option><option value="custom">Custom range…</option>
+      <optgroup label="Months">{[...months].sort().reverse().map(value=><option key={value} value={value}>{monthFormat.format(monthDate(value))}</option>)}
+        <option value="choose">Choose month…</option>
+      </optgroup>
     </select><CaretUpDown className="jt-filter-caret" aria-hidden="true"/></label>
-    {chooseMonth&&<input aria-label="Choose journal month" type="month" autoFocus value={month} onChange={e=>{if(e.target.value){onMonth(e.target.value);setChooseMonth(false);}}}/>}
+    {editing==='choose'&&<input aria-label="Choose journal month" type="month" autoFocus value={month} onChange={e=>{if(onPeriod(e.target.value))setEditing('');}}/>}
     <label className="jt-filter"><Stack className="jt-filter-icon" aria-hidden="true"/><select aria-label="Trading account" value={account} onChange={e=>onAccount(e.target.value)}>
       <option value="">All accounts</option>{accounts.map(t=><option key={accountKey(t)} value={accountKey(t)}>{t.firm} · {t.account}</option>)}
     </select><CaretUpDown className="jt-filter-caret" aria-hidden="true"/></label>
@@ -46,7 +62,15 @@ export function JournalFilters({trades,accounts,accountKey,month,allTime,onMonth
     </select><CaretUpDown className="jt-filter-caret" aria-hidden="true"/></label>
     <button className="icon-button" aria-label="Search trades" aria-expanded={searching} onClick={()=>{setSearching(!searching);if(searching)onQuery('');}}><MagnifyingGlass size={17}/></button>
     {searching&&<input aria-label="Search" type="search" autoFocus placeholder="Symbol or review tag" value={query} onChange={e=>onQuery(e.target.value)}/>}
-    {day&&<button className="text-button" onClick={onClearDay}>{day}<X size={14}/></button>}
+    {day&&<button className="text-button" aria-label={'Clear selected day '+day} onClick={onClearDay}>{day}<X size={14}/></button>}
+    {(editing==='custom'||period==='custom'&&editing!=='choose')&&<form className="jt-date-range" aria-label="Custom journal range" onSubmit={applyDates}>
+      <label>From<input type="date" value={draft.from} onChange={e=>editDate('from',e.target.value)} aria-invalid={!!dateError} required autoFocus={editing==='custom'}/></label>
+      <label>To<input type="date" value={draft.to} onChange={e=>editDate('to',e.target.value)} aria-invalid={!!dateError} required/></label>
+      <button className="button primary">Apply dates</button>
+      {editing==='custom'&&period!=='custom'&&<button type="button" className="text-button" onClick={()=>{setEditing('');setDateError('');}}>Cancel</button>}
+      {dateError&&<p role="alert" className="amber">{dateError}</p>}
+    </form>}
+    {range.from&&period!==month&&<small className="jt-date-scope" aria-live="polite">{rangeFormat.formatRange(new Date(range.from+'T00:00:00Z'),new Date(range.to+'T00:00:00Z'))} · Skopje dates</small>}
   </div>;
 }
 
@@ -62,23 +86,27 @@ export function JournalSummary({stats,managed}){
   </>;
 }
 
-function JournalCalendar({month,onMonth,stats,selected,onSelect}){
+function JournalCalendar({month,onMonth,stats,selected,onSelect,range,limitMonths}){
   const first=monthDate(month),offset=first.getUTCDay();
-  const last=new Date(monthDate(moveMonth(month,1)).getTime()-86400000).getUTCDate();
+  const previous=moveMonth(month,-1),next=moveMonth(month,1);
+  const end=monthDate(month);
+  end.setUTCMonth(end.getUTCMonth()+1,0);
+  const last=end.getUTCDate();
   const cells=Math.ceil((offset+last)/7)*7,byDate=new Map(stats.series.map(d=>[d.date,d]));
   const basis=stats.missingFees?'gross':'net';
   return <section className="jt-panel jt-calendar">
     <header><h3>{monthFormat.format(first)} P/L calendar</h3><div>
-      <button className="icon-button" aria-label="Previous journal month" onClick={()=>onMonth(moveMonth(month,-1))}><CaretLeft/></button>
-      <button className="icon-button" aria-label="Next journal month" onClick={()=>onMonth(moveMonth(month,1))}><CaretRight/></button>
+      <button className="icon-button" aria-label="Previous journal month" disabled={month==='0000-01'||limitMonths&&!!range.from&&previous<range.from.slice(0,7)} onClick={()=>onMonth(previous)}><CaretLeft/></button>
+      <button className="icon-button" aria-label="Next journal month" disabled={month==='9999-12'||limitMonths&&!!range.to&&next>range.to.slice(0,7)} onClick={()=>onMonth(next)}><CaretRight/></button>
     </div></header>
     <div className="jt-days">{['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=><span key={d} className="jt-weekday">{d}</span>)}
       {Array.from({length:cells},(_,i)=>{
         const n=i-offset+1;
         if(n<1||n>last)return <span key={i} className="jt-pad" aria-hidden="true"/>;
         const date=month+'-'+String(n).padStart(2,'0'),day=byDate.get(date),value=day?.[basis];
-        return <button key={i} aria-pressed={selected===date} onClick={()=>onSelect(selected===date?'':date)}
-          aria-label={date+', '+(day?money(value)+' '+basis+', '+day.count+' trades':'no closed trades')}>
+        const inRange=journalDateInRange(date,range);
+        return <button key={i} aria-pressed={selected===date} disabled={!inRange} onClick={()=>onSelect(selected===date?'':date)}
+          aria-label={date+', '+(day?money(value)+' '+basis+', '+day.count+' trades':inRange?'no closed trades':'outside selected range')}>
           <span>{n}</span><strong className={color(value)}>{value==null?'–':signed(value)}</strong>
         </button>;
       })}
@@ -86,7 +114,7 @@ function JournalCalendar({month,onMonth,stats,selected,onSelect}){
   </section>;
 }
 
-export function JournalAnalysis({stats,calendarStats,month,onMonth,day,onDay,managed}){
+export function JournalAnalysis({stats,calendarStats,month,onMonth,day,onDay,range,limitMonths,managed}){
   const basis=stats.missingFees?'gross':'net';
   const firstExit=stats.series[0]?.date,lastExit=stats.series.at(-1)?.date;
   return <div className="jt-analysis">
@@ -97,7 +125,7 @@ export function JournalAnalysis({stats,calendarStats,month,onMonth,day,onDay,man
         <div className="jt-chart-empty"><Notebook size={26}/><strong>No closed trades in this period</strong><span>Realized P/L appears when a trade has an exit.</span></div>}
       <small>{basis==='net'?'After recorded fees':'Before fees'} · USD · {managed&&firstExit?`exits ${firstExit}${lastExit!==firstExit?` – ${lastExit}`:''} (Skopje)`:'recorded exits'}</small>
     </section>
-    <JournalCalendar month={month} onMonth={onMonth} stats={calendarStats} selected={day} onSelect={onDay}/>
+    <JournalCalendar month={month} onMonth={onMonth} stats={calendarStats} selected={day} onSelect={onDay} range={range} limitMonths={limitMonths}/>
   </div>;
 }
 

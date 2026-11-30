@@ -1,3 +1,5 @@
+import {addDays} from './calendar.mjs';
+
 export const JOURNAL_ZONE='Europe/Skopje';
 export const MAX_JOURNAL_FEES=1_000_000;
 export const REVIEW_ITEMS=[['break','Closed 2m candle beyond the full zone'],['retest','Separate retest held the broken zone'],['ema','9 / 21 EMA aligned with the direction'],['vwap','Price on the correct side of session VWAP']];
@@ -13,6 +15,25 @@ function instant(value,name){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d
 const localFormatter=new Intl.DateTimeFormat('en-GB',{timeZone:JOURNAL_ZONE,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 export function localStamp(value){const parts=Object.fromEntries(localFormatter.formatToParts(new Date(value)).map(p=>[p.type,p.value]));return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}`;}
 export const journalDay=value=>localStamp(value).slice(0,10);
+export const JOURNAL_PERIOD_OPTIONS=[
+  ['7','Last 7 days'],['30','Last 30 days'],['90','Last 90 days'],
+  ['month-to-date','Month to date'],['ytd','Year to date'],['last-year','Last calendar year'],
+];
+export function journalPeriodRange(period,today,custom){
+  if(period==='all')return {from:'',to:''};
+  if(period==='custom')return validDate(custom?.from)&&validDate(custom?.to)&&custom.from<=custom.to?custom:null;
+  const year=today.slice(0,4),previousYear=String(Number(year)-1).padStart(4,'0');
+  if(period==='month-to-date')return {from:today.slice(0,7)+'-01',to:today};
+  if(period==='ytd')return {from:year+'-01-01',to:today};
+  if(period==='last-year')return {from:previousYear+'-01-01',to:previousYear+'-12-31'};
+  if(['7','30','90'].includes(period))return {from:addDays(today,1-Number(period)),to:today};
+  const from=period+'-01';
+  if(!validDate(from))return null;
+  const end=new Date(from+'T00:00:00Z');
+  end.setUTCMonth(end.getUTCMonth()+1,0);
+  return {from,to:end.toISOString().slice(0,10)};
+}
+export const journalDateInRange=(date,{from,to})=>(!from||date>=from)&&(!to||date<=to);
 export function localToInstant(value){
   const v=value.length===16?value+':00':value;
   if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(v)||!validDate(v.slice(0,10)))fail('Enter a valid Skopje date and time.');
