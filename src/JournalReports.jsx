@@ -4,6 +4,7 @@ import {PageHeader,useSectionNavigation} from './PageHeader';
 import {useMinuteClock} from './Feeds';
 import {JournalFilters} from './JournalDashboard';
 import JournalReportCalendar from './JournalReportCalendar';
+import JournalRecaps from './JournalRecaps';
 import {ibkrRequest} from './IbkrConnection';
 import {journalBroker} from './data/journal-brokers.mjs';
 import {duration,journalAccountKey,journalDateInRange,journalDay,journalPeriodRange,matchesJournalFilters,money} from './data/journal.mjs';
@@ -14,7 +15,7 @@ const Chart=lazy(()=>import('./JournalReportChart'));
 const emptyTrades=[];
 const sources={trades:'Vanquish',ibkr:'IBKR',broker:'Trading 212 option imports',other:'Other imports'};
 const views=[['performance','Performance'],['overview','Overview'],['time','Day & time'],['symbols','Symbols'],['risk','Risk'],
-  ['strategy','Strategies'],['outcomes','Wins & losses'],['compare','Compare'],['calendar','Calendar']];
+  ['strategy','Strategies'],['outcomes','Wins & losses'],['compare','Compare'],['calendar','Calendar'],['recaps','Recaps & insights']];
 const dimensions={
   time:[['weekday','Exit weekday'],['month','Exit month'],['entry','Entry hour'],['duration','Holding time']],
   symbols:[['symbol','Underlying'],['instrument','Call or put'],['premium','Entry premium']],
@@ -447,7 +448,7 @@ export default function JournalReports({workspace,nav,onTab,initialBroker}) {
   const {from,to}=journalPeriodRange(period,today,customRange);
   const range=useMemo(()=>({from,to}),[from,to]);
   const ranged=useMemo(()=>matching.filter(trade=>inRange(trade,range)),[matching,range]);
-  const isCalendar=view==='calendar',isCompare=view==='compare';
+  const isCalendar=view==='calendar',isCompare=view==='compare',isRecap=view==='recaps';
   const viewTrades=useMemo(()=>isCalendar?ranged.filter(trade=>journalDay(trade.exitAt||trade.entryAt).startsWith(month)):ranged,[isCalendar,ranged,month]);
   const rows=useMemo(()=>reportRows(viewTrades),[viewTrades]);
   const calendarRows=useMemo(()=>isCalendar?reportRows(ranged):emptyTrades,[isCalendar,ranged]);
@@ -522,7 +523,7 @@ export default function JournalReports({workspace,nav,onTab,initialBroker}) {
         {!isCompare&&displayBasis!=='gross'&&hasMissingFees&&<p className="jr-note">
           {basis==='net'?'Net P/L is unavailable where recorded fees are missing.':displayBasis==='auto'?'Showing gross P/L because some selected closes are missing recorded fees.':null}
         </p>}
-        {!isCompare&&<Tiles label="Report totals" items={[
+        {!isCompare&&!isRecap&&<Tiles label="Report totals" items={[
           [basisLabel+' P/L',money(result.total),null,tone(result.total)],['Closed records',count.format(result.count)],
           ['Win rate',metricValue(result.winRate,'percent')],['Active exit days',count.format(result.days)],
         ]}/>}
@@ -531,6 +532,7 @@ export default function JournalReports({workspace,nav,onTab,initialBroker}) {
         {Object.hasOwn(dimensions,view)&&<Breakdown key={view} rows={rows} basis={basis} view={view}/>}
         {view==='outcomes'&&<Outcomes rows={rows} basis={basis} missingFees={result.missingFees}/>}
         {isCompare&&<Compare key={broker} rows={comparisonRows} range={range} displayBasis={displayBasis} applied={comparison} setApplied={setComparison}/>}
+        {isRecap&&<JournalRecaps key={broker} rows={rows} range={range} today={today} basis={basis} onTrade={openTrade}/>}
         {isCalendar&&<CalendarReport month={month} today={today} range={range} rows={rows} calendarRows={calendarRows} result={result}
           open={open} basis={basis} day={day} onDay={setDay} onMonth={browseMonth} onYear={browseYear} onFullYear={()=>browseYear(0)} onTrade={openTrade}/>}
       </>}

@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {createServer} from 'node:http';
 import {emptyJournal,validateTrade,validateJournal,localToInstant,localStamp,journalDay,journalPeriodRange,journalDateInRange,parseJournalImport,planJournalImport,tradeResult,journalStats,journalDrawdown} from '../src/data/journal.mjs';
 import {journalScore} from '../src/data/journal-score.mjs';
+import {journalRecaps,recapInsights} from '../src/data/journal-recaps.mjs';
 import {compareReportGroups,groupReport,previousReportRange,reportCalendarWeeks,reportRows,reportSeries,reportStreaks,summarizeReport} from '../src/data/journal-reports.mjs';
 import {initialWorkspace,openWorkspaceStore} from '../server/workspace.mjs';
 import {journalDraftsMiddleware} from '../server/journal-drafts.mjs';
@@ -172,4 +173,34 @@ test('Comparison applies independent filters with one P/L basis and keeps unknow
  assert.equal(auto.basis,'gross');
  assert.deepEqual(auto.groups.map(group=>group.rows.length),[3,1]);
  assert.equal(compareReportGroups(rows,[groupA,groupB],[ranges[0],{from:'2026-10-27'}],'net').groups[1].rows.length,0);
+});
+
+test('Recaps group by Skopje exit week and month and identify imported records within the selected dates',()=>{
+ const first=fixture({id:'first',source:'import',fees:2,entryAt:'2026-10-31T21:30:00Z',exitAt:'2026-10-31T23:00:00Z',expiration:'2026-11-02'});
+ const manual=fixture({id:'manual',source:'manual',fees:0,entryAt:'2026-11-02T13:00:00Z',exitAt:'2026-11-02T13:02:00Z',expiration:'2026-11-02'});
+ const rows=reportRows([first,manual]);
+ const recaps=journalRecaps(rows,{from:'2026-11-01',to:'2026-11-03'},'2026-11-03');
+ const weekly=recaps.find(recap=>recap.kind==='weekly');
+ const monthly=recaps.find(recap=>recap.kind==='monthly');
+ assert.equal(weekly.id,'weekly-2026-11-01');
+ for(const recap of [weekly,monthly]){
+  assert.deepEqual([recap.from,recap.to,recap.partial,recap.rows.length],['2026-11-01','2026-11-03',true,2]);
+ }
+ assert.deepEqual(recaps[0].rows.map(row=>row.trade.id),['first']);
+ assert.equal(recaps[0].from,recaps[0].to);
+});
+
+test('Recap insights keep unknown fees out of standout rankings and show only saved notes, tags and assessments',()=>{
+ const verified=fixture({id:'verified',symbol:'QQQ',fees:2,review:{break:false},tags:['Followed plan'],notes:'Observed note'});
+ const unknown=fixture({id:'unknown',entryPrice:6,exitPrice:1,fees:null,review:{break:true}});
+ const loser=fixture({id:'loss',entryPrice:3,exitPrice:2,fees:0});
+ const rows=reportRows([unknown,loser,verified]),net=recapInsights(rows,'net');
+ assert.equal(net.summary.total,null);
+ assert.equal(net.drawdown,null);
+ assert.equal(net.win.trade.id,'verified');
+ assert.equal(net.loss.trade.id,'loss');
+ assert.deepEqual(net.notes.map(row=>row.trade.notes),['Observed note']);
+ assert.deepEqual(net.tags,[['Followed plan',1]]);
+ assert.deepEqual(net.checks.map(check=>[check.count,check.missed]),[[2,1],[0,0],[0,0],[0,0]]);
+ assert.equal(recapInsights(rows,'gross').loss.trade.id,'unknown');
 });
