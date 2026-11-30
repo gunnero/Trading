@@ -140,6 +140,51 @@ test('a newly reported lifecycle event holds earlier saved records and correctio
   assert.deepEqual(a.service.read().lifecycleReview,held.lifecycleReview);
   assert.throws(()=>parse([execution({notes:'Ep',conid:'0'})]),/Conid/);
 });
+test('an Activity expiration closes only the matching balance at the broker-reported zero value',()=>{
+  const expiration=exit({quantity:'-2',notes:'C;Ep',tradePrice:'0',proceeds:'0',ibCommission:'0',dateTime:'20261127;162000',ibExecID:undefined,ibOrderID:undefined,buySell:undefined});
+  const rows=[execution(),exit(),expiration];
+  const result=parseFlexReport(report(rows),FLEX_CONFIG);
+  assert.deepEqual(result.lifecycleReview,[]);
+  const merged=mergeFills([],result.fills);
+  assert.equal(mergeFills(merged,parse(rows)).length,3);
+  const expiry=matchFills(merged).journal.trades.find(trade=>trade.exitPrice===0);
+  assert.equal(expiry.quantity,2);
+  assert.equal(expiry.exitAt,'2026-11-27T21:20:00.000Z');
+  assert.equal(expiry.exitExecutionId,'');
+  assert.match(expiry.sourceLabel,/zero-value expiration/);
+  assert.deepEqual([tradeResult(expiry).gross,tradeResult(expiry).net],[-468,-469]);
+  assert.equal(journalStats(matchFills(merged).journal.trades).net,-424);
+
+  const short=mergeFills([],parse([execution({buySell:'SELL',quantity:'-3'}),{...expiration,quantity:'3'}]));
+  assert.equal(tradeResult(matchFills(short).journal.trades[0]).gross,702);
+  for(const change of [{proceeds:undefined},{proceeds:'5'},{tradePrice:'1'},{notes:'C;Ep;A'},{openCloseIndicator:'O'},{dateTime:'20261126;162000'}]){
+    const held=parseFlexReport(report([execution(),{...expiration,...change}]),FLEX_CONFIG);
+    assert.equal(held.fills.length,1);
+    assert.equal(held.lifecycleReview.length,1);
+  }
+  const duplicate=parseFlexReport(report([...rows,expiration]),FLEX_CONFIG);
+  assert.equal(duplicate.fills.length,2);
+  assert.deepEqual(duplicate.lifecycleReview[0].events,['Multiple expiration rows']);
+  const partial=matchFills(mergeFills([],parse([execution(),expiration])));
+  assert.equal(partial.journal.trades.length,0);
+  assert.equal(partial.unmatched.length,1);
+});
+test('a resync resolves old expiration holds when the report supplies explicit zero proceeds',async t=>{
+  const expiration=exit({quantity:'-3',notes:'C;Ep',tradePrice:'0',ibCommission:'0',dateTime:'20261127;162000',ibExecID:undefined,ibOrderID:undefined});
+  let rows=[execution(),expiration];
+  const a=setup(t,async url=>new Response(url.includes('SendRequest')?accepted:report(rows)));
+  a.service.start(FLEX_CONFIG);await a.service.settled();
+  assert.equal(a.service.read().lifecycleReview.length,1);
+  assert.equal(a.service.read().journal.trades.length,0);
+  rows=[execution(),{...expiration,proceeds:'0'}];
+  a.advance();a.service.start();await a.service.settled();
+  const data=a.service.read();
+  assert.deepEqual(data.lifecycleReview,[]);
+  assert.equal(data.expirationCount,1);
+  assert.equal(data.executionCount,1);
+  assert.equal(data.journal.trades[0].exitPrice,0);
+  assert.equal(journalStats(data.journal.trades).net,-703.5);
+});
 test('automatic connection encrypts its token, uses only the fixed endpoint and survives restart/disconnect',async t=>{
   const urls=[],a=setup(t,async(url,options)=>{urls.push(url);assert.equal(options.redirect,'error');assert.ok(options.headers['User-Agent']);return new Response(url.includes('SendRequest')?accepted:report());});
   a.service.start(FLEX_CONFIG);await a.service.settled();assert.equal(a.service.status().configured,true);assert.equal(a.service.read().journal.trades.length,1);

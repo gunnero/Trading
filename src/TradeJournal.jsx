@@ -132,13 +132,13 @@ export function JournalTrades({workspace,tradeId,onClearTrade,nav,missing,manage
     {prepared.map(d=><div className="journal-prepared" key={d.id}><ImageSquare size={23}/><div><strong>Screenshot ready to review</strong><span>{d.label} · not yet added to your results</span></div><button className="button outline" onClick={()=>setImporting({prepared:d})}>Review import<ArrowUpRight size={16}/></button></div>)}
     {draftError&&<p className="journal-help amber" role="status">{draftError}</p>}
     {notice&&<div className="journal-notice" role="status"><CheckCircle size={18}/><span>{notice}</span>{removed&&<button className="text-button" onClick={()=>{try{update(j=>({...j,trades:[...j.trades,removed]}));setRemoved(null);setNotice('Trade restored.');}catch(e){setNotice(e.message);}}}><ArrowCounterClockwise size={15}/>Undo removal</button>}<button className="icon-button" aria-label="Dismiss journal message" onClick={()=>setNotice('')}><X size={15}/></button></div>}
-    <JournalFilters trades={trades} accounts={accounts} accountKey={accountKey} month={month} allTime={allTime}
+    <JournalFilters trades={trades} accounts={accounts} accountKey={accountKey} month={month} allTime={allTime} managed={managed}
       onMonth={changeMonth} onAllTime={()=>{setAllTime(true);setDay('');}} account={account} onAccount={setAccount}
       symbol={symbol} onSymbol={setSymbol} query={query} onQuery={setQuery} day={day} onClearDay={()=>setDay('')}/>
-    <JournalSummary stats={stats}/>
-    <JournalAnalysis stats={stats} calendarStats={calendarStats} month={month} onMonth={changeMonth} day={day}
+    <JournalSummary stats={stats} managed={managed}/>
+    <JournalAnalysis stats={stats} calendarStats={calendarStats} month={month} onMonth={changeMonth} day={day} managed={managed}
       onDay={value=>{setDay(value);setAllTime(false);}}/>
-    <JournalResults trades={filtered} stats={stats} hasTrades={!!trades.length} onOpen={(trade,view)=>setEditor({trade,view})}
+    <JournalResults trades={filtered} stats={stats} hasTrades={!!trades.length} managed={managed} onOpen={(trade,view)=>setEditor({trade,view})}
       addLabel={managed?'Connection settings':undefined} onAdd={()=>managed?onConnect?.():setEditor({trade:null})}/>
     {editor&&<TradeEditor managed={managed} key={editor.trade?.id??'new'} trade={editor.trade} initialView={editor.view} workspace={workspace.data} workspaceStatus={workspace.status} accounts={[...new Set(trades.map(t=>t.account))]} onSave={save} onClose={closeEditor} onDelete={remove}/>}
     {importing&&<ImportTrades prepared={importing.prepared} existing={trades} onImport={importRows} onClose={()=>setImporting(null)}/>}

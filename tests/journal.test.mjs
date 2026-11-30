@@ -29,6 +29,20 @@ test('Calendar and cumulative net include explicit zero fees and stop at missing
  assert.deepEqual(mixed.series.map(d=>[d.net,d.cumulativeNet,d.cumulative]),[[null,null,108],[50,null,162]]);
  assert.equal(journalStats([]).fees,null);
 });
+test('allocated sub-cent fees reconcile net totals, daily totals and the cumulative curve',()=>{
+ const first=fixture({fees:0.014}),second=fixture({id:'second',fees:0.014,exitAt:'2026-10-26T15:25:00Z'});
+ const credit=fixture({id:'credit',firm:'IBKR',source:'import',fees:-0.015,exitAt:'2026-10-26T23:30:00Z'});
+ const firstDay=journalStats([first,second]);
+ assert.equal(firstDay.fees,0.03);
+ assert.equal(firstDay.net,107.97);
+ assert.deepEqual(firstDay.exits.map(p=>p.cumulativeNet),[53.99,107.97]);
+ const bothDays=journalStats([credit,second,first]);
+ assert.equal(bothDays.gross,162);
+ assert.equal(bothDays.fees,0.01);
+ assert.equal(bothDays.net,161.99);
+ assert.deepEqual(bothDays.series.map(d=>[d.net,d.cumulativeNet]),[[107.97,107.97],[54.02,161.99]]);
+ assert.equal(bothDays.exits.at(-1).cumulativeNet,bothDays.net);
+});
 test('Skopje conversion follows DST, preserves seconds and rejects nonexistent or ambiguous wall times',()=>{
  assert.equal(localToInstant('2026-10-26T16:19:54'),'2026-10-26T15:19:54.000Z');assert.equal(localToInstant('2026-10-23T16:19:54'),'2026-10-23T14:19:54.000Z');assert.equal(localStamp('2026-10-26T23:30:00Z'),'2026-10-27T00:30:00');assert.throws(()=>localToInstant('2026-03-29T02:30'));assert.throws(()=>localToInstant('2026-10-25T02:30'));assert.throws(()=>localToInstant('2026-02-30T12:00'));
 });

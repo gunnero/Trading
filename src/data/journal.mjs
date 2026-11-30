@@ -76,30 +76,29 @@ export function journalStats(trades){
   const closed=trades.filter(t=>t.exitAt),results=closed.map(tradeResult),wins=results.filter(r=>r.gross>0),losses=results.filter(r=>r.gross<0),gross=roundMoney(results.reduce((s,r)=>s+r.gross,0)),missingFees=results.filter(r=>r.net===null).length;
   const winning=roundMoney(wins.reduce((s,r)=>s+r.gross,0)),losing=roundMoney(-losses.reduce((s,r)=>s+r.gross,0));
   const days=new Map(),exits=[];
-  let fees=0,realizedGross=0,realizedNet=0;
+  const addFees=(total,fee)=>total===null||fee===null?null:total+fee;
+  // Keep allocations at source precision until the total fee for each scope is rounded.
+  const netAfterFees=(gross,fees)=>fees===null?null:roundMoney(gross-roundMoney(fees));
+  let fees=0,realizedGross=0;
   for(const trade of [...closed].sort((a,b)=>a.exitAt.localeCompare(b.exitAt))){
     const date=journalDay(trade.exitAt);
-    const day=days.get(date) || {date,gross:0,net:0,count:0};
+    const day=days.get(date) || {date,gross:0,fees:0,count:0};
     const result=tradeResult(trade);
     realizedGross=roundMoney(realizedGross+result.gross);
-    realizedNet=realizedNet===null || result.net===null ? null : roundMoney(realizedNet+result.net);
-    const point={at:trade.exitAt,cumulative:realizedGross,cumulativeNet:realizedNet};
+    fees=addFees(fees,trade.fees);
+    const point={at:trade.exitAt,cumulative:realizedGross,cumulativeNet:netAfterFees(realizedGross,fees)};
     if(exits.at(-1)?.at===point.at)exits[exits.length-1]=point;
     else exits.push(point);
     day.gross=roundMoney(day.gross+result.gross);
-    day.net=day.net===null || result.net===null ? null : roundMoney(day.net+result.net);
+    day.fees=addFees(day.fees,trade.fees);
+    day.cumulative=point.cumulative;
+    day.cumulativeNet=point.cumulativeNet;
     day.count++;
     days.set(date,day);
-    if(trade.fees!==null)fees+=trade.fees;
   }
-  let cumulative=0,cumulativeNet=0;
-  const series=[...days.values()].map(day=>{
-    cumulative=roundMoney(cumulative+day.gross);
-    cumulativeNet=cumulativeNet===null || day.net===null ? null : roundMoney(cumulativeNet+day.net);
-    return {...day,cumulative,cumulativeNet};
-  });
+  const series=[...days.values()].map(({fees:dayFees,...day})=>({...day,net:netAfterFees(day.gross,dayFees)}));
   return {closed:closed.length,open:trades.length-closed.length,gross,missingFees,
-    fees:closed.length&&!missingFees?roundMoney(fees):null,net:closed.length?cumulativeNet:null,wins:wins.length,losses:losses.length,breakeven:closed.length-wins.length-losses.length,winRate:closed.length?wins.length/closed.length*100:null,profitFactor:losing>0?winning/losing:null,averageHold:closed.length?results.reduce((s,r)=>s+r.seconds,0)/closed.length:null,series,exits};
+    fees:closed.length&&fees!==null?roundMoney(fees):null,net:exits.at(-1)?.cumulativeNet??null,wins:wins.length,losses:losses.length,breakeven:closed.length-wins.length-losses.length,winRate:closed.length?wins.length/closed.length*100:null,profitFactor:losing>0?winning/losing:null,averageHold:closed.length?results.reduce((s,r)=>s+r.seconds,0)/closed.length:null,series,exits};
 }
 const premiumFormat=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:4});
 export const optionPremium=value=>value==null?'—':premiumFormat.format(value);

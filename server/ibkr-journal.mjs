@@ -112,12 +112,15 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
         if(closed)return;
         const latest=row(),old=JSON.parse(latest.fills);
         const fills=mergeFills(old,[...(confirmation?.fills||[]),...activity.fills]);
-        const lifecycleReview=mergeLifecycleReview([...(JSON.parse(latest.result).lifecycleReview||[]),...activity.lifecycleReview,...(confirmation?.lifecycleReview||[])]);
+        const resolvedExpirations=new Set(activity.fills.filter(fill=>fill.event==='expiration').map(fill=>fill.contractId));
+        const oldReview=(JSON.parse(latest.result).lifecycleReview||[]).map(record=>resolvedExpirations.has(record.contractId)?{...record,events:record.events.filter(event=>event!=='Expiration')}:record).filter(record=>record.events.length);
+        const lifecycleReview=mergeLifecycleReview([...oldReview,...activity.lifecycleReview,...(confirmation?.lifecycleReview||[])]);
         const matched=matchFills(fills,JSON.parse(latest.notes),lifecycleReview);
         const messages=[];
         if(lifecycleReview.length)messages.push('Contracts with option lifecycle events were held for review and are excluded from journal totals. See Lifecycle review in the IBKR journal.');
-        if(matched.unmatched.length)messages.push('Opening history is incomplete for some closing fills. Extend the Activity query period to include their entries.');
-        const result={lastAttempt:new Date(now()).toISOString(),lastSuccess:new Date(now()).toISOString(),state:messages.length?'attention':'ok',message:messages.join(' ')||null,executionCount:fills.length,tradeCount:matched.journal.trades.length,unmatchedCount:matched.unmatched.length,skipped:activity.skipped+(confirmation?.skipped||0),coverage:activity.coverage,lifecycleReview};
+        if(matched.unmatched.length)messages.push('Some closing quantities lack matching opening fills. Check the unmatched rows and the Activity query period.');
+        const expirationCount=fills.filter(fill=>fill.event==='expiration').length;
+        const result={lastAttempt:new Date(now()).toISOString(),lastSuccess:new Date(now()).toISOString(),state:messages.length?'attention':'ok',message:messages.join(' ')||null,executionCount:fills.length-expirationCount,expirationCount,tradeCount:matched.journal.trades.length,unmatchedCount:matched.unmatched.length,skipped:activity.skipped+(confirmation?.skipped||0),coverage:activity.coverage,lifecycleReview};
         db.prepare('UPDATE ibkr_journal SET credential=?,config=?,fills=?,result=?,revision=revision+1,next_at=? WHERE id=1').run(account.encrypt(token,PURPOSE),JSON.stringify(config),JSON.stringify(fills),JSON.stringify(result),now()+INTERVAL);
       }catch(error){
         if(closed)return;

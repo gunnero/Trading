@@ -25,6 +25,10 @@ try{
   await page.route('**/api/market/trade-history?*',r=>r.fulfill({json:{status:'unavailable',message:'No historical chart in this connection test.'}}));
   await page.goto(runtime.url+'/#journal');await expect(page.getByRole('heading',{name:'Vanquish journal',exact:true})).toBeVisible();await page.getByLabel('Journal period').selectOption('all');await expect(page.locator('.journal-trades tbody tr')).toHaveCount(3);
   await page.getByRole('button',{name:'IBKR',exact:true}).click();await expect(page.getByRole('heading',{name:'IBKR journal',exact:true})).toBeVisible();await page.getByLabel('Journal period').selectOption('all');await expect(page.locator('.journal-trades tbody tr')).toHaveCount(1);await expect(page.locator('.journal-stats')).toContainText('+$138');await expect(page.getByRole('button',{name:'Import trades',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('option',{name:'All saved dates',exact:true})).toHaveCount(1);
+  await expect(page.getByText('Recorded net P/L',{exact:true})).toBeVisible();
+  await expect(page.getByText('After recorded fees · USD · exits 2026-11-24 (Skopje)',{exact:true})).toBeVisible();
+  await expect(page.locator('.jt-results header')).toContainText('IBKR journal · USD');
   await expect(page.locator('.journal-stats').getByText('+$138.5',{exact:true})).toBeVisible();
   await expect(page.locator('.journal-stats').getByText('-$0.5',{exact:true})).toBeVisible();
   await page.getByText('Lifecycle review · 1 contract',{exact:true}).click();await expect(page.getByText('SPY · Conid 987654 · Expiration',{exact:true})).toBeVisible();
