@@ -1,4 +1,5 @@
 import {brokerWorkspace,journalBroker} from './data/journal-brokers.mjs';
+import {journalTabs} from './data/journal-navigation.mjs';
 import IbkrJournal from './IbkrJournal';
 import SessionReview from './SessionReview';
 import JournalCoach from './JournalCoach';
@@ -170,7 +171,17 @@ export default function TradeJournal({workspace,tab='trades',tradeId:encodedId,o
   const vanquish=brokerWorkspace(workspace,'trades');
   const other=brokerWorkspace(workspace,'other');
   const selected=workspace.data.journal?.trades.find(trade=>trade.id===tradeId);
-  const nav=<nav ref={tabs} className="journal-page-tabs" aria-label="Trade journal sections"><button aria-current={tab==='trades'?'page':undefined} onClick={()=>onTab('trades')}>Vanquish</button><button aria-current={tab==='ibkr'?'page':undefined} onClick={()=>onTab('ibkr')}>IBKR</button><button aria-current={tab==='broker'?'page':undefined} onClick={()=>onTab('broker')}>Trading 212</button>{other.data.journal.trades.length>0&&<button aria-current={tab==='other'?'page':undefined} onClick={()=>onTab('other')}>Other imports</button>}<button aria-current={tab==='reports'?'page':undefined} onClick={()=>onTab(['ibkr','broker','other'].includes(tab)?'reports/'+tab:'reports')}>Reports</button><button aria-current={tab==='plans'?'page':undefined} onClick={()=>onTab('plans')}>Plans{tab!=='plans'&&tab!=='review'&&<span>{workspace.data.plans.length}</span>}</button><button aria-current={tab==='review'?'page':undefined} onClick={()=>onReview(selected?marketDay(selected.entryAt):undefined)}>Session review</button><button aria-current={tab==='coach'?'page':undefined} onClick={()=>onTab('coach')}>Journal Coach</button></nav>;
+  function openTab(id){
+    if(id==='review')return onReview(selected?marketDay(selected.entryAt):undefined);
+    if(id==='reports'&&['ibkr','broker','other'].includes(tab))return onTab('reports/'+tab);
+    onTab(id);
+  }
+  const nav=<nav ref={tabs} className="journal-page-tabs" aria-label="Trade journal sections">
+    {journalTabs.filter(({id})=>id!=='other'||other.data.journal.trades.length>0).map(({id,label})=>
+      <button key={id} aria-current={tab===id?'page':undefined} onClick={()=>openTab(id)}>
+        {label}{id==='plans'&&tab!=='plans'&&tab!=='review'&&<span>{workspace.data.plans.length}</span>}
+      </button>)}
+  </nav>;
   if(tab==='reports')return <JournalReports key={tradeId} workspace={workspace} nav={nav} onTab={onTab} initialBroker={tradeId}/>;
   if(tab==='coach')return <JournalCoach workspace={workspace} nav={nav} onTab={onTab}/>;
   if(tab==='ibkr')return <IbkrJournal workspace={workspace} nav={nav} tradeId={tradeId} onClearTrade={onClearTrade}/>;

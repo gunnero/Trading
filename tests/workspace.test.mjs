@@ -9,8 +9,10 @@ function temp(t){const directory=mkdtempSync(join(tmpdir(),'opening-bell-test-')
 const plan={id:'test-plan',symbol:'QQQ',scenario:'rejection',scenarioTitle:'Supply rejection',strategy:'Long put',expiration:'2026-10-30',budget:'150',thesis:'Wait for a rejection.',notes:'Saved across restarts.',sessionDate:'2026-10-23',priceMode:'sample'};
 test('Workspace survives database close/reopen, preserving imports, plans, preferences and manual reading',t=>{
  const directory=temp(t);let store=openWorkspaceStore({directory});const first=store.read();assert.equal(first.revision,0);assert.equal(first.data.preferences.timeframe,'4h');
- const data={...first.data,watchText:'###FUND,NASDAQ:QQQ,AMEX:SPY',plans:[plan],preferences:{symbol:'SPY',timeframe:'15m'},manualSentiment:{score:42,rating:'Fear',date:'2026-10-23'}};
+ const data={...first.data,watchText:'###FUND,NASDAQ:QQQ,AMEX:SPY',plans:[plan],preferences:{symbol:'SPY',timeframe:'15m',journalDefaultTab:'ibkr'},manualSentiment:{score:42,rating:'Fear',date:'2026-10-23'}};
  const saved=store.save(data,0);assert.equal(saved.revision,1);store.close();store=openWorkspaceStore({directory});assert.deepEqual(store.read(),saved);store.close();
+ assert.equal(saved.data.preferences.journalDefaultTab,'ibkr');
+ assert.throws(()=>validateWorkspace({...data,preferences:{...data.preferences,journalDefaultTab:'trades/saved-id'}}),/Invalid default journal tab/);
 });
 test('Concurrent workspaces reject stale updates without losing the saved document',t=>{
  const directory=temp(t);const a=openWorkspaceStore({directory}),b=openWorkspaceStore({directory});const before=a.read();const saved=a.save({...before.data,plans:[plan]},before.revision);

@@ -10,6 +10,7 @@ import { TIMEFRAMES } from '../src/data/candles.js';
 import {isEquityKey,SETUP_INTERVALS} from '../src/data/instruments.mjs';
 import {validateDrawings} from '../src/data/drawings.mjs';
 import {validateChartSettings} from '../src/data/chart-settings.mjs';
+import {isJournalTab} from '../src/data/journal-navigation.mjs';
 import {validateLevelHistory} from '../src/data/level-history.mjs';
 import {validateJournal} from '../src/data/journal.mjs';
 import {validateSessionReviews} from '../src/data/session-review.mjs';
@@ -53,6 +54,10 @@ export function validateWorkspace(value) {
   if(value.preferences.customSymbol!==undefined){if(value.preferences.customSymbol!==''&&!isEquityKey(value.preferences.customSymbol))throw bad('Invalid custom listing.');preferences.customSymbol=value.preferences.customSymbol;}
   if(value.preferences.setupInterval!==undefined){if(!SETUP_INTERVALS.includes(value.preferences.setupInterval))throw bad('Invalid setup interval.');preferences.setupInterval=value.preferences.setupInterval;}
   if(value.preferences.showTradingNet!==undefined){if(typeof value.preferences.showTradingNet!=='boolean')throw bad('Invalid trading net visibility.');preferences.showTradingNet=value.preferences.showTradingNet;}
+  if(value.preferences.journalDefaultTab!==undefined){
+    if(!isJournalTab(value.preferences.journalDefaultTab))throw bad('Invalid default journal tab.');
+    preferences.journalDefaultTab=value.preferences.journalDefaultTab;
+  }
   if(value.preferences.chartGrid!==undefined){try{preferences.chartGrid=validateGrid(value.preferences.chartGrid);}catch(error){throw bad(error.message);}}
   let displayTime;
   if(value.displayTime!==undefined){try{displayTime=validateDisplayTime(value.displayTime);}catch(e){throw bad(e.message);}}

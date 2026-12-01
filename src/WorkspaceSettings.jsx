@@ -3,6 +3,7 @@ import {CheckCircle, Clock, DownloadSimple, WarningCircle} from '@phosphor-icons
 import {useDisplayTime} from './DisplayTime';
 import {useMinuteClock} from './Feeds';
 import {timeZones} from './data/display-time.mjs';
+import {journalTabs,journalLandingTab,hasOtherJournalImports} from './data/journal-navigation.mjs';
 import './workspace-settings.css';
 
 const saveStates = {
@@ -66,6 +67,23 @@ export function WorkspaceSettings({workspace}) {
   }
 
   return <>
+    <section className="workspace-panel" aria-labelledby="workspace-journal-heading">
+      <h2 id="workspace-journal-heading">Journal</h2>
+      <dl className="workspace-display-fields">
+        <div>
+          <dt><label htmlFor="workspace-journal-tab">Default Journal tab</label></dt>
+          <dd><select id="workspace-journal-tab" value={journalLandingTab(workspace.data)} aria-describedby="workspace-journal-help"
+            onChange={event=>{
+              const journalDefaultTab=event.target.value;
+              workspace.update(current=>({...current,preferences:{...current.preferences,journalDefaultTab}}));
+            }}>
+            {journalTabs.filter(({id})=>id!=='other'||hasOtherJournalImports(workspace.data))
+              .map(({id,label})=><option key={id} value={id}>{label}</option>)}
+          </select></dd>
+        </div>
+      </dl>
+      <p id="workspace-journal-help" className="workspace-note">Choose which tab opens when you select Journal from the navigation.</p>
+    </section>
     <section className="workspace-panel" aria-labelledby="workspace-sidebar-heading">
       <h2 id="workspace-sidebar-heading">Sidebar</h2>
       <div className="workspace-switch-row">
