@@ -2,6 +2,7 @@ import {addDays, marketDay} from './calendar.mjs';
 import {stockEntry} from './instruments.mjs';
 import {tradingDay} from './market-session.mjs';
 import {isExtendedQuote, listingQuote} from './quotes.mjs';
+import {SECTOR_ETFS} from './sector-etfs.mjs';
 
 // Desk classifications keyed by the exact listings supplied with the watchlist.
 const starterSectors = {
@@ -95,4 +96,18 @@ export function sectorActivity(watchlist, quotes, classifications, now) {
   const tech = ranked.find(row => row.name === 'Technology' && broad(row) && row.average < 0 && row.down > row.count / 2);
   return {ranked, other:[...other], classified, compared, pendingSectors, session,
     benchmark:regularReading(quotes.SPY, session, now), rotation:leader && weakest ? {leader, laggard:tech || weakest} : null};
+}
+
+export function sectorEtfActivity(quotes, now) {
+  const session = sectorSession(now);
+  const benchmark = regularReading(quotes.SPY, session, now);
+  let compared = 0;
+  const ranked = SECTOR_ETFS.map(entry => {
+    const result = quotes[entry.id];
+    const reading = regularReading(result, session, now);
+    const change = reading?.changePercent ?? null;
+    if (reading) compared++;
+    return {entry, result, reading, change, relative:reading && benchmark ? change - benchmark.changePercent : null};
+  }).sort((a, b) => (b.change ?? -Infinity) - (a.change ?? -Infinity) || a.entry.sector.localeCompare(b.entry.sector));
+  return {ranked, compared, session, benchmark};
 }

@@ -5,7 +5,9 @@
 .sector-header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 20px;margin-bottom:14px}
 .sector-header h3{font-size:16px;margin-bottom:3px}
 .sector-header p,.sector-summary{color:var(--muted);font-size:12px}
-.sector-summary{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
+.sector-basis.segmented{margin:0}
+.sector-basis button{min-height:36px;padding:5px 10px;font-size:12px}
+.sector-summary{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin-bottom:14px}
 .sector-benchmark{padding:4px 8px;border:1px solid var(--border);border-radius:5px;white-space:nowrap}
 .sector-benchmark strong{margin-left:5px}
 .sector-rotation-note{display:flex;align-items:flex-start;gap:9px;background:var(--selection);border-radius:6px;margin-bottom:14px;padding:10px 12px;font-size:13px}
@@ -42,6 +44,19 @@ details[open]>summary>.sector-caret{transform:rotate(180deg)}
 .sector-member-move{display:flex;gap:4px;align-items:center}
 .sector-member-source{grid-column:1/-1}
 .sector-method,.sector-empty{margin-top:10px;color:var(--muted);font-size:12px}
+.sector-etf-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px}
+.sector-etf-table thead{background:var(--panel-hover);color:var(--muted)}
+.sector-etf-table thead th{font-size:12px;font-weight:600}
+.sector-etf-table th,.sector-etf-table td{padding:8px 12px;text-align:right}
+.sector-etf-table th:first-child{width:49%;text-align:left}
+.sector-etf-table th:last-child{width:20%}
+.sector-etf-table tbody tr{border-top:1px solid var(--border)}
+.sector-etf-table tbody th{font-weight:400}
+.sector-etf-table tbody small{display:block;color:var(--muted);font-size:11px;line-height:1.4;white-space:normal}
+.sector-etf-link{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:0 7px;max-width:100%;min-height:30px;padding:0;color:var(--text);text-align:left;font-weight:600;line-height:1.4}
+.sector-etf-symbol{display:inline-flex;align-items:center;gap:4px;color:var(--primary);font-size:11px;white-space:nowrap}
+.sector-etf-link:hover{color:var(--primary)}
+.sector-etf-source{display:inline-flex;align-items:center;gap:4px;margin-top:8px;font-size:12px}
 
 @media(max-width:760px){
   .watchlist-activity-actions .segmented button{min-height:44px}
@@ -53,4 +68,9 @@ details[open]>summary>.sector-caret{transform:rotate(180deg)}
   .sector-name strong,.sector-average strong{font-size:12px}
   .sector-name small,.sector-breadth{font-size:11px}
   .sector-breadth{gap:1px 5px}
+  .sector-basis button{min-height:44px}
+  .sector-etf-table th,.sector-etf-table td{padding:7px 8px}
+  .sector-etf-table th:first-child{width:50%}
+  .sector-etf-table th:last-child{width:27%}
+  .sector-etf-link{min-height:44px;align-content:center}
 }

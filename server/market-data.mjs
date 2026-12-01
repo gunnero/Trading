@@ -9,6 +9,7 @@ import {supportsLevelHistory} from '../src/data/zone-roles.mjs';
 import {isEquityKey} from '../src/data/instruments.mjs';
 import {EXTRA_FUTURES_CHART_KEYS} from '../src/data/market-context.mjs';
 import {validTradeHistory} from '../src/data/journal-chart.mjs';
+import {SECTOR_ETF_KEYS} from '../src/data/sector-etfs.mjs';
 
 export const FRAMES = {'2m':['2m','5d',120],'5m':['5m','5d',120],'15m':['15m','1mo',100],'30m':['30m','1mo',100],'1h':['1h','3mo',100],'4h':['1h','3mo',80],D:['1d','5y',120],W:['1d','5y',104],M:['1d','5y',48]};
 const chartSymbols=['QQQ','SPY','NQ','ES','VIX','VIX1D','DXY','US10Y','US2Y',...EXTRA_FUTURES_CHART_KEYS];
@@ -255,6 +256,7 @@ export function createMarketService({fetcher=fetch,now=()=>Date.now(),cachePath=
     // Calendar symbols do not invent an exchange-prefixed watchlist identity.
     // Validate provider metadata even for entries returned from the shared cache.
     if(asset.earnings&&result.quote&&(result.quote.currency!=='USD'||result.quote.instrumentType!=='EQUITY'||!['NMS','NGM','NCM','NYQ','ASE','BTS','BATS','PCX','CBOE'].includes(result.quote.exchangeName)))return unavailable('The source did not verify a U.S. stock listing for this earnings symbol.');
+    if(SECTOR_ETF_KEYS.has(key)&&result.quote&&(result.quote.currency!=='USD'||result.quote.instrumentType!=='ETF'||result.quote.exchangeName!=='PCX'))return unavailable('Yahoo Finance did not verify this NYSE Arca ETF listing.');
     return result;
   }
   async function priceHistory(symbol,range){

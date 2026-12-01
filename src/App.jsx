@@ -54,6 +54,7 @@ import {levelDestination} from './data/level-listings.mjs';
 import {WATCH_GROUPS, WATCH_EXCHANGES, filterWatchlist, readWatchlist, newWatchEntry, addWatchEntry, removeWatchEntry, replaceWatchlist} from './data/watchlist.mjs';
 import './watchlist-activity.css';
 import {WatchlistSectors} from './WatchlistSectors';
+import {SECTOR_ETF_KEYS} from './data/sector-etfs.mjs';
 import {SettingsWatchlist} from './SettingsWatchlist';
 import {DrawingProvider} from './ChartDrawings';
 import {ChartSettingsProvider,ChartHeader,ChartLevels,useSavedTimeframe} from './ChartSettings';
@@ -144,12 +145,15 @@ function SessionDesk({workspace}) {
   const [timeframe,setTimeframe]=useSavedTimeframe(marketKey,{primary:true});
   const [macroSymbol,setMacroSymbol]=useState('NQ');
   const [watchlistView,setWatchlistView]=useState('movers');
+  const [sectorBasis,setSectorBasis]=useState('stocks');
+  const sectorsOpen=section==='overview'&&watchlistView==='sectors';
   const quoteDialog=['instrument','level-setup','macro-chart'].includes(dialog);
   const quotesActive=watchlistOpen||quoteDialog||!['insights','activity','portfolio','transfers','settings','journal','review','earnings','sentiment','levels','briefing','daily-briefing','ask'].includes(section);
   const quotes=useMarketQuotes(watchlist,watchlistOpen||section==='overview',[
     marketKey,quoteDialog?selectedEntry?.id:null,dialog==='macro-chart'?macroSymbol:null,
     ...contextGroups.flatMap(group=>group.items.map(item=>item.key)),
-  ],quotesActive,true,{view:section==='overview'&&watchlistView==='sectors'?'sectors':undefined});
+    ...(sectorsOpen&&sectorBasis==='etfs'?SECTOR_ETF_KEYS:[]),
+  ],quotesActive,true,{view:sectorsOpen?'sectors':undefined});
   const preferLiveChart=timeframe==='2m'&&['SPY','QQQ'].includes(marketKey);
   const chart=useMarketChart(marketKey,timeframe,section==='overview'&&!gridActive,preferLiveChart?5000:60000,{view:preferLiveChart?'overview':undefined});
   const quoteResult=quotes[marketKey],quote=quoteResult?.quote;
@@ -251,7 +255,7 @@ function SessionDesk({workspace}) {
           </div>
           </>}
           <div className="overview-support"><div className="overview-setup">{!['custom','hot'].includes(focus)&&<SetupControls focus={focus} watchlist={watchlist} customKey={customKey} onCustom={setCustom} interval={setupInterval} onInterval={setSetupInterval} scan={scan} sheetDate={sheet.date}/>}<RetestPanel symbol={symbol} result={setup} canPlan={!!context&&!!(context.supply||context.demand||setup.zone)} onPlan={startPlan}/></div><section className="overview-briefing" aria-label="Session briefing"><h2>Session briefing</h2><BriefingStrip briefing={briefing} watchlist={watchlist} onOpen={() => navigate('briefing')} onNews={() => navigate('news')} onEarnings={()=>navigate('earnings')} onSentiment={()=>navigate('sentiment')}/></section></div>
-          <WatchlistActivity watchlist={watchlist} sheet={currentSheet} quotes={quotes} now={briefing.now} view={watchlistView} onView={setWatchlistView} onInspect={inspect} onViewAll={() => navigate('settings/watchlist')}/>
+          <WatchlistActivity watchlist={watchlist} sheet={currentSheet} quotes={quotes} now={briefing.now} view={watchlistView} onView={setWatchlistView} sectorBasis={sectorBasis} onSectorBasis={setSectorBasis} onInspect={inspect} onViewAll={() => navigate('settings/watchlist')}/>
         </>}
         {section === 'briefing' && <EconomicCalendar briefing={briefing}/>}
         {section === 'daily-briefing' && <DailyBriefing/>}
@@ -289,12 +293,12 @@ function SessionDesk({workspace}) {
     {dialog === 'watch-import' && <ImportDialog kind="watchlist" initial={watchText} onClose={() => setDialog(null)} onImport={parsed => { workspace.update(current=>replaceWatchlist(current,parsed)); setRemovedEntry(null); setDialog(null); setToast(`Imported ${parsed.length} symbols into your radar.`); }}/ >}
     {workspace.status==='conflict'&&!conflictDismissed&&<WorkspaceConflict workspace={workspace} onClose={()=>setConflictDismissed(true)}/>}
     {dialog === 'plan' && planSnapshot && <PlanDialog symbol={planSnapshot.symbol} marketKey={planSnapshot.marketKey} setup={planSnapshot.setup} context={planSnapshot.context} quote={planSnapshot.quote} onClose={() => setDialog(null)} onSave={plan => { setPlans(p => [{ ...plan, id: crypto.randomUUID(), createdAt:new Date().toISOString(), notes: '', sessionDate:planSnapshot.quote.sessionDate, priceMode:planSnapshot.quote.provider==='IBKR'?'ibkr':'yahoo', marketQuote:{price:planSnapshot.quote.price,observedAt:planSnapshot.quote.observedAt,provider:planSnapshot.quote.provider} }, ...p]); setDialog(null); navigate('journal/plans'); setToast(`${planSnapshot.symbol} draft saved to Trade journal → Plans.`); }}/ >}
-    {dialog === 'instrument' && selectedEntry && (chartableEntry(selectedEntry)?<Modal title={`${selectedEntry.symbol} details`} subtitle="Company, trading context & catalysts" onClose={()=>setDialog(null)} wide className="company-modal"><CompanyDetail key={selectedEntry.id} entry={selectedEntry} sheet={sheet} result={listingQuote(selectedEntry,quotes)} setupInterval={setupInterval} onUseCustom={()=>openCustomListing(selectedEntry.id)}/></Modal>:<InstrumentDialog entry={selectedEntry} sheet={sheet} result={listingQuote(selectedEntry,quotes)} onClose={() => setDialog(null)}/>)}
+    {dialog === 'instrument' && selectedEntry && (chartableEntry(selectedEntry)?<Modal title={`${selectedEntry.symbol} details`} subtitle={selectedEntry.group==='FUND'?'Fund, trading context & catalysts':'Company, trading context & catalysts'} onClose={()=>setDialog(null)} wide className="company-modal"><CompanyDetail key={selectedEntry.id} entry={selectedEntry} sheet={sheet} result={listingQuote(selectedEntry,quotes)} setupInterval={setupInterval} onUseCustom={watchlist.some(entry=>entry.id===selectedEntry.id)?()=>openCustomListing(selectedEntry.id):undefined}/></Modal>:<InstrumentDialog entry={selectedEntry} sheet={sheet} result={listingQuote(selectedEntry,quotes)} onClose={() => setDialog(null)}/>)}
     {toast && <div className="toast" role="status"><Check size={19}/>{toast}<button className="icon-button" aria-label="Dismiss notification" onClick={() => setToast('')}><X size={17}/></button></div>}
   </div>;
 }
 
-function WatchlistActivity({ watchlist, sheet, quotes, now, view, onView, onInspect, onViewAll }) {
+function WatchlistActivity({ watchlist, sheet, quotes, now, view, onView, sectorBasis, onSectorBasis, onInspect, onViewAll }) {
   const {quoteStamp}=useDisplayTime();
   const [query,setQuery]=useState(''),[group,setGroup]=useState('All'),[movement,setMovement]=useState('All'),[sort,setSort]=useState('Biggest move');
   const resetFilters=()=>{setQuery('');setGroup('All');setMovement('All');setSort('Biggest move');};
@@ -307,7 +311,7 @@ function WatchlistActivity({ watchlist, sheet, quotes, now, view, onView, onInsp
       <button type="button" aria-pressed={view==='movers'} onClick={()=>onView('movers')}>Movers</button>
       <button type="button" aria-pressed={view==='sectors'} onClick={()=>onView('sectors')}>Sectors</button>
     </div><button className="text-button" onClick={onViewAll}>View all<CaretRight size={15}/></button></div></div>
-    {view==='sectors'?<WatchlistSectors watchlist={watchlist} quotes={quotes} now={now} onInspect={onInspect}/>:<>
+    {view==='sectors'?<WatchlistSectors watchlist={watchlist} quotes={quotes} now={now} basis={sectorBasis} onBasis={onSectorBasis} onInspect={onInspect}/>:<>
     <div className="filters watchlist-filters"><label className="search-input"><MagnifyingGlass size={17}/><input aria-label="Search watchlist" placeholder="Find a symbol or exchange" value={query} onChange={e=>setQuery(e.target.value)}/></label><select aria-label="Filter movement" value={movement} onChange={e=>setMovement(e.target.value)}><option value="All">All moves</option><option>Gainers</option><option>Losers</option><option>Unchanged</option></select><select aria-label="Filter asset group" value={group} onChange={e=>setGroup(e.target.value)}><option value="All">All assets</option>{Object.entries(WATCH_GROUPS).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select><select aria-label="Sort watchlist" value={sort} onChange={e=>setSort(e.target.value)}><option value="Biggest move">Biggest move (%)</option><option value="Top gainers">Top gainers (%)</option><option value="Top losers">Top losers (%)</option><option value="Symbol">Symbol A–Z</option><option value="Default">Watchlist order</option></select>{filtered&&<button className="text-button watchlist-reset" onClick={resetFilters}>Reset</button>}</div>
     <p className="watchlist-ranking-note">{sort==='Biggest move'?'Largest percentage moves, up or down. ':''}{['Symbol','Default'].includes(sort)?'Mover filters use available percentage changes.':'Stale or missing changes rank last.'}{pending>0&&<span role="status"> Loading {pending} quotes…</span>}</p>
     <div className="table-scroll"><table className="watch-table"><thead><tr><th className="spark-cell" aria-label="Latest session trend"/><th>Symbol</th><th>Last price</th><th>Change</th><th>At level</th><th>Status</th><th className="reason-col">What to watch</th><th className="row-arrow"/></tr></thead><tbody>{rows.map(entry=>{

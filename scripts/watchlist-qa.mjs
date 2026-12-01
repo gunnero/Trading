@@ -6,6 +6,7 @@ import {existsSync,writeFileSync} from 'node:fs';
 import {mockMarket,fixtureQuote} from '../tests/fixtures/market.mjs';
 import {readWatchlist} from '../src/data/watchlist.mjs';
 import {starterSector} from '../src/data/watchlist-sectors.mjs';
+import {SECTOR_ETF_KEYS} from '../src/data/sector-etfs.mjs';
 const launch={headless:true},exe='/home/gunner/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome',libs='/home/gunner/.cache/mediahub/browser-libs/root/usr/lib/x86_64-linux-gnu';
 if(existsSync(exe))launch.executablePath=exe;if(existsSync(libs))launch.env={...process.env,LD_LIBRARY_PATH:libs};
 const browser=await chromium.launch(launch),page=await browser.newPage({viewport:{width:1488,height:1100},reducedMotion:'reduce'}),base=process.env.OPENING_BELL_TEST_URL,errors=[],checks=[];
@@ -45,8 +46,9 @@ try{
     const readings=searchParams.get('symbols').split(',').map(key=>{
       const source=fixtureQuote(key),entry=seed.find(entry=>entry.id===key),sector=starterSector(entry);
       if(!source.quote)return [key,source];
-      const changePercent=sector==='Technology'?-1.25:sector==='Financials'?1.75:key==='SPY'?-0.3:0;
-      return [key,{...source,status:key==='NASDAQ:NVDA'?'stale':'ok',quote:{...source.quote,changePercent,sessionDate:'2026-12-01',observedAt:'2026-12-01T17:09:00Z'}}];
+      const changePercent=sector==='Technology'?-1.25:sector==='Financials'?1.75:key==='SPY'?-0.3:key==='NYSEARCA:XLE'?1.8:key==='NYSEARCA:XLK'?-0.5:0;
+      const status=['NASDAQ:NVDA','NYSEARCA:XLRE'].includes(key)?'stale':'ok';
+      return [key,{...source,status,quote:{...source.quote,changePercent,sessionDate:key==='NYSEARCA:XLU'?'2026-11-30':'2026-12-01',observedAt:'2026-12-01T17:09:00Z'}}];
     });
     return route.fulfill({json:{quotes:Object.fromEntries(readings)}});
   };
@@ -83,6 +85,31 @@ try{
     if(width===390)await activity.screenshot({path:'docs/qa/watchlist-sectors-mobile.png'});
   }
   await page.setViewportSize({width:1488,height:1100});
+  const basis=sectors.getByRole('group',{name:'Sector comparison'}),marketButton=basis.getByRole('button',{name:'Sector ETFs'});
+  const etfRequests=()=>marketRequests.filter(url=>url.includes('/api/market/quotes?')&&new URL(url).searchParams.get('symbols').split(',').some(key=>SECTOR_ETF_KEYS.has(key)));
+  expect(etfRequests()).toHaveLength(0);
+  await marketButton.press('Enter');await expect(marketButton).toHaveAttribute('aria-pressed','true');
+  const etfs=sectors.getByRole('table',{name:'S&P 500 sector ETFs'}),etfRows=etfs.locator('tbody tr');
+  await expect(etfRows).toHaveCount(11);await expect(sectors).toContainText('9 of 11 sector ETFs compared');
+  await expect(etfRows.first()).toContainText('Energy');await expect(etfRows.first()).toContainText('+1.80%');await expect(etfRows.first()).toContainText('+2.10 pp');
+  await expect(etfRows.filter({hasText:'Technology'})).toContainText('-0.20 pp');
+  await expect(etfRows.filter({hasText:'Real Estate'})).toContainText('Cached / old quote');
+  await expect(etfRows.filter({hasText:'Utilities'})).toContainText('Comparable quote unavailable');
+  const energy=etfs.getByRole('button',{name:'Open XLE details'});
+  await energy.press('Enter');await expect(page.getByRole('dialog')).toHaveAccessibleName('XLE details');
+  await expect(page.getByRole('dialog').getByRole('button',{name:'Use as Custom'})).toHaveCount(0);
+  await page.getByRole('button',{name:'Close dialog'}).click();await expect(energy).toBeFocused();
+  await appearance.click();await activity.screenshot({path:'docs/qa/watchlist-sector-etfs-desktop.png'});await appearance.click();
+  for(const width of [320,390,820,1024]){
+    await page.setViewportSize({width,height:844});
+    expect(await activity.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+    if(width===390)await activity.screenshot({path:'docs/qa/watchlist-sector-etfs-mobile.png'});
+  }
+  await page.setViewportSize({width:1488,height:1100});
+  await basis.getByRole('button',{name:'Watchlist stocks'}).click();await expect(sectors).toContainText('37 of 38 stocks compared');
+  const previousEtfRequests=etfRequests().length;await page.clock.runFor(11000);expect(etfRequests()).toHaveLength(previousEtfRequests);
+  mark('Sector ETFs cover all 11 sectors, rank comparable moves versus SPY, drill into the fund and poll only while selected');
   await tabs.getByRole('button',{name:'Movers'}).click();await expect(activity.getByRole('textbox',{name:'Search watchlist'})).toBeVisible();
   expect(await read()).toEqual(before);await page.unroute(quoteRoute,sectorQuotes);await page.clock.setFixedTime(Date.now());await navigate();
   mark('Sector rotation ranks comparable quotes with breadth and benchmark, opens listing details, and fits desktop and phone without workspace edits');
@@ -136,7 +163,9 @@ try{
   await page.locator('.listing-manager').screenshot({path:'docs/qa/watchlist-management-mobile.png'});await page.getByRole('button',{name:'Add symbol',exact:true}).click();await expect(page.getByRole('textbox',{name:'Ticker symbol'})).toBeFocused();expect(await page.getByRole('dialog').evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(false);await page.getByRole('dialog').screenshot({path:'docs/qa/watchlist-add-mobile.png'});await page.getByRole('button',{name:'Cancel',exact:true}).click();mark('Add controls, dialog and sticky remove button fit mobile without page overflow');
   // Seed only the isolated runtime to exercise removing the final symbol.
   await save();const current=await read(),response=await fetch(base+'/api/workspace',{method:'PUT',headers:{'Content-Type':'application/json','X-Opening-Bell-Client':'web',Origin:base},body:JSON.stringify({revision:current.revision,data:{...current.data,watchText:'###STOCKS,NYSE:KO'}})});expect(response.status).toBe(200);
-  await page.reload();await navigate();await row('NYSE:KO').getByRole('button',{name:'Remove NYSE:KO from watchlist'}).click();await expect(page.getByRole('heading',{name:'Your watchlist is empty'})).toBeVisible();await save();await page.reload();await navigate();await expect(page.getByRole('heading',{name:'Your watchlist is empty'})).toBeVisible();await add('KO','NYSE');await save();await expect(row('NYSE:KO')).toHaveCount(1);mark('The final symbol can be removed, an empty watchlist reloads safely, and symbols can be added again');
+  await page.reload();await navigate();await row('NYSE:KO').getByRole('button',{name:'Remove NYSE:KO from watchlist'}).click();await expect(page.getByRole('heading',{name:'Your watchlist is empty'})).toBeVisible();await save();await page.reload();await navigate();await expect(page.getByRole('heading',{name:'Your watchlist is empty'})).toBeVisible();
+  await page.goto(base+'/#overview');await tabs.getByRole('button',{name:'Sectors'}).click();await marketButton.click();await expect(etfRows).toHaveCount(11);
+  await tabs.getByRole('button',{name:'Movers'}).click();await navigate();await add('KO','NYSE');await save();await expect(row('NYSE:KO')).toHaveCount(1);mark('The final symbol can be removed, sector ETFs remain available with an empty watchlist, and symbols can be added again');
   await page.goto(base+'#overview');await expect(row('NYSE:KO')).toContainText('100.00');await page.locator('.watchlist-panel').getByRole('button',{name:'View all',exact:true}).click();await expect(page).toHaveURL(base+'/#settings/watchlist');await expect(row('NYSE:KO')).toContainText('100.00');mark('Overview retains the saved watchlist and View all opens Settings → Watchlist');
   for(const width of [320,390,820,1024,1488]){
     await page.setViewportSize({width,height:980});await expect(settingsNav.getByRole('link',{name:'Watchlist',exact:true})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);

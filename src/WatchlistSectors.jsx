@@ -1,20 +1,23 @@
 import {useEffect, useId, useMemo, useState} from 'react';
-import {ArrowsLeftRight, CaretDown, CaretRight} from '@phosphor-icons/react';
+import {ArrowUpRight, ArrowsLeftRight, CaretDown, CaretRight} from '@phosphor-icons/react';
 import {apiFetch} from './auth-client';
 import {useDisplayTime} from './DisplayTime';
 import {stockEntry} from './data/instruments.mjs';
 import {formatDate} from './data/market';
 import {listingQuote, quoteSourceLabel} from './data/quotes.mjs';
-import {sectorActivity, snapshotSector, starterSector} from './data/watchlist-sectors.mjs';
+import {SECTOR_ETF_SOURCE} from './data/sector-etfs.mjs';
+import {sectorActivity, sectorEtfActivity, snapshotSector, starterSector} from './data/watchlist-sectors.mjs';
 import './watchlist-sectors.css';
 
 const signedPercent = new Intl.NumberFormat('en-US', {style:'percent', signDisplay:'exceptZero', minimumFractionDigits:2, maximumFractionDigits:2});
+const signedPoints = new Intl.NumberFormat('en-US', {signDisplay:'exceptZero', minimumFractionDigits:2, maximumFractionDigits:2});
 const percent = value => value === null ? '—' : signedPercent.format(value / 100);
 const tone = value => value > 0 ? 'green' : value < 0 ? 'red' : 'muted';
 
-function useSectorClassifications(watchlist) {
+function useSectorClassifications(watchlist, active) {
   const [classifications, setClassifications] = useState({});
   useEffect(() => {
+    if (!active) return;
     const queue = watchlist.filter(entry => stockEntry(entry) && !starterSector(entry));
     const controller = new AbortController();
     async function lookup() {
@@ -33,7 +36,7 @@ function useSectorClassifications(watchlist) {
     lookup();
     lookup();
     return () => controller.abort();
-  }, [watchlist]);
+  }, [watchlist, active]);
   return classifications;
 }
 
@@ -58,22 +61,59 @@ function Members({members, onInspect, context=false}) {
   </ul>;
 }
 
-export function WatchlistSectors({watchlist, quotes, now, onInspect}) {
-  const classifications = useSectorClassifications(watchlist);
+function SectorMove({value, scale, label}) {
+  return <span className="sector-average">
+    <span className="sector-bar" aria-hidden="true">{value !== null && <i className={tone(value)} style={{'--move':`${Math.abs(value) / scale * 50}%`}}/>}</span>
+    <strong className={`numeric ${tone(value)}`}><span className="sr-only">{label} </span>{value === null ? <><span aria-hidden="true">—</span><span className="sr-only">unavailable</span></> : percent(value)}</strong>
+  </span>;
+}
+
+function SectorEtfRows({ranked, scale, onInspect}) {
+  const {quoteStamp} = useDisplayTime();
+  return <>
+    <div className="sector-ranked">
+      <table className="sector-etf-table" aria-label="S&P 500 sector ETFs">
+        <thead><tr><th scope="col">S&P 500 sector</th><th scope="col">ETF move</th><th scope="col">vs SPY</th></tr></thead>
+        <tbody>{ranked.map(({entry, result, reading, change, relative}) => {
+          const source = reading === result?.quote ? quoteSourceLabel(result) : reading?.provider;
+          const status = result?.status === 'stale' ? 'Cached / old quote' : !result || result.status === 'loading' ? 'Loading quote…' : 'Comparable quote unavailable';
+          return <tr key={entry.id}>
+            <th scope="row"><button type="button" className="sector-etf-link" aria-label={`Open ${entry.symbol} details`} onClick={() => onInspect(entry)}>
+              <span>{entry.sector}</span><span className="sector-etf-symbol">{entry.symbol}<CaretRight size={13} aria-hidden="true"/></span>
+            </button><small>{reading ? [source, quoteStamp(reading)].filter(Boolean).join(' · ') : status}</small></th>
+            <td><SectorMove value={change} scale={scale} label="ETF move"/></td>
+            <td className={`numeric ${tone(relative)}`}>{relative === null ? '—' : `${signedPoints.format(relative)} pp`}</td>
+          </tr>;
+        })}</tbody>
+      </table>
+    </div>
+    <p className="sector-method">Price moves versus the prior regular close. The difference versus SPY is in percentage points. Quote times can vary by source. ETF inflows and outflows require separate data.</p>
+    <a className="source-link sector-etf-source" href={SECTOR_ETF_SOURCE} target="_blank" rel="noreferrer">State Street Select Sector SPDR ETFs <ArrowUpRight size={13} aria-hidden="true"/></a>
+  </>;
+}
+
+export function WatchlistSectors({watchlist, quotes, now, basis, onBasis, onInspect}) {
+  const etfView = basis === 'etfs';
+  const classifications = useSectorClassifications(watchlist, !etfView);
   const {ranked, other, classified, compared, pendingSectors, session, benchmark, rotation} = useMemo(
-    () => sectorActivity(watchlist, quotes, classifications, now), [watchlist, quotes, classifications, now],
+    () => etfView ? sectorEtfActivity(quotes, now) : sectorActivity(watchlist, quotes, classifications, now), [etfView, watchlist, quotes, classifications, now],
   );
-  const scale = Math.max(0.01, ...ranked.map(row => Math.abs(row.average ?? 0)));
-  const waiting = watchlist.some(entry => stockEntry(entry) && (listingQuote(entry, quotes)?.status ?? 'loading') === 'loading');
+  const scale = Math.max(0.01, ...ranked.map(row => Math.abs((etfView ? row.change : row.average) ?? 0)));
+  const waiting = !etfView && watchlist.some(entry => stockEntry(entry) && (listingQuote(entry, quotes)?.status ?? 'loading') === 'loading');
   const change = benchmark?.changePercent ?? null;
   return <section className="watchlist-sectors" aria-labelledby="watchlist-sector-title">
     <header className="sector-header">
       <div><h3 id="watchlist-sector-title">Sector rotation</h3><p>{session ? `${formatDate(session.day)} · U.S. regular session` : 'Regular-session date unavailable'}</p></div>
-      <div className="sector-summary">
-        <span title="Classified stocks with a comparable quote">{compared} of {classified} stocks compared</span>
-        <span className="sector-benchmark" title={benchmark?.provider || 'Comparable benchmark unavailable'}>SPY <strong className={`numeric ${tone(change)}`}>{percent(change)}</strong></span>
+      <div className="segmented sector-basis" role="group" aria-label="Sector comparison">
+        <button type="button" aria-pressed={!etfView} onClick={() => onBasis('stocks')}>Watchlist stocks</button>
+        <button type="button" aria-pressed={etfView} onClick={() => onBasis('etfs')}>Sector ETFs</button>
       </div>
     </header>
+    <div className="sector-summary">
+      {etfView ? <span>{compared} of {ranked.length} sector ETFs compared</span> : <span title="Classified stocks with a comparable quote">{compared} of {classified} stocks compared</span>}
+      <span className="sector-benchmark" title={benchmark?.provider || 'Comparable benchmark unavailable'}>SPY <strong className={`numeric ${tone(change)}`}>{percent(change)}</strong></span>
+    </div>
+    {etfView ? <SectorEtfRows ranked={ranked} scale={scale} onInspect={onInspect}/> : <>
     {rotation && <p className="sector-rotation-note"><ArrowsLeftRight size={17} aria-hidden="true"/><span>
       <strong>{rotation.laggard.name}</strong> averages <strong className="red numeric">{percent(rotation.laggard.average)}</strong> with {rotation.laggard.down} of {rotation.laggard.count} falling.{' '}
       <strong>{rotation.leader.name}</strong> averages <strong className="green numeric">{percent(rotation.leader.average)}</strong> with {rotation.leader.up} of {rotation.leader.count} rising.
@@ -83,10 +123,7 @@ export function WatchlistSectors({watchlist, quotes, now, onInspect}) {
       {ranked.map(row => <details key={row.name} className="sector-row">
         <summary>
           <span className="sector-name"><strong>{row.name}</strong><small>{row.count} of {row.members.length} compared</small></span>
-          <span className="sector-average">
-            <span className="sector-bar" aria-hidden="true">{row.average !== null && <i className={tone(row.average)} style={{'--move':`${Math.abs(row.average) / scale * 50}%`}}/>}</span>
-            <strong className={`numeric ${tone(row.average)}`}><span className="sr-only">Average move </span>{row.average === null ? <><span aria-hidden="true">—</span><span className="sr-only">unavailable</span></> : percent(row.average)}</strong>
-          </span>
+          <SectorMove value={row.average} scale={scale} label="Average move"/>
           <span className="sector-breadth numeric">{row.count ? <><span className={row.up ? 'green' : undefined}>{row.up} up</span><span className={row.down ? 'red' : undefined}>{row.down} down</span>{row.flat > 0 && <span>{row.flat} flat</span>}</> : '—'}</span>
           <CaretDown className="sector-caret" size={16} aria-hidden="true"/>
         </summary>
@@ -105,5 +142,6 @@ export function WatchlistSectors({watchlist, quotes, now, onInspect}) {
     <p className="sector-method">Average of equally weighted watchlist stock and ADR price moves versus the prior regular close. Breadth counts rising, falling and flat names. Price-based rotation can suggest relative strength. Capital flows require separate data.</p>
     <p className="sector-method">Company sectors come from DESK’s starter classifications and Yahoo Finance company profiles.</p>
     {pendingSectors > 0 && <p className="sector-method">Looking up {pendingSectors} {pendingSectors === 1 ? 'company sector' : 'company sectors'} through Yahoo Finance…</p>}
+    </>}
   </section>;
 }
