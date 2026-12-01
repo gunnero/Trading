@@ -53,6 +53,7 @@ import {importLevelList} from './data/level-history.mjs';
 import {levelDestination} from './data/level-listings.mjs';
 import {WATCH_GROUPS, WATCH_EXCHANGES, filterWatchlist, readWatchlist, newWatchEntry, addWatchEntry, removeWatchEntry, replaceWatchlist} from './data/watchlist.mjs';
 import './watchlist-activity.css';
+import {WatchlistSectors} from './WatchlistSectors';
 import {SettingsWatchlist} from './SettingsWatchlist';
 import {DrawingProvider} from './ChartDrawings';
 import {ChartSettingsProvider,ChartHeader,ChartLevels,useSavedTimeframe} from './ChartSettings';
@@ -142,12 +143,13 @@ function SessionDesk({workspace}) {
   const marketKey=['QQQ','SPY'].includes(focus)?focus:selectedStock?quoteKey(selectedStock):null;
   const [timeframe,setTimeframe]=useSavedTimeframe(marketKey,{primary:true});
   const [macroSymbol,setMacroSymbol]=useState('NQ');
+  const [watchlistView,setWatchlistView]=useState('movers');
   const quoteDialog=['instrument','level-setup','macro-chart'].includes(dialog);
   const quotesActive=watchlistOpen||quoteDialog||!['insights','activity','portfolio','transfers','settings','journal','review','earnings','sentiment','levels','briefing','daily-briefing','ask'].includes(section);
   const quotes=useMarketQuotes(watchlist,watchlistOpen||section==='overview',[
     marketKey,quoteDialog?selectedEntry?.id:null,dialog==='macro-chart'?macroSymbol:null,
     ...contextGroups.flatMap(group=>group.items.map(item=>item.key)),
-  ],quotesActive);
+  ],quotesActive,true,{view:section==='overview'&&watchlistView==='sectors'?'sectors':undefined});
   const preferLiveChart=timeframe==='2m'&&['SPY','QQQ'].includes(marketKey);
   const chart=useMarketChart(marketKey,timeframe,section==='overview'&&!gridActive,preferLiveChart?5000:60000,{view:preferLiveChart?'overview':undefined});
   const quoteResult=quotes[marketKey],quote=quoteResult?.quote;
@@ -249,7 +251,7 @@ function SessionDesk({workspace}) {
           </div>
           </>}
           <div className="overview-support"><div className="overview-setup">{!['custom','hot'].includes(focus)&&<SetupControls focus={focus} watchlist={watchlist} customKey={customKey} onCustom={setCustom} interval={setupInterval} onInterval={setSetupInterval} scan={scan} sheetDate={sheet.date}/>}<RetestPanel symbol={symbol} result={setup} canPlan={!!context&&!!(context.supply||context.demand||setup.zone)} onPlan={startPlan}/></div><section className="overview-briefing" aria-label="Session briefing"><h2>Session briefing</h2><BriefingStrip briefing={briefing} watchlist={watchlist} onOpen={() => navigate('briefing')} onNews={() => navigate('news')} onEarnings={()=>navigate('earnings')} onSentiment={()=>navigate('sentiment')}/></section></div>
-          <WatchlistActivity watchlist={watchlist} sheet={currentSheet} quotes={quotes} onInspect={inspect} onViewAll={() => navigate('settings/watchlist')}/>
+          <WatchlistActivity watchlist={watchlist} sheet={currentSheet} quotes={quotes} now={briefing.now} view={watchlistView} onView={setWatchlistView} onInspect={inspect} onViewAll={() => navigate('settings/watchlist')}/>
         </>}
         {section === 'briefing' && <EconomicCalendar briefing={briefing}/>}
         {section === 'daily-briefing' && <DailyBriefing/>}
@@ -292,7 +294,7 @@ function SessionDesk({workspace}) {
   </div>;
 }
 
-function WatchlistActivity({ watchlist, sheet, quotes, onInspect, onViewAll }) {
+function WatchlistActivity({ watchlist, sheet, quotes, now, view, onView, onInspect, onViewAll }) {
   const {quoteStamp}=useDisplayTime();
   const [query,setQuery]=useState(''),[group,setGroup]=useState('All'),[movement,setMovement]=useState('All'),[sort,setSort]=useState('Biggest move');
   const resetFilters=()=>{setQuery('');setGroup('All');setMovement('All');setSort('Biggest move');};
@@ -300,7 +302,12 @@ function WatchlistActivity({ watchlist, sheet, quotes, onInspect, onViewAll }) {
   const rows=matches.slice(0,5);
   const pending=watchlist.filter(e=>!listingQuote(e,quotes)||listingQuote(e,quotes).status==='loading').length;
   const filtered=!!query||group!=='All'||movement!=='All'||sort!=='Biggest move';
-  return <section className="panel watchlist-panel compact"><div className="section-heading"><div className="inline-heading"><h2>Watchlist activity</h2><span className="muted">{watchlist.length} symbols</span></div><button className="text-button" onClick={onViewAll}>View all<CaretRight size={15}/></button></div>
+  return <section className="panel watchlist-panel compact"><div className="section-heading watchlist-activity-heading"><div className="inline-heading"><h2>Watchlist activity</h2><span className="muted">{watchlist.length} symbols</span></div>
+    <div className="watchlist-activity-actions"><div className="segmented" role="group" aria-label="Watchlist view">
+      <button type="button" aria-pressed={view==='movers'} onClick={()=>onView('movers')}>Movers</button>
+      <button type="button" aria-pressed={view==='sectors'} onClick={()=>onView('sectors')}>Sectors</button>
+    </div><button className="text-button" onClick={onViewAll}>View all<CaretRight size={15}/></button></div></div>
+    {view==='sectors'?<WatchlistSectors watchlist={watchlist} quotes={quotes} now={now} onInspect={onInspect}/>:<>
     <div className="filters watchlist-filters"><label className="search-input"><MagnifyingGlass size={17}/><input aria-label="Search watchlist" placeholder="Find a symbol or exchange" value={query} onChange={e=>setQuery(e.target.value)}/></label><select aria-label="Filter movement" value={movement} onChange={e=>setMovement(e.target.value)}><option value="All">All moves</option><option>Gainers</option><option>Losers</option><option>Unchanged</option></select><select aria-label="Filter asset group" value={group} onChange={e=>setGroup(e.target.value)}><option value="All">All assets</option>{Object.entries(WATCH_GROUPS).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select><select aria-label="Sort watchlist" value={sort} onChange={e=>setSort(e.target.value)}><option value="Biggest move">Biggest move (%)</option><option value="Top gainers">Top gainers (%)</option><option value="Top losers">Top losers (%)</option><option value="Symbol">Symbol A–Z</option><option value="Default">Watchlist order</option></select>{filtered&&<button className="text-button watchlist-reset" onClick={resetFilters}>Reset</button>}</div>
     <p className="watchlist-ranking-note">{sort==='Biggest move'?'Largest percentage moves, up or down. ':''}{['Symbol','Default'].includes(sort)?'Mover filters use available percentage changes.':'Stale or missing changes rank last.'}{pending>0&&<span role="status"> Loading {pending} quotes…</span>}</p>
     <div className="table-scroll"><table className="watch-table"><thead><tr><th className="spark-cell" aria-label="Latest session trend"/><th>Symbol</th><th>Last price</th><th>Change</th><th>At level</th><th>Status</th><th className="reason-col">What to watch</th><th className="row-arrow"/></tr></thead><tbody>{rows.map(entry=>{
@@ -308,7 +315,7 @@ function WatchlistActivity({ watchlist, sheet, quotes, onInspect, onViewAll }) {
       return <tr key={entry.id} data-watchlist-id={entry.id} onClick={()=>onInspect(entry)}><td className="spark-cell">{q?.trend?.length>1?<Sparkline tone={quoteTone(q)} data={q.trend}/>:<Minus size={20} className="muted"/>}</td><td><button className="symbol-button" onClick={e=>{e.stopPropagation();onInspect(entry);}}>{entry.symbol}</button></td><td className="numeric" data-label="Last price">{quotePrice(q)}<small className="quote-cell-stamp">{q?`${isExtendedQuote(q)?q.session+' · ':''}${quoteStamp(q)}`:result?.status==='loading'?'Loading…':'Unavailable'}</small>{q&&<small className="quote-cell-stamp" title={result.liveFallback}>{quoteSourceLabel(result)}</small>}</td><td data-label="Change" className={`numeric ${quoteTone(q)}`}>{quoteChange(q)}</td><td className="zone-cell" data-label="At level">{zone?`${zoneName(zone.type)} ${zoneText(zone)}`:state.location?.label||'—'}</td><td data-label="Status"><Status text={state.label} tone={state.tone}/></td><td className="reason-col">{state.reason}</td><td className="row-arrow"><CaretRight size={15}/></td></tr>;
     })}</tbody></table></div>
     {rows.length===0&&(watchlist.length===0?<Empty icon={Tag} title="Your watchlist is empty">Add a symbol to start following it.<button className="button primary" onClick={onViewAll}><Plus size={17}/>Manage watchlist</button></Empty>:pending>0?<p className="watchlist-loading" role="status">Loading watchlist quotes…</p>:<Empty title="No symbols match">Try another symbol or reset your filters.<button className="button outline" onClick={resetFilters}>Reset filters</button></Empty>)}
-    <div className="table-footer"><span>{rows.length} of {matches.length} matching symbols</span><span>Source and trade time shown per quote</span></div>
+    <div className="table-footer"><span>{rows.length} of {matches.length} matching symbols</span><span>Source and trade time shown per quote</span></div></>}
   </section>;
 }
 

@@ -5,6 +5,7 @@ import {chromium,expect} from '@playwright/test';
 import {existsSync,writeFileSync} from 'node:fs';
 import {mockMarket,fixtureQuote} from '../tests/fixtures/market.mjs';
 import {readWatchlist} from '../src/data/watchlist.mjs';
+import {starterSector} from '../src/data/watchlist-sectors.mjs';
 const launch={headless:true},exe='/home/gunner/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome',libs='/home/gunner/.cache/mediahub/browser-libs/root/usr/lib/x86_64-linux-gnu';
 if(existsSync(exe))launch.executablePath=exe;if(existsSync(libs))launch.env={...process.env,LD_LIBRARY_PATH:libs};
 const browser=await chromium.launch(launch),page=await browser.newPage({viewport:{width:1488,height:1100},reducedMotion:'reduce'}),base=process.env.OPENING_BELL_TEST_URL,errors=[],checks=[];
@@ -37,6 +38,54 @@ try{
   await page.getByLabel('Search watchlist').fill('Test fixture NASDAQ:NVDA');await expect(page.locator('[data-watchlist-id]')).toHaveCount(1);
   await page.getByLabel('Search watchlist').fill('');expect((await read()).revision).toBe(before.revision);
   mark('Asset filters, keyboard group disclosure and issuer-name search preserve the saved watchlist');
+  const sectorTime=Date.parse('2026-12-01T17:10:00Z'),seed=readWatchlist(before.data.watchText);
+  const quoteRoute='**/api/market/quotes?*';
+  const sectorQuotes=route=>{
+    const {searchParams}=new URL(route.request().url());
+    const readings=searchParams.get('symbols').split(',').map(key=>{
+      const source=fixtureQuote(key),entry=seed.find(entry=>entry.id===key),sector=starterSector(entry);
+      if(!source.quote)return [key,source];
+      const changePercent=sector==='Technology'?-1.25:sector==='Financials'?1.75:key==='SPY'?-0.3:0;
+      return [key,{...source,status:key==='NASDAQ:NVDA'?'stale':'ok',quote:{...source.quote,changePercent,sessionDate:'2026-12-01',observedAt:'2026-12-01T17:09:00Z'}}];
+    });
+    return route.fulfill({json:{quotes:Object.fromEntries(readings)}});
+  };
+  await page.clock.setFixedTime(sectorTime);await page.route(quoteRoute,sectorQuotes);
+  await page.goto(base+'/#overview');
+  const activity=page.locator('.watchlist-panel.compact'),tabs=activity.getByRole('group',{name:'Watchlist view'});
+  await expect(tabs.getByRole('button',{name:'Movers'})).toHaveAttribute('aria-pressed','true');
+  const sectorPoll=page.waitForRequest(request=>new URL(request.url()).searchParams.get('view')==='sectors');
+  await tabs.getByRole('button',{name:'Sectors'}).press('Enter');await sectorPoll;
+  const sectors=activity.getByRole('region',{name:'Sector rotation'});
+  await expect(sectors).toContainText('37 of 38 stocks compared');
+  await expect(sectors.locator('.sector-row').first()).toContainText('Financials');
+  await expect(sectors.locator('.sector-rotation-note')).toContainText('Technology averages -1.25% with 22 of 22 falling.');
+  await expect(sectors.locator('.sector-rotation-note')).toContainText('Financials averages +1.75% with 5 of 5 rising.');
+  await expect(sectors.locator('.sector-benchmark')).toContainText('SPY -0.30%');
+  await expect(sectors).toContainText('Dec 1, 2026 · U.S. regular session');
+  const technology=sectors.locator('.sector-row').filter({has:page.locator('.sector-name strong', {hasText:/^Technology$/})});
+  await technology.locator('summary').press('Enter');
+  await expect(technology.getByRole('button',{name:'Open NASDAQ:NVDA details'})).toContainText('Comparable quote unavailable');
+  const amd=technology.getByRole('button',{name:'Open NASDAQ:AMD details'});
+  await amd.press('Enter');await expect(page.getByRole('dialog')).toHaveAccessibleName('AMD details');
+  await page.getByRole('button',{name:'Close dialog'}).click();await expect(amd).toBeFocused();
+  await technology.locator('summary').press('Enter');
+  for(const [label,symbol] of [['Funds / ETFs','NASDAQ:QQQ'],['Futures','CME_MINI:ES1!'],['Crypto','BITSTAMP:BTCUSD']]){
+    const group=sectors.locator('.sector-other details').filter({hasText:label});await group.locator('summary').click();
+    await expect(group.getByRole('button',{name:`Open ${symbol} details`})).toBeVisible();await group.locator('summary').click();
+  }
+  const appearance=page.getByRole('switch',{name:'Dark mode'});
+  await appearance.click();await activity.screenshot({path:'docs/qa/watchlist-sectors-desktop.png'});await appearance.click();
+  for(const width of [320,390,820,1024]){
+    await page.setViewportSize({width,height:844});
+    expect(await activity.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+    if(width===390)await activity.screenshot({path:'docs/qa/watchlist-sectors-mobile.png'});
+  }
+  await page.setViewportSize({width:1488,height:1100});
+  await tabs.getByRole('button',{name:'Movers'}).click();await expect(activity.getByRole('textbox',{name:'Search watchlist'})).toBeVisible();
+  expect(await read()).toEqual(before);await page.unroute(quoteRoute,sectorQuotes);await page.clock.setFixedTime(Date.now());await navigate();
+  mark('Sector rotation ranks comparable quotes with breadth and benchmark, opens listing details, and fits desktop and phone without workspace edits');
   await page.locator('.listing-filters summary').click();
   await page.getByLabel('Filter status').selectOption('No levels');
   await page.getByLabel('Filter movement').selectOption('Losers');
@@ -66,6 +115,14 @@ try{
   mark('Direction and status controls work alongside grouped sorting, and importing preserves exact listings and removes duplicates');
   await add('ko','NYSE');await expect(page.getByRole('dialog')).toHaveCount(0);await expect(row('NYSE:KO')).toContainText('100.00');await save();
   await page.reload();await navigate();await expect(row('NYSE:KO')).toBeVisible();expect(readWatchlist((await read()).data.watchText).at(-1)).toMatchObject({id:'NYSE:KO',group:'STOCKS',symbol:'KO'});mark('Adding a symbol loads its quote and persists the exact listing after reload');
+  const newListingRoute='**/api/company?symbol=NYSE%3AKO';
+  await page.route(newListingRoute,route=>route.fulfill({json:{status:'ok',data:{symbol:'KO',exchange:'NYQ',type:'EQUITY',profile:{sector:'Consumer Defensive'}}}}));
+  await page.goto(base+'/#overview');await tabs.getByRole('button',{name:'Sectors'}).click();
+  const staples=sectors.locator('.sector-row').filter({hasText:'Consumer Staples'});
+  await expect(staples).toContainText(/of 2 compared/);await staples.locator('summary').click();
+  await expect(staples.getByRole('button',{name:'Open NYSE:KO details'})).toBeVisible();
+  await page.unroute(newListingRoute);await tabs.getByRole('button',{name:'Movers'}).click();await navigate();
+  mark('New watchlist stocks join a sector when Yahoo verifies the exact company listing');
   const revision=(await read()).revision;await add('KO','NYSE');await expect(page.getByRole('alert')).toContainText('already in your watchlist');expect((await read()).revision).toBe(revision);
   await page.getByRole('textbox',{name:'Ticker symbol'}).fill('BAD/TICKER');await page.getByRole('button',{name:'Add to watchlist',exact:true}).click();await expect(page.getByRole('alert')).toContainText('Enter a ticker');await page.getByRole('button',{name:'Cancel',exact:true}).click();mark('Duplicate and invalid symbols show errors without writing the workspace');
   await add('BRK.B','NYSE');await save();await add('TLT','NASDAQ','FUND');await save();expect(readWatchlist((await read()).data.watchText).at(-1).group).toBe('FUND');await expect(row('NYSE:BRK.B')).toBeVisible();mark('Class-share tickers and fund asset types preserve their listing and group');

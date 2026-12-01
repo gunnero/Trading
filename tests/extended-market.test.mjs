@@ -15,7 +15,7 @@ test('Monday pre-market uses real source bars and keeps Friday close as a separa
  assert.equal(q.sessionType,'pre');assert.equal(q.session,'Pre-market');assert.equal(q.priceSource,'chart-close');
  assert.equal(q.previousClose,704.4);assert.equal(q.volume,null);assert.deepEqual(q.trend,[707.8,708.34]);
  assert.ok(Math.abs(q.changePercent-(708.34/704.4-1)*100)<1e-9);
- assert.deepEqual(q.regularReference,{price:704.4,observedAt:'2026-10-23T20:00:00.000Z',sessionDate:'2026-10-23'});
+ assert.deepEqual(q.regularReference,{price:704.4,observedAt:'2026-10-23T20:00:00.000Z',sessionDate:'2026-10-23',changePercent:regular.changePercent,provider:'Yahoo Finance'});
  assert.equal(regular.sessionDate,'2026-10-23');assert.equal(regular.price,704.4);
  assert.match(quoteDelay(q),/Pre-market · chart price/);assert.match(quoteStamp(q),/13:25 · Skopje · bar time/);
  assert.ok(parseCandles(body,asset,'2m',PRE_NOW).every(b=>b.date==='2026-10-23'));

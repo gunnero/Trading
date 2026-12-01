@@ -3,7 +3,7 @@ import {useEffect, useMemo, useRef, useState} from 'react';
 import {PRIMARY_QUOTES, quoteKey} from './data/quotes.mjs';
 import {overviewWatchlist} from './data/watchlist.mjs';
 const empty={status:'loading',quote:null};
-export function useMarketQuotes(watchlist,full=false,extra=[],active=true,includePrimary=true){
+export function useMarketQuotes(watchlist,full=false,extra=[],active=true,includePrimary=true,{view}={}){
   const extraKey=extra.filter(Boolean).join(',');
   const keys=useMemo(()=>[...new Set([...(includePrimary?PRIMARY_QUOTES:[]),...extraKey.split(',').filter(Boolean),
     ...(full?watchlist:overviewWatchlist(watchlist)).flatMap(entry=>[entry.id,quoteKey(entry)])])],[watchlist,full,extraKey,includePrimary]);
@@ -22,7 +22,7 @@ export function useMarketQuotes(watchlist,full=false,extra=[],active=true,includ
       if(pending.has(batch))return;
       pending.add(batch);
       try{
-        const response=await apiFetch(`/api/market/quotes?${new URLSearchParams({symbols:batch.join(',')})}`,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])});
+        const response=await apiFetch(`/api/market/quotes?${new URLSearchParams({symbols:batch.join(','),...(view?{view}:{})})}`,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])});
         if(!response.ok)throw new Error();
         const body=await response.json();
         if(!body.quotes||controller.signal.aborted)return;
@@ -47,7 +47,7 @@ export function useMarketQuotes(watchlist,full=false,extra=[],active=true,includ
     }
     refresh();const interval=setInterval(refresh,5000);document.addEventListener('visibilitychange',refresh);
     return()=>{controller.abort();clearInterval(interval);document.removeEventListener('visibilitychange',refresh);};
-  },[keyString,active]);
+  },[keyString,active,view]);
   return Object.fromEntries(keys.map(key=>[key,state[key]||empty]));
 }
 

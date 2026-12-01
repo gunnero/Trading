@@ -60,7 +60,7 @@ export function parseYahoo(payload,asset,now=Date.now(),{extended=false}={}){
     const observed=(r.timestamp||[]).flatMap((t,i)=>validNumber(t)&&t>=period.start&&t<period.end&&t>m.regularMarketTime&&t<=now/1000&&marketDay(t*1000)===today&&validNumber(q?.close?.[i])&&q.close[i]>0?[{time:t,price:q.close[i]}]:[]).sort((a,b)=>a.time-b.time);
     const latest=observed.at(-1);if(!latest)continue;
     const delta=latest.price-regular.price,stride=Math.max(1,Math.ceil(observed.length/48));
-    return {...regular,price:latest.price,previousClose:regular.price,change:delta,changePercent:delta/regular.price*100,observedAt:iso(latest.time),sessionDate:today,sessionEnd:iso(period.end),volume:null,trend:observed.filter((_,i)=>i%stride===0||i===observed.length-1).map(p=>p.price),session:type==='pre'?'Pre-market':'After-hours',sessionType:type,priceSource:'chart-close',regularReference:{price:regular.price,observedAt:regular.observedAt,sessionDate:regular.sessionDate}};
+    return {...regular,price:latest.price,previousClose:regular.price,change:delta,changePercent:delta/regular.price*100,observedAt:iso(latest.time),sessionDate:today,sessionEnd:iso(period.end),volume:null,trend:observed.filter((_,i)=>i%stride===0||i===observed.length-1).map(p=>p.price),session:type==='pre'?'Pre-market':'After-hours',sessionType:type,priceSource:'chart-close',regularReference:{price:regular.price,observedAt:regular.observedAt,sessionDate:regular.sessionDate,changePercent:regular.changePercent,provider:regular.provider}};
   }
   return regular;
 }
@@ -412,7 +412,7 @@ let sharedMarket;
 export const defaultMarketService=()=>sharedMarket??=createMarketService({cachePath:new URL('../.cache/market-data.json',import.meta.url).pathname});
 
 export function withCurrentQuotes(service,readLive,now=Date.now){
-  async function quotes(keys){
+  async function quotes(keys,{regularReference=false}={}){
     const live=readLive(keys);
     const missing=keys.filter(key=>!live[key]?.quote?.live);
     const fallback=await Promise.all(missing.map(key=>service.quote(key)));
@@ -422,7 +422,19 @@ export function withCurrentQuotes(service,readLive,now=Date.now){
     const fetchedAt=new Date(now()).toISOString();
     return Object.fromEntries(await Promise.all(keys.map(async key=>{
       const item=current[key];
-      if(item?.quote?.live)return [key,{...item,fetchedAt}];
+      if(item?.quote?.live){
+        const quote=item.quote;
+        if(regularReference&&quote.kind==='equity'&&['pre','post'].includes(quote.sessionType)){
+          const fallback=yahoo.get(key)??await service.quote(key);
+          const source=fallback.quote;
+          const reference=source?.sessionType==='regular'?source:source?.regularReference;
+          if(fallback.status==='ok'&&Number.isFinite(reference?.changePercent)){
+            const {price,observedAt,sessionDate,changePercent}=reference;
+            return [key,{...item,fetchedAt,quote:{...quote,regularReference:{price,observedAt,sessionDate,changePercent,provider:source.provider}}}];
+          }
+        }
+        return [key,{...item,fetchedAt}];
+      }
       const reading=yahoo.get(key)??await service.quote(key);
       return [key,item?{...reading,liveFallback:item.message,...(!reading.quote&&{message:item.message||reading.message})}:reading];
     })));
@@ -439,7 +451,7 @@ export function marketDataMiddleware(service=defaultMarketService(),{readPrimary
     if(url.pathname==='/api/market/quotes'){
       const keys=[...new Set((url.searchParams.get('symbols')||'').split(','))];
       if(keys.length>8||keys.some(k=>!k||k.length>32||!/^[A-Z0-9:.!_-]+$/.test(k)))return send(400,{message:'Request 1–8 instrument identifiers.'});
-      const quotes=service.quotes?await service.quotes(keys):Object.fromEntries(await Promise.all(keys.map(async key=>[key,await service.quote(key)])));
+      const quotes=service.quotes?await service.quotes(keys,{regularReference:url.searchParams.get('view')==='sectors'}):Object.fromEntries(await Promise.all(keys.map(async key=>[key,await service.quote(key)])));
       return send(200,{quotes});
     }
     if(url.pathname==='/api/market/price-history'){

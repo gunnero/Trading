@@ -1,0 +1,56 @@
+.watchlist-activity-actions{display:flex;align-items:center;gap:14px}
+.watchlist-activity-actions .segmented{margin:0}
+.watchlist-activity-actions .segmented button{min-height:32px;padding:5px 12px;font-size:12px}
+.watchlist-sectors{padding:16px 18px;color:var(--text)}
+.sector-header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 20px;margin-bottom:14px}
+.sector-header h3{font-size:16px;margin-bottom:3px}
+.sector-header p,.sector-summary{color:var(--muted);font-size:12px}
+.sector-summary{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
+.sector-benchmark{padding:4px 8px;border:1px solid var(--border);border-radius:5px;white-space:nowrap}
+.sector-benchmark strong{margin-left:5px}
+.sector-rotation-note{display:flex;align-items:flex-start;gap:9px;background:var(--selection);border-radius:6px;margin-bottom:14px;padding:10px 12px;font-size:13px}
+.sector-rotation-note svg{flex-shrink:0;margin-top:2px;color:var(--primary)}
+.sector-ranked,.sector-other{border:1px solid var(--border);border-radius:6px}
+.sector-columns,.sector-row>summary{display:grid;grid-template-columns:minmax(125px,1.2fr) minmax(145px,1fr) minmax(108px,.78fr) 16px;gap:12px;align-items:center;padding:8px 12px}
+.sector-columns{background:var(--panel-hover);border-radius:5px 5px 0 0;color:var(--muted);font-size:12px;font-weight:600}
+.sector-row,.sector-other>details{border-top:1px solid var(--border)}
+.sector-row>summary,.sector-other summary{list-style:none;cursor:pointer;min-height:49px}
+.sector-row>summary::-webkit-details-marker,.sector-other summary::-webkit-details-marker{display:none}
+.sector-row>summary:focus-visible,.sector-other summary:focus-visible{outline-offset:-3px}
+.sector-row>summary:hover,.sector-other summary:hover{background:var(--panel-hover)}
+.sector-name strong,.sector-name small{display:block}
+.sector-name small{font-size:11px;color:var(--muted)}
+.sector-average{display:grid;grid-template-columns:minmax(28px,1fr) minmax(62px,max-content);align-items:center;gap:8px;text-align:right}
+.sector-bar{display:block;position:relative;height:10px;border-radius:3px;background:var(--surface)}
+.sector-bar::before{content:'';position:absolute;inset:0 auto 0 50%;border-left:1px solid var(--border)}
+.sector-bar i{position:absolute;top:2px;bottom:2px;left:50%;width:var(--move);border-radius:2px;background:currentColor}
+.sector-bar i.red{left:auto;right:50%}
+.sector-breadth{display:flex;flex-wrap:wrap;gap:2px 9px;color:var(--muted);font-size:12px}
+.sector-breadth span{white-space:nowrap}
+.sector-caret{color:var(--muted)}
+details[open]>summary>.sector-caret{transform:rotate(180deg)}
+.sector-other{margin-top:14px}
+.sector-other h4{margin:0;padding:8px 12px;color:var(--muted);font-size:12px}
+.sector-other summary{display:flex;align-items:center;justify-content:space-between;padding:6px 12px;font-size:13px;font-weight:600;min-height:44px}
+.sector-other summary small{margin-left:5px;color:var(--muted);font-weight:400}
+.sector-members{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,214px),1fr));list-style:none;gap:8px;margin:0;padding:8px 12px 12px}
+.sector-member{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 7px;align-items:center;text-align:left;width:100%;height:100%;border:1px solid var(--border);border-radius:5px;background:var(--surface);padding:6px 8px}
+.sector-member:hover{background:var(--panel-hover)}
+.sector-member strong{font-size:12px}
+.sector-member small{color:var(--muted);font-size:11px}
+.sector-member>span:first-child small{margin-left:6px}
+.sector-member-move{display:flex;gap:4px;align-items:center}
+.sector-member-source{grid-column:1/-1}
+.sector-method,.sector-empty{margin-top:10px;color:var(--muted);font-size:12px}
+
+@media(max-width:760px){
+  .watchlist-activity-actions .segmented button{min-height:44px}
+  .watchlist-sectors{padding:12px}
+  .sector-columns,.sector-row>summary{grid-template-columns:minmax(0,1fr) 62px 76px 12px;gap:8px;padding:8px}
+  .sector-columns>span:nth-child(2){text-align:right}
+  .sector-average{display:block}
+  .sector-bar{display:none}
+  .sector-name strong,.sector-average strong{font-size:12px}
+  .sector-name small,.sector-breadth{font-size:11px}
+  .sector-breadth{gap:1px 5px}
+}
