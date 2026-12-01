@@ -91,13 +91,16 @@ test('the opt-in bridge is shared, loopback-only and clears state before a bound
     return {status,value};
   }
   try{
+    const statusRoute='/api/market/ibkr-preview?view=status';
     assert.equal((await request('POST')).status,405);
     assert.equal(children.length,0);
-    assert.equal((await request()).value.status,'connecting');
+    assert.equal((await request('GET',statusRoute)).value.status,'connecting');
     await request();assert.equal(children.length,1);
     const send=(event)=>children.at(-1).stdout.write(JSON.stringify(event)+'\n');
     send({event:'ready'});send(spy('listing',{conId:42}));send(spy('mode',{mode:1}));send(spy('trade',{price:602,at:open+1000}));
     assert.equal((await request()).value.instruments[0].status,'live');
+    assert.deepEqual((await request('GET',statusRoute)).value,{status:'connected',connectionCode:null,
+      checkedAt:new Date(now).toISOString(),liveCount:1,trackedCount:4,lastQuoteAt:new Date(open+1000).toISOString()});
     assert.equal(preview.readQuotes(['SPY','NYSE:SPY']).SPY.quote.provider,'IBKR');
     assert.equal(Object.hasOwn(preview.readQuotes(['NYSE:SPY']),'NYSE:SPY'),false);
     const watchRoute='/api/market/watchlist-live?symbols=NASDAQ:NVDA';
@@ -105,6 +108,7 @@ test('the opt-in bridge is shared, loopback-only and clears state before a bound
     assert.deepEqual(children[0].listings.map(item=>item.key),['SPY','QQQ','VIX','NYSE:IBM']);
     send({event:'disconnected',code:1100});
     assert.deepEqual((await request()).value,{status:'unavailable',connectionCode:1100,instruments:[]});
+    assert.equal((await request('GET',statusRoute)).value.liveCount,0);
     assert.equal(children.length,1);
     now+=30_000;
     assert.equal((await request()).value.status,'connecting');
@@ -115,6 +119,13 @@ test('the opt-in bridge is shared, loopback-only and clears state before a bound
     assert.deepEqual(Object.keys((await request('GET',watchRoute)).value.quotes),['NASDAQ:NVDA']);
     assert.equal(children.length,3);
     assert.deepEqual(children[2].listings.map(item=>item.key),['SPY','QQQ','VIX','NASDAQ:NVDA']);
+    send({event:'ready'});
+    now+=32_000;
+    send({event:'heartbeat'});
+    now+=32_000;
+    assert.equal((await request('GET',statusRoute)).value.status,'connected');
+    now+=13_000;
+    assert.equal((await request('GET',statusRoute)).value.status,'unavailable');
   }finally{preview.close();}
 });
 

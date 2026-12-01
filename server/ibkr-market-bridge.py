@@ -15,6 +15,7 @@ REQUEST_ERRORS = {162, 165, 166, 200, 321, 354, 420, 10167, 10168, 10186,
 QUOTE_ID = 1000
 HISTORY_ID = 2000
 INDEX_RETRY_SECONDS = 60
+HEARTBEAT_SECONDS = 15
 
 
 def emit(event, **data):
@@ -34,6 +35,7 @@ class MarketClient(EWrapper, EClient):
         self.index_req_id = 3000
         self.index_key = None
         self.index_retry_at = None
+        self.next_heartbeat = 0
 
     def paced(self, request, *args):
         wait = self.next_send - time.monotonic()
@@ -130,9 +132,19 @@ class MarketClient(EWrapper, EClient):
         if self.index_retry_at is not None and time.monotonic() >= self.index_retry_at and self.isConnected():
             self.subscribe_index()
 
+    def maintain_connection(self):
+        self.retry_index()
+        now = time.monotonic()
+        if self.started and self.isConnected() and now >= self.next_heartbeat:
+            self.next_heartbeat = now + HEARTBEAT_SECONDS
+            self.reqCurrentTime()
+
+    def currentTime(self, _time):
+        emit("heartbeat")
+
     # The SDK calls these on the same thread for busy and idle connections.
-    msgLoopRec = retry_index
-    msgLoopTmo = retry_index
+    msgLoopRec = maintain_connection
+    msgLoopTmo = maintain_connection
 
     def marketDataType(self, reqId, marketDataType):
         if self.index_key and reqId == self.index_req_id:

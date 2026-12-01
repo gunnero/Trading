@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 
-export function useConnectionStatus(read,pollMs){
+export function useConnectionStatus(read,pollMs,{visibleOnly=false}={}){
   const [state,setState]=useState(null),[error,setError]=useState('');
   const request=useRef(0);
   const pending=useRef(null);
@@ -28,8 +28,13 @@ export function useConnectionStatus(read,pollMs){
   },[refresh]);
   useEffect(()=>{
     if(!pollMs)return;
-    const timer=setInterval(refresh,pollMs);
-    return ()=>clearInterval(timer);
-  },[refresh,pollMs]);
+    const check=()=>{if(!visibleOnly||!document.hidden)refresh();};
+    const timer=setInterval(check,pollMs);
+    if(visibleOnly)document.addEventListener('visibilitychange',check);
+    return ()=>{
+      clearInterval(timer);
+      if(visibleOnly)document.removeEventListener('visibilitychange',check);
+    };
+  },[refresh,pollMs,visibleOnly]);
   return {state,error,refresh,replace};
 }

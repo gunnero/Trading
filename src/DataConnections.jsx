@@ -3,6 +3,7 @@ import {ArrowSquareOut,ArrowsClockwise,CaretDown,CaretRight,Circle,SlidersHorizo
 import {useMarketChart} from './useMarketData';
 import {useDisplayTime} from './DisplayTime';
 import {IbkrConnectionDetails,useIbkrConnectionStatus} from './IbkrConnection';
+import {IbkrLiveConnection,ibkrLiveHealth,useIbkrLiveStatus} from './IbkrLiveConnection';
 import {SentimentConnection} from './SentimentConnection';
 import {MassiveOptionsConnection,useMassiveConnectionStatus} from './MassiveOptionsConnection';
 import {sentimentDisplay} from './data/sentiment.mjs';
@@ -82,6 +83,7 @@ function managedHealth({state,error},connected){
 export function DataConnections({briefing,settingsOpen,onSettings}){
   const [expanded,setExpanded]=useState('cnn');
   const ibkr=useIbkrConnectionStatus(expanded==='ibkr'?3000:30000);
+  const ibkrLive=useIbkrLiveStatus();
   const massive=useMassiveConnectionStatus();
   const stock=useMarketChart('NASDAQ:AAPL','15m'),future=useMarketChart('NQ','15m'),yieldHistory=useMarketChart('US2Y','D',true,60*minute);
   const {clockDate,clockTime,settings,zoneLabel}=useDisplayTime();
@@ -89,6 +91,10 @@ export function DataConnections({briefing,settingsOpen,onSettings}){
   const stamp=value=>Number.isFinite(Date.parse(value))?`${when(value)} · ${zoneLabel}`:'—';
   const feeds=connectionRows(briefing,{stocks:stock,futures:future,treasury:yieldHistory},{stamp});
   const rows=[feeds[0],{
+    id:'ibkr-live',name:'IBKR live data',description:'Market quotes via Mac TWS',cadence:'Every 5 seconds',
+    health:ibkrLiveHealth(ibkrLive),updated:ibkrLive.state?.checkedAt,
+    details:<IbkrLiveConnection connection={ibkrLive}/>,
+  },{
     id:'ibkr',name:'IBKR journal connection',description:'Option executions via IBKR Flex',cadence:'Every 15 minutes',
     health:managedHealth(ibkr,'Automatic journal sync'),updated:ibkr.state?.lastSuccess,
     details:<IbkrConnectionDetails connection={ibkr}/>,
@@ -99,6 +105,7 @@ export function DataConnections({briefing,settingsOpen,onSettings}){
   const busy=feeds.some(({feed})=>feed.status==='loading'||feed.refreshing);
   function refresh(){
     feeds.forEach(({feed})=>feed.refresh());
+    ibkrLive.refresh();
     ibkr.refresh();
     massive.refresh();
   }

@@ -9,6 +9,7 @@ import {createBitstampWatchlist,createLiveWatchlistState,liveBasket} from './liv
 const symbols=['SPY','QQQ'];
 const modes={1:'live',2:'frozen',3:'delayed',4:'delayed-frozen'};
 const barLength=120, displayBars=120, maxBars=800, retryMs=30_000;
+const heartbeatTimeout=45_000;
 const positive=value=>Number.isFinite(value)&&value>0&&value<1_000_000;
 const track=()=>({conId:null,mode:null,trade:null,bars:new Map(),historyReady:false,barUpdatedAt:null,issues:{}});
 
@@ -110,6 +111,7 @@ export function createIbkrMarketPreview({
   const state=createIbkrPreviewState(now);
   const watch=createLiveWatchlistState(now);
   let child=null,connected=false,closed=false,nextRetry=0,connectionCode=null,restarting=false,basketKey='',lastText=null,basket,idleTimer;
+  let bridgeSeenAt=null;
   function stopFeeds(){
     if(child&&!restarting){restarting=true;connected=false;child.kill();}
     bitstamp?.close();
@@ -150,7 +152,8 @@ export function createIbkrMarketPreview({
       for(const line of lines){
         if(line.length>200_000){worker.kill();return;}
         let message;try{message=JSON.parse(line);}catch{continue;}
-        if(message?.event==='ready'){connected=true;connectionCode=null;clearTimeout(limit);}
+        if(message?.event==='ready'){connected=true;bridgeSeenAt=now();connectionCode=null;clearTimeout(limit);}
+        else if(message?.event==='heartbeat'&&connected)bridgeSeenAt=now();
         else if(message?.event==='disconnected'){
           connectionCode=Number.isInteger(message.code)?message.code:null;connected=false;state.reset();watch.reset(basket.ibkr);worker.kill();return;
         }else if(connected){state.ingest(message);watch.ingest(message);}
@@ -160,6 +163,10 @@ export function createIbkrMarketPreview({
   function requestFeed(){
     clearTimeout(idleTimer);
     idleTimer=setTimeout(stopFeeds,120_000);idleTimer.unref();
+    if(child&&connected&&now()-bridgeSeenAt>=heartbeatTimeout){
+      connected=false;
+      child.kill();
+    }
     start();
   }
   function readListing(listing){
@@ -191,6 +198,18 @@ export function createIbkrMarketPreview({
     requestFeed();
     const status=!enabled?'disabled':connected?'connected':child?'connecting':'unavailable';
     res.setHeader('Content-Type','application/json; charset=utf-8');
+    if(url.pathname==='/api/market/ibkr-preview'&&url.searchParams.get('view')==='status'){
+      let liveCount=0,lastQuoteAt=null;
+      if(connected)for(const listing of basket.ibkr.values()){
+        const quote=watch.read(listing).quote;
+        if(!quote?.live)continue;
+        liveCount++;
+        if(!lastQuoteAt||quote.observedAt>lastQuoteAt)lastQuoteAt=quote.observedAt;
+      }
+      res.end(JSON.stringify({status,connectionCode,checkedAt:new Date(now()).toISOString(),
+        liveCount,trackedCount:enabled?basket.ibkr.size:0,lastQuoteAt}));
+      return;
+    }
     if(url.pathname==='/api/market/watchlist-live'){
       bitstamp?.ensure(basket.crypto);
       const quotes=Object.fromEntries(basket.rows.map(({entry,listing})=>{
