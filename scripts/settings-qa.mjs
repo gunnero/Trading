@@ -50,8 +50,16 @@ try{
  const statusTable=page.getByRole('table',{name:'Data source status'});
  const setupButton=page.getByRole('button',{name:'Connection settings',exact:true});
  const openKey=page.getByLabel('API key',{exact:true});
+ const massiveToggle=statusTable.getByRole('button',{name:'Massive Options history'});
+ const massiveRow=statusTable.getByRole('row').filter({has:page.getByRole('button',{name:'Massive Options history'})});
  const massive=page.getByRole('region',{name:'Massive Options history'});
- await expect(massive.getByRole('status')).toHaveText('Disconnected');
+ const ibkrToggle=statusTable.getByRole('button',{name:'IBKR journal connection'});
+ const ibkrPanel=page.getByRole('region',{name:'IBKR journal connection'});
+ await expect(massiveRow.getByRole('status')).toHaveText('Disconnected');
+ await expect(massiveToggle).toHaveAttribute('aria-expanded','false');
+ await expect(ibkrToggle).toHaveAttribute('aria-expanded','false');
+ await expect(massive).toHaveCount(0);
+ await expect(ibkrPanel).toHaveCount(0);
  const isolatedKey='isolated-massive-key-fixture';
  await page.route('**/api/settings/massive-options',route=>{
    if(route.request().method()!=='POST')return route.fallback();
@@ -59,12 +67,20 @@ try{
    expect(route.request().postDataJSON()).toEqual({apiKey:isolatedKey});
    return route.fulfill({json:{configured:true}});
  });
+ await massiveToggle.focus();await page.keyboard.press('Enter');
+ await expect(massiveToggle).toHaveAttribute('aria-expanded','true');
  await massive.getByLabel('Massive API key',{exact:true}).fill(isolatedKey);
  await massive.getByRole('button',{name:'Connect Massive'}).click();
- await expect(massive.getByRole('status')).toHaveText('Connected · historical U.S. option candles');
+ await expect(massiveRow.getByRole('status')).toHaveText('Connected');
  await expect(massive.getByLabel('Replace Massive API key')).toHaveValue('');
- mark('Massive connection shows the authenticated status and clears the key after connection');
- await expect(statusTable.getByRole('rowheader')).toHaveCount(6);
+ await massive.getByLabel('Replace Massive API key').fill('another-unsaved-key');
+ await ibkrToggle.click();await expect(ibkrPanel.getByLabel('Flex Web Service token')).toBeVisible();
+ await expect(massive).toHaveCount(0);
+ await massiveToggle.click();await expect(massive.getByLabel('Replace Massive API key')).toHaveValue('');
+ await expect(ibkrPanel).toHaveCount(0);
+ await statusTable.getByRole('button',{name:'CNN Fear & Greed',exact:true}).click();
+ mark('IBKR and Massive expand in the data source list, update their status and clear unsaved keys on collapse');
+ await expect(statusTable.getByRole('rowheader')).toHaveCount(8);
  await expect(statusTable.getByRole('button',{name:'CNN Fear & Greed',exact:true})).toHaveAttribute('aria-expanded','true');
  await expect(openKey).toHaveCount(0);await setupButton.click();await openKey.fill('isolated-unsaved-key-fixture');
  await settingsNav.getByRole('link',{name:'Account & security',exact:true}).click();await settingsNav.getByRole('link',{name:'Connections'}).click();
@@ -82,7 +98,7 @@ try{
  await statusTable.getByRole('button',{name:'CNN Fear & Greed',exact:true}).click();
  await page.screenshot({path:dir+'/connections-desktop.png'});
  await page.goto(runtime.url+'/#sentiment');await expect(openKey).toHaveCount(0);await page.locator('.sentiment-source-details summary').click();await page.getByRole('button',{name:'Manage CNN connection'}).click();await expect(openKey).toBeVisible();expect(page.url()).toContain('#settings/connections/cnn');
- mark('Six source checks, independent retries, Treasury date-only observations, CNN configuration and clearing unsaved credentials work from Settings and Fear & Greed');
+ mark('Data source checks, independent retries, Treasury date-only observations, CNN configuration and clearing unsaved credentials work from Settings and Fear & Greed');
  await footer.getByRole('button',{name:'Account & security',exact:true}).click();expect(page.url()).toContain('#settings/account');await expect(page.getByRole('heading',{name:'Account & security',exact:true})).toBeVisible();await expect(page.getByRole('dialog')).toHaveCount(0);await page.getByLabel('Current password',{exact:true}).fill('unsaved-fixture');await settingsNav.getByRole('link',{name:'Charts',exact:true}).click();await settingsNav.getByRole('link',{name:'Account & security',exact:true}).click();await expect(page.getByLabel('Current password',{exact:true})).toHaveValue('');await expect(page.locator('.settings-content')).toContainText('owner@example.com');await page.screenshot({path:dir+'/account-desktop.png'});
  await settingsNav.getByRole('link',{name:'Workspace',exact:true}).click();const downloadPromise=page.waitForEvent('download');await page.getByRole('button',{name:'Download workspace backup'}).click();const download=await downloadPromise;const backup=JSON.parse(readFileSync(await download.path(),'utf8'));expect(JSON.stringify(backup)).not.toContain('isolated-unsaved-key-fixture');await expect(page.locator('.settings-content')).toContainText('Europe/Skopje');
  mark('Account controls open inline in Settings and clear unsaved credentials on leaving; Workspace exposes time settings and a credential-free backup');
@@ -121,6 +137,14 @@ try{
    if(category==='Connections'){
     const visibleDetails=page.locator('.connection-facts dd, .connection-warning p');
     expect(await visibleDetails.evaluateAll(nodes=>nodes.every(el=>el.scrollWidth<=el.clientWidth+1))).toBe(true);
+    await ibkrToggle.click();
+    await expect(ibkrPanel.getByLabel('Flex Web Service token')).toBeVisible();
+    expect(await ibkrPanel.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+    await massiveToggle.click();
+    await expect(massive.getByLabel('Massive API key',{exact:true})).toBeVisible();
+    expect(await massive.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+    if(width===390)await page.screenshot({path:dir+'/connections-massive-phone.png',fullPage:true});
+    await statusTable.getByRole('button',{name:'CNN Fear & Greed',exact:true}).click();
    }
    if(['Charts','Connections'].includes(category)&&[390,820].includes(width))await page.screenshot({path:`${dir}/${category.toLowerCase()}-${width}.png`,fullPage:true});
   }

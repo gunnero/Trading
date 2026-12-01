@@ -45,6 +45,14 @@
 .connection-settings-card {background:var(--panel); border:1px solid var(--border); padding:16px 20px; margin-bottom:18px; border-radius:8px}
 .connection-settings-card h3 {font-size:19px; margin:0}
 .connection-settings-card .sentiment-connection {max-width:720px}
+.connection-form-panel {padding:16px 18px; background:var(--panel-hover); border-radius:5px; min-width:0}
+.connection-form-panel p:first-child {margin-top:0}
+.connection-form-panel .ibkr-connection-details summary {color:var(--primary)}
+.massive-connection-details {max-width:560px; font-size:13px; line-height:1.65}
+.massive-connection-details a {color:var(--primary); text-decoration:underline}
+.massive-connection-details form {display:grid; gap:14px; margin-top:14px}
+.massive-connection-details label {display:grid; gap:7px}
+.massive-connection-details input {width:100%; min-width:0}
 @media(max-width:1050px) {
   .connection-row>td, .connection-table thead th {padding-inline:9px}
   .connection-row button {gap:8px; padding-left:12px}
@@ -66,6 +74,7 @@
   .con-health small {margin:0}
   .con-mobile-label {display:block; font-size:12px; font-weight:600; color:var(--muted); margin-bottom:3px}
   .connection-detail-row>td {padding:0 10px 10px}
+  .connection-form-panel {padding:13px}
   .connection-facts {grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 0; padding:12px 0}
   .connection-facts div:nth-child(odd) {border-left:0}
   .connection-facts dd {font-size:14px}

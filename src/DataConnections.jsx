@@ -2,9 +2,9 @@ import {Fragment,useState} from 'react';
 import {ArrowSquareOut,ArrowsClockwise,CaretDown,CaretRight,Circle,SlidersHorizontal,Warning} from '@phosphor-icons/react';
 import {useMarketChart} from './useMarketData';
 import {useDisplayTime} from './DisplayTime';
-import {IbkrConnection} from './IbkrConnection';
+import {IbkrConnectionDetails,useIbkrConnectionStatus} from './IbkrConnection';
 import {SentimentConnection} from './SentimentConnection';
-import {MassiveOptionsConnection} from './MassiveOptionsConnection';
+import {MassiveOptionsConnection,useMassiveConnectionStatus} from './MassiveOptionsConnection';
 import {sentimentDisplay} from './data/sentiment.mjs';
 import './data-connections.css';
 
@@ -70,35 +70,60 @@ function SourceDetails({row,stamp}){
   </div>;
 }
 
+function managedHealth({state,error},connected){
+  if(error)return {label:'Unavailable',message:'Status check failed.',tone:'warn'};
+  if(!state)return {label:'Checking',message:'Reading connection status.'};
+  if(state.syncing)return {label:'Syncing',message:'Importing Flex reports.'};
+  if(state.state==='attention'||state.state==='error')return {label:state.state==='attention'?'Review needed':'Sync failed',message:'See connection details.',tone:'warn'};
+  if(state.configured)return {label:'Connected',message:connected,tone:'good'};
+  return {label:'Disconnected',message:'Open to connect.'};
+}
+
 export function DataConnections({briefing,settingsOpen,onSettings}){
   const [expanded,setExpanded]=useState('cnn');
+  const ibkr=useIbkrConnectionStatus(expanded==='ibkr'?3000:30000);
+  const massive=useMassiveConnectionStatus();
   const stock=useMarketChart('NASDAQ:AAPL','15m'),future=useMarketChart('NQ','15m'),yieldHistory=useMarketChart('US2Y','D',true,60*minute);
   const {clockDate,clockTime,settings,zoneLabel}=useDisplayTime();
   const when=value=>Number.isFinite(Date.parse(value))?`${clockDate(value)}, ${clockTime(value)}`:'—';
   const stamp=value=>Number.isFinite(Date.parse(value))?`${when(value)} · ${zoneLabel}`:'—';
-  const rows=connectionRows(briefing,{stocks:stock,futures:future,treasury:yieldHistory},{stamp});
-  const busy=rows.some(({feed})=>feed.status==='loading'||feed.refreshing);
+  const feeds=connectionRows(briefing,{stocks:stock,futures:future,treasury:yieldHistory},{stamp});
+  const rows=[feeds[0],{
+    id:'ibkr',name:'IBKR journal connection',description:'Option executions via IBKR Flex',cadence:'Every 15 minutes',
+    health:managedHealth(ibkr,'Automatic journal sync'),updated:ibkr.state?.lastSuccess,
+    details:<IbkrConnectionDetails connection={ibkr}/>,
+  },{
+    id:'massive',name:'Massive Options history',description:'U.S. option premium candles',cadence:'On demand',
+    health:managedHealth(massive,'Historical candles'),details:<MassiveOptionsConnection connection={massive}/>,
+  },...feeds.slice(1)];
+  const busy=feeds.some(({feed})=>feed.status==='loading'||feed.refreshing);
+  function refresh(){
+    feeds.forEach(({feed})=>feed.refresh());
+    ibkr.refresh();
+    massive.refresh();
+  }
   return <section className="data-connections" aria-labelledby="data-connections-title">
     <header className="connections-heading"><div><h2 id="data-connections-title">Data connections</h2><p>Source health and automatic refresh.</p></div>
-      <div className="connection-actions"><button type="button" className="button outline" disabled={busy} onClick={()=>rows.forEach(({feed})=>feed.refresh())}><ArrowsClockwise size={18}/>{busy?'Checking status…':'Refresh status'}</button>
+      <div className="connection-actions"><button type="button" className="button outline" disabled={busy} onClick={refresh}><ArrowsClockwise size={18}/>{busy?'Checking status…':'Refresh status'}</button>
         <button type="button" className="button primary" aria-expanded={settingsOpen} aria-controls={settingsOpen?'connection-settings':undefined} onClick={()=>onSettings(!settingsOpen)}><SlidersHorizontal size={18}/>Connection settings</button></div>
     </header>
     {settingsOpen&&<section id="connection-settings" className="connection-settings-card"><h3>CNN API connection</h3><SentimentConnection embedded onChange={briefing.sentiment.refresh}/></section>}
-    <IbkrConnection/>
-    <MassiveOptionsConnection/>
     <div className="connection-table"><table aria-label="Data source status">
       <colgroup><col className="con-source"/><col className="con-status"/><col className="con-updated"/><col/></colgroup>
       <thead><tr>{['Source','Status','Last updated','Refresh cadence'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
       <tbody>{rows.map(row=>{
-        const open=expanded===row.id,detailId='connection-detail-'+row.id,updated=row.feed.fetchedAt;
+        const open=expanded===row.id,detailId='connection-detail-'+row.id,updated=row.updated||row.feed?.fetchedAt;
+        const tone=row.health.tone||(row.health.label==='Available'?'good':['Checking','Unavailable','Connected','Disconnected','Syncing'].includes(row.health.label)?'neutral':'warn');
         return <Fragment key={row.id}>
           <tr className={'connection-row'+(open?' expanded':'')}>
             <th scope="row"><button type="button" aria-expanded={open} aria-controls={open?detailId:undefined} aria-label={row.name} onClick={()=>setExpanded(open?null:row.id)}>{open?<CaretDown/>:<CaretRight/>}<span><strong>{row.name}</strong><small>{row.description}</small></span></button></th>
-            <td className="con-health"><span className="connection-badge" data-tone={row.health.label==='Available'?'good':['Checking','Unavailable'].includes(row.health.label)?'neutral':'warn'}><Circle weight="fill" size={10}/>{row.health.label}</span><small>{row.health.message}</small></td>
+            <td className="con-health"><span className="connection-badge" data-tone={tone} role={row.details?'status':undefined}><Circle weight="fill" size={10}/>{row.health.label}</span><small>{row.health.message}</small></td>
             <td className="con-time"><span className="con-mobile-label">Last updated</span>{when(updated)}{updated&&<small>{settings.timeZone}</small>}</td>
             <td className="con-cadence"><span className="con-mobile-label">Refresh cadence</span>{row.cadence}</td>
           </tr>
-          {open&&<tr id={detailId} className="connection-detail-row"><td colSpan={4}><SourceDetails row={row} stamp={stamp}/></td></tr>}
+          {open&&<tr id={detailId} className="connection-detail-row"><td colSpan={4}>{row.details?
+            <section className="connection-form-panel" aria-label={row.name}>{row.details}</section>:
+            <SourceDetails row={row} stamp={stamp}/>}</td></tr>}
         </Fragment>;
       })}</tbody>
     </table></div>

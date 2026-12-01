@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
 import {apiFetch} from './auth-client';
 import {useDisplayTime} from './DisplayTime';
+import {useConnectionStatus} from './useConnectionStatus';
 import './ibkr-journal.css';
 
 export async function ibkrRequest(path,body,method=body===undefined?'GET':'POST'){
@@ -8,22 +9,32 @@ export async function ibkrRequest(path,body,method=body===undefined?'GET':'POST'
   const data=await response.json();if(!response.ok)throw Error(data.message||'IBKR journal unavailable.');return data;
 }
 const endpoint='/api/settings/ibkr-journal';
+const readStatus=()=>ibkrRequest(endpoint);
+export function useIbkrConnectionStatus(pollMs=3000){
+  return useConnectionStatus(readStatus,pollMs);
+}
 export function IbkrConnection(){
+  const connection=useIbkrConnectionStatus();
+  return <section className="ibkr-connection connection-settings-card" aria-labelledby="ibkr-connection-title">
+    <header><h3 id="ibkr-connection-title">IBKR journal connection</h3><span role="status">{connection.state?.syncing?'Syncing reports…':connection.state?.configured?'Connected':connection.state?'Not connected':connection.error?'Unavailable':'Checking connection…'}</span></header>
+    <IbkrConnectionDetails connection={connection}/>
+  </section>;
+}
+export function IbkrConnectionDetails({connection}){
   const {journalStamp,zoneLabel}=useDisplayTime();
-  const [state,setState]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[token,setToken]=useState(''),[confirmed,setConfirmed]=useState(false);
+  const {state,error:statusError,replace}=connection;
+  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[token,setToken]=useState(''),[confirmed,setConfirmed]=useState(false);
   const [form,setForm]=useState({activityQueryId:'',confirmationQueryId:'',accountId:'',timeZone:'America/New_York'});
-  useEffect(()=>{let alive=true;const read=()=>ibkrRequest(endpoint).then(data=>{if(alive)setState(data);}).catch(e=>{if(alive)setError(e.message);});read();const timer=setInterval(read,3000);return()=>{alive=false;clearInterval(timer);};},[]);
   useEffect(()=>{if(state?.config)setForm(state.config);},[JSON.stringify(state?.config)]);
   const edit=(key,value)=>{setForm(f=>({...f,[key]:value}));setConfirmed(false);};
   async function action(kind){
     setBusy(true);setError('');
-    try{setState(await ibkrRequest(kind==='sync'?'/api/journal/ibkr/sync':endpoint,kind==='disconnect'?undefined:kind==='sync'?{}:{...form,token},kind==='disconnect'?'DELETE':'POST'));}
+    try{replace(await ibkrRequest(kind==='sync'?'/api/journal/ibkr/sync':endpoint,kind==='disconnect'?undefined:kind==='sync'?{}:{...form,token},kind==='disconnect'?'DELETE':'POST'));}
     catch(e){setError(e.message);}finally{setToken('');setBusy(false);}
   }
   const waiting=busy||state?.syncing,next=state?.nextAt&&Date.parse(state.nextAt)>Date.now();
   const hasRecords=state?.executionCount>0||state?.expirationCount>0;
-  return <section className="ibkr-connection connection-settings-card" aria-labelledby="ibkr-connection-title">
-    <header><h3 id="ibkr-connection-title">IBKR journal connection</h3><span role="status">{state?.syncing?'Syncing reports…':state?.configured?'Connected':state?'Not connected':'Checking connection…'}</span></header>
+  return <div className="ibkr-connection-details">
     <p>Automatically import USD option executions into the separate IBKR journal every 15 minutes, including while the desk is closed. Reports can lag executions; this is not a live trading feed.</p>
     <details><summary>Set up IBKR Flex reports</summary>
       <ol><li>In IBKR Client Portal, open Performance & Reports → Flex Queries and enable Flex Web Service. Create a token with an expiry suitable for ongoing sync.</li>
@@ -52,6 +63,6 @@ export function IbkrConnection(){
         {state?.configured&&<><button className="button outline" type="button" disabled={waiting||next} onClick={()=>action('sync')}>Sync now</button><button className="text-button" type="button" disabled={waiting} onClick={()=>{if(confirm('Disconnect IBKR automatic sync? Imported trades and notes will remain.'))action('disconnect');}}>Disconnect</button></>}
       </div>
     </form>
-    {error&&<p role="alert" className="amber">{error}</p>}
-  </section>;
+    {(error||statusError)&&<p role="alert" className="amber">{error||statusError}</p>}
+  </div>;
 }
