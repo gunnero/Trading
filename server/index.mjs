@@ -14,6 +14,7 @@ import {createSentimentConnection} from './sentiment-connection.mjs';
 import {createNlbConnection} from './nlb-connection.mjs';
 import {createIbkrJournal} from './ibkr-journal.mjs';
 import {createIbkrMarketPreview} from './ibkr-market.mjs';
+import {createOptionHistory} from './option-history.mjs';
 import {journalDraftsMiddleware} from './journal-drafts.mjs';
 import {createPortfolioService} from './portfolio.mjs';
 import {createDeskAssistant} from './desk-assistant.mjs';
@@ -35,6 +36,7 @@ const market=withCurrentQuotes(defaultMarketService(),ibkrMarket.readQuotes);
 const portfolios=createPortfolioService(account,dirname(store.filename),{background:process.env.NODE_ENV!=='test',workspace:()=>store.read().data});
 const assistant=createDeskAssistant({workspace:()=>store.read().data,feeds:feedService,earnings:earningsService,market,accounts:()=>portfolios.read().data.accounts,db:account.db});
 const ibkrJournal=createIbkrJournal(account,{background:process.env.NODE_ENV!=='test'});
+const options=createOptionHistory({db:account.db,readTrade:(id,journal)=>journal==='ibkr'?ibkrJournal.optionTrade(id):store.read().data.journal?.trades.find(trade=>trade.id===id)});
 const markets=marketDataMiddleware(market,{readPrimaryChart:ibkrMarket.primaryChart});
 const journalDrafts=journalDraftsMiddleware(dirname(store.filename));
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.txt':'text/plain; charset=utf-8','.woff':'font/woff','.woff2':'font/woff2','.png':'image/png'};
@@ -54,7 +56,7 @@ async function assets(req,res){
 }
 const server=createServer(async(req,res)=>{
   try{
-    const handlers=[assistant,ibkrJournal.middleware,sentimentConnection.middleware,workspace,nlb.middleware,portfolios.middleware,journalDrafts,ibkrMarket.middleware,markets,companies,earnings,feeds,assets];
+    const handlers=[assistant,ibkrJournal.middleware,sentimentConnection.middleware,workspace,nlb.middleware,portfolios.middleware,journalDrafts,ibkrMarket.middleware,options.middleware,markets,companies,earnings,feeds,assets];
     const dispatch=index=>handlers[index](req,res,()=>dispatch(index+1));
     await auth(req,res,()=>dispatch(0));
   }catch{if(!res.headersSent)res.writeHead(500);res.end('Request failed.');}

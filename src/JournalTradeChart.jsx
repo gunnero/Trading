@@ -2,10 +2,10 @@ import {useDisplayTime} from './DisplayTime';
 import {lazy,Suspense,useState} from 'react';
 import {ChartLine,Clock} from '@phosphor-icons/react';
 import {TRADE_CHART_FRAMES} from './data/journal-chart.mjs';
-import JournalOptionFills from './JournalOptionFills';
+import JournalOptionChart from './JournalOptionChart';
 
 const Canvas=lazy(()=>import('./JournalTradeCanvas'));
-export default function JournalTradeChart({trade,replay}){
+export default function JournalTradeChart({trade,replay,journal}){
   const {zoneLabel,formatLabel}=useDisplayTime();
   const {listings,symbol,frame,setFrame,history,candles,markers,levels,extended,setExtended,regularFallback}=replay;
   const [view,setView]=useState('chart');
@@ -13,9 +13,9 @@ export default function JournalTradeChart({trade,replay}){
   return <section className="journal-execution-chart" aria-label="Trade entry and exit chart">
     <div className="review-chart-views" role="group" aria-label="Chart view">
       <button type="button" aria-pressed={view==='chart'} onClick={()=>setView('chart')}>Underlying chart</button>
-      <button type="button" aria-pressed={view==='fills'} onClick={()=>setView('fills')}>Option fill diagram</button>
+      <button type="button" aria-pressed={view==='option'} onClick={()=>setView('option')}>Option chart</button>
     </div>
-    {view==='fills'?<JournalOptionFills trade={trade}/>:<>
+    {view==='option'?<JournalOptionChart trade={trade} journal={journal}/>:<>
     <div className="journal-execution-heading"><div><h3>Underlying price replay <small>· {trade.symbol}</small></h3><p>{from===to?from:`${from} – ${to}`} · {history.provider||'Yahoo Finance'} · {zoneLabel} / {formatLabel}</p></div><div role="group" aria-label="Trade chart timeframe">{TRADE_CHART_FRAMES.map(value=><button type="button" key={value} aria-pressed={frame===value} onClick={()=>setFrame(value)}>{value}</button>)}</div></div>
     {symbol&&<label className="review-session-toggle"><input type="checkbox" checked={extended} onChange={event=>setExtended(event.target.checked)}/>Extended hours</label>}
     {!symbol?<div className="journal-chart-empty"><ChartLine size={30}/><strong>{listings.length?'Choose a listing to load its history.':'Underlying listing unavailable'}</strong><span>{!listings.length&&'Add the exact U.S. stock or fund to your watchlist to enable its chart.'}</span></div>:

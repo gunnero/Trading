@@ -10,10 +10,21 @@ import {parseCandles,resolveSymbol} from '../server/market-data.mjs';
 const runtime=await testRuntime(),dir='docs/qa/journal-chart';mkdirSync(dir,{recursive:true});
 const browser=await chromium.launch({headless:true,executablePath:'/home/gunner/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome',env:{...process.env,LD_LIBRARY_PATH:'/home/gunner/.cache/mediahub/browser-libs/root/usr/lib/x86_64-linux-gnu'}});
 const checks=[],errors=[];const mark=s=>{checks.push(s);console.log('PASS '+s);};
-let mode='ok';const requests=[];
+let mode='ok',optionMode='available';const requests=[];
 async function setup(page){
  await page.clock.setFixedTime(new Date('2026-10-26T17:30:00Z'));
  page.on('pageerror',e=>errors.push(e.message));await mockMarket(page);await mockBriefing(page);
+ await page.route('**/api/market/option-history?*',route=>{
+  const params=new URL(route.request().url()).searchParams;
+  expect(params.get('journal')).toBe('workspace');
+  if(optionMode==='expired')return route.fulfill({json:{status:'unavailable',reason:'expired',provider:'IBKR',message:'IBKR cannot retrieve expired option history.'}});
+  const step=60*Number(params.get('interval').replace('m','')),first=Date.parse('2026-10-26T15:00:00Z')/1000;
+  const candles=Array.from({length:Math.ceil(2400/step)},(_,i)=>{
+    const timestamp=first+i*step,p=2+i*.02;
+    return {timestamp,end:timestamp+step,date:'2026-10-26',ohlc:[p,p+.04,p-.02,p+.07],volume:10+i};
+  });
+  return route.fulfill({json:{status:'ok',provider:'IBKR',candles,observedThrough:first+2400,fetchedAt:'2026-10-26T17:00:00Z'}});
+ });
  await page.route('**/api/market/trade-history?*',async route=>{
   const params=new URL(route.request().url()).searchParams,symbol=params.get('symbol'),frame=params.get('interval'),extended=params.get('session')==='extended';requests.push(Object.fromEntries(params));
   if(mode==='unavailable')return route.fulfill({json:{status:'unavailable',message:'No historical candles for this date.'}});
@@ -45,9 +56,21 @@ try{
  await expect(chart).toHaveAttribute('aria-label',/entry at 2026-10-26 · 16:19:54 Skopje marked.*exit at 2026-10-26 · 16:22:42 Skopje marked/);await expect(dialog.locator('.review-metrics')).toContainText('$2.42');await expect(dialog.locator('.review-metrics')).toContainText('$2.96');expect(requests[0]).toEqual({symbol:'NASDAQ:AMD',interval:'2m',from:'2026-10-19',to:'2026-10-26'});
  await expect(dialog.getByRole('heading',{name:'Trade review',exact:true})).toBeVisible();
  await expect(dialog.locator('.review-fills tbody tr')).toHaveCount(2);await expect(dialog.locator('.review-inspector [role=status]')).toHaveText('Saved');
- await dialog.getByText('Option fill diagram',{exact:true}).click();
+ await dialog.getByRole('button',{name:'Option chart',exact:true}).click();
+ const option=dialog.getByRole('region',{name:'Option premium chart'});
+ await expect(option.getByRole('img',{name:/AMD 2m option premium.*entry .*marked.*exit .*marked.*Option contract volume/})).toBeVisible();
+ await expect(option).toContainText('IBKR trades · USD per share');
+ await option.getByRole('button',{name:'Focus exit',exact:true}).click();
+ await option.getByRole('button',{name:'1m',exact:true}).click();
+ await expect(option.getByRole('img',{name:/AMD 1m option premium/})).toBeVisible();
+ await page.screenshot({path:dir+'/option-premium-chart.png'});
+ optionMode='expired';
+ await option.getByRole('button',{name:'Refresh option history'}).click();
  await expect(dialog.getByRole('region',{name:'Exact option executions'})).toContainText('Your option fills');
+ await expect(option).toContainText('IBKR cannot retrieve expired option history.');
+ await expect(option.getByRole('img',{name:/option premium candlesticks/})).toHaveCount(0);
  await dialog.getByRole('button',{name:'Underlying chart',exact:true}).click();
+ mark('Option chart renders IBKR premium candles and execution markers, switches interval, and retains exact fills when expired history is missing');
  await dialog.getByText('Automatic strategy review',{exact:true}).click();
  await expect(dialog.getByRole('region',{name:'Automatic strategy review'})).toContainText('Rules matched before entry');
  await expect(dialog.locator('.journal-auto-checks [data-result=met]')).toHaveCount(6);
@@ -122,8 +145,12 @@ try{
  await expect(chart).toHaveAttribute('aria-label',/entry .*has no covering candle.*exit .*marked/);
  await page.keyboard.press('Escape');
  mark('Pre-market fills default to extended history. Jumping to an execution seeks the replay, markers and volume have controls, and regular-session view preserves missing evidence.');
- mode='ok';for(const width of [320,390,820]){
-  const mobile=await browser.newPage({viewport:{width,height:900},hasTouch:true,isMobile:true});await setup(mobile);await mobile.goto(runtime.url+'/#journal');await mobile.getByRole('button',{name:'QQQ 714 Call',exact:true}).tap();const md=mobile.getByRole('dialog'),canvas=md.locator('.journal-trade-canvas');await expect(canvas.locator('canvas')).toBeVisible();expect(await md.evaluate(n=>n.scrollWidth-n.clientWidth)).toBeLessThanOrEqual(1);await expect(canvas).toHaveCSS('touch-action','pan-y');await md.getByText('Chart controls & indicators',{exact:true}).tap();await md.getByRole('button',{name:'Interact',exact:true}).tap();await expect(canvas).toHaveCSS('touch-action','none');await md.getByRole('button',{name:'Done interacting',exact:true}).tap();await expect(canvas).toHaveCSS('touch-action','pan-y');await md.locator('.journal-trade-canvas-wrap').screenshot({path:`${dir}/markers-${width}.png`});await md.getByText('Automatic strategy review',{exact:true}).tap();await expect(md.locator('.journal-auto-checks')).toBeVisible();await md.locator('.journal-auto-review').screenshot({path:`${dir}/review-${width}.png`});await md.getByText('Automatic strategy review',{exact:true}).tap();await md.getByText('Chart controls & indicators',{exact:true}).tap();await md.evaluate(n=>n.scrollTop=0);await md.screenshot({path:`${dir}/trade-${width}.png`});await md.evaluate(n=>n.scrollTop=n.scrollHeight);await expect(md.getByRole('button',{name:'Close trade dialog'})).toBeInViewport();await mobile.close();
+ mode='ok';optionMode='available';for(const width of [320,390,820]){
+  const mobile=await browser.newPage({viewport:{width,height:900},hasTouch:true,isMobile:true});await setup(mobile);await mobile.goto(runtime.url+'/#journal');await mobile.getByRole('button',{name:'QQQ 714 Call',exact:true}).tap();const md=mobile.getByRole('dialog'),canvas=md.locator('.journal-trade-canvas');await expect(canvas.locator('canvas')).toBeVisible();expect(await md.evaluate(n=>n.scrollWidth-n.clientWidth)).toBeLessThanOrEqual(1);await expect(canvas).toHaveCSS('touch-action','pan-y');await md.getByText('Chart controls & indicators',{exact:true}).tap();await md.getByRole('button',{name:'Interact',exact:true}).tap();await expect(canvas).toHaveCSS('touch-action','none');await md.getByRole('button',{name:'Done interacting',exact:true}).tap();await expect(canvas).toHaveCSS('touch-action','pan-y');await md.locator('.journal-trade-canvas-wrap').screenshot({path:`${dir}/markers-${width}.png`});await md.getByText('Automatic strategy review',{exact:true}).tap();await expect(md.locator('.journal-auto-checks')).toBeVisible();await md.locator('.journal-auto-review').screenshot({path:`${dir}/review-${width}.png`});await md.getByText('Automatic strategy review',{exact:true}).tap();await md.getByText('Chart controls & indicators',{exact:true}).tap();await md.evaluate(n=>n.scrollTop=0);await md.screenshot({path:`${dir}/trade-${width}.png`});await md.evaluate(n=>n.scrollTop=n.scrollHeight);await expect(md.getByRole('button',{name:'Close trade dialog'})).toBeInViewport();
+  await md.getByRole('button',{name:'Option chart',exact:true}).tap();
+  await expect(md.getByRole('img',{name:/QQQ 2m option premium/})).toBeVisible();
+  expect(await md.evaluate(n=>n.scrollWidth-n.clientWidth)).toBeLessThanOrEqual(1);
+  await mobile.close();
  }
  mark('Phone/tablet layouts fit from 320px, keep close controls reachable, and allow page scrolling until chart interaction is explicitly enabled');
  expect((await read()).data).toEqual(before.data);

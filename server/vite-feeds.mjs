@@ -10,6 +10,7 @@ import {dirname} from 'node:path';
 import {createNlbConnection} from './nlb-connection.mjs';
 import {createIbkrJournal} from './ibkr-journal.mjs';
 import {createIbkrMarketPreview} from './ibkr-market.mjs';
+import {createOptionHistory} from './option-history.mjs';
 import {journalDraftsMiddleware} from './journal-drafts.mjs';
 import {createPortfolioService} from './portfolio.mjs';
 import {createDeskAssistant} from './desk-assistant.mjs';
@@ -38,6 +39,7 @@ export function marketFeeds() {
     server.middlewares.use(journalDraftsMiddleware(dirname(store.filename)));
     server.httpServer?.once('close',ibkrMarket.close);
     server.middlewares.use(ibkrMarket.middleware);
+    server.middlewares.use(createOptionHistory({db:account.db,readTrade:(id,journal)=>journal==='ibkr'?ibkr.optionTrade(id):store.read().data.journal?.trades.find(trade=>trade.id===id)}).middleware);
     server.middlewares.use(marketDataMiddleware(market,{readPrimaryChart:ibkrMarket.primaryChart}));
     server.middlewares.use(companyMiddleware(defaultCompanyService()));
     server.middlewares.use(earningsMiddleware(earnings));

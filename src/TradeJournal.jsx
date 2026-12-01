@@ -58,7 +58,7 @@ function TradeEditor({trade,initialView='chart',onSave,onClose,onDelete,accounts
   const save=async()=>{try{await onSave(fromForm(form,trade));}catch(e){setError(e.message);}};
   const editing=!trade||view==='edit';
   return <JournalModal title={trade?(editing?'Edit trade':'Trade review'):'Add a trade'} onClose={close} review={!!trade}>
-    {trade&&!editing&&<JournalTradeReview trade={trade} replay={replay} form={form} edit={edit}
+    {trade&&!editing&&<JournalTradeReview trade={trade} replay={replay} journal={managed?'ibkr':'workspace'} form={form} edit={edit}
       view={view} onView={setView} onEdit={managed?null:()=>{priorView.current=view;setView('edit');}}
       dirty={JSON.stringify(form)!==initial.current} save={save} error={error} workspaceStatus={workspaceStatus}/>}
     {editing&&<form className="journal-form" onSubmit={e=>{e.preventDefault();save();}}>

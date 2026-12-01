@@ -8,7 +8,7 @@ import './journal-trade-review.css';
 
 const TradeChart=lazy(()=>import('./JournalTradeChart'));
 const sourceNames={manual:'Manual journal',screenshot:'Screenshot import',import:'Journal import'};
-export default function JournalTradeReview({trade,replay,form,edit,view,onView,onEdit,dirty,save,error,workspaceStatus}){
+export default function JournalTradeReview({trade,replay,form,edit,view,onView,onEdit,dirty,save,error,workspaceStatus,journal}){
   const {zoneLabel,journalStamp}=useDisplayTime();
   const notesRef=useRef(null);
   const details=view==='details',notesOpen=details||view==='chart-notes';
@@ -36,7 +36,7 @@ export default function JournalTradeReview({trade,replay,form,edit,view,onView,o
     {replay.listings.length>1&&<label className="journal-listing-choice">Choose the underlying listing<select value={replay.choice} onChange={e=>replay.setChoice(e.target.value)}><option value="">Choose listing</option>{replay.listings.map(row=><option key={row.id} value={row.id}>{row.id}</option>)}</select></label>}
     {details&&<button type="button" className="text-button review-note-shortcut" onClick={()=>notesRef.current?.focus()}><NotePencil size={14}/>Go to my notes</button>}
     <div className={'review-columns'+(details?' details-columns':'')}>
-      {details?<JournalStrategyReview trade={trade} replay={replay}/>:<Suspense fallback={<div className="journal-chart-empty">Loading trade chart…</div>}><TradeChart trade={trade} replay={replay}/></Suspense>}
+      {details?<JournalStrategyReview trade={trade} replay={replay}/>:<Suspense fallback={<div className="journal-chart-empty">Loading trade chart…</div>}><TradeChart trade={trade} replay={replay} journal={journal}/></Suspense>}
       <aside className="review-inspector">
         {details?<div className="review-notebook-heading"><NotePencil size={20}/><h3>My trade notes</h3></div>:
           <div className="review-tabs" role="group" aria-label="Replay inspector">

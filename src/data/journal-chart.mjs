@@ -24,7 +24,7 @@ export function executionMarkers(trade,candles,observedThrough){
   return [['entry',trade.entryAt],['exit',trade.exitAt]].filter(([,at])=>at).map(([kind,at])=>{
     const time=Date.parse(at)/1000;
     const bar=candles.find(c=>c.timestamp<=time&&time<c.end)||candles.find(c=>c.end===time&&c.end===c.sessionEnd);
-    const available=!!bar&&time<=observedThrough;
+    const available=!!bar&&time<=Math.min(observedThrough,bar.observedThrough??observedThrough);
     return {kind,time,available,bar:available?bar:null};
   });
 }

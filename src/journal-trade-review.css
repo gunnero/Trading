@@ -56,6 +56,8 @@
 .review-chart-views button[aria-pressed=true] { background:var(--selection); color:var(--primary); font-weight:600; }
 .review-session-toggle { display:inline-flex; gap:6px; align-items:center; padding:0 0 7px; color:var(--muted); font-size:12px; }
 .review-session-toggle input { accent-color:var(--primary); }
+.review-option-status { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:8px; color:var(--muted); font-size:12px; }
+.review-option-status .text-button { font-size:12px; }
 .review-chart-toolbar { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 0; border-top:1px solid var(--border); }
 .review-event-actions,.review-chart-zoom { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
 .review-chart-event { display:inline-flex; align-items:center; gap:6px; padding:5px 7px; min-height:32px; border:1px solid var(--border); border-radius:5px; color:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; }
