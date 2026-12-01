@@ -11,6 +11,7 @@ import {createNlbConnection} from './nlb-connection.mjs';
 import {createIbkrJournal} from './ibkr-journal.mjs';
 import {createIbkrMarketPreview} from './ibkr-market.mjs';
 import {createOptionHistory} from './option-history.mjs';
+import {createMassiveOptions} from './massive-option-history.mjs';
 import {journalDraftsMiddleware} from './journal-drafts.mjs';
 import {createPortfolioService} from './portfolio.mjs';
 import {createDeskAssistant} from './desk-assistant.mjs';
@@ -39,8 +40,10 @@ export function marketFeeds() {
     server.middlewares.use(journalDraftsMiddleware(dirname(store.filename)));
     server.httpServer?.once('close',ibkrMarket.close);
     server.middlewares.use(ibkrMarket.middleware);
+    const massive=createMassiveOptions(account);
+    server.middlewares.use(massive.middleware);
     const options=createOptionHistory({
-      db:account.db,
+      db:account.db,massive,
       readTrades:journal=>journal==='ibkr'?ibkr.optionTrades():(store.read().data.journal?.trades||[]),
     });
     server.middlewares.use(options.middleware);

@@ -50,6 +50,20 @@ try{
  const statusTable=page.getByRole('table',{name:'Data source status'});
  const setupButton=page.getByRole('button',{name:'Connection settings',exact:true});
  const openKey=page.getByLabel('API key',{exact:true});
+ const massive=page.getByRole('region',{name:'Massive Options history'});
+ await expect(massive.getByRole('status')).toHaveText('Disconnected');
+ const isolatedKey='isolated-massive-key-fixture';
+ await page.route('**/api/settings/massive-options',route=>{
+   if(route.request().method()!=='POST')return route.fallback();
+   expect(route.request().headers()['x-csrf-token']).toBeTruthy();
+   expect(route.request().postDataJSON()).toEqual({apiKey:isolatedKey});
+   return route.fulfill({json:{configured:true}});
+ });
+ await massive.getByLabel('Massive API key',{exact:true}).fill(isolatedKey);
+ await massive.getByRole('button',{name:'Connect Massive'}).click();
+ await expect(massive.getByRole('status')).toHaveText('Connected · historical U.S. option candles');
+ await expect(massive.getByLabel('Replace Massive API key')).toHaveValue('');
+ mark('Massive connection shows the authenticated status and clears the key after connection');
  await expect(statusTable.getByRole('rowheader')).toHaveCount(6);
  await expect(statusTable.getByRole('button',{name:'CNN Fear & Greed',exact:true})).toHaveAttribute('aria-expanded','true');
  await expect(openKey).toHaveCount(0);await setupButton.click();await openKey.fill('isolated-unsaved-key-fixture');

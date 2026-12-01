@@ -23,7 +23,7 @@ async function setup(page){
     const timestamp=first+i*step,p=2+i*.02;
     return {timestamp,end:timestamp+step,date:'2026-10-26',ohlc:[p,p+.04,p-.02,p+.07],volume:10+i};
   });
-  return route.fulfill({json:{status:'ok',provider:'IBKR',candles,observedThrough:first+2400,fetchedAt:'2026-10-26T17:00:00Z'}});
+  return route.fulfill({json:{status:optionMode==='archive'?'archived':'ok',provider:optionMode==='archive'?'Massive':'IBKR',candles,observedThrough:first+2400,fetchedAt:'2026-10-26T17:00:00Z'}});
  });
  await page.route('**/api/market/trade-history?*',async route=>{
   const params=new URL(route.request().url()).searchParams,symbol=params.get('symbol'),frame=params.get('interval'),extended=params.get('session')==='extended';requests.push(Object.fromEntries(params));
@@ -69,8 +69,12 @@ try{
  await expect(dialog.getByRole('region',{name:'Exact option executions'})).toContainText('Your option fills');
  await expect(option).toContainText('IBKR cannot retrieve expired option history.');
  await expect(option.getByRole('img',{name:/option premium candlesticks/})).toHaveCount(0);
+ optionMode='archive';
+ await option.getByRole('button',{name:'2m',exact:true}).click();
+ await expect(option.getByRole('img',{name:/AMD 2m option premium.*entry .*marked.*exit .*marked/})).toBeVisible();
+ await expect(option).toContainText('Saved Massive history');
  await dialog.getByRole('button',{name:'Underlying chart',exact:true}).click();
- mark('Option chart renders IBKR premium candles and execution markers, switches interval, and retains exact fills when expired history is missing');
+ mark('Option chart renders IBKR and archived Massive candles with execution markers and retains exact fills when history is missing');
  await dialog.getByText('Automatic strategy review',{exact:true}).click();
  await expect(dialog.getByRole('region',{name:'Automatic strategy review'})).toContainText('Rules matched before entry');
  await expect(dialog.locator('.journal-auto-checks [data-result=met]')).toHaveCount(6);

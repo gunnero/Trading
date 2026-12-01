@@ -4,6 +4,7 @@ import {useMarketChart} from './useMarketData';
 import {useDisplayTime} from './DisplayTime';
 import {IbkrConnection} from './IbkrConnection';
 import {SentimentConnection} from './SentimentConnection';
+import {MassiveOptionsConnection} from './MassiveOptionsConnection';
 import {sentimentDisplay} from './data/sentiment.mjs';
 import './data-connections.css';
 
@@ -84,6 +85,7 @@ export function DataConnections({briefing,settingsOpen,onSettings}){
     </header>
     {settingsOpen&&<section id="connection-settings" className="connection-settings-card"><h3>CNN API connection</h3><SentimentConnection embedded onChange={briefing.sentiment.refresh}/></section>}
     <IbkrConnection/>
+    <MassiveOptionsConnection/>
     <div className="connection-table"><table aria-label="Data source status">
       <colgroup><col className="con-source"/><col className="con-status"/><col className="con-updated"/><col/></colgroup>
       <thead><tr>{['Source','Status','Last updated','Refresh cadence'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
