@@ -14,7 +14,7 @@ export default function JournalOptionChart({trade,journal}){
   useEffect(()=>{
     const controller=new AbortController();
     const query=new URLSearchParams({trade:trade.id,journal,interval:frame});
-    apiFetch('/api/market/option-history?'+query,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30_000)])})
+    apiFetch('/api/market/option-history?'+query,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(52_000)])})
       .then(async response=>{
         const data=await response.json();
         if(!response.ok)throw Error(data.message||'Option history unavailable.');

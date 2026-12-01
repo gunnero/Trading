@@ -36,7 +36,10 @@ const market=withCurrentQuotes(defaultMarketService(),ibkrMarket.readQuotes);
 const portfolios=createPortfolioService(account,dirname(store.filename),{background:process.env.NODE_ENV!=='test',workspace:()=>store.read().data});
 const assistant=createDeskAssistant({workspace:()=>store.read().data,feeds:feedService,earnings:earningsService,market,accounts:()=>portfolios.read().data.accounts,db:account.db});
 const ibkrJournal=createIbkrJournal(account,{background:process.env.NODE_ENV!=='test'});
-const options=createOptionHistory({db:account.db,readTrade:(id,journal)=>journal==='ibkr'?ibkrJournal.optionTrade(id):store.read().data.journal?.trades.find(trade=>trade.id===id)});
+const options=createOptionHistory({
+  db:account.db,background:process.env.NODE_ENV!=='test',
+  readTrades:journal=>journal==='ibkr'?ibkrJournal.optionTrades():(store.read().data.journal?.trades||[]),
+});
 const markets=marketDataMiddleware(market,{readPrimaryChart:ibkrMarket.primaryChart});
 const journalDrafts=journalDraftsMiddleware(dirname(store.filename));
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.txt':'text/plain; charset=utf-8','.woff':'font/woff','.woff2':'font/woff2','.png':'image/png'};
@@ -63,5 +66,5 @@ const server=createServer(async(req,res)=>{
 });
 server.requestTimeout=15000;server.headersTimeout=10000;
 server.listen(port,'127.0.0.1',()=>console.log(`Trading Desk: http://127.0.0.1:${port} (saved workspace enabled)`));
-function close(){ibkrJournal.close();ibkrMarket.close();server.close(async()=>{await nlb.close();portfolios.close();store.close();account.close();process.exit(0);});setTimeout(()=>process.exit(1),5000).unref();}
+function close(){options.close();ibkrJournal.close();ibkrMarket.close();server.close(async()=>{await nlb.close();portfolios.close();store.close();account.close();process.exit(0);});setTimeout(()=>process.exit(1),5000).unref();}
 process.on('SIGINT',close);process.on('SIGTERM',close);

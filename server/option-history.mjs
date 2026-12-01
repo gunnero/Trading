@@ -51,7 +51,20 @@ function optionCandles(records,frame,observedThrough){
   return [...candles.values()];
 }
 
-export function createOptionHistory({db,readTrade,now=Date.now,load,
+function tradeWindow(trade,today){
+  if(!trade?.entryAt||!trade.expiration)return null;
+  const from=marketDay(trade.entryAt),to=trade.exitAt?marketDay(trade.exitAt):[today,trade.expiration].sort()[0];
+  const days=Math.round((Date.parse(to)-Date.parse(from))/86_400_000)+1;
+  if(!Number.isInteger(days)||days<1||days>31||to>today||from>trade.expiration)return null;
+  const conId=Number(trade.conId);
+  const contract={symbol:trade.symbol,expiration:trade.expiration.replaceAll('-',''),strike:trade.strike,
+    right:trade.optionType==='CALL'?'C':'P',multiplier:trade.multiplier,
+    ...(Number.isInteger(conId)&&conId>0&&conId<=2147483647&&{conId})};
+  const key=JSON.stringify(contract);
+  return {from,to,days,contract,key,scope:JSON.stringify([key,from,to])};
+}
+
+export function createOptionHistory({db,readTrades,background=false,now=Date.now,load,
   python=process.env.NODE_ENV==='test'?undefined:process.env.OPENING_BELL_IBKR_MARKET_PYTHON,
   port=process.env.OPENING_BELL_IBKR_MARKET_PORT||4001,
   clientId=Number(process.env.OPENING_BELL_IBKR_MARKET_CLIENT_ID||71)+1}={}){
@@ -65,19 +78,13 @@ export function createOptionHistory({db,readTrade,now=Date.now,load,
   const put=db.prepare(`INSERT INTO option_chart_history VALUES (?,?,?,?)
     ON CONFLICT(contract,day) DO UPDATE SET fetched_at=excluded.fetched_at,bars=excluded.bars`);
   const trim=db.prepare('DELETE FROM option_chart_history WHERE rowid IN (SELECT rowid FROM option_chart_history ORDER BY fetched_at DESC,rowid DESC LIMIT -1 OFFSET 2000)');
-  let pending=null;
+  let pending=null,closed=false;
   const recent=new Map();
 
   async function read(trade,frame){
-    const clock=now(),today=marketDay(clock),from=marketDay(trade.entryAt);
-    const to=trade.exitAt?marketDay(trade.exitAt):[today,trade.expiration].sort()[0];
-    const days=Math.round((Date.parse(to)-Date.parse(from))/86_400_000)+1;
-    if(days<1||days>31||to>today||from>trade.expiration)return {...unavailable('unavailable'),message:'Choose a saved trade with up to 31 days between entry and exit.'};
-    const conId=Number(trade.conId);
-    const contract={symbol:trade.symbol,expiration:trade.expiration.replaceAll('-',''),strike:trade.strike,
-      right:trade.optionType==='CALL'?'C':'P',multiplier:trade.multiplier,
-      ...(Number.isInteger(conId)&&conId>0&&conId<=2147483647&&{conId})};
-    const key=JSON.stringify(contract),scope=JSON.stringify([key,from,to]);
+    const clock=now(),today=marketDay(clock),window=tradeWindow(trade,today);
+    if(!window)return {...unavailable('unavailable'),message:'Choose a saved trade with up to 31 days between entry and exit.'};
+    const {from,to,days,contract,key,scope}=window;
     const archive=()=>select.all(key,from,to).map(({day,fetched_at,bars})=>({day,fetchedAt:fetched_at,bars:JSON.parse(bars)}));
     function chart(status,reason){
       const records=archive();
@@ -87,48 +94,76 @@ export function createOptionHistory({db,readTrade,now=Date.now,load,
         candles:optionCandles(records,frame,observedThrough),...(status==='stale'&&reason&&{message:messages[reason]||messages.unavailable})};
     }
     if(trade.expiration<today)return chart('archived','expired');
-    if(!enabled)return chart('stale','disabled');
+    if(!enabled||closed)return chart('stale','disabled');
+    // Foreground requests can wait for a background capture without displaying a spurious outage.
+    if(pending?.background&&pending.scope!==scope){
+      await pending.work;
+      if(closed)return chart('stale','disabled');
+    }
     const last=recent.get(scope);
     if(last&&clock<last.retryAt)return chart(last.reason?'stale':'ok',last.reason);
     if(pending&&pending.scope!==scope)return chart('stale','busy');
-    if(!pending){
-      const [endDate,endTime]=exchangeInstant(addDays(to,1),0).split('T');
-      const end=to===today?'':`${endDate.replaceAll('-','')}-${endTime.slice(0,8)}`;
-      const work=(async()=>{
-        let result;
-        try{result=await request({...contract,end,duration:`${days} D`});}
-        catch{result={status:'unavailable'};}
-        const at=now(),rowsByDay=new Map();
-        if(result?.status==='ok'&&Array.isArray(result.bars)&&result.bars.length<=50_000){
-          for(const row of result.bars){
-            if(!Array.isArray(row)||row.length!==6)continue;
-            const [stamp,open,close,low,high,volume]=row;
-            if(!Number.isSafeInteger(stamp)||stamp%60||stamp<=0||stamp*1000>at||
-              ![open,close,low,high,volume].every(value=>Number.isFinite(value)&&value>0)||
-              low>Math.min(open,close)||high<Math.max(open,close))continue;
-            const day=marketDay(stamp*1000);
-            if(day<from||day>to)continue;
-            if(!rowsByDay.has(day))rowsByDay.set(day,new Map());
-            rowsByDay.get(day).set(stamp,row);
-          }
-        }
-        if(rowsByDay.size){
-          db.exec('BEGIN IMMEDIATE');
-          try{
-            for(const [day,values] of rowsByDay)put.run(key,day,at,JSON.stringify([...values.values()].sort((a,b)=>a[0]-b[0])));
-            trim.run();
-            db.exec('COMMIT');
-          }catch(error){db.exec('ROLLBACK');throw error;}
-        }
-        const reason=rowsByDay.size?null:Object.hasOwn(messages,result?.status)?result.status:'empty';
-        if(recent.size>=256)recent.delete(recent.keys().next().value);
-        recent.set(scope,{reason,retryAt:at+(reason?30_000:to===today?60_000:3_600_000)});
-        return reason;
-      })().finally(()=>{pending=null;});
-      pending={scope,work};
-    }
+    if(!pending)start(window,today,false);
     const reason=await pending.work;
-    return chart(reason?'stale':'ok',reason);
+    return closed?unavailable('disabled'):chart(reason?'stale':'ok',reason);
+  }
+
+  function start({from,to,days,contract,key,scope},today,background){
+    const [endDate,endTime]=exchangeInstant(addDays(to,1),0).split('T');
+    const end=to===today?'':`${endDate.replaceAll('-','')}-${endTime.slice(0,8)}`;
+    const work=(async()=>{
+      let result;
+      try{result=await request({...contract,end,duration:`${days} D`});}
+      catch{result={status:'unavailable'};}
+      if(closed)return 'disabled';
+      const at=now(),rowsByDay=new Map();
+      if(result?.status==='ok'&&Array.isArray(result.bars)&&result.bars.length<=50_000){
+        for(const row of result.bars){
+          if(!Array.isArray(row)||row.length!==6)continue;
+          const [stamp,open,close,low,high,volume]=row;
+          if(!Number.isSafeInteger(stamp)||stamp%60||stamp<=0||stamp*1000>at||
+            ![open,close,low,high,volume].every(value=>Number.isFinite(value)&&value>0)||
+            low>Math.min(open,close)||high<Math.max(open,close))continue;
+          const day=marketDay(stamp*1000);
+          if(day<from||day>to)continue;
+          if(!rowsByDay.has(day))rowsByDay.set(day,new Map());
+          rowsByDay.get(day).set(stamp,row);
+        }
+      }
+      if(rowsByDay.size){
+        db.exec('BEGIN IMMEDIATE');
+        try{
+          for(const [day,values] of rowsByDay)put.run(key,day,at,JSON.stringify([...values.values()].sort((a,b)=>a[0]-b[0])));
+          trim.run();
+          db.exec('COMMIT');
+        }catch(error){db.exec('ROLLBACK');throw error;}
+      }
+      const reason=rowsByDay.size?null:Object.hasOwn(messages,result?.status)?result.status:'empty';
+      if(recent.size>=256)recent.delete(recent.keys().next().value);
+      recent.set(scope,{reason,at,retryAt:at+(reason?30_000:to===today?60_000:3_600_000)});
+      return reason;
+    })().finally(()=>{pending=null;});
+    pending={scope,work,background};
+    return work;
+  }
+
+  function tick(){
+    if(!enabled||closed||pending||!readTrades)return;
+    const clock=now(),today=marketDay(clock);
+    const candidates=['ibkr','workspace'].flatMap(journal=>readTrades(journal))
+      .filter(trade=>trade.expiration>=today)
+      .sort((a,b)=>a.expiration.localeCompare(b.expiration)||(b.exitAt||b.entryAt).localeCompare(a.exitAt||a.entryAt));
+    for(const trade of candidates){
+      const window=tradeWindow(trade,today);
+      if(!window)continue;
+      const last=recent.get(window.scope);
+      if(last&&clock<Math.max(last.retryAt,last.at+5*60_000))continue;
+      const lastNeeded=window.to<today?Date.parse(exchangeInstant(addDays(window.to,1),0)):
+        Math.min(clock-5*60_000,Date.parse(exchangeInstant(window.to,16,20)));
+      const records=select.all(window.key,window.from,window.to);
+      if(records.some(row=>row.day===window.to&&row.fetched_at>=lastNeeded))continue;
+      return start(window,today,true);
+    }
   }
 
   function middleware(req,res,next){
@@ -140,9 +175,13 @@ export function createOptionHistory({db,readTrade,now=Date.now,load,
     if(req.method!=='GET'){res.setHeader('Allow','GET');return send(405,{message:'Use GET.'});}
     const id=url.searchParams.get('trade'),journal=url.searchParams.get('journal'),frame=url.searchParams.get('interval');
     if(!id||id.length>80||!['workspace','ibkr'].includes(journal)||!Object.hasOwn(frames,frame))return send(400,{message:'Choose a saved trade and chart interval.'});
-    const trade=readTrade(id,journal);
+    const trade=readTrades(journal).find(trade=>trade.id===id);
     if(!trade)return send(404,{message:'This trade is no longer in the journal.'});
     return read(trade,frame).then(result=>send(200,result),()=>send(503,unavailable('unavailable')));
   }
-  return {read,middleware};
+  const timer=enabled&&background&&readTrades?setInterval(()=>{
+    try{tick()?.catch(()=>{});}catch{}
+  },30_000):null;
+  timer?.unref();
+  return {read,middleware,tick,close(){closed=true;clearInterval(timer);}};
 }

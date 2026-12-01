@@ -26,12 +26,12 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
   const row=()=>db.prepare('SELECT * FROM ibkr_journal WHERE id=1').get();
   function status(r=row()){const result=JSON.parse(r.result),retryAt=nextRetry(r,result);return {configured:!!r.credential,config:r.config?JSON.parse(r.config):null,syncing:!!pending,revision:r.revision,nextAt:retryAt?new Date(retryAt).toISOString():null,...result};}
   function read(){const r=row(),state=status(r);return {...state,...matchFills(JSON.parse(r.fills),JSON.parse(r.notes),state.lifecycleReview)};}
-  function optionTrade(id){
+  function optionTrades(){
     const r=row(),fills=JSON.parse(r.fills);
-    const trade=matchFills(fills,{},JSON.parse(r.result).lifecycleReview).trades.find(item=>item.id===id);
-    if(!trade)return null;
-    const fill=fills.find(item=>item.account===trade.account&&item.executionId===trade.entryExecutionId);
-    return {...trade,conId:fill?.contractId};
+    const contracts=new Map(fills.map(fill=>[JSON.stringify([fill.account,fill.executionId]),fill.contractId]));
+    return matchFills(fills,{},JSON.parse(r.result).lifecycleReview).journal.trades.map(trade=>({
+      ...trade,conId:contracts.get(JSON.stringify([trade.account,trade.entryExecutionId])),
+    }));
   }
   async function request(action,token,query){
     const url=new URL(action,FLEX_BASE);url.search=new URLSearchParams({t:token,q:query,v:'3'}).toString();
@@ -175,5 +175,5 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
   function tick(){if(!closed&&!pending&&row().credential&&row().next_at<=now())try{start();}catch{}}
   const timer=background?setInterval(tick,30000):null;
   timer?.unref();
-  return {status,read,optionTrade,start,disconnect,saveNote,middleware,tick,settled:()=>pending,close(){closed=true;clearInterval(timer);}};
+  return {status,read,optionTrades,start,disconnect,saveNote,middleware,tick,settled:()=>pending,close(){closed=true;clearInterval(timer);}};
 }

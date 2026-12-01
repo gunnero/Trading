@@ -39,7 +39,11 @@ export function marketFeeds() {
     server.middlewares.use(journalDraftsMiddleware(dirname(store.filename)));
     server.httpServer?.once('close',ibkrMarket.close);
     server.middlewares.use(ibkrMarket.middleware);
-    server.middlewares.use(createOptionHistory({db:account.db,readTrade:(id,journal)=>journal==='ibkr'?ibkr.optionTrade(id):store.read().data.journal?.trades.find(trade=>trade.id===id)}).middleware);
+    const options=createOptionHistory({
+      db:account.db,
+      readTrades:journal=>journal==='ibkr'?ibkr.optionTrades():(store.read().data.journal?.trades||[]),
+    });
+    server.middlewares.use(options.middleware);
     server.middlewares.use(marketDataMiddleware(market,{readPrimaryChart:ibkrMarket.primaryChart}));
     server.middlewares.use(companyMiddleware(defaultCompanyService()));
     server.middlewares.use(earningsMiddleware(earnings));
