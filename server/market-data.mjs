@@ -64,10 +64,14 @@ export function parseYahoo(payload,asset,now=Date.now(),{extended=false}={}){
   }
   return regular;
 }
-export function parseCandles(payload,asset,frame,now=Date.now(),{full=false}={}){
+export function parseCandles(payload,asset,frame,now=Date.now(),{full=false,extended=false}={}){
   const r=resultOf(payload,asset),q=r.indicators?.quote?.[0],intraday=!['D','W','M'].includes(frame);
   const seconds={ '2m':120,'5m':300,'15m':900,'30m':1800,'1h':3600,'4h':3600 }[frame];
-  const periods=(Array.isArray(r.meta.tradingPeriods)?r.meta.tradingPeriods:r.meta.tradingPeriods?.regular||[]).flat(Infinity).filter(p=>validNumber(p?.start)&&validNumber(p?.end));
+  const source=r.meta.tradingPeriods;
+  const periods=(Array.isArray(source)?source:source?.regular||[]).flat(Infinity)
+    .filter(p=>validNumber(p?.start)&&validNumber(p?.end));
+  const extendedPeriods=extended?['pre','post'].flatMap(type=>[source?.[type]||[],r.meta.currentTradingPeriod?.[type]||[]].flat(Infinity)
+    .filter(p=>validNumber(p?.start)&&validNumber(p?.end)&&p.end>p.start).map(p=>({...p,type}))) : [];
   const seen=new Set();
   let rows=(r.timestamp||[]).flatMap((t,i)=>{
     const o=q?.open?.[i],c=q?.close?.[i],l=q?.low?.[i],h=q?.high?.[i],v=q?.volume?.[i];
@@ -75,7 +79,7 @@ export function parseCandles(payload,asset,frame,now=Date.now(),{full=false}={})
     seen.add(t);
     const day=marketDay(t*1000);
     // Use the source's actual sessions (including early closes). Do not turn the closing quote marker into another candle.
-    const period=intraday?periods.find(p=>t>=p.start&&t<p.end):null;
+    const period=intraday?(periods.find(p=>t>=p.start&&t<p.end)||extendedPeriods.find(p=>t>=p.start&&t<p.end)):null;
     if(intraday&&!period)return [];
     const sourceEnd=r.meta.currentTradingPeriod?.regular?.end;
     const suppliedEnd=validNumber(sourceEnd)&&marketDay((sourceEnd-1)*1000)===day?sourceEnd:null;
@@ -84,7 +88,7 @@ export function parseCandles(payload,asset,frame,now=Date.now(),{full=false}={})
     const indexEnd=asset.symbol==='DX-Y.NYB'?Date.parse(exchangeInstant(addDays(day,1),0))/1000:asset.symbol==='^VIX1D'?Date.parse(tradingDay(day).close||`${day}T21:00:00Z`)/1000+900:null;
     const dailyEnd=indexEnd?Math.max(indexEnd,suppliedEnd||0):suppliedEnd??(asset.kind==='future'?Date.parse(exchangeInstant(addDays(day,1),0))/1000:Date.parse(tradingDay(day).close||`${day}T21:00:00Z`)/1000);
     const end=intraday?Math.min(t+seconds,period.end):dailyEnd;
-    return [{timestamp:t,date:day,sessionDate:period?marketDay((period.end-1)*1000):day,ohlc:[o,c,l,h],volume:validNumber(v)&&v>=0?v:null,start:period?.start,end,sessionEnd:period?.end,complete:now/1000>=end,partial:now/1000<end||(intraday&&end-t<seconds)}];
+    return [{timestamp:t,date:day,sessionDate:period?marketDay((period.end-1)*1000):day,ohlc:[o,c,l,h],volume:validNumber(v)&&v>=0?v:null,start:period?.start,end,sessionEnd:period?.end,complete:now/1000>=end,partial:now/1000<end||(intraday&&end-t<seconds),...(extended&&{sessionType:period?.type||'regular'})}];
   }).sort((a,b)=>a.timestamp-b.timestamp);
   if(frame==='4h'||frame==='W'||frame==='M'){
     const groups=new Map();
@@ -374,23 +378,26 @@ export function createMarketService({fetcher=fetch,now=()=>Date.now(),cachePath=
       return covered?markAge(result):result;
     }catch{return {...unavailable('Setup candles unavailable. Retrying automatically.'),symbol,timeframe:frame,from};}
   }
-  async function tradeHistory(symbol,frame,from,to){
+  async function tradeHistory(symbol,frame,from,to,extended=false){
     if(!validTradeHistory(symbol,frame,from,to)||from>marketDay(now())||to>marketDay(now()))return unavailable('Choose a supported U.S. listing and a past/current date range of at most 31 days.');
     const asset=resolveSymbol(symbol),period1=Date.parse(exchangeInstant(from,0))/1000,period2=Date.parse(exchangeInstant(addDays(to,1),0))/1000;
-    const raw=await get(`trade-history:${asset.symbol}:${frame}:${from}:${to}`,to<marketDay(now())?3600000:60000,async()=>{
-      const payload=JSON.parse(await request(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(asset.symbol)}?interval=${frame}&period1=${period1}&period2=${period2}&includePrePost=false`));
+    const raw=await get(`trade-history:${asset.symbol}:${frame}:${from}:${to}${extended?':extended':''}`,to<marketDay(now())?3600000:60000,async()=>{
+      const payload=JSON.parse(await request(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(asset.symbol)}?interval=${frame}&period1=${period1}&period2=${period2}&includePrePost=${extended}`));
       const result=resultOf(payload,asset);
       if(result.meta.currency!=='USD')throw Error('A USD listing is required.');
       // Validate before caching so malformed or unrelated responses cannot replace usable history.
-      parseCandles(payload,asset,frame,now(),{full:true});
+      parseCandles(payload,asset,frame,now(),{full:true,extended});
       return {payload};
     });
     if(!raw.payload)return {...raw,message:'Historical candles are unavailable from Yahoo for these dates. Intraday history may no longer be retained.',symbol,timeframe:frame,from,to};
     try{
       const meta=resultOf(raw.payload,asset).meta;
       if(!validNumber(meta.regularMarketTime))throw Error();
-      const cutoff=Math.min(now(),Date.parse(raw.fetchedAt),meta.regularMarketTime*1000);
-      const candles=parseCandles(raw.payload,asset,frame,cutoff,{full:true}).filter(c=>c.sessionDate>=from&&c.sessionDate<=to&&c.timestamp*1000<=cutoff);
+      const fetchedAt=Math.min(now(),Date.parse(raw.fetchedAt));
+      const latestExtended=extended?parseCandles(raw.payload,asset,frame,fetchedAt,{full:true,extended})
+        .findLast(c=>c.sessionType!=='regular'&&c.timestamp*1000<=fetchedAt)?.timestamp:undefined;
+      const cutoff=Math.min(fetchedAt,Math.max(meta.regularMarketTime,latestExtended??0)*1000);
+      const candles=parseCandles(raw.payload,asset,frame,cutoff,{full:true,extended}).filter(c=>c.sessionDate>=from&&c.sessionDate<=to&&c.timestamp*1000<=cutoff);
       if(!candles.length)throw Error();
       const dailyRaw=await get(`history:${asset.symbol}:1d:5y`,3600000,async()=>({payload:JSON.parse(await request(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(asset.symbol)}?interval=1d&range=5y&includePrePost=false`))}));
       let dailyRows=[],dailyStatus=dailyRaw.status;
@@ -452,8 +459,10 @@ export function marketDataMiddleware(service=defaultMarketService(),{readPrimary
     }
     if(url.pathname==='/api/market/trade-history'){
       const symbol=url.searchParams.get('symbol'),frame=url.searchParams.get('interval'),from=url.searchParams.get('from'),to=url.searchParams.get('to');
+      const session=url.searchParams.get('session');
+      if(session!==null&&session!=='extended')return send(400,{message:'Choose regular or extended trade history.'});
       if(!validTradeHistory(symbol,frame,from,to))return send(400,{message:'Choose a U.S. stock/fund, 2m/5m/15m candles and a date range of at most 31 days.'});
-      return send(200,await service.tradeHistory(symbol,frame,from,to));
+      return send(200,await service.tradeHistory(symbol,frame,from,to,session==='extended'));
     }
     if(url.pathname==='/api/market/level-history'){
       const symbol=url.searchParams.get('symbol'),frame=url.searchParams.get('interval'),from=url.searchParams.get('from');

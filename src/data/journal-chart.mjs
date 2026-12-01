@@ -1,6 +1,7 @@
 import {marketDay,validDay} from './calendar.mjs';
 import {chartableEntry,isEquityKey} from './instruments.mjs';
 import {LEVEL_LISTINGS} from './level-listings.mjs';
+import {tradingDay} from './market-session.mjs';
 
 export const TRADE_CHART_FRAMES=['2m','5m','15m'];
 export function tradeListings(symbol,watchlist){
@@ -8,6 +9,12 @@ export function tradeListings(symbol,watchlist){
   return matches.length?matches:LEVEL_LISTINGS[symbol]?[LEVEL_LISTINGS[symbol]]:[];
 }
 export function tradeDates(trade){return {from:marketDay(trade.entryAt),to:marketDay(trade.exitAt||trade.entryAt)};}
+export function tradeUsesExtendedHours(trade){
+  return [trade?.entryAt,trade?.exitAt].filter(Boolean).some(value=>{
+    const time=Date.parse(value),day=tradingDay(marketDay(time));
+    return day.kind==='session'&&(time>=Date.parse(day.pre)&&time<Date.parse(day.open)||time>Date.parse(day.close)&&time<=Date.parse(day.post));
+  });
+}
 export function validTradeHistory(symbol,frame,from,to){
   return isEquityKey(symbol)&&TRADE_CHART_FRAMES.includes(frame)&&validDay(from)&&validDay(to)&&from<=to&&(Date.parse(to)-Date.parse(from))/86400000<=30;
 }

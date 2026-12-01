@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createMarketService,parseCandles,resolveSymbol,marketDataMiddleware} from '../server/market-data.mjs';
-import {tradeDates,tradeListings,validTradeHistory,executionMarkers,tradeViewport} from '../src/data/journal-chart.mjs';
+import {tradeDates,tradeListings,tradeUsesExtendedHours,validTradeHistory,executionMarkers,tradeViewport} from '../src/data/journal-chart.mjs';
 import {fixture} from './fixtures/journal.mjs';
 import {yahooPayload} from './fixtures/market.mjs';
 const start=Date.parse('2026-10-26T13:30:00Z')/1000,now=Date.parse('2026-10-27T17:00:00Z');
@@ -30,6 +30,25 @@ test('Historical service requests the actual session, preserves full bars and re
   await service.tradeHistory('NASDAQ:AMD','2m','2026-10-26','2026-10-26');assert.equal(urls.length,2);
   assert.equal(urls[0].searchParams.get('range'),null);assert.equal(urls[0].searchParams.get('includePrePost'),'false');assert.equal(+urls[0].searchParams.get('period1'),Date.parse('2026-10-26T04:00Z')/1000);assert.equal(+urls[0].searchParams.get('period2'),Date.parse('2026-10-27T04:00Z')/1000);
   assert.equal((await service.tradeHistory('NASDAQ:AMD','2m','2026-10-28','2026-10-28')).status,'unavailable');assert.equal(urls.length,2);
+});
+test('Trade replay includes source-backed extended-hours candles when requested',async()=>{
+  const calls=[],trade=fixture({entryAt:'2026-10-26T13:18:40Z',exitAt:'2026-10-26T15:35:30Z'});
+  assert.equal(tradeUsesExtendedHours(trade),true);
+  assert.equal(tradeUsesExtendedHours(fixture()),false);
+  const raw=payload(),row=raw.chart.result[0],quote=row.indicators.quote[0],pre={start:start-19800,end:start};
+  row.meta.tradingPeriods={regular:row.meta.tradingPeriods,pre:[[pre]]};
+  row.timestamp.unshift(start-720,start-600);
+  for(const [field,values] of Object.entries(quote))values.unshift(...(field==='volume'?[100,105]:[520,520]));
+  const service=createMarketService({now:()=>now,fetcher:async url=>{calls.push(new URL(url));return Response.json(raw);}});
+  const regular=await service.tradeHistory('NASDAQ:AMD','2m','2026-10-26','2026-10-26');
+  assert.equal(executionMarkers(trade,regular.candles,regular.observedThrough)[0].available,false);
+  const extended=await service.tradeHistory('NASDAQ:AMD','2m','2026-10-26','2026-10-26',true);
+  assert.equal(calls.at(-1).searchParams.get('includePrePost'),'true');
+  const events=executionMarkers(trade,extended.candles,extended.observedThrough);
+  assert.deepEqual(events.map(marker=>marker.bar?.sessionType),['pre','regular']);
+  assert.equal(events[0].time,Date.parse(trade.entryAt)/1000);
+  const gap=fixture({entryAt:'2026-10-26T13:11:30Z',exitAt:trade.exitAt});
+  assert.equal(executionMarkers(gap,extended.candles,extended.observedThrough)[0].available,false);
 });
 test('Wrong symbol or range, unavailable history and provider backoff never substitute another chart',async()=>{
   let time=now,fail=false,calls=0;

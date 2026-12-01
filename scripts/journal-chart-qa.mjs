@@ -15,7 +15,7 @@ async function setup(page){
  await page.clock.setFixedTime(new Date('2026-10-26T17:30:00Z'));
  page.on('pageerror',e=>errors.push(e.message));await mockMarket(page);await mockBriefing(page);
  await page.route('**/api/market/trade-history?*',async route=>{
-  const params=new URL(route.request().url()).searchParams,symbol=params.get('symbol'),frame=params.get('interval');requests.push(Object.fromEntries(params));
+  const params=new URL(route.request().url()).searchParams,symbol=params.get('symbol'),frame=params.get('interval'),extended=params.get('session')==='extended';requests.push(Object.fromEntries(params));
   if(mode==='unavailable')return route.fulfill({json:{status:'unavailable',message:'No historical candles for this date.'}});
   const start=Date.parse('2026-10-26T13:30:00Z')/1000,asset=resolveSymbol(symbol),payload=yahooPayload(asset.symbol,{start,step:Number.parseInt(frame),price:asset.symbol==='AMD'?520:710});
   if(frame==='2m'&&asset.symbol==='AMD'){
@@ -25,22 +25,29 @@ async function setup(page){
     q.open[i]=close-.04;q.close[i]=close;q.low[i]=i===51?525.8:close-.06;q.high[i]=close+.08;
    }
   }
-  let candles=parseCandles(payload,asset,frame,Date.parse('2026-10-26T21:00Z'),{full:true});
+  if(extended){
+   const row=payload.chart.result[0],step=Number.parseInt(frame)*60,pre={start:start-19800,end:start};
+   row.meta.tradingPeriods={regular:row.meta.tradingPeriods,pre:[[pre]]};
+   const times=Array.from({length:Math.ceil(3600/step)},(_,i)=>start-3600+i*step);
+   row.timestamp.unshift(...times);
+   for(const [field,values] of Object.entries(row.indicators.quote[0]))values.unshift(...times.map(()=>field==='volume'?100:values[0]));
+  }
+  let candles=parseCandles(payload,asset,frame,Date.parse('2026-10-26T21:00Z'),{full:true,extended});
   if(mode==='gap')candles=candles.filter(c=>!(c.timestamp<=Date.parse('2026-10-26T15:19:54Z')/1000&&c.end>Date.parse('2026-10-26T15:19:54Z')/1000));
   return route.fulfill({json:{indicators:chartIndicators({rows:candles,frame,now:Date.parse('2026-10-26T21:00Z'),dailyStatus:'unavailable'}),symbol,timeframe:frame,from:'2026-10-26',to:'2026-10-26',provider:'Yahoo Finance',status:mode==='stale'?'stale':'ok',message:mode==='stale'?'Cached reading · source refresh unavailable.':undefined,candles,observedThrough:Date.parse('2026-10-26T20:00Z')/1000,fetchedAt:'2026-10-26T21:00:00Z'}});
  });
 }
 try{
  const read=async()=>await(await testFetch(runtime.url+'/api/workspace')).json(),initial=await read();
- const saved=await testFetch(runtime.url+'/api/workspace',{method:'PUT',headers:{'Content-Type':'application/json','X-Opening-Bell-Client':'web'},body:JSON.stringify({revision:initial.revision,data:{...initial.data,levelText:'LVLS 2026-10-26\nAMD|4h|S 526-525',levelSourceDates:{AMD:'2026-10-26'},levelHistory:[],journal:{version:1,trades:[...screenshotFixtures(),fixture({id:'open',strike:520,position:'short',entryAt:'2026-10-26T15:19:54.789Z',entryPrice:2.3401,exitAt:null,exitPrice:null,reportedPnl:null})]}}})});expect(saved.ok).toBe(true);const before=await read();
- const page=await browser.newPage({viewport:{width:1488,height:1100}});await setup(page);await page.goto(runtime.url+'/#journal');await expect(page.locator('.journal-trades tbody tr')).toHaveCount(4);expect(requests).toHaveLength(0);
+ const saved=await testFetch(runtime.url+'/api/workspace',{method:'PUT',headers:{'Content-Type':'application/json','X-Opening-Bell-Client':'web'},body:JSON.stringify({revision:initial.revision,data:{...initial.data,levelText:'LVLS 2026-10-26\nAMD|4h|S 526-525',levelSourceDates:{AMD:'2026-10-26'},levelHistory:[],journal:{version:1,trades:[...screenshotFixtures(),fixture({id:'open',strike:520,position:'short',entryAt:'2026-10-26T15:19:54.789Z',entryPrice:2.3401,exitAt:null,exitPrice:null,reportedPnl:null}),fixture({id:'premarket',symbol:'QQQ',strike:720,entryAt:'2026-10-26T13:10:40Z',exitAt:'2026-10-26T14:05:30Z'})]}}})});expect(saved.ok).toBe(true);const before=await read();
+ const page=await browser.newPage({viewport:{width:1488,height:1100}});await page.addInitScript(()=>localStorage.setItem('trading-desk.appearance','dark'));await setup(page);await page.goto(runtime.url+'/#journal');await expect(page.locator('.journal-trades tbody tr')).toHaveCount(5);expect(requests).toHaveLength(0);
  await page.getByRole('button',{name:'AMD 530 Call',exact:true}).click();const dialog=page.getByRole('dialog'),chart=dialog.locator('.journal-trade-canvas');await expect(chart.locator('canvas')).toBeVisible();await expect(dialog.getByRole('button',{name:'2m',exact:true})).toHaveAttribute('aria-pressed','true');
  await expect(chart).toHaveAttribute('aria-label',/entry at 2026-10-26 · 16:19:54 Skopje marked.*exit at 2026-10-26 · 16:22:42 Skopje marked/);await expect(dialog.locator('.review-metrics')).toContainText('$2.42');await expect(dialog.locator('.review-metrics')).toContainText('$2.96');expect(requests[0]).toEqual({symbol:'NASDAQ:AMD',interval:'2m',from:'2026-10-19',to:'2026-10-26'});
  await expect(dialog.getByRole('heading',{name:'Trade review',exact:true})).toBeVisible();
  await expect(dialog.locator('.review-fills tbody tr')).toHaveCount(2);await expect(dialog.locator('.review-inspector [role=status]')).toHaveText('Saved');
  await dialog.getByText('Option fill diagram',{exact:true}).click();
  await expect(dialog.getByRole('region',{name:'Exact option executions'})).toContainText('Your option fills');
- await dialog.getByText('Option fill diagram',{exact:true}).click();
+ await dialog.getByRole('button',{name:'Underlying chart',exact:true}).click();
  await dialog.getByText('Automatic strategy review',{exact:true}).click();
  await expect(dialog.getByRole('region',{name:'Automatic strategy review'})).toContainText('Rules matched before entry');
  await expect(dialog.locator('.journal-auto-checks [data-result=met]')).toHaveCount(6);
@@ -93,6 +100,28 @@ try{
  page.once('dialog',prompt=>prompt.accept());await dialog.getByRole('button',{name:'Close trade dialog'}).click();
  expect((await read()).revision).toBe(before.revision);
  mark('Notes opens the entry evidence directly. Unknown rules share their source explanation, manual grades and draft notes survive view changes, and refresh handles cached and unavailable history without a workspace write');
+ mode='ok';
+ await page.getByRole('button',{name:'QQQ 720 Call',exact:true}).click();
+ const extendedHours=dialog.getByLabel('Extended hours',{exact:true});
+ await expect(extendedHours).toBeChecked();
+ await expect(chart).toHaveAttribute('aria-label',/entry at .*14:10:40 Skopje marked.*exit at .*15:05:30 Skopje marked.*Underlying share volume/);
+ await dialog.getByRole('button',{name:'First candle'}).click();
+ await dialog.getByRole('button',{name:'Focus exit',exact:true}).click();
+ await expect(chart).toHaveAttribute('aria-label',/exit at .*15:05:30 Skopje marked/);
+ await dialog.getByText('Chart controls & indicators',{exact:true}).click();
+ await dialog.getByLabel('Execution markers',{exact:true}).uncheck();
+ await expect(chart).toHaveAttribute('aria-label',/Execution markers hidden/);
+ await dialog.getByRole('button',{name:'Focus entry',exact:true}).click();
+ await expect(dialog.getByLabel('Execution markers',{exact:true})).toBeChecked();
+ await dialog.getByLabel('Share volume',{exact:true}).uncheck();
+ await expect(chart).not.toHaveAttribute('aria-label',/Underlying share volume/);
+ await dialog.getByLabel('Share volume',{exact:true}).check();
+ await dialog.getByRole('button',{name:'Fit trade',exact:true}).click();
+ await page.screenshot({path:dir+'/extended-hours-replay.png'});
+ await extendedHours.uncheck();
+ await expect(chart).toHaveAttribute('aria-label',/entry .*has no covering candle.*exit .*marked/);
+ await page.keyboard.press('Escape');
+ mark('Pre-market fills default to extended history. Jumping to an execution seeks the replay, markers and volume have controls, and regular-session view preserves missing evidence.');
  mode='ok';for(const width of [320,390,820]){
   const mobile=await browser.newPage({viewport:{width,height:900},hasTouch:true,isMobile:true});await setup(mobile);await mobile.goto(runtime.url+'/#journal');await mobile.getByRole('button',{name:'QQQ 714 Call',exact:true}).tap();const md=mobile.getByRole('dialog'),canvas=md.locator('.journal-trade-canvas');await expect(canvas.locator('canvas')).toBeVisible();expect(await md.evaluate(n=>n.scrollWidth-n.clientWidth)).toBeLessThanOrEqual(1);await expect(canvas).toHaveCSS('touch-action','pan-y');await md.getByText('Chart controls & indicators',{exact:true}).tap();await md.getByRole('button',{name:'Interact',exact:true}).tap();await expect(canvas).toHaveCSS('touch-action','none');await md.getByRole('button',{name:'Done interacting',exact:true}).tap();await expect(canvas).toHaveCSS('touch-action','pan-y');await md.locator('.journal-trade-canvas-wrap').screenshot({path:`${dir}/markers-${width}.png`});await md.getByText('Automatic strategy review',{exact:true}).tap();await expect(md.locator('.journal-auto-checks')).toBeVisible();await md.locator('.journal-auto-review').screenshot({path:`${dir}/review-${width}.png`});await md.getByText('Automatic strategy review',{exact:true}).tap();await md.getByText('Chart controls & indicators',{exact:true}).tap();await md.evaluate(n=>n.scrollTop=0);await md.screenshot({path:`${dir}/trade-${width}.png`});await md.evaluate(n=>n.scrollTop=n.scrollHeight);await expect(md.getByRole('button',{name:'Close trade dialog'})).toBeInViewport();await mobile.close();
  }
