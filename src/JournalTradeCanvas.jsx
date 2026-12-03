@@ -7,7 +7,7 @@ import {GridComponent,TooltipComponent,DataZoomComponent,MarkLineComponent,MarkA
 import {CanvasRenderer} from 'echarts/renderers';
 import {ArrowUp,ArrowDown,Plus,Minus,ArrowsOutSimple,Hand,SkipBack,SkipForward,CaretLeft,CaretRight,Play,Pause} from '@phosphor-icons/react';
 import {money,optionPremium} from './data/journal.mjs';
-import {fillSide,replayFillPoint,tradeAxisRange,tradeViewport} from './data/journal-chart.mjs';
+import {fillSide,replayFillPoint,tradeAxisRange,tradeReplayRanges} from './data/journal-chart.mjs';
 import {ribbonSegments} from './data/indicators.mjs';
 echarts.use([BarChart,CandlestickChart,LineChart,CustomChart,GridComponent,TooltipComponent,DataZoomComponent,MarkLineComponent,MarkAreaComponent,CanvasRenderer]);
 const overlaySeries = palette => [['ema9','9 EMA',palette.chartEma],['ema21','21 EMA','#a09ba9'],['vwap','Session VWAP',palette.chartVwap],['pdh','Previous high','#4caf50'],['pdl','Previous low','#ef3e52'],['pdc','Previous close','#9e7c08'],['sma20','20 SMA · 1D','#0b829d'],['sma50','50 SMA · 1D','#9e7c08'],['sma100','100 SMA · 1D','#16834d'],['sma200','200 SMA · 1D','#ef3e52']];
@@ -22,9 +22,9 @@ export default function JournalTradeCanvas({trade,candles:history,markers:execut
   const [showEvents,setShowEvents]=useState(true),[showVolume,setShowVolume]=useState(true);
   const volumeLabel=option?'Contract volume':'Share volume';
   const axis=useMemo(()=>tradeAxisRange(trade,history,timeframe),[trade,history,timeframe]);
-  const home=useMemo(()=>tradeViewport(trade,history,timeframe),[trade,history,timeframe]);
+  const {viewport:home,playback}=useMemo(()=>tradeReplayRanges(trade,history,timeframe),[trade,history,timeframe]);
   const focusPadding=Number.parseInt(timeframe)*60_000*5;
-  const steps=useMemo(()=>history.filter(c=>c.end*1000>home[0]&&c.timestamp*1000<home[1]&&!c.partial&&c.end<=observedThrough),[history,home,observedThrough]);
+  const steps=useMemo(()=>history.filter(c=>c.end*1000>playback[0]&&c.timestamp*1000<playback[1]&&!c.partial&&c.end<=observedThrough),[history,playback,observedThrough]);
   const [cursor,setCursor]=useState(null),[playing,setPlaying]=useState(false);
   const last=steps.length-1,index=cursor===null?last:Math.min(cursor,last);
   const cutoff=cursor===null?null:steps[index]?.end;
@@ -161,7 +161,7 @@ export default function JournalTradeCanvas({trade,candles:history,markers:execut
     return()=>{chart.off('datazoom');chart.off('click');};
   },[candles,markers,axis,home,trade,interact,showIndicators,showLevels,showEvents,showVolume,levels,clockTime,journalStamp,displayDay,zoneLabel,palette,overlays,option,volumeLabel]);
   const zoom=factor=>{const chart=engine.current;if(!chart)return;const state=chart.getOption().dataZoom[0],middle=(state.start+state.end)/2,half=Math.max(.25,Math.min(50,(state.end-state.start)*factor/2));chart.dispatchAction({type:'dataZoom',start:Math.max(0,middle-half),end:Math.min(100,middle+half)});};
-  const lastInView=candles.findLast(c=>c.timestamp*1000<home[1]&&c.end*1000>home[0]);
+  const lastInView=candles.findLast(c=>c.timestamp*1000<playback[1]&&c.end*1000>playback[0]);
   const missing=executions.filter(marker=>!marker.available);
   const firstBar=history[0].timestamp,lastBar=history.at(-1).end;
   const beforeHistory=missing.length>0&&missing.every(m=>m.time<firstBar);

@@ -105,11 +105,12 @@ export function convertMoney(amount,fromRate,toRate='1'){
  const n=a*from*100n,d=to*100000000n,negative=n<0n,abs=negative?-n:n,cents=(abs+d/2n)/d;
  return decimal(`${negative&&cents?'-':''}${cents/100n}.${String(cents%100n).padStart(2,'0')}`);
 }
-export function ibkrBankBreakdown(rows,fx=null){
+export function ibkrBankBreakdown(rows,fx=null,recordFlow){
  const rates=fx?.rates&&['USD','EUR'].every(c=>typeof fx.rates[c]==='string'&&/^\d+(\.\d{1,8})?$/.test(fx.rates[c])&&Number(fx.rates[c])>0)?fx.rates:null;
  const included=rows.filter(r=>!r.settlementOnly&&r.review?.platform==='IBKR'&&r.review.activity!=='exclude');
  const wires=included.filter(r=>r.kind==='account'&&['USD','EUR'].includes(r.currency)&&['deposit','withdrawal'].includes(r.review.activity));
  const fees=included.filter(r=>r.kind==='account'&&r.currency==='MKD'&&r.review.activity==='cost'&&r.description==='Провизија за девизен налог за плаќање');
+ for(const row of included)if(row.currency==='MKD')recordFlow?.(row,row.amount,'MKD');
  const groups=Object.fromEntries(['USD','EUR'].map(c=>[c,{fee:'0',mkdNet:null,missingConversions:0,estimatedConversions:0,count:0}]));
  let unmatchedFees='0';
  for(const fee of fees){
@@ -119,11 +120,15 @@ export function ibkrBankBreakdown(rows,fx=null){
  }
  for(const currency of ['USD','EUR']){
   const group=groups[currency],items=wires.filter(w=>w.currency===currency);group.count=items.length;
-  const known=items.filter(w=>w.settlementAmount&&w.settlementAmount!=='0'&&w.settlementAmount.startsWith('-')===w.amount.startsWith('-'));
-  group.missingConversions=items.length-known.length;
+  const known=new Set(items.filter(w=>w.settlementAmount&&w.settlementAmount!=='0'&&w.settlementAmount.startsWith('-')===w.amount.startsWith('-')));
+  for(const wire of items){
+   if(known.has(wire))recordFlow?.(wire,wire.settlementAmount,'MKD');
+   else recordFlow?.(wire,wire.amount,currency);
+  }
+  group.missingConversions=items.length-known.size;
   if(!group.missingConversions||rates){
    group.estimatedConversions=group.missingConversions;
-   group.mkdNet=subtractMoney(items.reduce((sum,w)=>addMoney(sum,known.includes(w)?w.settlementAmount:convertMoney(w.amount,rates[currency])),'0'),group.fee);
+   group.mkdNet=subtractMoney(items.reduce((sum,w)=>addMoney(sum,known.has(w)?w.settlementAmount:convertMoney(w.amount,rates[currency])),'0'),group.fee);
   }
  }
  const nativeNet=included.filter(r=>r.currency==='MKD'&&!fees.includes(r)).reduce((sum,r)=>addMoney(sum,r.amount),'0');
@@ -180,9 +185,10 @@ export function groupInstallments(rows){
  const seen=new Set();return rows.flatMap(row=>{const group=byId.get(row.id);if(!group)return [row];if(seen.has(group.id))return [];seen.add(group.id);return [group];});
 }
 
-export function bankMkdCoverage(rows){
+export function bankMkdCoverage(rows,recordFlow){
  const included=rows.filter(row=>row.kind==='card'&&row.review?.platform==='Vanquish'&&['cost','refund'].includes(row.review.activity));
  const known=included.filter(row=>row.settlementAmount!=null);
+ for(const row of known)recordFlow?.(row,row.settlementAmount,'MKD');
  const amount=known.reduce((sum,row)=>subtractMoney(sum,row.settlementAmount),'0');
  let remaining='0',remainingCount=0,uncertain=known.length!==included.length;
  const plans=new Map();
@@ -198,23 +204,25 @@ export function bankMkdCoverage(rows){
   if(new Set(items.map(item=>item.number)).size!==items.length){uncertain=true;continue;}
   if(items.length===count)continue;
   if(items.some(item=>item.row.settlementAmount==null||!item.row.settlementAmount.startsWith('-')||item.row.possibleDuplicate||item.row.possibleChange)){uncertain=true;continue;}
-  const latest=items.reduce((a,b)=>a.number>b.number?a:b).row.settlementAmount;
+  const latest=items.reduce((a,b)=>a.number>b.number?a:b).row;
   const missing=count-items.length;remainingCount+=missing;
-  for(let i=0;i<missing;i++)remaining=subtractMoney(remaining,latest);
+  recordFlow?.(latest,latest.settlementAmount,'MKD',missing);
+  for(let i=0;i<missing;i++)remaining=subtractMoney(remaining,latest.settlementAmount);
  }
  return {amount,known:known.length,total:included.length,fullAmount:uncertain?null:addMoney(amount,remaining),remaining:uncertain?null:remaining,remainingCount:uncertain?null:remainingCount,calculated:!uncertain&&remainingCount>0};
 }
 
 // User-requested cumulative recovery model, not a statutory tax calculation.
 // Card cost equivalents include projected remaining installments; mirrored account costs are omitted.
-export function recoveryReserve(rows){
+export function recoveryReserve(rows,recordFlow){
  const selected=rows.filter(row=>row.review?.platform==='Vanquish'&&row.review.activity!=='exclude');
- const coverage=bankMkdCoverage(selected);
+ const coverage=bankMkdCoverage(selected,recordFlow);
  let paid=coverage.fullAmount??'0',received='0',missing=coverage.fullAmount===null;
  for(const row of selected){
   if(!['deposit','withdrawal','refund'].includes(row.review.activity)||row.kind==='card'&&row.review.activity==='refund')continue;
   const amount=row.currency==='MKD'?row.amount:row.settlementAmount;
   if(amount==null){missing=true;continue;}
+  recordFlow?.(row,row.review.activity==='deposit'?subtractMoney('0',magnitude(amount)):magnitude(amount),'MKD');
   if(row.review.activity==='deposit')paid=addMoney(paid,magnitude(amount));
   else received=addMoney(received,magnitude(amount));
  }
@@ -226,28 +234,39 @@ export function recoveryReserve(rows){
  return {paid,received,remaining:fromUnits(delta<0n?-delta:0n),profit:fromUnits(profit),tax,calculated:coverage.calculated};
 }
 
-// Shared by the full ledger and privacy-limited sidebar endpoint. MKD is the
-// common basis: actual settlements, projected Vanquish installments, then FX.
+// Each platform emits the same signed cash flows it includes in its totals.
+// Convert each booking to USD before summing so later FX moves cannot reprice it.
 export function globalTradingSummary(rows,fx=null){
  const included=rows.filter(r=>!r.settlementOnly&&r.review&&r.review.activity!=='exclude');
- const ibkr=ibkrBankBreakdown(rows,fx);
+ let usd='0';
+ function recordFlow(row,amount,currency,count=1){
+  if(usd===null)return;
+  const rates=fx?.byDate?.[row.bookingDate||row.date];
+  const from=currency==='MKD'?'1':rates?.[currency];
+  if(currency!=='USD'&&(!from||!rates?.USD)){usd=null;return;}
+  const dollars=currency==='USD'?convertMoney(amount,'1'):convertMoney(amount,from,rates.USD);
+  for(let i=0;i<count;i++)usd=addMoney(usd,dollars);
+ }
+ const ibkr=ibkrBankBreakdown(rows,fx,recordFlow);
  const vanquishRows=rows.filter(r=>r.review?.platform==='Vanquish'||descriptionPlatform(r)==='Vanquish');
- const reserve=recoveryReserve(vanquishRows);
+ const reserve=recoveryReserve(vanquishRows,recordFlow);
  const vanquish=reserve.paid!==null&&reserve.received!==null?subtractMoney(reserve.received,reserve.paid):null;
  let trading212='0',estimated=ibkr.estimated||reserve.calculated;
  // Trading212's displayed MKD balance comes from card settlements. Account
  // representations may have manual reviews but must not be added again.
  for(const row of included.filter(r=>r.review.platform==='Trading212'&&r.kind==='card')){
   let amount=row.currency==='MKD'?row.amount:row.settlementAmount;
+  recordFlow(row,amount??row.amount,amount==null?row.currency:'MKD');
+  if(trading212===null)continue;
   if(amount==null){
    if(fx?.rates?.[row.currency]){amount=convertMoney(row.amount,fx.rates[row.currency]);estimated=true;}
-   else {trading212=null;break;}
+   else {trading212=null;continue;}
   }
   trading212=addMoney(trading212,amount);
  }
  const components={IBKR:ibkr.mkdNet,Trading212:trading212,Vanquish:vanquish};
  const mkd=Object.values(components).every(v=>v!==null)?Object.values(components).reduce(addMoney,'0'):null;
- const usd=mkd!==null&&fx?.rates?.USD?convertMoney(mkd,'1',fx.rates.USD):null;
+ if(vanquish===null)usd=null;
  const eur=mkd!==null&&fx?.rates?.EUR?convertMoney(mkd,'1',fx.rates.EUR):null;
  return {currency:'USD',net:usd,totals:{MKD:mkd,USD:usd,EUR:eur},estimated:estimated||!!fx?.rates,rateDate:fx?.date||null,cached:!!fx?.cached,entries:included.length,pending:rows.filter(r=>!r.settlementOnly&&!r.review).length,components};
 }

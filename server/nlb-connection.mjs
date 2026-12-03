@@ -22,7 +22,7 @@ export function runNlb(args,{signal}={}){
  }));
 }
 export function createNlbConnection(directory,{run=runNlb,now=()=>new Date(),removeSession,ratesProvider}={}){
- const fx=ratesProvider||createNbrmRates(directory);
+ const fx=ratesProvider||createNbrmRates(directory,{now});
  const store=openTransfersStore(directory),profile='opening-bell-'+createHash('sha256').update(resolve(directory)).digest('hex').slice(0,20);
  const sessionPath=join(process.env.HOME||'~','.nlbcli','profiles',profile,'session.json');
  const erase=removeSession||(()=>rm(sessionPath,{force:true}));
@@ -97,12 +97,16 @@ export function createNlbConnection(directory,{run=runNlb,now=()=>new Date(),rem
   const path=new URL(req.url,'http://localhost').pathname;if(!path.startsWith('/api/transfers'))return next();
   res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');
   try{
-   if(req.method==='GET'&&path==='/api/transfers/summary'){
-    const rates=await fx.read();
-    const {components,...summary}=globalTradingSummary(tradingRows(store.read().data.rows),rates);
+   if(req.method==='GET'&&(path==='/api/transfers/summary'||path==='/api/transfers/fx')){
+    const rows=tradingRows(store.read().data.rows);
+    const dates=rows.filter(row=>row.review&&row.review.activity!=='exclude'&&!row.settlementOnly)
+     .map(row=>row.bookingDate||row.date);
+    const [latest,byDate]=await Promise.all([fx.read(),fx.readHistory(dates)]);
+    const rates={...latest,byDate};
+    if(path==='/api/transfers/fx'){res.end(JSON.stringify(rates));return;}
+    const {components,...summary}=globalTradingSummary(rows,rates);
     res.end(JSON.stringify(summary));return;
    }
-   if(req.method==='GET'&&path==='/api/transfers/fx'){res.end(JSON.stringify(await fx.read()));return;}
    if(req.method==='GET'&&path==='/api/transfers'){res.end(JSON.stringify(store.read()));return;}
    if(req.method!=='POST')throw fail('Use POST for ledger actions.',405);
    if(req.headers['content-type']?.split(';')[0]!=='application/json'||req.headers['x-opening-bell-client']!=='web')throw fail('A JSON app request is required.',415);

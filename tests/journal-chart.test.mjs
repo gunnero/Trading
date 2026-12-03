@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createMarketService,parseCandles,resolveSymbol,marketDataMiddleware} from '../server/market-data.mjs';
-import {tradeAxisRange,tradeDates,tradeListings,tradeUsesExtendedHours,validTradeHistory,executionMarkers,fillSide,replayFillPoint,tradeViewport} from '../src/data/journal-chart.mjs';
+import {tradeAxisRange,tradeDates,tradeListings,tradeUsesExtendedHours,validTradeHistory,executionMarkers,fillSide,replayFillPoint,tradeReplayRanges,tradeViewport} from '../src/data/journal-chart.mjs';
 import {fixture} from './fixtures/journal.mjs';
 import {yahooPayload} from './fixtures/market.mjs';
 const start=Date.parse('2026-10-26T13:30:00Z')/1000,now=Date.parse('2026-10-27T17:00:00Z');
@@ -22,6 +22,21 @@ test('Markers retain exact execution seconds, stay distinct in one candle and ne
   assert.equal(executionMarkers(fixture({exitAt:null,exitPrice:null}),rows,now/1000).length,1);
   const boundary=fixture({exitAt:'2026-10-26T21:00:00+01:00'});assert.equal(executionMarkers(boundary,rows,now/1000)[1].available,true);
   const viewport=tradeViewport(trade,rows,'2m');assert.ok(viewport[0]<Date.parse(trade.entryAt)&&viewport[1]>Date.parse(trade.exitAt));
+});
+test('Replay opens with 42 candle intervals of context, shifting the view at session edges',()=>{
+  const rows=candles(),minute=60000,open=rows[0].timestamp*1000,close=rows.at(-1).end*1000;
+  const at=ms=>new Date(ms).toISOString();
+  const morning=fixture({entryAt:at(open+26*minute+45000),exitAt:at(open+46*minute+31000)});
+  const {viewport,playback}=tradeReplayRanges(morning,rows,'2m');
+  assert.deepEqual(viewport,[open,open+84*minute]);
+  assert.deepEqual(playback,[Date.parse(morning.entryAt)-12*minute,Date.parse(morning.exitAt)+12*minute]);
+  const late=fixture({entryAt:at(close-3*minute),exitAt:null,exitPrice:null});
+  assert.deepEqual(tradeViewport(late,rows,'2m'),[close-84*minute,close]);
+  const shortHistory=rows.slice(0,25);
+  assert.deepEqual(tradeViewport(morning,shortHistory,'2m'),[open,shortHistory.at(-1).end*1000]);
+  const longTrade=fixture({entryAt:at(open+60*minute),exitAt:at(close-60*minute)});
+  const long=tradeReplayRanges(longTrade,rows,'2m');
+  assert.deepEqual(long.viewport,[Date.parse(longTrade.entryAt)-12*minute,Date.parse(longTrade.exitAt)+12*minute]);
 });
 test('Fill arrows anchor to the traded candle, respect buy/sell direction and keep premium and stock scales separate',()=>{
   const bar={timestamp:start,end:start+120,ohlc:[415,417,414,419]};

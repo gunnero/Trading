@@ -25,3 +25,25 @@ test('estimate uses original MKD where available and counts bank fees once in al
  result=ibkrBankBreakdown(tradingRows([{...base,settlementAmount:'-5400'},fee]),fx);assert.equal(result.mkdNet,'-6000');assert.equal(result.estimated,false);
  assert.equal(convertMoney('-1.005','1'),'-1.01');assert.equal(convertMoney('1','1','3'),'0.33');assert.throws(()=>convertMoney('1','0'));
 });
+
+test('history keeps exact dated rates, batches a month and reuses persisted fixings offline',async()=>{
+ const directory=await mkdtemp(join(tmpdir(),'nbrm-history-'));
+ let calls=0,failed=false,clock=new Date('2026-12-01T12:00:00Z');
+ const first='2026-11-09',second='2026-11-10',missing='2026-11-11',future='2026-12-02';
+ const fetchImpl=async url=>{
+  calls++;if(failed)throw Error('offline');
+  assert.equal(url.searchParams.get('StartDate'),'01.11.2026');
+  assert.equal(url.searchParams.get('EndDate'),'30.11.2026');
+  return Response.json([...raw,...raw.map(r=>({...r,datum:second,sreden:r.sreden*2})),{...raw[0],datum:missing}]);
+ };
+ try{
+  const rates=createNbrmRates(directory,{fetchImpl,now:()=>clock});
+  const [both,one]=await Promise.all([rates.readHistory([first,second,missing,first,future]),rates.readHistory([second])]);
+  assert.deepEqual(Object.keys(both),[first,second]);assert.equal(both[first].USD,'55.00000000');assert.equal(one[second].USD,'110.00000000');
+  assert.deepEqual(await rates.readHistory([missing]),{});assert.equal(calls,1);
+  failed=true;clock=new Date('2027-01-01T12:00:00Z');
+  const restarted=createNbrmRates(directory,{fetchImpl,now:()=>clock});
+  assert.deepEqual(await restarted.readHistory([first,second]),both);assert.equal(calls,1);
+  assert.deepEqual(await restarted.readHistory([missing,'2026-12-31',second]),one);assert.equal(calls,2);
+ }finally{await rm(directory,{recursive:true,force:true});}
+});
