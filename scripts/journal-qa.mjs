@@ -29,7 +29,17 @@ try{
  const filter=page.locator('.journal-filters').getByLabel('Trading account');await filter.selectOption({label:'Vanquish · Second account'});await expect(page.locator('.journal-stats')).toContainText('-$40');await expect(page.locator('.jt-metrics div').filter({has:page.getByText('Net P/L',{exact:true})})).toContainText('-$44');await expect(page.locator('.journal-trades tbody tr')).toHaveCount(1);
  await page.locator('.jt-results tr').filter({has:page.getByRole('button',{name:'SPY 750 Call',exact:true})}).getByRole('button',{name:'Notes',exact:true}).click();dialog=page.getByRole('dialog');await expect(dialog.getByLabel('Review notes')).toHaveValue('Wait for the retest. <script>plain note</script>');await expect(dialog.getByLabel('Closed 2m candle beyond the full zone')).toHaveValue('true');await expect(dialog.locator('.review-record-foot')).toContainText('-2.00R');await dialog.screenshot({path:dir+'/review-desktop.png'});await dialog.getByLabel('Review notes').fill('Updated review');await dialog.getByRole('button',{name:'Save trade'}).click();await expect(page.locator('.workspace-save-status')).toContainText('Workspace saved');await page.reload();await expect(page.locator('.journal-trades tbody tr')).toHaveCount(4);await page.getByRole('button',{name:'SPY 750 Call',exact:true}).click();dialog=page.getByRole('dialog');await dialog.getByRole('button',{name:'Edit execution details',exact:true}).click();await expect(dialog.getByLabel('Review notes')).toHaveValue('Updated review');page.once('dialog',d=>d.accept());await dialog.getByRole('button',{name:'Delete trade'}).click();await expect(page.locator('.journal-trades tbody tr')).toHaveCount(3);await page.getByRole('button',{name:'Undo removal'}).click();await expect(page.locator('.journal-trades tbody tr')).toHaveCount(4);await expect(page.locator('.workspace-save-status')).toContainText('Workspace saved');
  mark('Manual trade entry, account filtering, gross/net/R calculations, editable strategy review, refresh persistence and confirmed delete/Undo work');
- await page.getByRole('button',{name:/2026-10-26, .*gross, 4 trades/}).click();await expect(page.locator('.journal-filters')).toContainText('2026-10-26');await page.getByRole('button',{name:'Next journal month'}).click();await expect(page.locator('.journal-trades tbody tr')).toHaveCount(0);await page.getByRole('button',{name:/^Date range,/}).click();await page.getByRole('button',{name:'All time',exact:true}).click();await expect(page.locator('.journal-trades tbody tr')).toHaveCount(4);await page.getByRole('button',{name:'Previous journal month'}).click();
+ const days=page.locator('.jt-calendar .jt-days');
+ await expect(days.locator('.jt-weekday')).toHaveText(['Mon','Tue','Wed','Thu','Fri','Sat','Sun']);
+ await days.locator('button:nth-child(7n + 1)').and(page.getByRole('button',{name:/^2026-10-26, .*gross, 4 trades/})).click();
+ await expect(page.locator('.journal-filters')).toContainText('2026-10-26');
+ await page.getByRole('button',{name:'Next journal month'}).click();
+ await expect(days.locator('button:nth-child(14)')).toHaveAccessibleName(/^2026-11-01,/);
+ await expect(page.locator('.journal-trades tbody tr')).toHaveCount(0);
+ await page.getByRole('button',{name:/^Date range,/}).click();
+ await page.getByRole('button',{name:'All time',exact:true}).click();
+ await expect(page.locator('.journal-trades tbody tr')).toHaveCount(4);
+ await page.getByRole('button',{name:'Previous journal month'}).click();
  await page.getByRole('button',{name:'Filters',exact:true}).click();
  await page.getByLabel('Symbol',{exact:true}).selectOption('AMD');await expect(page.locator('.journal-trades tbody tr')).toHaveCount(2);
  await page.getByLabel('Symbol',{exact:true}).selectOption('');await page.getByLabel('Search',{exact:true}).fill('AMD');await expect(page.locator('.journal-trades tbody tr')).toHaveCount(2);
@@ -38,7 +48,7 @@ try{
  await expect(page.locator('.jt-curve')).toContainText('Net P/L requires recorded fees for all selected closes.');
  await expect(page.getByRole('region',{name:'DESK Score'})).toContainText('Recorded fees are missing');
  await page.getByLabel('P/L view').selectOption('auto');
- mark('Calendar day selection, month navigation, all-time and symbol filters use the saved executions and Skopje exit dates');
+ mark('The calendar starts on Monday and keeps daily results and filters aligned with Skopje exit dates during month navigation');
  const multiDownload=page.waitForEvent('download');await page.getByRole('button',{name:'Export',exact:true}).click();const multiRaw=readFileSync(await(await multiDownload).path());await page.getByRole('button',{name:'Import trades',exact:true}).click();dialog=page.getByRole('dialog');await dialog.getByLabel('Choose a reviewed journal file').setInputFiles({name:'multi.json',mimeType:'application/json',buffer:multiRaw});await expect(dialog).toContainText('Multiple accounts in this file');await expect(dialog).toContainText('4 duplicate records will be skipped');await dialog.getByRole('button',{name:'Close trade dialog'}).click();
 
  for(const width of [320,390,820,1024,1488]){

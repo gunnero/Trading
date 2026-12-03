@@ -375,6 +375,20 @@ try{
   mark('Vanquish recaps show the second-ranked gross win and open its replay and the selected journal');
   await page.getByRole('button',{name:'IBKR',exact:true}).click();await page.getByRole('button',{name:'IBKR connection settings',exact:true}).click();
   await expect(page.getByLabel('IBKR account ID',{exact:true})).toHaveValue(FLEX_CONFIG.accountId);
+  await page.getByText('Correct saved execution timezone',{exact:true}).click();
+  const correctionZone=page.getByLabel('Correct report timezone',{exact:true});
+  const correctionConfirm=page.getByLabel('I verified the new timezone against my IBKR statement.',{exact:true});
+  const correctTimes=page.getByRole('button',{name:'Correct fill times',exact:true});
+  for(const zone of ['Europe/Skopje','America/New_York']){
+    await correctionZone.selectOption(zone);
+    await expect(correctTimes).toBeDisabled();
+    await correctionConfirm.check();
+    await correctTimes.click();
+    await expect(page.getByLabel('IBKR report timezone',{exact:true})).toHaveValue(zone);
+  }
+  await expect(page.getByText('Fill times corrected.',{exact:false})).toBeVisible();
+  await page.getByText('Correct saved execution timezone',{exact:true}).click();
+  mark('The IBKR connection corrects saved timestamps with explicit confirmation and keeps the token out of the form');
   let submitted=null;
   await page.route('**/api/settings/ibkr-journal',async route=>{if(route.request().method()==='POST'){submitted=route.request().postDataJSON();await route.fulfill({status:202,json:{configured:false,syncing:true,config}});}else await route.continue();});
   await page.getByLabel('Flex Web Service token',{exact:true}).fill(FLEX_TOKEN);await page.getByLabel('I checked that this is the timezone used in my IBKR reports.').check();await page.getByRole('button',{name:'Connect & sync',exact:true}).click();

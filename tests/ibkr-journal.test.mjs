@@ -265,7 +265,8 @@ test('notes use revision checks and survive sync, partial closure and reconnect'
   assert.throws(()=>a.service.start({...FLEX_CONFIG,accountId:'UOTHER'}),/wait/);a.advance();assert.throws(()=>a.service.start({...FLEX_CONFIG,accountId:'UOTHER'}),/identity/);
 });
 test('owner authentication, origin and CSRF gate all connection and note mutations',async t=>{
-  const a=setup(t),gate=authMiddleware(a.account),server=createServer((req,res)=>gate(req,res,()=>a.service.middleware(req,res,()=>{res.statusCode=404;res.end();})));
+  const a=setup(t,async url=>new Response(url.includes('SendRequest')?accepted:report([execution(),exit({quantity:'-3'})])));
+  const gate=authMiddleware(a.account),server=createServer((req,res)=>gate(req,res,()=>a.service.middleware(req,res,()=>{res.statusCode=404;res.end();})));
   await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>server.close(r)));
   const origin=`http://127.0.0.1:${server.address().port}`,endpoint=origin+'/api/settings/ibkr-journal';
   assert.equal((await fetch(endpoint)).status,401);assert.equal((await fetch(origin+'/api/journal/ibkr')).status,401);
@@ -273,6 +274,25 @@ test('owner authentication, origin and CSRF gate all connection and note mutatio
   assert.equal((await fetch(endpoint,{method:'POST',headers,body:JSON.stringify(FLEX_CONFIG)})).status,403);
   headers['X-CSRF-Token']=a.account.csrf(session.row.id);
   assert.equal((await fetch(endpoint,{method:'POST',headers:{...headers,Origin:'https://other.invalid'},body:JSON.stringify(FLEX_CONFIG)})).status,403);
-  assert.equal((await fetch(endpoint,{method:'POST',headers,body:JSON.stringify(FLEX_CONFIG)})).status,202);await a.service.settled();
+  assert.equal((await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({...FLEX_CONFIG,timeZone:'Europe/Skopje'})})).status,202);await a.service.settled();
   const result=await(await fetch(origin+'/api/journal/ibkr',{headers})).json();assert.equal(result.journal.trades.length,1);assert.equal(JSON.stringify(result).includes(FLEX_TOKEN),false);
+  const [original]=result.journal.trades;
+  a.service.saveNote({id:original.id,revision:result.revision,notes:'Saved review',tags:['Followed plan'],review:{break:true},risk:null});
+  const revision=a.service.status().revision,patch=(overrides={},requestHeaders=headers)=>fetch(endpoint,{method:'PATCH',headers:requestHeaders,
+    body:JSON.stringify({revision,timeZone:'America/New_York',confirmed:true,...overrides})});
+  assert.equal((await patch({},{})).status,401);
+  assert.equal((await patch({},{...headers,'X-CSRF-Token':'invalid'})).status,403);
+  assert.equal((await patch({revision:revision-1})).status,409);
+  assert.equal((await patch({confirmed:false})).status,400);
+  const correction=await patch();
+  assert.equal(correction.status,200);
+  assert.equal((await correction.json()).config.timeZone,'America/New_York');
+  const [corrected]=a.service.read().journal.trades;
+  assert.deepEqual([original.entryAt,corrected.entryAt,corrected.exitAt],['2026-11-24T09:46:15.000Z','2026-11-24T15:46:15.000Z','2026-11-24T15:52:15.000Z']);
+  assert.equal(corrected.id,original.id);
+  assert.equal(corrected.notes,'Saved review');
+  assert.deepEqual(tradeResult(corrected),tradeResult(original));
+  a.advance();a.service.start();await a.service.settled();
+  assert.equal(a.service.status().state,'ok');
+  assert.deepEqual(a.service.read().journal.trades,[corrected]);
 });

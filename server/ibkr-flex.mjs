@@ -14,11 +14,12 @@ export function flexXml(raw){
   catch{throw flexError(unreadable);}
 }
 function date(value){const s=String(value||'').replace(/-/g,'');if(!/^\d{8}$/.test(s))throw flexError('Select yyyyMMdd dates in the Flex query.');const result=`${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6,8)}`;if(!Number.isFinite(Date.parse(result))||new Date(result).toISOString().slice(0,10)!==result)throw flexError('Invalid execution date in the report.');return result;}
+const wallClock=zone=>new Intl.DateTimeFormat('sv-SE',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 export function flexInstant(value,zone){
   const match=/^(\d{8}|\d{4}-\d{2}-\d{2})[; T](\d{2}):?(\d{2}):?(\d{2})$/.exec(value||'');
   if(!match||+match[2]>23||+match[3]>59||+match[4]>59)throw flexError('Execution timestamps must include seconds. Select yyyyMMdd and HHmmss in IBKR.');
   const wanted=`${date(match[1])}T${match[2]}:${match[3]}:${match[4]}`,approx=Date.parse(wanted+'Z');
-  const fmt=new Intl.DateTimeFormat('sv-SE',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+  const fmt=wallClock(zone);
   const matches=[];
   for(let offset=-840;offset<=840;offset+=15){const at=approx+offset*60000;if(fmt.format(at).replace(' ','T')===wanted)matches.push(at);}
   if(matches.length!==1)throw flexError('An execution time is ambiguous or nonexistent during a clock change. Check the report timezone.');
@@ -122,6 +123,12 @@ export function mergeFills(existing,incoming){
   }
   if(map.size>20000)throw flexError('Saved execution limit reached (20,000). Export the journal before extending history.');
   return [...map.values()].sort((a,b)=>a.at.localeCompare(b.at)||Number(a.event==='expiration')-Number(b.event==='expiration')||a.executionId.localeCompare(b.executionId));
+}
+
+export function correctFlexTimezone(fills,previousZone,zone){
+  // The original clock time can be recovered because the saved report timezone was fixed at import.
+  const previousClock=wallClock(previousZone);
+  return mergeFills([],fills.map(fill=>({...fill,at:flexInstant(previousClock.format(new Date(fill.at)),zone)})));
 }
 
 export function matchFills(fills,notes={},lifecycleReview=[]){

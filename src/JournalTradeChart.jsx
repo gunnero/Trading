@@ -3,6 +3,7 @@ import {lazy,Suspense,useState} from 'react';
 import {ChartLine,Clock} from '@phosphor-icons/react';
 import {TRADE_CHART_FRAMES} from './data/journal-chart.mjs';
 import JournalOptionChart from './JournalOptionChart';
+import JournalOptionFills from './JournalOptionFills';
 
 const Canvas=lazy(()=>import('./JournalTradeCanvas'));
 export default function JournalTradeChart({trade,replay,journal}){
@@ -22,9 +23,10 @@ export default function JournalTradeChart({trade,replay,journal}){
       candles.length?<Suspense fallback={<div className="journal-chart-empty">Loading chart…</div>}><Canvas key={history.key} trade={trade} candles={candles} markers={markers} timeframe={frame} levels={levels} observedThrough={history.observedThrough}/></Suspense>:
       <div className="journal-chart-empty" role="status"><Clock size={28}/><strong>{history.status==='loading'?'Loading trade history…':'Historical chart unavailable'}</strong><span>{history.status==='loading'?'Loading candles for the saved execution dates.':history.message}</span></div>}
     {regularFallback&&<p className="journal-chart-warning" role="status">Extended-hours history is unavailable. Showing regular-session candles.</p>}
-    {candles.length>0&&markers.some(m=>!m.available)&&<p className="journal-chart-warning" role="status">{markers.filter(m=>!m.available).map(m=>m.kind==='entry'?'Entry':'Exit').join(' and ')} time has no covering source candle. {extended?'See the exact execution below.':'Enable extended hours to check for candles outside the regular session.'}</p>}
+    {!candles.length&&(!symbol||history.status!=='loading')&&<JournalOptionFills trade={trade}/>}
+    {candles.length>0&&markers.some(m=>!m.available)&&<p className="journal-chart-warning" role="status">{markers.filter(m=>!m.available).map(m=>m.kind==='entry'?'Entry':'Exit').join(' and ')} time has no covering source candle. Fill labels use the saved times. {!extended&&'Enable extended hours to check for more candles.'} {journal==='ibkr'&&<a href="#settings/connections">Check the IBKR report timezone</a>}</p>}
     {history.status==='stale'&&<p className="journal-chart-warning" role="status">{history.message||'The source refresh failed. Showing cached history.'}</p>}
-    <p className="journal-help">Candles show the underlying share price. Execution markers show your saved option fill times and premiums.</p>
+    <p className="journal-help">Candles use the underlying price scale. Entry and exit labels show the saved option premiums.</p>
     </>}
   </section>;
 }

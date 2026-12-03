@@ -9,6 +9,7 @@ export async function ibkrRequest(path,body,method=body===undefined?'GET':'POST'
   const data=await response.json();if(!response.ok)throw Error(data.message||'IBKR journal unavailable.');return data;
 }
 const endpoint='/api/settings/ibkr-journal';
+const reportZones=['America/New_York','Europe/Skopje','Europe/London','UTC'];
 const readStatus=()=>ibkrRequest(endpoint);
 export function useIbkrConnectionStatus(pollMs=3000){
   return useConnectionStatus(readStatus,pollMs);
@@ -24,6 +25,7 @@ export function IbkrConnectionDetails({connection}){
   const {journalStamp,zoneLabel}=useDisplayTime();
   const {state,error:statusError,replace}=connection;
   const [error,setError]=useState(''),[busy,setBusy]=useState(false),[token,setToken]=useState(''),[confirmed,setConfirmed]=useState(false);
+  const [corrected,setCorrected]=useState(false),[correctionZone,setCorrectionZone]=useState(''),[correctionConfirmed,setCorrectionConfirmed]=useState(false);
   const [form,setForm]=useState({activityQueryId:'',confirmationQueryId:'',accountId:'',timeZone:'America/New_York'});
   useEffect(()=>{if(state?.config)setForm(state.config);},[JSON.stringify(state?.config)]);
   const edit=(key,value)=>{setForm(f=>({...f,[key]:value}));setConfirmed(false);};
@@ -31,6 +33,15 @@ export function IbkrConnectionDetails({connection}){
     setBusy(true);setError('');
     try{replace(await ibkrRequest(kind==='sync'?'/api/journal/ibkr/sync':endpoint,kind==='disconnect'?undefined:kind==='sync'?{}:{...form,token},kind==='disconnect'?'DELETE':'POST'));}
     catch(e){setError(e.message);}finally{setToken('');setBusy(false);}
+  }
+  async function correctTimezone(event){
+    event.preventDefault();
+    setBusy(true);setError('');setCorrected(false);
+    try{
+      replace(await ibkrRequest(endpoint,{timeZone:correctionZone,confirmed:correctionConfirmed,revision:state.revision},'PATCH'));
+      setCorrectionZone('');setCorrectionConfirmed(false);setCorrected(true);
+    }catch(e){setError(e.message);}
+    finally{setBusy(false);}
   }
   const waiting=busy||state?.syncing,next=state?.nextAt&&Date.parse(state.nextAt)>Date.now();
   const hasRecords=state?.executionCount>0||state?.expirationCount>0;
@@ -55,7 +66,7 @@ export function IbkrConnectionDetails({connection}){
         <label>Activity Query ID<input value={form.activityQueryId} onChange={e=>edit('activityQueryId',e.target.value.trim())} required pattern="[0-9]{1,20}" maxLength={20} disabled={waiting}/></label>
         <label>Trade Confirmation Query ID (optional)<input value={form.confirmationQueryId} onChange={e=>edit('confirmationQueryId',e.target.value.trim())} pattern="[0-9]{1,20}" maxLength={20} disabled={waiting}/></label>
         <label>IBKR account ID<input value={form.accountId} onChange={e=>edit('accountId',e.target.value.trim())} required maxLength={32} disabled={waiting||hasRecords||state?.lifecycleReview?.length>0}/></label>
-        <label>IBKR report timezone<select value={form.timeZone} onChange={e=>edit('timeZone',e.target.value)} disabled={waiting||hasRecords}>{['America/New_York','Europe/Skopje','Europe/London','UTC'].map(zone=><option key={zone}>{zone}</option>)}</select></label>
+        <label>IBKR report timezone<select aria-label="IBKR report timezone" value={form.timeZone} onChange={e=>edit('timeZone',e.target.value)} disabled={waiting||hasRecords}>{reportZones.map(zone=><option key={zone}>{zone}</option>)}</select></label>
       </div>
       <label className="ibkr-confirm"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} required disabled={waiting}/>I checked that this is the timezone used in my IBKR reports.</label>
       <p className="small-copy">The token stays encrypted on the server, outside journal and workspace exports. Enter it here, not in chat. Disconnecting keeps imported trades and notes. One IBKR account is supported by this connection.</p>
@@ -63,6 +74,21 @@ export function IbkrConnectionDetails({connection}){
         {state?.configured&&<><button className="button outline" type="button" disabled={waiting||next} onClick={()=>action('sync')}>Sync now</button><button className="text-button" type="button" disabled={waiting} onClick={()=>{if(confirm('Disconnect IBKR automatic sync? Imported trades and notes will remain.'))action('disconnect');}}>Disconnect</button></>}
       </div>
     </form>
+    {hasRecords&&state?.config&&<details>
+      <summary>Correct saved execution timezone</summary>
+      <p>Check the timezone in the footnotes of your IBKR Activity Statement. Choose the report timezone to correct saved fill times while keeping the matched trades and notes. DESK displays the corrected fills in {zoneLabel}.</p>
+      <form onSubmit={correctTimezone}>
+        <div className="ibkr-fields"><label>Correct report timezone<select aria-label="Correct report timezone" value={correctionZone} required disabled={waiting}
+          onChange={event=>{setCorrectionZone(event.target.value);setCorrectionConfirmed(false);setCorrected(false);}}>
+          <option value="">Choose report timezone</option>
+          {reportZones.filter(zone=>zone!==state.config.timeZone).map(zone=><option key={zone}>{zone}</option>)}
+        </select></label></div>
+        <label className="ibkr-confirm"><input type="checkbox" checked={correctionConfirmed} required disabled={waiting||!correctionZone}
+          onChange={event=>setCorrectionConfirmed(event.target.checked)}/>I verified the new timezone against my IBKR statement.</label>
+        <button type="submit" className="button outline" disabled={waiting||!correctionZone||!correctionConfirmed}>Correct fill times</button>
+        {corrected&&<p role="status">Fill times corrected. Reopen a trade in the IBKR journal to see its replay.</p>}
+      </form>
+    </details>}
     {(error||statusError)&&<p role="alert" className="amber">{error||statusError}</p>}
   </div>;
 }

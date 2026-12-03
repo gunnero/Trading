@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createMarketService,parseCandles,resolveSymbol,marketDataMiddleware} from '../server/market-data.mjs';
-import {tradeDates,tradeListings,tradeUsesExtendedHours,validTradeHistory,executionMarkers,tradeViewport} from '../src/data/journal-chart.mjs';
+import {tradeAxisRange,tradeDates,tradeListings,tradeUsesExtendedHours,validTradeHistory,executionMarkers,tradeViewport} from '../src/data/journal-chart.mjs';
 import {fixture} from './fixtures/journal.mjs';
 import {yahooPayload} from './fixtures/market.mjs';
 const start=Date.parse('2026-10-26T13:30:00Z')/1000,now=Date.parse('2026-10-27T17:00:00Z');
@@ -22,6 +22,17 @@ test('Markers retain exact execution seconds, stay distinct in one candle and ne
   assert.equal(executionMarkers(fixture({exitAt:null,exitPrice:null}),rows,now/1000).length,1);
   const boundary=fixture({exitAt:'2026-10-26T21:00:00+01:00'});assert.equal(executionMarkers(boundary,rows,now/1000)[1].available,true);
   const viewport=tradeViewport(trade,rows,'2m');assert.ok(viewport[0]<Date.parse(trade.entryAt)&&viewport[1]>Date.parse(trade.exitAt));
+});
+test('Replay includes saved fills that fall before or after all source candles',()=>{
+  const rows=candles(),first=rows[0].timestamp*1000,last=rows.at(-1).end*1000;
+  for(const [entry,exit] of [[first-3600000,first-3300000],[last+3300000,last+3600000]]){
+    const trade=fixture({entryAt:new Date(entry).toISOString(),exitAt:new Date(exit).toISOString()});
+    const markers=executionMarkers(trade,rows,now/1000);
+    assert.deepEqual(markers.map(marker=>[marker.time,marker.available,marker.bar]),[[entry/1000,false,null],[exit/1000,false,null]]);
+    const [min,max]=tradeAxisRange(trade,rows,'2m'),[from,to]=tradeViewport(trade,rows,'2m');
+    assert.ok(min<=from&&from<entry&&exit<to&&to<=max);
+    assert.ok(rows.some(bar=>bar.end*1000>from&&bar.timestamp*1000<to));
+  }
 });
 test('Historical service requests the actual session, preserves full bars and reuses cache without current-quote staleness',async()=>{
   const urls=[],service=createMarketService({now:()=>now,fetcher:async url=>{urls.push(new URL(url));return Response.json(payload());}});

@@ -47,7 +47,7 @@ export default function JournalOptionChart({trade,journal}){
       {history?.reason==='archive-disconnected'&&<a className="text-button" href="#settings/connections">Open Connections</a>}
     </div>
     {candles?.length>0&&markers.some(marker=>!marker.available)&&<p className="journal-chart-warning" role="status">
-      {markers.filter(marker=>!marker.available).map(marker=>marker.kind==='entry'?'Entry':'Exit').join(' and ')} time has no covering {provider} candle. See Executions for the saved fills.
+      {markers.filter(marker=>!marker.available).map(marker=>marker.kind==='entry'?'Entry':'Exit').join(' and ')} time has no covering {provider} candle. The chart shows the saved fill at its exact time and price. {journal==='ibkr'&&<a href="#settings/connections">Check the IBKR report timezone</a>}
     </p>}
   </section>;
 }

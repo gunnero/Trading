@@ -1,8 +1,14 @@
-import {FLEX_BASE,FLEX_MAX_BYTES,flexXml,flexError,parseFlexReport,mergeFills,matchFills} from './ibkr-flex.mjs';
+import {FLEX_BASE,FLEX_MAX_BYTES,flexXml,flexError,parseFlexReport,mergeFills,matchFills,correctFlexTimezone} from './ibkr-flex.mjs';
 import {validateTrade} from '../src/data/journal.mjs';
 
 const PURPOSE='ibkr-journal-flex',INTERVAL=15*60000,FIRST_RETRY=60_000;
 const fail=(status,message)=>Object.assign(new Error(message),{status});
+function verifyZone(zone){
+  try{
+    if(typeof zone!=='string'||zone.length>80)throw Error();
+    new Intl.DateTimeFormat('en',{timeZone:zone});
+  }catch{throw flexError('Choose the timezone used by your IBKR reports.');}
+}
 function nextRetry(r,result){
   const lastAttempt=Date.parse(result.lastAttempt);
   // Older failed first connections saved the full automatic sync interval.
@@ -95,7 +101,7 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
     if(!/^\d{1,20}$/.test(input.activityQueryId||'')||input.confirmationQueryId&&!/^\d{1,20}$/.test(input.confirmationQueryId))throw flexError('Enter the Activity Query ID and, optionally, the Trade Confirmation Query ID.');
     if(input.activityQueryId===input.confirmationQueryId)throw flexError('Use different query IDs for Activity and Trade Confirmations.');
     if(!/^[A-Za-z0-9-]{2,32}$/.test(input.accountId||''))throw flexError('Enter the exact IBKR account ID included in the reports.');
-    try{if(typeof input.timeZone!=='string'||input.timeZone.length>80)throw Error();new Intl.DateTimeFormat('en',{timeZone:input.timeZone});}catch{throw flexError('Choose the timezone used by your IBKR reports.');}
+    verifyZone(input.timeZone);
     const config={activityQueryId:input.activityQueryId,confirmationQueryId:input.confirmationQueryId||'',accountId:input.accountId,timeZone:input.timeZone};
     const r=row(),previous=r.config&&JSON.parse(r.config),fills=JSON.parse(r.fills);
     if(fills.length&&(fills[0].account!==config.accountId||previous&&previous.timeZone!==config.timeZone))throw flexError('Saved executions belong to this account and report timezone. Reconnecting cannot change their identity.');
@@ -143,6 +149,27 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
     // Keep report configuration with the retained executions to protect timezone identity.
     db.prepare('UPDATE ibkr_journal SET credential=NULL WHERE id=1').run();return status();
   }
+  function correctTimezone(input){
+    const r=row();
+    if(pending)throw fail(409,'Wait for the current IBKR sync to finish before correcting the timezone.');
+    if(input?.revision!==r.revision)throw fail(409,'IBKR records changed. Reload the connection before correcting the timezone.');
+    if(input.confirmed!==true)throw flexError('Confirm the timezone against your IBKR statement.');
+    verifyZone(input.timeZone);
+    const config=r.config&&JSON.parse(r.config),old=JSON.parse(r.fills);
+    if(!config||!old.length)throw flexError('There are no saved IBKR executions to correct.');
+    if(config.timeZone===input.timeZone)return status(r);
+    const fills=correctFlexTimezone(old,config.timeZone,input.timeZone);
+    const lifecycle=JSON.parse(r.result).lifecycleReview;
+    const before=matchFills(old,{},lifecycle).journal.trades;
+    const after=matchFills(fills,{},lifecycle).journal.trades;
+    const expected=new Map(before.map(trade=>[trade.id,trade.quantity]));
+    if(expected.size!==after.length||after.some(trade=>expected.get(trade.id)!==trade.quantity)){
+      throw flexError('This timezone would change which fills are matched. Saved records are unchanged.');
+    }
+    db.prepare('UPDATE ibkr_journal SET config=?,fills=?,revision=revision+1 WHERE id=1')
+      .run(JSON.stringify({...config,timeZone:input.timeZone}),JSON.stringify(fills));
+    return status();
+  }
   function saveNote(input){
     const r=row();if(input?.revision!==r.revision)throw fail(409,'IBKR records changed. Copy your unsaved notes, then reload the journal before saving.');
     const notes=JSON.parse(r.notes),journal=matchFills(JSON.parse(r.fills),notes,JSON.parse(r.result).lifecycleReview).journal;
@@ -160,12 +187,14 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
       if(req.method==='GET'&&path==='/api/journal/ibkr'){res.end(JSON.stringify(read()));return;}
       if(req.method==='GET'&&path==='/api/settings/ibkr-journal'){res.end(JSON.stringify(status()));return;}
       if(req.method==='DELETE'&&path==='/api/settings/ibkr-journal'){res.end(JSON.stringify(disconnect()));return;}
-      if(req.method!=='POST')throw fail(405,'Method not supported.');
+      const timezoneChange=req.method==='PATCH'&&path==='/api/settings/ibkr-journal';
+      if(req.method!=='POST'&&!timezoneChange)throw fail(405,'Method not supported.');
       if(req.headers['content-type']?.split(';')[0]!=='application/json'||req.headers['x-opening-bell-client']!=='web')throw fail(415,'Use a JSON app request.');
       let size=0;const chunks=[];for await(const chunk of req){size+=chunk.length;if(size>16000)throw fail(413,'Request too large.');chunks.push(chunk);}
       let input;try{input=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw flexError('Invalid request.');}
       let result;
-      if(path==='/api/settings/ibkr-journal'){result=start(input);res.statusCode=202;}
+      if(timezoneChange)result=correctTimezone(input);
+      else if(path==='/api/settings/ibkr-journal'){result=start(input);res.statusCode=202;}
       else if(path==='/api/journal/ibkr/sync'){result=start();res.statusCode=202;}
       else if(path==='/api/journal/ibkr/notes')result=saveNote(input);
       else throw fail(405,'Method not supported.');

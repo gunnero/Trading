@@ -149,7 +149,7 @@ export function JournalSummary({stats,managed}){
 }
 
 export function JournalCalendar({month,onMonth,stats,selected,onSelect,range,limitMonths,basis}){
-  const first=monthDate(month),offset=first.getUTCDay();
+  const first=monthDate(month),offset=(first.getUTCDay()+6)%7;
   const previous=moveMonth(month,-1),next=moveMonth(month,1);
   const end=monthDate(month);
   end.setUTCMonth(end.getUTCMonth()+1,0);
@@ -160,7 +160,7 @@ export function JournalCalendar({month,onMonth,stats,selected,onSelect,range,lim
       <button className="icon-button" aria-label="Previous journal month" disabled={month==='0000-01'||limitMonths&&!!range.from&&previous<range.from.slice(0,7)} onClick={()=>onMonth(previous)}><CaretLeft/></button>
       <button className="icon-button" aria-label="Next journal month" disabled={month==='9999-12'||limitMonths&&!!range.to&&next>range.to.slice(0,7)} onClick={()=>onMonth(next)}><CaretRight/></button>
     </div></header>
-    <div className="jt-days">{['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=><span key={d} className="jt-weekday">{d}</span>)}
+    <div className="jt-days">{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=><span key={d} className="jt-weekday">{d}</span>)}
       {Array.from({length:cells},(_,i)=>{
         const n=i-offset+1;
         if(n<1||n>last)return <span key={i} className="jt-pad" aria-hidden="true"/>;

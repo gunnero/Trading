@@ -7,7 +7,7 @@ import {GridComponent,TooltipComponent,DataZoomComponent,MarkLineComponent,MarkA
 import {CanvasRenderer} from 'echarts/renderers';
 import {Plus,Minus,ArrowsOutSimple,Hand,SkipBack,SkipForward,CaretLeft,CaretRight,Play,Pause} from '@phosphor-icons/react';
 import {money,optionPremium} from './data/journal.mjs';
-import {tradeViewport} from './data/journal-chart.mjs';
+import {tradeAxisRange,tradeViewport} from './data/journal-chart.mjs';
 import {ribbonSegments} from './data/indicators.mjs';
 echarts.use([BarChart,CandlestickChart,LineChart,CustomChart,ScatterChart,GridComponent,TooltipComponent,DataZoomComponent,MarkLineComponent,MarkAreaComponent,CanvasRenderer]);
 const overlaySeries = palette => [['ema9','9 EMA',palette.chartEma],['ema21','21 EMA','#a09ba9'],['vwap','Session VWAP',palette.chartVwap],['pdh','Previous high','#4caf50'],['pdl','Previous low','#ef3e52'],['pdc','Previous close','#9e7c08'],['sma20','20 SMA · 1D','#0b829d'],['sma50','50 SMA · 1D','#9e7c08'],['sma100','100 SMA · 1D','#16834d'],['sma200','200 SMA · 1D','#ef3e52']];
@@ -21,13 +21,14 @@ export default function JournalTradeCanvas({trade,candles:history,markers:execut
   const [showIndicators,setShowIndicators]=useState(!option),[showLevels,setShowLevels]=useState(!option),viewport=useRef(null);
   const [showEvents,setShowEvents]=useState(true),[showVolume,setShowVolume]=useState(true);
   const volumeLabel=option?'Contract volume':'Share volume';
+  const axis=useMemo(()=>tradeAxisRange(trade,history,timeframe),[trade,history,timeframe]);
   const home=useMemo(()=>tradeViewport(trade,history,timeframe),[trade,history,timeframe]);
   const steps=useMemo(()=>history.filter(c=>c.end*1000>home[0]&&c.timestamp*1000<home[1]&&!c.partial&&c.end<=observedThrough),[history,home,observedThrough]);
   const [cursor,setCursor]=useState(null),[playing,setPlaying]=useState(false);
   const last=steps.length-1,index=cursor===null?last:Math.min(cursor,last);
   const cutoff=cursor===null?null:steps[index]?.end;
   const candles=useMemo(()=>cutoff==null?history:history.filter(c=>c.end<=cutoff&&!c.partial),[history,cutoff]);
-  const markers=useMemo(()=>cutoff==null?executions:executions.filter(m=>m.available&&m.bar.end<=cutoff&&!m.bar.partial),[executions,cutoff]);
+  const markers=useMemo(()=>cutoff==null?executions:executions.filter(m=>m.time<=cutoff&&(!m.bar||m.bar.end<=cutoff&&!m.bar.partial)),[executions,cutoff]);
   function seek(next){
     setPlaying(false);
     viewport.current=home;
@@ -40,14 +41,14 @@ export default function JournalTradeCanvas({trade,candles:history,markers:execut
     setPlaying(true);
   }
   function focus(kind){
-    const marker=executions.find(m=>m.kind===kind&&m.available);
+    const marker=executions.find(m=>m.kind===kind);
     if(!marker)return;
     const time=marker.time*1000,pad=Number.parseInt(timeframe)*60_000*5;
-    const range=[Math.max(history[0].timestamp*1000,time-pad),Math.min(history.at(-1).end*1000,time+pad)];
+    const range=[Math.max(axis[0],time-pad),Math.min(axis[1],time+pad)];
     setPlaying(false);
     setShowEvents(true);
     if(cutoff!=null){
-      const target=steps.findIndex(c=>c.timestamp===marker.bar.timestamp);
+      const target=steps.findIndex(c=>c.timestamp===marker.bar?.timestamp);
       setCursor(target<0?null:target);
     }
     viewport.current=range;
@@ -68,7 +69,7 @@ export default function JournalTradeCanvas({trade,candles:history,markers:execut
   },[]);
   useEffect(()=>{
     const chart=engine.current;
-    const events=showEvents?markers.filter(m=>m.available):[];
+    const events=showEvents?markers:[];
     const entry=events.find(m=>m.kind==='entry'),exit=events.find(m=>m.kind==='exit');
     const hasVolume=showVolume&&candles.some(c=>finite(c.volume));
     const startView=viewport.current||home;
@@ -91,14 +92,30 @@ export default function JournalTradeCanvas({trade,candles:history,markers:execut
       if(session)session[1].xAxis=candle.end*1000;
       else sessions.set(candle.start,[{xAxis:candle.timestamp*1000,itemStyle:{color:'#7d669619'},label:{show:false}},{xAxis:candle.end*1000}]);
     }
-    const timeAxis={type:'time',min:history[0].timestamp*1000,max:history.at(-1).end*1000,axisLine:{lineStyle:{color:palette.border}},axisLabel:{color:palette.muted,fontSize:10,hideOverlap:true,formatter:value=>displayDay(history[0].timestamp*1000)===displayDay(history.at(-1).timestamp*1000)?clockTime(value):`${displayDay(value).slice(5,10)}\n${clockTime(value)}`},splitLine:{show:true,lineStyle:{color:palette.chartGrid}}};
-    const frames=[{left:12,right:57,top:24,bottom:hasVolume?105:54},...(hasVolume?[{left:12,right:57,bottom:45,height:50}]:[])];
+    const timeAxis={type:'time',min:axis[0],max:axis[1],axisLine:{lineStyle:{color:palette.border}},axisLabel:{color:palette.muted,fontSize:10,hideOverlap:true,formatter:value=>displayDay(axis[0])===displayDay(axis[1])?clockTime(value):`${displayDay(value).slice(5,10)}\n${clockTime(value)}`},splitLine:{show:true,lineStyle:{color:palette.chartGrid}}};
+    const frames=[{left:12,right:57,top:events.length?58:24,bottom:hasVolume?105:54},...(hasVolume?[{left:12,right:57,bottom:45,height:50}]:[])];
+    const eventColor=m=>m.kind==='entry'?palette.green:palette.amber;
+    const executionLabels={type:'custom',name:'Saved fill prices',silent:true,z:10,encode:{x:0},data:events.map(m=>[m.time*1000]),
+      renderItem:(params,api)=>{
+        const marker=events[params.dataIndex],grid=params.coordSys;
+        const [x]=api.coord([api.value(0),0]);
+        if(x<grid.x-.5||x>grid.x+grid.width+.5)return;
+        const entry=marker.kind==='entry',color=eventColor(marker),y=grid.y-(entry?48:25);
+        const text=`${entry?'Entry':'Exit'} ${optionPremium(premium(marker))}`;
+        const font='600 11px Inter, sans-serif',width=echarts.format.getTextRect(text,font).width+14;
+        const left=Math.max(grid.x,Math.min(grid.x+grid.width-width,x-width/2));
+        return {type:'group',children:[
+          {type:'line',shape:{x1:x,y1:y+19,x2:x,y2:grid.y},style:{stroke:color,lineWidth:1,lineDash:[3,3]}},
+          {type:'rect',shape:{x:left,y,width,height:19,r:4},style:{fill:palette.panel,stroke:color,lineWidth:1}},
+          {type:'text',style:{x:left+7,y:y+9.5,text,font,fill:color,verticalAlign:'middle'}},
+        ]};
+      }};
     const executionLayer={type:'scatter',name:'Executions',symbol:'triangle',symbolSize:13,z:9,
       tooltip:{trigger:'item',formatter:point=>point.data.description},
-      data:events.map(m=>{
+      data:events.filter(m=>option||m.available).map(m=>{
         const entry=m.kind==='entry';
-        return {kind:m.kind,value:[m.time*1000,option?premium(m):m.bar.ohlc[entry?2:3]],symbolRotate:entry?0:180,symbolOffset:[0,entry?9:-9],
-          itemStyle:{color:entry?palette.green:palette.amber,opacity:1},description:`${entry?'Entry':'Exit'} · ${clockTime(m.time*1000,true)} ${zoneLabel}\n${optionPremium(premium(m))} option fill`};
+        return {kind:m.kind,value:[m.time*1000,option?premium(m):m.bar.ohlc[entry?2:3]],symbolRotate:entry?0:180,symbolOffset:[0,option?0:entry?9:-9],
+          itemStyle:{color:eventColor(m),opacity:1},description:`${entry?'Entry':'Exit'} · ${clockTime(m.time*1000,true)} ${zoneLabel}\n${optionPremium(premium(m))} option fill`};
       })};
     const volumeLayer=hasVolume?[{type:'bar',name:volumeLabel,xAxisIndex:1,yAxisIndex:1,silent:true,barMaxWidth:12,
       data:candles.map(c=>({value:[c.timestamp*1000,c.volume],itemStyle:{color:c.ohlc[1]>=c.ohlc[0]?palette.green:palette.red,opacity:.45}}))}]:[];
@@ -117,18 +134,18 @@ export default function JournalTradeCanvas({trade,candles:history,markers:execut
       dataZoom:[{type:'inside',xAxisIndex:hasVolume?[0,1]:[0],startValue:startView[0],endValue:startView[1],filterMode:'none',zoomOnMouseWheel:interact,moveOnMouseMove:interact,moveOnMouseWheel:false},{type:'slider',xAxisIndex:hasVolume?[0,1]:[0],bottom:5,height:15,startValue:startView[0],endValue:startView[1],filterMode:'none',showDetail:false,borderColor:palette.border,fillerColor:'#087a4b22',dataBackground:{lineStyle:{color:palette.chartAxis},areaStyle:{color:palette.border}},handleStyle:{color:palette.chartEstimate}}],
       series:[ribbon,...lines,{type:'candlestick',name:option?'Option premium':'Underlying price',z:5,encode:{x:0,y:[1,2,3,4]},data:candles.map(c=>[c.timestamp*1000,...c.ohlc]),barMaxWidth:12,itemStyle:{color:palette.green,color0:palette.red,borderColor:palette.green,borderColor0:palette.red},
         markLine:{silent:true,animation:false,label:{show:false},symbol:['none','none'],data:events.map(m=>({xAxis:m.time*1000,lineStyle:{color:m.kind==='entry'?palette.green:palette.amber,type:'dashed',width:1}}))},
-        markArea:{silent:true,itemStyle:{color:'#8ab2bf0c'},data:[...sessions.values(),...zones,...(entry&&exit?[[{xAxis:entry.time*1000},{xAxis:exit.time*1000}]]:[])]}},executionLayer,...volumeLayer]},{notMerge:true});
-    chart.on('datazoom',()=>{const state=chart.getOption().dataZoom[0],start=history[0].timestamp*1000,span=history.at(-1).end*1000-start;const range=[start+span*state.start/100,start+span*state.end/100];viewport.current=range;chart.setOption({yAxis:[priceRange(...range)]});});
+        markArea:{silent:true,itemStyle:{color:'#8ab2bf0c'},data:[...sessions.values(),...zones,...(entry&&exit?[[{xAxis:entry.time*1000},{xAxis:exit.time*1000}]]:[])]}},executionLayer,executionLabels,...volumeLayer]},{notMerge:true});
+    chart.on('datazoom',()=>{const state=chart.getOption().dataZoom[0],start=axis[0],span=axis[1]-start;const range=[start+span*state.start/100,start+span*state.end/100];viewport.current=range;chart.setOption({yAxis:[priceRange(...range)]});});
     chart.on('click',{seriesName:'Executions'},point=>focus(point.data.kind));
     return()=>{chart.off('datazoom');chart.off('click');};
-  },[candles,markers,history,home,trade,timeframe,interact,showIndicators,showLevels,showEvents,showVolume,levels,clockTime,journalStamp,displayDay,zoneLabel,palette,overlays,option,volumeLabel]);
+  },[candles,markers,axis,home,trade,interact,showIndicators,showLevels,showEvents,showVolume,levels,clockTime,journalStamp,displayDay,zoneLabel,palette,overlays,option,volumeLabel]);
   const zoom=factor=>{const chart=engine.current;if(!chart)return;const state=chart.getOption().dataZoom[0],middle=(state.start+state.end)/2,half=Math.max(.25,Math.min(50,(state.end-state.start)*factor/2));chart.dispatchAction({type:'dataZoom',start:Math.max(0,middle-half),end:Math.min(100,middle+half)});};
   const lastInView=candles.findLast(c=>c.timestamp*1000<home[1]&&c.end*1000>home[0]);
   return <div className="journal-trade-canvas-wrap">
     <div className="review-chart-toolbar">
       <div className="review-event-actions" role="group" aria-label="Find an execution">
         {executions.map(marker=>{const entry=marker.kind==='entry',label=entry?'Entry':'Exit';return <button key={marker.kind} type="button" className={'review-chart-event '+marker.kind}
-          aria-label={'Focus '+marker.kind} disabled={!marker.available} title={marker.available?`Focus ${marker.kind} on the chart`:'No covering candle'} onClick={()=>focus(marker.kind)}>
+          aria-label={'Focus '+marker.kind} title={marker.available?`Focus ${marker.kind} on the chart`:'Focus saved fill · no covering candle'} onClick={()=>focus(marker.kind)}>
           <span>{label}</span><time dateTime={new Date(marker.time*1000).toISOString()}>{clockTime(marker.time*1000,true)}</time><b>{optionPremium(entry?trade.entryPrice:trade.exitPrice)}</b>
         </button>;})}
       </div>
@@ -142,7 +159,7 @@ export default function JournalTradeCanvas({trade,candles:history,markers:execut
       <span>{clockTime(lastInView.timestamp*1000)} {zoneLabel}</span>
       {overlays.slice(0,3).map(([key,name,color])=><span key={key}><i style={{background:color}}/>{name} <b>{finite(lastInView.indicators[key])?lastInView.indicators[key].toFixed(2):'—'}</b></span>)}
     </div>}
-    <div className="journal-trade-canvas" data-interact={interact} ref={node} role="img" aria-label={`${trade.symbol} ${timeframe} ${option?'option premium':'underlying'} candlesticks. ${showEvents?markers.map(m=>`${m.kind} at ${journalStamp(m.time*1000)} ${zoneLabel}${m.available?' marked':' has no covering candle'}`).join('. '):'Execution markers hidden.'}${showVolume&&candles.some(c=>finite(c.volume))?` ${option?'Option contract volume':'Underlying share volume'}.`:''}`} style={{touchAction:interact?'none':'pan-y'}}/>
+    <div className="journal-trade-canvas" data-interact={interact} ref={node} role="img" aria-label={`${trade.symbol} ${timeframe} ${option?'option premium':'underlying'} candlesticks. ${showEvents?markers.map(m=>`${m.kind} at ${journalStamp(m.time*1000)} ${zoneLabel}${m.available?' marked':' has no covering candle'} · saved option fill ${optionPremium(m.kind==='entry'?trade.entryPrice:trade.exitPrice)}`).join('. '):'Execution markers hidden.'}${showVolume&&candles.some(c=>finite(c.volume))?` ${option?'Option contract volume':'Underlying share volume'}.`:''}`} style={{touchAction:interact?'none':'pan-y'}}/>
     {steps.length>0&&<div className="review-player" role="group" aria-label={option?'Option candle playback':'Underlying candle playback'}>
       <div className="review-play-buttons">
         <button aria-label="First candle" disabled={index===0} onClick={()=>seek(0)}><SkipBack/></button>

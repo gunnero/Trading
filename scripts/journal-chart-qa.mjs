@@ -13,6 +13,14 @@ const checks=[],errors=[];const mark=s=>{checks.push(s);console.log('PASS '+s);}
 let mode='ok',optionMode='available';const requests=[];
 async function setup(page){
  await page.clock.setFixedTime(new Date('2026-10-26T17:30:00Z'));
+ await page.addInitScript(()=>{
+  const original=CanvasRenderingContext2D.prototype.fillText;
+  window.savedFillLabels=[];
+  CanvasRenderingContext2D.prototype.fillText=function(text,...args){
+   if(/^(Entry|Exit) \$/.test(text))window.savedFillLabels.push(text);
+   return original.call(this,text,...args);
+  };
+ });
  page.on('pageerror',e=>errors.push(e.message));await mockMarket(page);await mockBriefing(page);
  await page.route('**/api/market/option-history?*',route=>{
   const params=new URL(route.request().url()).searchParams;
@@ -22,7 +30,7 @@ async function setup(page){
   const candles=Array.from({length:Math.ceil(2400/step)},(_,i)=>{
     const timestamp=first+i*step,p=2+i*.02;
     return {timestamp,end:timestamp+step,date:'2026-10-26',ohlc:[p,p+.04,p-.02,p+.07],volume:10+i};
-  });
+  }).filter(candle=>optionMode!=='gap'||candle.end<=Date.parse('2026-10-26T15:18Z')/1000);
   return route.fulfill({json:{status:optionMode==='archive'?'archived':'ok',provider:optionMode==='archive'?'Massive':'IBKR',candles,observedThrough:first+2400,fetchedAt:'2026-10-26T17:00:00Z'}});
  });
  await page.route('**/api/market/trade-history?*',async route=>{
@@ -73,6 +81,14 @@ try{
  await option.getByRole('button',{name:'2m',exact:true}).click();
  await expect(option.getByRole('img',{name:/AMD 2m option premium.*entry .*marked.*exit .*marked/})).toBeVisible();
  await expect(option).toContainText('Saved Massive history');
+ optionMode='gap';
+ await page.evaluate(()=>{window.savedFillLabels=[];});
+ await option.getByRole('button',{name:'1m',exact:true}).click();
+ await expect(option.getByRole('img',{name:/AMD 1m option premium.*entry .*has no covering candle.*exit .*has no covering candle/})).toBeVisible();
+ await expect.poll(()=>page.evaluate(()=>window.savedFillLabels)).toEqual(expect.arrayContaining(['Entry $2.42','Exit $2.96']));
+ await option.getByRole('button',{name:'Focus entry'}).click();
+ await option.getByRole('button',{name:'Fit trade'}).click();
+ await option.locator('.journal-trade-canvas').screenshot({path:dir+'/option-fill-labels-outside-history.png'});
  await dialog.getByRole('button',{name:'Underlying chart',exact:true}).click();
  mark('Option chart renders IBKR and archived Massive candles with execution markers and retains exact fills when history is missing');
  await dialog.getByText('Automatic strategy review',{exact:true}).click();
@@ -95,9 +111,12 @@ try{
  await dialog.locator('.journal-trade-canvas-wrap').screenshot({path:dir+'/same-candle-markers.png'});await dialog.getByRole('region',{name:'Automatic strategy review'}).screenshot({path:dir+'/automatic-review.png'});
  await dialog.getByRole('button',{name:'Strategy notes',exact:true}).click();await expect(chart.locator('canvas')).toBeVisible();await expect(dialog.getByLabel('Review notes')).toBeVisible();await dialog.getByRole('button',{name:'Edit execution details',exact:true}).click();await expect(dialog.getByLabel('Entry time · Skopje · 24h')).toHaveValue('16:19:54');await expect(chart).toHaveCount(0);await dialog.getByRole('button',{name:'Return to replay',exact:true}).click();await expect(chart.locator('canvas')).toBeVisible();await page.keyboard.press('Escape');await expect(page.getByRole('button',{name:'AMD 530 Call',exact:true})).toBeFocused();expect((await read()).revision).toBe(before.revision);
  mark('Saved trade opens its dated 2m underlying chart with exact entry/exit markers and separate option premiums; zoom, fit, intervals, details and focus return work without workspace writes');
- mode='gap';await page.getByRole('button',{name:'AMD 530 Call',exact:true}).click();await expect(dialog.getByText(/Entry time has no covering source candle/)).toBeVisible();await expect(chart).toHaveAttribute('aria-label',/entry .*has no covering candle.*exit .*marked/);await dialog.getByText('Automatic strategy review',{exact:true}).click();await expect(dialog.locator('.journal-auto-review')).toBeVisible();await dialog.screenshot({path:dir+'/missing-candle.png'});
+ mode='gap';await page.evaluate(()=>{window.savedFillLabels=[];});await page.getByRole('button',{name:'AMD 530 Call',exact:true}).click();await expect(dialog.getByText(/Entry time has no covering source candle/)).toBeVisible();await expect(chart).toHaveAttribute('aria-label',/entry .*has no covering candle.*exit .*marked/);
+ await expect.poll(()=>page.evaluate(()=>window.savedFillLabels)).toEqual(expect.arrayContaining(['Entry $2.42','Exit $2.96']));
+ await chart.screenshot({path:dir+'/underlying-fill-labels-in-gap.png'});
+ await dialog.getByText('Automatic strategy review',{exact:true}).click();await expect(dialog.locator('.journal-auto-review')).toBeVisible();await dialog.screenshot({path:dir+'/missing-candle.png'});
  mode='stale';await dialog.getByRole('button',{name:'Refresh history',exact:true}).click();await expect(dialog.getByText('Cached reading · source refresh unavailable.',{exact:true})).toBeVisible();mode='unavailable';await dialog.getByRole('button',{name:'15m',exact:true}).click();await expect(dialog.getByText('Historical chart unavailable',{exact:true})).toBeVisible();await expect(chart).toHaveCount(0);await expect(dialog.locator('.review-metrics')).toContainText('$2.42');await page.keyboard.press('Escape');
- mark('Missing candles withhold only their own markers; stale history is labeled; another interval never reuses the previous chart during an outage');
+ mark('Both charts draw the saved fill prices through gaps, and missing underlying history leaves the execution chart usable');
  mode='ok';
  const qqqRow=page.locator('.jt-results tr').filter({has:page.getByRole('button',{name:'QQQ 714 Call',exact:true})});
  await qqqRow.getByRole('button',{name:'Notes',exact:true}).click();
