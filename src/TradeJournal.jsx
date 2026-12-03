@@ -46,11 +46,11 @@ function fromForm(form,saved){
   const opt=key=>form[key]===''?null:Number(form[key]);
   const instant=key=>saved?.[key]&&form[key]===localStamp(saved[key])?saved[key]:localToInstant(form[key]);
   return validateTrade({...form,symbol:form.symbol.trim().toUpperCase(),strike:Number(form.strike),quantity:Number(form.quantity),multiplier:Number(form.multiplier),entryPrice:Number(form.entryPrice),exitPrice:form.status==='open'?null:Number(form.exitPrice),entryAt:instant('entryAt'),exitAt:form.status==='open'?null:instant('exitAt'),fees:opt('fees'),risk:opt('risk'),reportedPnl:opt('reportedPnl')});}
-function TradeEditor({trade,initialView='chart',onSave,onClose,onDelete,accounts,workspace,workspaceStatus,managed=false}){
+function TradeEditor({trade,replayTrade=trade,initialView='chart',onSave,onClose,onDelete,accounts,workspace,workspaceStatus,managed=false}){
   const [form,setForm]=useState(()=>toForm(trade)),initial=useRef(JSON.stringify(form)),[error,setError]=useState('');
   const [view,setView]=useState(trade?initialView:'details');
   const priorView=useRef(view);
-  const replay=useJournalReplay(trade,workspace,view==='chart'||view==='chart-notes');
+  const replay=useJournalReplay(replayTrade,workspace,view==='chart'||view==='chart-notes');
   const edit=(key,value)=>{setError('');setForm(v=>({...v,[key]:value}));};
   const close=()=>{if(JSON.stringify(form)!==initial.current&&!confirm('Discard the unsaved changes to this trade?'))return;onClose();};
   let result=null;try{result=tradeResult(fromForm(form,trade));}catch{}
@@ -59,7 +59,7 @@ function TradeEditor({trade,initialView='chart',onSave,onClose,onDelete,accounts
   const save=async()=>{try{await onSave(fromForm(form,trade));}catch(e){setError(e.message);}};
   const editing=!trade||view==='edit';
   return <JournalModal title={trade?(editing?'Edit trade':'Trade review'):'Add a trade'} onClose={close} review={!!trade}>
-    {trade&&!editing&&<JournalTradeReview trade={trade} replay={replay} journal={managed?'ibkr':'workspace'} form={form} edit={edit}
+    {trade&&!editing&&<JournalTradeReview trade={replayTrade} replay={replay} journal={managed?'ibkr':'workspace'} form={form} edit={edit}
       view={view} onView={setView} onEdit={managed?null:()=>{priorView.current=view;setView('edit');}}
       dirty={JSON.stringify(form)!==initial.current} save={save} error={error} workspaceStatus={workspaceStatus}/>}
     {editing&&<form className="journal-form" onSubmit={e=>{e.preventDefault();save();}}>
@@ -160,7 +160,7 @@ export function JournalTrades({workspace,tradeId,onClearTrade,nav,missing,manage
       onDay={setDay} displayBasis={displayBasis} range={range} limitMonths={period!==month} onOpen={openTrade} onViewTrades={viewTrades}/>
     <JournalResults trades={filtered} stats={stats} hasTrades={!!trades.length} managed={managed} onOpen={openTrade} resultsRef={resultsRef}
       addLabel={managed?'Connection settings':undefined} onAdd={()=>managed?onConnect?.():setEditor({trade:null})}/>
-    {editor&&<TradeEditor managed={managed} key={editor.trade?.id??'new'} trade={editor.trade} initialView={editor.view} workspace={workspace.data} workspaceStatus={workspace.status} accounts={[...new Set(trades.map(t=>t.account))]} onSave={save} onClose={closeEditor} onDelete={remove}/>}
+    {editor&&<TradeEditor managed={managed} key={editor.trade?.id??'new'} trade={editor.trade} replayTrade={managed?trades.find(t=>t.id===editor.trade?.id):editor.trade} initialView={editor.view} workspace={workspace.data} workspaceStatus={workspace.status} accounts={[...new Set(trades.map(t=>t.account))]} onSave={save} onClose={closeEditor} onDelete={remove}/>}
     {importing&&<ImportTrades prepared={importing.prepared} existing={trades} onImport={importRows} onClose={()=>setImporting(null)}/>}
   </div>;
 }

@@ -8,10 +8,11 @@ import {useDisplayTime} from './DisplayTime';
 export default function IbkrJournal({workspace,nav,tradeId,onClearTrade}){
   const [data,setData]=useState(null),[error,setError]=useState(''),[saving,setSaving]=useState(false),[connection,setConnection]=useState(false);
   const {journalStamp,zoneLabel}=useDisplayTime(),busy=useRef(false);
+  const [refresh,setRefresh]=useState(0);
   useEffect(()=>{let alive=true;const poll=()=>{if(busy.current)return;ibkrRequest('/api/journal/ibkr').then(value=>{if(alive&&!busy.current)setData(old=>{
     if(old?.revision>value.revision)return old;
     return old?.revision===value.revision?{...value,journal:old.journal}:value;
-  });}).catch(e=>{if(alive)setError(e.message);});};poll();const timer=setInterval(poll,5000);return()=>{alive=false;clearInterval(timer);};},[]);
+  });}).catch(e=>{if(alive)setError(e.message);});};poll();const timer=setInterval(poll,5000);return()=>{alive=false;clearInterval(timer);};},[refresh]);
   const savedTrades=workspace.data.journal?.trades,syncedTrades=data?.journal.trades;
   const legacy=useMemo(()=>(savedTrades||[]).filter(t=>journalBroker(t)==='ibkr'),[savedTrades]);
   const combined=useMemo(()=>syncedTrades?{version:1,trades:[...syncedTrades,...legacy]}:null,[syncedTrades,legacy]);
@@ -36,7 +37,7 @@ export default function IbkrJournal({workspace,nav,tradeId,onClearTrade}){
       {!!data?.unmatched?.length&&<details><summary>{data.unmatched.length} unmatched closing fills</summary>{data.unmatched.map((f,index)=><p key={f.executionId||index}>{f.symbol} · {f.quantity} contracts · {journalStamp(f.at)} {zoneLabel}{f.executionId&&` · execution ${f.executionId}`}</p>)}</details>}
       <button type="button" className="text-button" aria-expanded={connection} onClick={()=>setConnection(!connection)}>IBKR connection settings</button>
     </div>
-    {connection&&<IbkrConnection/>}{error&&<p className="amber" role="alert">{error}</p>}
+    {connection&&<IbkrConnection onTimezoneCorrected={()=>setRefresh(n=>n+1)}/>}{error&&<p className="amber" role="alert">{error}</p>}
   </>;
   if(!data)return <div className="journal-page jt-page"><PageHeader title="IBKR journal" description="Your IBKR option trades and review notes."/>{nav}{info}<p role="status">Loading IBKR journal…</p></div>;
   const adapter={data:{...workspace.data,journal:combined},status:saving?'saving':'saved',update};

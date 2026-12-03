@@ -27,6 +27,16 @@ export function executionMarkers(trade,candles,observedThrough){
     return {kind,time,available,bar:available?bar:null};
   });
 }
+export function fillSide(position,kind){
+  return (position==='long')===(kind==='entry')?'buy':'sell';
+}
+// Bars are drawn at their opening timestamp. Keep marker.time for the exact fill clock.
+export function replayFillPoint(trade,marker,option){
+  const time=(marker.bar?.timestamp??marker.time)*1000;
+  if(option)return [time,marker.kind==='entry'?trade.entryPrice:trade.exitPrice];
+  const wick=fillSide(trade.position,marker.kind)==='buy'?2:3;
+  return [time,marker.bar?.ohlc[wick]??null];
+}
 export function tradeAxisRange(trade,candles,frame){
   const padding=Number.parseInt(frame)*60000*6;
   const first=candles[0].timestamp*1000,last=candles.at(-1).end*1000;

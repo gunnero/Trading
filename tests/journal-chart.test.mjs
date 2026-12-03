@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createMarketService,parseCandles,resolveSymbol,marketDataMiddleware} from '../server/market-data.mjs';
-import {tradeAxisRange,tradeDates,tradeListings,tradeUsesExtendedHours,validTradeHistory,executionMarkers,tradeViewport} from '../src/data/journal-chart.mjs';
+import {tradeAxisRange,tradeDates,tradeListings,tradeUsesExtendedHours,validTradeHistory,executionMarkers,fillSide,replayFillPoint,tradeViewport} from '../src/data/journal-chart.mjs';
 import {fixture} from './fixtures/journal.mjs';
 import {yahooPayload} from './fixtures/market.mjs';
 const start=Date.parse('2026-10-26T13:30:00Z')/1000,now=Date.parse('2026-10-27T17:00:00Z');
@@ -22,6 +22,21 @@ test('Markers retain exact execution seconds, stay distinct in one candle and ne
   assert.equal(executionMarkers(fixture({exitAt:null,exitPrice:null}),rows,now/1000).length,1);
   const boundary=fixture({exitAt:'2026-10-26T21:00:00+01:00'});assert.equal(executionMarkers(boundary,rows,now/1000)[1].available,true);
   const viewport=tradeViewport(trade,rows,'2m');assert.ok(viewport[0]<Date.parse(trade.entryAt)&&viewport[1]>Date.parse(trade.exitAt));
+});
+test('Fill arrows anchor to the traded candle, respect buy/sell direction and keep premium and stock scales separate',()=>{
+  const bar={timestamp:start,end:start+120,ohlc:[415,417,414,419]};
+  for(const position of ['long','short']){
+    const trade=fixture({position,entryAt:new Date((start+7)*1000).toISOString(),exitAt:new Date((start+116)*1000).toISOString()});
+    const [entry,exit]=executionMarkers(trade,[bar],now/1000);
+    assert.deepEqual([entry,exit].map(m=>fillSide(position,m.kind)),position==='long'?['buy','sell']:['sell','buy']);
+    assert.deepEqual(replayFillPoint(trade,entry,false),[start*1000,position==='long'?414:419]);
+    assert.deepEqual(replayFillPoint(trade,exit,false),[start*1000,position==='long'?419:414]);
+    assert.deepEqual(replayFillPoint(trade,entry,true),[start*1000,trade.entryPrice]);
+    assert.deepEqual(replayFillPoint(trade,exit,true),[start*1000,trade.exitPrice]);
+    const [missing]=executionMarkers(trade,[],now/1000);
+    assert.deepEqual(replayFillPoint(trade,missing,false),[(start+7)*1000,null]);
+    assert.deepEqual(replayFillPoint(trade,missing,true),[(start+7)*1000,trade.entryPrice]);
+  }
 });
 test('Faraway fills remain reachable on the timeline while the replay fits actual candle history',()=>{
   const rows=candles(),first=rows[0].timestamp*1000,last=rows.at(-1).end*1000;

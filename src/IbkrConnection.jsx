@@ -14,14 +14,14 @@ const readStatus=()=>ibkrRequest(endpoint);
 export function useIbkrConnectionStatus(pollMs=3000){
   return useConnectionStatus(readStatus,pollMs);
 }
-export function IbkrConnection(){
+export function IbkrConnection({onTimezoneCorrected}){
   const connection=useIbkrConnectionStatus();
   return <section className="ibkr-connection connection-settings-card" aria-labelledby="ibkr-connection-title">
     <header><h3 id="ibkr-connection-title">IBKR journal connection</h3><span role="status">{connection.state?.syncing?'Syncing reports…':connection.state?.configured?'Connected':connection.state?'Not connected':connection.error?'Unavailable':'Checking connection…'}</span></header>
-    <IbkrConnectionDetails connection={connection}/>
+    <IbkrConnectionDetails connection={connection} onTimezoneCorrected={onTimezoneCorrected}/>
   </section>;
 }
-export function IbkrConnectionDetails({connection}){
+export function IbkrConnectionDetails({connection,onTimezoneCorrected}){
   const {journalStamp,zoneLabel}=useDisplayTime();
   const {state,error:statusError,replace}=connection;
   const [error,setError]=useState(''),[busy,setBusy]=useState(false),[token,setToken]=useState(''),[confirmed,setConfirmed]=useState(false);
@@ -39,6 +39,7 @@ export function IbkrConnectionDetails({connection}){
     setBusy(true);setError('');setCorrected(false);
     try{
       replace(await ibkrRequest(endpoint,{timeZone:correctionZone,confirmed:correctionConfirmed,revision:state.revision},'PATCH'));
+      onTimezoneCorrected?.();
       setCorrectionZone('');setCorrectionConfirmed(false);setCorrected(true);
     }catch(e){setError(e.message);}
     finally{setBusy(false);}

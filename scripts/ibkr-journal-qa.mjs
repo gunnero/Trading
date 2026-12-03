@@ -379,13 +379,23 @@ try{
   const correctionZone=page.getByLabel('Correct report timezone',{exact:true});
   const correctionConfirm=page.getByLabel('I verified the new timezone against my IBKR statement.',{exact:true});
   const correctTimes=page.getByRole('button',{name:'Correct fill times',exact:true});
+  const replayPage=await browser.newPage();
+  await mockMarket(replayPage);await mockBriefing(replayPage);
+  await replayPage.clock.setFixedTime(new Date('2026-11-30T12:00:00Z'));
+  await replayPage.route('**/api/market/trade-history?*',r=>r.fulfill({json:{status:'unavailable',message:'No candles in this fixture.'}}));
+  await replayPage.goto(runtime.url+'/#journal/ibkr');
+  await replayPage.locator('.journal-trades tbody tr').filter({hasText:'QQQ'}).getByRole('button',{name:'Replay',exact:true}).click();
+  const replayClock=replayPage.locator('.review-identity p');
+  await expect(replayClock).toContainText('16:46:15');
   for(const zone of ['Europe/Skopje','America/New_York']){
     await correctionZone.selectOption(zone);
     await expect(correctTimes).toBeDisabled();
     await correctionConfirm.check();
     await correctTimes.click();
     await expect(page.getByLabel('IBKR report timezone',{exact:true})).toHaveValue(zone);
+    await expect(replayClock).toContainText(zone==='Europe/Skopje'?'10:46:15':'16:46:15',{timeout:12000});
   }
+  await replayPage.close();
   await expect(page.getByText('Fill times corrected.',{exact:false})).toBeVisible();
   await page.getByText('Correct saved execution timezone',{exact:true}).click();
   mark('The IBKR connection corrects saved timestamps with explicit confirmation and keeps the token out of the form');

@@ -10,7 +10,7 @@ const frames=['1m','2m','5m','15m'];
 
 export default function JournalOptionChart({trade,journal}){
   const [frame,setFrame]=useState('2m'),[retry,setRetry]=useState(0),[state,setState]=useState(null);
-  const {journalStamp,zoneLabel}=useDisplayTime(),key=JSON.stringify([trade.id,journal,frame]);
+  const {journalStamp,zoneLabel}=useDisplayTime(),key=JSON.stringify([trade.id,trade.entryAt,trade.exitAt,journal,frame]);
   useEffect(()=>{
     const controller=new AbortController();
     const query=new URLSearchParams({trade:trade.id,journal,interval:frame});
@@ -36,7 +36,7 @@ export default function JournalOptionChart({trade,journal}){
         <button type="button" key={value} aria-pressed={frame===value} onClick={()=>setFrame(value)}>{value}</button>)}</div>
     </div>
     {candles?.length?<Suspense fallback={<div className="journal-chart-empty">Loading option chart…</div>}>
-      <Canvas key={frame} option trade={trade} candles={candles} markers={markers} timeframe={frame} observedThrough={history.observedThrough} journal={journal} provider={provider}/>
+      <Canvas key={key} option trade={trade} candles={candles} markers={markers} timeframe={frame} observedThrough={history.observedThrough} journal={journal} provider={provider}/>
     </Suspense>:<JournalOptionFills trade={trade}/>}
     <div className="review-option-status">
       <span role="status">{loading?'Loading option history…':history.message||
