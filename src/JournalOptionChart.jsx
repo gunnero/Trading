@@ -36,7 +36,7 @@ export default function JournalOptionChart({trade,journal}){
         <button type="button" key={value} aria-pressed={frame===value} onClick={()=>setFrame(value)}>{value}</button>)}</div>
     </div>
     {candles?.length?<Suspense fallback={<div className="journal-chart-empty">Loading option chart…</div>}>
-      <Canvas key={frame} option trade={trade} candles={candles} markers={markers} timeframe={frame} observedThrough={history.observedThrough}/>
+      <Canvas key={frame} option trade={trade} candles={candles} markers={markers} timeframe={frame} observedThrough={history.observedThrough} journal={journal} provider={provider}/>
     </Suspense>:<JournalOptionFills trade={trade}/>}
     <div className="review-option-status">
       <span role="status">{loading?'Loading option history…':history.message||
@@ -46,8 +46,5 @@ export default function JournalOptionChart({trade,journal}){
       </button>}
       {history?.reason==='archive-disconnected'&&<a className="text-button" href="#settings/connections">Open Connections</a>}
     </div>
-    {candles?.length>0&&markers.some(marker=>!marker.available)&&<p className="journal-chart-warning" role="status">
-      {markers.filter(marker=>!marker.available).map(marker=>marker.kind==='entry'?'Entry':'Exit').join(' and ')} time has no covering {provider} candle. The chart shows the saved fill at its exact time and price. {journal==='ibkr'&&<a href="#settings/connections">Check the IBKR report timezone</a>}
-    </p>}
   </section>;
 }

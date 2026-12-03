@@ -23,16 +23,29 @@ test('Markers retain exact execution seconds, stay distinct in one candle and ne
   const boundary=fixture({exitAt:'2026-10-26T21:00:00+01:00'});assert.equal(executionMarkers(boundary,rows,now/1000)[1].available,true);
   const viewport=tradeViewport(trade,rows,'2m');assert.ok(viewport[0]<Date.parse(trade.entryAt)&&viewport[1]>Date.parse(trade.exitAt));
 });
-test('Replay includes saved fills that fall before or after all source candles',()=>{
+test('Faraway fills remain reachable on the timeline while the replay fits actual candle history',()=>{
   const rows=candles(),first=rows[0].timestamp*1000,last=rows.at(-1).end*1000;
   for(const [entry,exit] of [[first-3600000,first-3300000],[last+3300000,last+3600000]]){
     const trade=fixture({entryAt:new Date(entry).toISOString(),exitAt:new Date(exit).toISOString()});
     const markers=executionMarkers(trade,rows,now/1000);
     assert.deepEqual(markers.map(marker=>[marker.time,marker.available,marker.bar]),[[entry/1000,false,null],[exit/1000,false,null]]);
     const [min,max]=tradeAxisRange(trade,rows,'2m'),[from,to]=tradeViewport(trade,rows,'2m');
-    assert.ok(min<=from&&from<entry&&exit<to&&to<=max);
-    assert.ok(rows.some(bar=>bar.end*1000>from&&bar.timestamp*1000<to));
+    assert.ok(min<=entry&&exit<=max);
+    assert.deepEqual([from,to],[first,last]);
   }
+  const mixed=fixture({entryAt:new Date(first-6*3600000).toISOString(),exitAt:new Date(first+300000).toISOString()});
+  const [from,to]=tradeViewport(mixed,rows,'2m');
+  assert.ok(from>=first-12*60000&&from<=first&&to>Date.parse(mixed.exitAt));
+  const near=fixture({entryAt:new Date(first-60000).toISOString(),exitAt:null,exitPrice:null});
+  assert.ok(tradeViewport(near,rows,'2m')[0]<=Date.parse(near.entryAt));
+});
+test('A fill in a long gap fits the nearest recorded session and keeps its exact timestamp',()=>{
+  const rows=candles(),day=86400;
+  const later=rows.map(c=>({...c,sessionDate:'2026-10-28',timestamp:c.timestamp+2*day,end:c.end+2*day}));
+  const at=(later[0].timestamp-7200)*1000;
+  const trade=fixture({entryAt:new Date(at).toISOString(),expiration:'2026-10-28',exitAt:null,exitPrice:null});
+  assert.deepEqual(tradeViewport(trade,[...rows,...later],'2m'),[later[0].timestamp*1000,later.at(-1).end*1000]);
+  assert.deepEqual(executionMarkers(trade,[...rows,...later],at/1000),[{kind:'entry',time:at/1000,available:false,bar:null}]);
 });
 test('Historical service requests the actual session, preserves full bars and reuses cache without current-quote staleness',async()=>{
   const urls=[],service=createMarketService({now:()=>now,fetcher:async url=>{urls.push(new URL(url));return Response.json(payload());}});

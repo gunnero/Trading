@@ -35,9 +35,18 @@ export function tradeAxisRange(trade,candles,frame){
 }
 export function tradeViewport(trade,candles,frame){
   const padding=Number.parseInt(frame)*60000*6;
-  const [first,last]=tradeAxisRange(trade,candles,frame);
-  const start=Math.max(first,Date.parse(trade.entryAt)-padding),end=Math.min(last,Date.parse(trade.exitAt||trade.entryAt)+padding);
-  // Include the nearest market context when the whole trade falls outside the source history.
-  return [Math.min(start,Math.max(first,candles.at(-1).timestamp*1000-padding)),
-    Math.max(end,Math.min(last,candles[0].end*1000+padding))];
+  const entry=Date.parse(trade.entryAt),exit=Date.parse(trade.exitAt||trade.entryAt);
+  const start=entry-padding,end=exit+padding;
+  const nearby=candles.filter(c=>c.end*1000>start&&c.timestamp*1000<end);
+  if(nearby.length){
+    const [min,max]=tradeAxisRange(trade,candles,frame);
+    return [Math.max(min,start,nearby[0].timestamp*1000-padding),
+      Math.min(max,end,nearby.at(-1).end*1000+padding)];
+  }
+  // With no nearby prices, show the closest recorded session. Leave fills at their original instants.
+  const distance=c=>Math.max(entry-c.end*1000,c.timestamp*1000-exit,0);
+  const closest=candles.reduce((best,c)=>distance(c)<distance(best)?c:best);
+  const session=closest.sessionDate||closest.date;
+  const rows=candles.filter(c=>(c.sessionDate||c.date)===session);
+  return [rows[0].timestamp*1000,rows.at(-1).end*1000];
 }

@@ -58,8 +58,8 @@ async function setup(page){
 }
 try{
  const read=async()=>await(await testFetch(runtime.url+'/api/workspace')).json(),initial=await read();
- const saved=await testFetch(runtime.url+'/api/workspace',{method:'PUT',headers:{'Content-Type':'application/json','X-Opening-Bell-Client':'web'},body:JSON.stringify({revision:initial.revision,data:{...initial.data,levelText:'LVLS 2026-10-26\nAMD|4h|S 526-525',levelSourceDates:{AMD:'2026-10-26'},levelHistory:[],journal:{version:1,trades:[...screenshotFixtures(),fixture({id:'open',strike:520,position:'short',entryAt:'2026-10-26T15:19:54.789Z',entryPrice:2.3401,exitAt:null,exitPrice:null,reportedPnl:null}),fixture({id:'premarket',symbol:'QQQ',strike:720,entryAt:'2026-10-26T13:10:40Z',exitAt:'2026-10-26T14:05:30Z'})]}}})});expect(saved.ok).toBe(true);const before=await read();
- const page=await browser.newPage({viewport:{width:1488,height:1100}});await page.addInitScript(()=>localStorage.setItem('trading-desk.appearance','dark'));await setup(page);await page.goto(runtime.url+'/#journal');await expect(page.locator('.journal-trades tbody tr')).toHaveCount(5);expect(requests).toHaveLength(0);
+ const saved=await testFetch(runtime.url+'/api/workspace',{method:'PUT',headers:{'Content-Type':'application/json','X-Opening-Bell-Client':'web'},body:JSON.stringify({revision:initial.revision,data:{...initial.data,levelText:'LVLS 2026-10-26\nAMD|4h|S 526-525',levelSourceDates:{AMD:'2026-10-26'},levelHistory:[],journal:{version:1,trades:[...screenshotFixtures(),fixture({id:'early',strike:510,entryAt:'2026-10-26T07:34:25Z',exitAt:'2026-10-26T07:46:26Z'}),fixture({id:'open',strike:520,position:'short',entryAt:'2026-10-26T15:19:54.789Z',entryPrice:2.3401,exitAt:null,exitPrice:null,reportedPnl:null}),fixture({id:'premarket',symbol:'QQQ',strike:720,entryAt:'2026-10-26T13:10:40Z',exitAt:'2026-10-26T14:05:30Z'})]}}})});expect(saved.ok).toBe(true);const before=await read();
+ const page=await browser.newPage({viewport:{width:1488,height:1100}});await page.addInitScript(()=>localStorage.setItem('trading-desk.appearance','dark'));await setup(page);await page.goto(runtime.url+'/#journal');await expect(page.locator('.journal-trades tbody tr')).toHaveCount(6);expect(requests).toHaveLength(0);
  await page.getByRole('button',{name:'AMD 530 Call',exact:true}).click();const dialog=page.getByRole('dialog'),chart=dialog.locator('.journal-trade-canvas');await expect(chart.locator('canvas')).toBeVisible();await expect(dialog.getByRole('button',{name:'2m',exact:true})).toHaveAttribute('aria-pressed','true');
  await expect(chart).toHaveAttribute('aria-label',/entry at 2026-10-26 · 16:19:54 Skopje marked.*exit at 2026-10-26 · 16:22:42 Skopje marked/);await expect(dialog.locator('.review-metrics')).toContainText('$2.42');await expect(dialog.locator('.review-metrics')).toContainText('$2.96');expect(requests[0]).toEqual({symbol:'NASDAQ:AMD',interval:'2m',from:'2026-10-19',to:'2026-10-26'});
  await expect(dialog.getByRole('heading',{name:'Trade review',exact:true})).toBeVisible();
@@ -112,12 +112,31 @@ try{
  await dialog.getByRole('button',{name:'Strategy notes',exact:true}).click();await expect(chart.locator('canvas')).toBeVisible();await expect(dialog.getByLabel('Review notes')).toBeVisible();await dialog.getByRole('button',{name:'Edit execution details',exact:true}).click();await expect(dialog.getByLabel('Entry time · Skopje · 24h')).toHaveValue('16:19:54');await expect(chart).toHaveCount(0);await dialog.getByRole('button',{name:'Return to replay',exact:true}).click();await expect(chart.locator('canvas')).toBeVisible();await page.keyboard.press('Escape');await expect(page.getByRole('button',{name:'AMD 530 Call',exact:true})).toBeFocused();expect((await read()).revision).toBe(before.revision);
  mark('Saved trade opens its dated 2m underlying chart with exact entry/exit markers and separate option premiums; zoom, fit, intervals, details and focus return work without workspace writes');
  mode='gap';await page.evaluate(()=>{window.savedFillLabels=[];});await page.getByRole('button',{name:'AMD 530 Call',exact:true}).click();await expect(dialog.getByText(/Entry time has no covering source candle/)).toBeVisible();await expect(chart).toHaveAttribute('aria-label',/entry .*has no covering candle.*exit .*marked/);
- await expect.poll(()=>page.evaluate(()=>window.savedFillLabels)).toEqual(expect.arrayContaining(['Entry $2.42','Exit $2.96']));
+ await expect.poll(()=>page.evaluate(()=>window.savedFillLabels)).toEqual(expect.arrayContaining(['Entry $2.42 premium','Exit $2.96 premium']));
  await chart.screenshot({path:dir+'/underlying-fill-labels-in-gap.png'});
  await dialog.getByText('Automatic strategy review',{exact:true}).click();await expect(dialog.locator('.journal-auto-review')).toBeVisible();await dialog.screenshot({path:dir+'/missing-candle.png'});
  mode='stale';await dialog.getByRole('button',{name:'Refresh history',exact:true}).click();await expect(dialog.getByText('Cached reading · source refresh unavailable.',{exact:true})).toBeVisible();mode='unavailable';await dialog.getByRole('button',{name:'15m',exact:true}).click();await expect(dialog.getByText('Historical chart unavailable',{exact:true})).toBeVisible();await expect(chart).toHaveCount(0);await expect(dialog.locator('.review-metrics')).toContainText('$2.42');await page.keyboard.press('Escape');
  mark('Both charts draw the saved fill prices through gaps, and missing underlying history leaves the execution chart usable');
  mode='ok';
+ await page.getByRole('button',{name:'AMD 510 Call',exact:true}).click();
+ const coverage=dialog.locator('.journal-chart-warning').filter({hasText:'before the first Yahoo Finance candle'});
+ await expect(coverage).toContainText('14:30:00 Skopje');
+ await expect(dialog.getByRole('button',{name:'Focus entry'})).toBeDisabled();
+ await expect(dialog.locator('.review-event-actions')).toContainText('08:34:25');
+ await expect(dialog.locator('.review-readings')).toContainText('20:58 Skopje');
+ const noticeBox=await coverage.boundingBox(),plotBox=await chart.boundingBox();
+ expect(noticeBox.y+noticeBox.height).toBeLessThanOrEqual(plotBox.y);
+ await dialog.getByRole('button',{name:'Zoom trade chart in'}).click();
+ await dialog.getByRole('button',{name:'Fit trade'}).click();
+ await dialog.locator('.journal-execution-chart').screenshot({path:dir+'/fills-before-session.png'});
+ await dialog.getByRole('button',{name:'Option chart',exact:true}).click();
+ await expect(option.getByText(/before the first IBKR candle/)).toBeVisible();
+ await page.evaluate(()=>{window.savedFillLabels=[];});
+ await option.getByRole('button',{name:'Focus entry'}).click();
+ await expect.poll(()=>page.evaluate(()=>window.savedFillLabels)).toContain('Entry $2.42');
+ await option.getByRole('button',{name:'Fit trade'}).click();
+ await page.keyboard.press('Escape');
+ mark('Execution times six hours before the candles leave the full source session visible with its timing notice above the plot');
  const qqqRow=page.locator('.jt-results tr').filter({has:page.getByRole('button',{name:'QQQ 714 Call',exact:true})});
  await qqqRow.getByRole('button',{name:'Notes',exact:true}).click();
  const evidence=dialog.getByRole('region',{name:'Automatic strategy review'}),detailTab=dialog.getByRole('button',{name:'Details & notes',exact:true});

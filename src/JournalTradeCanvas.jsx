@@ -13,7 +13,7 @@ echarts.use([BarChart,CandlestickChart,LineChart,CustomChart,ScatterChart,GridCo
 const overlaySeries = palette => [['ema9','9 EMA',palette.chartEma],['ema21','21 EMA','#a09ba9'],['vwap','Session VWAP',palette.chartVwap],['pdh','Previous high','#4caf50'],['pdl','Previous low','#ef3e52'],['pdc','Previous close','#9e7c08'],['sma20','20 SMA · 1D','#0b829d'],['sma50','50 SMA · 1D','#9e7c08'],['sma100','100 SMA · 1D','#16834d'],['sma200','200 SMA · 1D','#ef3e52']];
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
 const compactVolume=new Intl.NumberFormat('en',{notation:'compact'});
-export default function JournalTradeCanvas({trade,candles:history,markers:executions,timeframe,levels,observedThrough,option=false}){
+export default function JournalTradeCanvas({trade,candles:history,markers:executions,timeframe,levels,observedThrough,option=false,journal,provider}){
   const palette = useChartPalette();
   const overlays = useMemo(() => overlaySeries(palette), [palette]);
   const {clockTime,journalStamp,zoneLabel,displayDay}=useDisplayTime();
@@ -23,6 +23,7 @@ export default function JournalTradeCanvas({trade,candles:history,markers:execut
   const volumeLabel=option?'Contract volume':'Share volume';
   const axis=useMemo(()=>tradeAxisRange(trade,history,timeframe),[trade,history,timeframe]);
   const home=useMemo(()=>tradeViewport(trade,history,timeframe),[trade,history,timeframe]);
+  const focusPadding=Number.parseInt(timeframe)*60_000*5;
   const steps=useMemo(()=>history.filter(c=>c.end*1000>home[0]&&c.timestamp*1000<home[1]&&!c.partial&&c.end<=observedThrough),[history,home,observedThrough]);
   const [cursor,setCursor]=useState(null),[playing,setPlaying]=useState(false);
   const last=steps.length-1,index=cursor===null?last:Math.min(cursor,last);
@@ -43,8 +44,8 @@ export default function JournalTradeCanvas({trade,candles:history,markers:execut
   function focus(kind){
     const marker=executions.find(m=>m.kind===kind);
     if(!marker)return;
-    const time=marker.time*1000,pad=Number.parseInt(timeframe)*60_000*5;
-    const range=[Math.max(axis[0],time-pad),Math.min(axis[1],time+pad)];
+    const time=marker.time*1000;
+    const range=[Math.max(axis[0],time-focusPadding),Math.min(axis[1],time+focusPadding)];
     setPlaying(false);
     setShowEvents(true);
     if(cutoff!=null){
@@ -75,9 +76,11 @@ export default function JournalTradeCanvas({trade,candles:history,markers:execut
     const startView=viewport.current||home;
     const premium=m=>m.kind==='entry'?trade.entryPrice:trade.exitPrice;
     const priceRange=(from,to)=>{
-      const visible=candles.filter(c=>c.end*1000>=from&&c.timestamp*1000<=to),rows=visible.length?visible:candles;
+      const visible=candles.filter(c=>c.end*1000>=from&&c.timestamp*1000<=to);
       const fills=option?events.filter(m=>m.time*1000>=from&&m.time*1000<=to).map(premium):[];
-      const low=Math.min(...rows.map(c=>c.ohlc[2]),...fills),high=Math.max(...rows.map(c=>c.ohlc[3]),...fills),pad=Math.max((high-low)*.13,high*.0003);
+      const rows=visible.length||fills.length?visible:candles;
+      const low=Math.min(...rows.map(c=>c.ohlc[2]),...fills),high=Math.max(...rows.map(c=>c.ohlc[3]),...fills);
+      const pad=Math.max((high-low)*.13,high*.0003,option ? .0001 : 0);
       return {min:option?Math.max(0,low-pad):low-pad,max:high+pad};
     };
     const lines=showIndicators?overlays.map(([key,name,color])=>({type:'line',name,showSymbol:false,connectNulls:false,silent:true,z:3,lineStyle:{color,width:key==='vwap'?1.5:1,type:key.startsWith('pd')?'dotted':'solid'},encode:{x:0,y:1},data:candles.flatMap((c,i)=>[...(i&&candles[i-1].end!==c.timestamp||key==='vwap'&&i&&candles[i-1].start!==c.start?[[c.timestamp*1000,null]]:[]),[c.timestamp*1000,c.indicators[key]??null]])})):[];
@@ -101,7 +104,7 @@ export default function JournalTradeCanvas({trade,candles:history,markers:execut
         const [x]=api.coord([api.value(0),0]);
         if(x<grid.x-.5||x>grid.x+grid.width+.5)return;
         const entry=marker.kind==='entry',color=eventColor(marker),y=grid.y-(entry?48:25);
-        const text=`${entry?'Entry':'Exit'} ${optionPremium(premium(marker))}`;
+        const text=`${entry?'Entry':'Exit'} ${optionPremium(premium(marker))}${option?'':' premium'}`;
         const font='600 11px Inter, sans-serif',width=echarts.format.getTextRect(text,font).width+14;
         const left=Math.max(grid.x,Math.min(grid.x+grid.width-width,x-width/2));
         return {type:'group',children:[
@@ -141,12 +144,19 @@ export default function JournalTradeCanvas({trade,candles:history,markers:execut
   },[candles,markers,axis,home,trade,interact,showIndicators,showLevels,showEvents,showVolume,levels,clockTime,journalStamp,displayDay,zoneLabel,palette,overlays,option,volumeLabel]);
   const zoom=factor=>{const chart=engine.current;if(!chart)return;const state=chart.getOption().dataZoom[0],middle=(state.start+state.end)/2,half=Math.max(.25,Math.min(50,(state.end-state.start)*factor/2));chart.dispatchAction({type:'dataZoom',start:Math.max(0,middle-half),end:Math.min(100,middle+half)});};
   const lastInView=candles.findLast(c=>c.timestamp*1000<home[1]&&c.end*1000>home[0]);
+  const missing=executions.filter(marker=>!marker.available);
+  const firstBar=history[0].timestamp,lastBar=history.at(-1).end;
+  const beforeHistory=missing.length>0&&missing.every(m=>m.time<firstBar);
+  const afterHistory=missing.length>0&&missing.every(m=>m.time>=lastBar);
+  const missingLabel=missing.length===2?'Entry and exit':missing[0]?.kind==='entry'?'Entry':'Exit';
   return <div className="journal-trade-canvas-wrap">
     <div className="review-chart-toolbar">
       <div className="review-event-actions" role="group" aria-label="Find an execution">
-        {executions.map(marker=>{const entry=marker.kind==='entry',label=entry?'Entry':'Exit';return <button key={marker.kind} type="button" className={'review-chart-event '+marker.kind}
-          aria-label={'Focus '+marker.kind} title={marker.available?`Focus ${marker.kind} on the chart`:'Focus saved fill · no covering candle'} onClick={()=>focus(marker.kind)}>
-          <span>{label}</span><time dateTime={new Date(marker.time*1000).toISOString()}>{clockTime(marker.time*1000,true)}</time><b>{optionPremium(entry?trade.entryPrice:trade.exitPrice)}</b>
+        {executions.map(marker=>{const entry=marker.kind==='entry',label=entry?'Entry':'Exit';
+          const canFocus=option||marker.available||history.some(c=>c.end>marker.time-focusPadding/1000&&c.timestamp<marker.time+focusPadding/1000);
+          return <button key={marker.kind} type="button" className={'review-chart-event '+marker.kind} disabled={!canFocus}
+          aria-label={'Focus '+marker.kind} title={canFocus?`Focus saved ${marker.kind} time`:'No underlying candles near this fill'} onClick={()=>focus(marker.kind)}>
+          <span>{label}</span><time dateTime={new Date(marker.time*1000).toISOString()}>{clockTime(marker.time*1000,true)}</time><b>{optionPremium(entry?trade.entryPrice:trade.exitPrice)}{!option&&' premium'}</b>
         </button>;})}
       </div>
       <div className="review-chart-zoom" role="group" aria-label="Replay chart zoom">
@@ -155,6 +165,12 @@ export default function JournalTradeCanvas({trade,candles:history,markers:execut
         <button type="button" className="text-button" onClick={()=>{setPlaying(false);setCursor(null);viewport.current=home;engine.current?.dispatchAction({type:'dataZoom',startValue:home[0],endValue:home[1]});}}><ArrowsOutSimple size={16}/>Fit trade</button>
       </div>
     </div>
+    {missing.length>0&&<p className="journal-chart-warning" role="status">
+      {beforeHistory?`${missingLabel} ${missing.length===1?'falls':'fall'} before the first ${provider} candle at ${journalStamp(firstBar*1000)} ${zoneLabel}.`:
+        afterHistory?`${missingLabel} ${missing.length===1?'falls':'fall'} outside candle coverage. The last ${provider} candle ends at ${journalStamp(lastBar*1000)} ${zoneLabel}.`:
+        `${missingLabel} ${missing.length===1?'time has':'times have'} no covering source candle.`}
+      {' '}{journal==='ibkr'&&<a href="#settings/connections">Check the IBKR report timezone</a>}
+    </p>}
     {showIndicators&&lastInView&&<div className="review-readings" aria-label="Indicator readings at the last replay candle">
       <span>{clockTime(lastInView.timestamp*1000)} {zoneLabel}</span>
       {overlays.slice(0,3).map(([key,name,color])=><span key={key}><i style={{background:color}}/>{name} <b>{finite(lastInView.indicators[key])?lastInView.indicators[key].toFixed(2):'—'}</b></span>)}

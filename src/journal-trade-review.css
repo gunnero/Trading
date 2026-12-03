@@ -62,7 +62,7 @@
 .review-event-actions,.review-chart-zoom { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
 .review-chart-event { display:inline-flex; align-items:center; gap:6px; padding:5px 7px; min-height:32px; border:1px solid var(--border); border-radius:5px; color:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; }
 .review-chart-event:hover:not(:disabled) { background:var(--selection); }
-.review-chart-event:disabled { cursor:default; }
+.review-chart-event:disabled { cursor:default; opacity:1; border-color:transparent; }
 .review-chart-event span { font-weight:650; }
 .review-chart-event.entry span { color:var(--green); }
 .review-chart-event.exit span { color:var(--amber); }
