@@ -129,6 +129,71 @@ test('the opt-in bridge is shared, loopback-only and clears state before a bound
   }finally{preview.close();}
 });
 
+test('order flow bounds and separates trade and quote streams by symbol', async () => {
+  let now = open + 1000;
+  const workers = [];
+  const market = createIbkrMarketPreview({
+    python: '/fixture/python', port: 17496, bitstamp: null, now: () => now,
+    launch(_python, args) {
+      const child = new EventEmitter();
+      child.stdout = new PassThrough();
+      child.send = message => child.stdout.write(JSON.stringify(message) + '\n');
+      child.kill = () => child.emit('close', 0);
+      workers.push({child, args});
+      return child;
+    },
+  });
+  async function request(symbol, method = 'GET') {
+    let status = 200, body;
+    await market.middleware({url: `/api/market/ibkr-order-flow?symbol=${symbol}`, method}, {
+      setHeader(name, value) { if (name === 'Cache-Control') assert.equal(value, 'no-store'); },
+      writeHead(code) { status = code; },
+      end(value) { body = value ? JSON.parse(value) : null; },
+    }, () => assert.fail('Order flow route missed'));
+    return {status, body};
+  }
+  const read = async symbol => (await request(symbol)).body;
+  try {
+    assert.equal((await request('NVDA')).status, 400);
+    assert.equal((await request('SPY', 'POST')).status, 405);
+    assert.equal(workers.length, 0);
+    assert.equal((await read('SPY')).status, 'connecting');
+    await read('SPY');
+    const {child: spy, args} = workers[0];
+    assert.deepEqual(args.slice(2), ['17496', '73', 'SPY']);
+    spy.send({event: 'ready'});
+    spy.send({event: 'ticks', trades: [[now, 602, 100, 'FINRA'], [now, 602, 100, 'FINRA'], [now - 500, 601, 2, 'ARCA'], [now + 1500, 602, 1, 'ARCA']], quote: null});
+    const opening = await read('SPY');
+    assert.equal(opening.tape.status, 'live');
+    assert.deepEqual(opening.tape.trades.map(trade => trade.venue), ['FINRA', 'FINRA', 'ARCA']);
+    assert.notEqual(opening.tape.trades[0].id, opening.tape.trades[1].id);
+    assert.equal(opening.quote.status, 'waiting');
+    assert.equal(workers.length, 1);
+    assert.equal((await read('QQQ')).status, 'connecting');
+    assert.deepEqual(workers[1].args.slice(2), ['17496', '74', 'QQQ']);
+    workers[1].child.send({event: 'ready'});
+    assert.deepEqual((await read('QQQ')).tape.trades, []);
+    spy.send({event: 'ticks', quote: [now, 602, 602.01, 50, 300]});
+    assert.equal((await read('SPY')).quote.reading.askSize, 300);
+    spy.send({event: 'ticks', trades: Array.from({length: 120}, () => [now, 602, 7, 'ARCA'])});
+    assert.equal((await read('SPY')).tape.trades.length, 100);
+    now += 16_000;
+    assert.equal((await read('SPY')).tape.status, 'stale');
+    assert.equal((await read('SPY')).quote.status, 'stale');
+    spy.send({event: 'issue', feed: 'quote', code: 10089});
+    assert.deepEqual((await read('SPY')).quote, {status: 'unavailable', issueCode: 10089, reading: null});
+    assert.equal((await read('SPY')).tape.trades.length, 100);
+    spy.send({event: 'disconnected', code: 1100});
+    const stopped = await read('SPY');
+    assert.equal(stopped.connectionCode, 1100);
+    assert.deepEqual(stopped.tape.trades, []);
+    assert.equal(stopped.status, 'unavailable');
+    now += 20_000;
+    assert.equal((await read('SPY')).status, 'connecting');
+    assert.equal(workers.length, 3);
+  } finally { market.close(); }
+});
+
 test('VIX switches from Yahoo to fresh Cboe index values, then falls back when the stream stalls',async()=>{
   let now=open+6000;
   const {ibkr,byKey}=liveBasket([]),listing=byKey.get('VIX');

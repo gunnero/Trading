@@ -10,7 +10,7 @@ import {canonicalRoute,routeView,routeGroup,marketTabs,portfolioTabs} from './da
 import {journalRouteTab} from './data/journal-navigation.mjs';
 import {useDisplayTime} from './DisplayTime';
 import {DisplayTimeProvider} from './DisplayTime';
-import { Briefcase, ChartBar, LockKey, UserCircle, SignOut, SquaresFour, Tag, SlidersHorizontal, CalendarBlank, Plus, UploadSimple, CaretRight, CaretDown, X, MagnifyingGlass, ArrowUpRight, Minus, FileText, Check, Info, ArrowLeft, DownloadSimple, List, Clock, Notebook, WarningCircle, Gear, Newspaper, Gauge, Copy } from '@phosphor-icons/react';
+import { Briefcase, ChartBar, LockKey, UserCircle, SignOut, SquaresFour, Tag, SlidersHorizontal, CalendarBlank, Plus, UploadSimple, CaretRight, CaretDown, X, MagnifyingGlass, ArrowUpRight, Minus, FileText, Check, Info, ArrowLeft, DownloadSimple, List, Clock, Notebook, WarningCircle, Gear, Newspaper, Gauge, Copy, ListBullets } from '@phosphor-icons/react';
 import {Modal} from './DeskModal';
 import {PlanDialog} from './PlanDialog';
 import {ImportDialog} from './ImportDialog';
@@ -39,6 +39,7 @@ import {LEVEL_FRAMES} from './data/zone-roles.mjs';
 import {useZoneRoles,ZoneRoleStatus} from './ZoneRoles';
 import {useMarketQuotes, useMarketChart} from './useMarketData';
 import {IbkrMarketPreview} from './IbkrMarketPreview';
+import {IbkrOrderFlow} from './IbkrOrderFlow';
 import {listingQuote,quoteKey,quotePrice,quoteChange,quoteTone,quoteDelay,quoteSourceLabel,entryState,isExtendedQuote,awaitingSessionQuote} from './data/quotes.mjs';
 import {FocusTabs,SetupControls,RetestPanel} from './RetestDesk';
 import {SetupExplanation} from './SetupExplanation';
@@ -141,6 +142,9 @@ function SessionDesk({workspace}) {
   const scan=useRetestScan(watchlist,sheet,setupInterval,customKey,section==='overview');
   const selectedStock=focus==='hot'?scan.top?.entry:focus==='custom'?customEntry:null;
   const symbol=['QQQ','SPY'].includes(focus)?focus:selectedStock?.symbol;
+  const [orderFlowSymbol,setOrderFlowSymbol]=useState(null);
+  const orderFlowButton=useRef(null);
+  function closeOrderFlow(){setOrderFlowSymbol(null);orderFlowButton.current?.focus();}
   const marketKey=['QQQ','SPY'].includes(focus)?focus:selectedStock?quoteKey(selectedStock):null;
   const [timeframe,setTimeframe]=useSavedTimeframe(marketKey,{primary:true});
   const [macroSymbol,setMacroSymbol]=useState('NQ');
@@ -243,15 +247,21 @@ function SessionDesk({workspace}) {
           {['custom','hot'].includes(focus)&&<SetupControls focus={focus} watchlist={watchlist} customKey={customKey} onCustom={setCustom} interval={setupInterval} onInterval={setSetupInterval} scan={scan} sheetDate={sheet.date}/>}
           {focus==='hot'&&<div className="desk-view-controls"><div className="segmented" aria-label="Top / Hot view">{[['single','Single chart'],['grid','Grid']].map(([view,label])=><button key={view} aria-pressed={gridConfig.view===view} className={gridConfig.view===view?'selected':''} onClick={()=>setGridConfig({view})}>{label}</button>)}</div></div>}
           {gridActive?<ChartGrid watchlist={watchlist} quotes={quotes} sheet={sheet} scan={scan} config={gridConfig} onChange={setGridConfig} onOpen={entry=>{setSelectedEntry(entry);setDialog('grid-chart');}}/>:<>
-          <div className="market-data-caption" role="status"><span>{quote?`${symbol} · ${quoteStamp(quote)} · ${quote.session||'Regular session'} ${isExtendedQuote(quote)?'price · level context only':'quote'} · ${quoteSourceLabel(quoteResult)}`:!symbol?(focus==='hot'?'No qualifying Top/Hot setup in your watchlist.':'Choose your custom stock from the watchlist.'):quoteResult?.status==='loading'?'Loading prices…':'Prices unavailable · retrying automatically'}{quoteResult?.status==='stale'&&' · Cached / old reading'}</span><button onClick={()=>setDialog('market-data')}>Source & delays <Info size={13}/></button></div>
-          <div className="workspace-grid">
+          <div className="market-data-caption"><span role="status">{quote?`${symbol} · ${quoteStamp(quote)} · ${quote.session||'Regular session'} ${isExtendedQuote(quote)?'price · level context only':'quote'} · ${quoteSourceLabel(quoteResult)}`:!symbol?(focus==='hot'?'No qualifying Top/Hot setup in your watchlist.':'Choose your custom stock from the watchlist.'):quoteResult?.status==='loading'?'Loading prices…':'Prices unavailable · retrying automatically'}{quoteResult?.status==='stale'&&' · Cached / old reading'}</span>
+            <div className="order-flow-actions">
+              <button type="button" ref={orderFlowButton} aria-expanded={!!orderFlowSymbol} aria-controls={orderFlowSymbol?'overview-order-flow':undefined}
+                onClick={()=>orderFlowSymbol?closeOrderFlow():setOrderFlowSymbol(['SPY','QQQ'].includes(symbol)?symbol:primarySymbol)}>Order flow <ListBullets size={15}/></button>
+              <button type="button" onClick={()=>setDialog('market-data')}>Source & delays <Info size={13}/></button>
+            </div>
+          </div>
+          <div className={`workspace-grid${orderFlowSymbol?' order-flow-open':''}`}>
             <section className="chart-panel" aria-label={`${symbol||'Stock'} chart`}><ChartHeader symbol={symbol} quote={quote} marketKey={marketKey} timeframe={timeframe} onTimeframe={setTimeframe} quoteResult={quoteResult} roles={roles}/>
               {symbol&&<SetupExplanation key={marketKey} symbol={symbol} result={setup}/>}
               <ChartLevels scope={`${marketKey}|${timeframe}`} instrument={instrument} date={sheet.date} roles={roles} quoteDate={quote?.sessionDate} onTradingView={()=>setDialog('tradingview')}/>
               {chart.candles?.length ? <PriceChart symbol={symbol} drawingKey={marketKey} instrument={validInstrument?instrument:null} timeframe={timeframe} candles={chart.candles} price={quote?.price} indicators={chart.indicators} source={ibkrChart?'IBKR':'Yahoo Finance'}/> : <Empty icon={Clock} title={!symbol?(focus==='hot'?'No qualifying setup':'Choose a watchlist stock'):chart.status==='loading'?'Loading chart…':'Chart unavailable'}>{!symbol?(focus==='hot'?'The automatic scan waits for your break-and-retest rules and indicator alignment. Open Scan details to see each stock’s status.':'Use the Watchlist stock selector above.'):chart.status==='loading'?'Fetching actual regular-session candles.':chart.message}</Empty>}
               <div className="chart-footnote"><span>{chart.status==='stale'?'Cached / old history · ':''}{ibkrChart?'IBKR candles · Yahoo daily indicators':timeframe==='4h'?'Yahoo history · 4h from hourly bars':chart.liveFallback?'Yahoo history · fallback':'Yahoo history'}</span><span>Regular session · partial bars marked</span></div>
             </section>
-
+            {orderFlowSymbol&&<IbkrOrderFlow symbol={orderFlowSymbol} onSymbol={setOrderFlowSymbol} onClose={closeOrderFlow}/>}
           </div>
           </>}
           <div className="overview-support"><div className="overview-setup">{!['custom','hot'].includes(focus)&&<SetupControls focus={focus} watchlist={watchlist} customKey={customKey} onCustom={setCustom} interval={setupInterval} onInterval={setSetupInterval} scan={scan} sheetDate={sheet.date}/>}<RetestPanel symbol={symbol} result={setup} canPlan={!!context&&!!(context.supply||context.demand||setup.zone)} onPlan={startPlan}/></div><section className="overview-briefing" aria-label="Session briefing"><h2>Session briefing</h2><BriefingStrip briefing={briefing} watchlist={watchlist} onOpen={() => navigate('briefing')} onNews={() => navigate('news')} onEarnings={()=>navigate('earnings')} onSentiment={()=>navigate('sentiment')}/></section></div>

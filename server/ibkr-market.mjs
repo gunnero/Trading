@@ -5,6 +5,7 @@ import {marketDay} from '../src/data/calendar.mjs';
 import {tradingDay} from '../src/data/market-session.mjs';
 import {readWatchlist} from '../src/data/watchlist.mjs';
 import {createBitstampWatchlist,createLiveWatchlistState,liveBasket} from './live-watchlist.mjs';
+import {createIbkrOrderFlow} from './ibkr-order-flow.mjs';
 
 const symbols=['SPY','QQQ'];
 const modes={1:'live',2:'frozen',3:'delayed',4:'delayed-frozen'};
@@ -108,6 +109,7 @@ export function createIbkrMarketPreview({
   launch=spawn,now=Date.now,
 }={}){
   const enabled=typeof python==='string'&&isAbsolute(python)&&/^[0-9]+$/.test(port)&&Number(port)>=1024&&Number(port)<=65535&&/^[0-9]+$/.test(clientId)&&Number(clientId)>0&&Number(clientId)<=2_147_483_647;
+  const orderFlow=createIbkrOrderFlow({enabled,python,port,clientId,launch,now});
   const state=createIbkrPreviewState(now);
   const watch=createLiveWatchlistState(now);
   let child=null,connected=false,closed=false,nextRetry=0,connectionCode=null,restarting=false,basketKey='',lastText=null,basket,idleTimer;
@@ -192,6 +194,7 @@ export function createIbkrMarketPreview({
   }
   async function middleware(req,res,next){
     const url=new URL(req.url,'http://localhost');
+    if(url.pathname==='/api/market/ibkr-order-flow')return orderFlow.handle(req,res,url);
     if(!['/api/market/ibkr-preview','/api/market/watchlist-live'].includes(url.pathname))return next();
     res.setHeader('Cache-Control','no-store');
     if(req.method!=='GET'){res.writeHead(405,{Allow:'GET'});res.end();return;}
@@ -222,6 +225,6 @@ export function createIbkrMarketPreview({
     }
     res.end(JSON.stringify({status,connectionCode,instruments:connected?state.snapshot():[]}));
   }
-  function close(){closed=true;clearTimeout(idleTimer);stopFeeds();}
+  function close(){closed=true;clearTimeout(idleTimer);orderFlow.close();stopFeeds();}
   return {middleware,close,primaryChart,readQuotes};
 }

@@ -1,0 +1,45 @@
+.app-shell .workspace-grid.order-flow-open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+
+@media (min-width: 1280px) {
+  .app-shell .workspace-grid.order-flow-open { grid-template-columns: minmax(0, 1fr) minmax(316px, 348px); }
+}
+
+.order-flow-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.market-data-caption .order-flow-actions button[aria-expanded="true"] { color: var(--primary); }
+.order-flow-panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.order-flow-header, .order-flow-subhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.order-flow-header p, .order-flow-notice, .order-flow-quote-time { color: var(--muted); font-size: 12px; }
+.order-flow-header .icon-button { min-width: 32px; min-height: 32px; }
+.order-flow-symbols { width: max-content; }
+.order-flow-symbols button { min-height: 32px; min-width: 58px; }
+.order-flow-subhead h4 { font-size: 13px; font-weight: 600; margin: 0; }
+.order-flow-quote { padding-block: 10px; border-block: 1px solid var(--border); }
+.order-flow-status { color: var(--muted); font-size: 12px; }
+.order-flow-status[data-status="live"] { color: var(--green); }
+.order-flow-status[data-status="stale"] { color: var(--amber); }
+.order-flow-prices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0 4px; }
+.order-flow-prices > div { padding: 6px 8px; border-radius: 4px; background: var(--panel-hover); }
+.order-flow-prices dt, .order-flow-prices dd + dd { color: var(--muted); font-size: 11px; }
+.order-flow-prices dd { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.order-flow-notice { margin-top: 7px; }
+.order-flow-tape { margin-top: 6px; max-height: 284px; overflow: auto; }
+.order-flow-tape:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.order-flow-tape table { width: 100%; border-collapse: collapse; text-align: right; font-size: 12px; }
+.order-flow-tape th { position: sticky; top: 0; background: var(--panel); color: var(--muted); font-weight: 500; }
+.order-flow-tape td, .order-flow-tape th { padding: 3px 4px; white-space: nowrap; }
+.order-flow-tape td { border-top: 1px solid var(--border); }
+.order-flow-tape :is(td, th):first-child { text-align: left; }
+.order-flow-tape :is(td, th):last-child { padding-right: 6px; }

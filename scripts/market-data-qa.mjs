@@ -21,9 +21,51 @@ try{
  try{
    expect((await anonymous.request.get(process.env.OPENING_BELL_TEST_URL+previewURL)).status()).toBe(401);
    expect((await anonymous.request.get(process.env.OPENING_BELL_TEST_URL+'/api/market/watchlist-live')).status()).toBe(401);
+   expect((await anonymous.request.get(process.env.OPENING_BELL_TEST_URL+'/api/market/ibkr-order-flow?symbol=SPY')).status()).toBe(401);
  }
  finally{await anonymous.close();}
  expect(await (await page.request.get(process.env.OPENING_BELL_TEST_URL+previewURL)).json()).toMatchObject({status:'disabled',instruments:[]});
+ const openTape=page.getByRole('button',{name:'Order flow',exact:true});
+ await openTape.click();
+ const flow=page.getByRole('region',{name:'Order flow',exact:true});
+ await expect(flow.getByRole('status')).toContainText('IBKR live data is disabled here');
+ await flow.getByRole('button',{name:'Close order flow'}).click();
+ await expect(openTape).toBeFocused();
+ const flowRoute='**/api/market/ibkr-order-flow?symbol=*';
+ let flowStatus='connected';
+ const flowRequests=[];
+ await page.route(flowRoute,async route=>{
+   const symbol=new URL(route.request().url()).searchParams.get('symbol');
+   flowRequests.push(symbol);
+   const quote=symbol==='SPY'?606:531;
+   const at=Date.parse('2026-12-04T19:06:45Z');
+   await route.fulfill({json:{symbol,status:flowStatus,tape:{status:'live',trades:[{id:1,at,price:quote,size:120,venue:'FINRA'}]},
+     quote:{status:'live',reading:{at,bid:quote,ask:quote+0.01,bidSize:80,askSize:151}}}});
+ });
+ await openTape.click();
+ await expect(flow.getByRole('button',{name:'QQQ',exact:true})).toHaveAttribute('aria-pressed','true');
+ for(const value of ['20:06:45','$531.00','120','FINRA'])await expect(flow.getByRole('cell',{name:value,exact:true})).toBeVisible();
+ await expect(flow).toContainText('$531.005');
+ await flow.getByRole('button',{name:'SPY',exact:true}).click();
+ await expect(flow.getByRole('row').nth(1)).toContainText('$606.00');
+ await expect(page.getByRole('img',{name:/QQQ Yahoo Finance 4h/})).toBeVisible();
+ const bounds=await flow.boundingBox(),chartBounds=await page.getByRole('region',{name:'QQQ chart',exact:true}).boundingBox();
+ expect(bounds.x).toBeGreaterThan(chartBounds.x+chartBounds.width-1);
+ await page.setViewportSize({width:390,height:844});
+ await expect(flow.getByRole('row').nth(1)).toBeVisible();
+ expect((await flow.boundingBox()).y).toBeGreaterThan((await page.getByRole('region',{name:'QQQ chart',exact:true}).boundingBox()).y);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
+ flowStatus='unavailable';
+ await expect(flow.getByText('Feed unavailable. Retrying automatically.',{exact:true})).toBeVisible();
+ await expect(flow.getByRole('table')).toHaveCount(0);
+ await flow.getByRole('button',{name:'Close order flow'}).click();
+ await expect(openTape).toBeFocused();
+ const closedCount=flowRequests.length;
+ await page.waitForTimeout(1200);
+ expect(flowRequests.length).toBe(closedCount);
+ await page.unroute(flowRoute);
+ await page.setViewportSize({width:1488,height:1058});
+ mark('Order flow opens beside the chart, switches symbols independently and stacks on mobile');
  const start=Date.parse('2026-12-01T14:30:00Z');
  const preview=createIbkrPreviewState(()=>start+130_000);
  for(const [symbol,conId,mode] of [['SPY',42,1],['QQQ',43,3]]){
