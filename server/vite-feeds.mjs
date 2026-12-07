@@ -39,7 +39,7 @@ export function marketFeeds() {
     const ibkr=globalThis[Symbol.for('opening-bell.ibkr-journal')] ||= createIbkrJournal(account,{background:process.env.NODE_ENV!=='test'});
     server.middlewares.use(ibkr.middleware);
     server.middlewares.use(journalDraftsMiddleware(dirname(store.filename)));
-    const cfd=openTrading212Cfd(dirname(store.filename));
+    const cfd=openTrading212Cfd(dirname(store.filename),{stockHistory:market.cfdStockHistory});
     server.middlewares.use(cfd.middleware);
     server.httpServer?.once('close',cfd.close);
     server.httpServer?.once('close',ibkrMarket.close);

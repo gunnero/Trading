@@ -31,20 +31,22 @@ export function fillSide(position,kind){
   return (position==='long')===(kind==='entry')?'buy':'sell';
 }
 // Bars are drawn at their opening timestamp. Keep marker.time for the exact fill clock.
-export function replayFillPoint(trade,marker,option){
+export function replayFillPoint(trade,marker,option,cfd=false){
+  if(cfd)return [marker.time*1000,marker.kind==='entry'?trade.entryPrice:trade.exitPrice];
   const time=(marker.bar?.timestamp??marker.time)*1000;
   if(option)return [time,marker.kind==='entry'?trade.entryPrice:trade.exitPrice];
   const wick=fillSide(trade.position,marker.kind)==='buy'?2:3;
   return [time,marker.bar?.ohlc[wick]??null];
 }
+export const replayFrameMs=frame=>frame==='D'?86_400_000:frame==='1h'?3_600_000:Number.parseInt(frame)*60_000;
 export function tradeAxisRange(trade,candles,frame){
-  const padding=Number.parseInt(frame)*60000*6;
+  const padding=replayFrameMs(frame)*6;
   const first=candles[0].timestamp*1000,last=candles.at(-1).end*1000;
   const entry=Date.parse(trade.entryAt),exit=Date.parse(trade.exitAt||trade.entryAt);
   return [entry<first?entry-padding:first,exit>last?exit+padding:last];
 }
 export function tradeReplayRanges(trade,candles,frame){
-  const barMs=Number.parseInt(frame)*60000;
+  const barMs=replayFrameMs(frame);
   const padding=barMs*6;
   const entry=Date.parse(trade.entryAt),exit=Date.parse(trade.exitAt||trade.entryAt);
   const start=entry-padding,end=exit+padding;

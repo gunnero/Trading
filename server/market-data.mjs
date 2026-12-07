@@ -192,15 +192,18 @@ function overseasPortfolioCandles(result,asset,cutoff){
     return [{timestamp:t,sessionDate,ohlc:[o,c,l,h]}];
   }).sort((a,b)=>a.timestamp-b.timestamp);
 }
+function yahooSplits(result){
+  return Object.values(result.events?.splits||{}).map(s=>{
+    if(!validNumber(s.date)||!validNumber(s.numerator)||!validNumber(s.denominator)||s.numerator<=0||s.denominator<=0)throw Error('Invalid split adjustment.');
+    return {at:s.date*1000,ratio:s.numerator/s.denominator};
+  });
+}
 export function parsePortfolioPrices(payload,asset,cutoff=Date.now()){
   const result=resultOf(payload,asset);
   if(asset.kind!=='equity'||result.meta.dataGranularity!=='1d'||!result.meta.currency)throw Error('Daily listing prices could not be verified.');
   const expected=asset.portfolioExpected,venue=asset.portfolioVenue,m=result.meta;
   if(expected&&(m.currency!==expected.currency||m.instrumentType!==expected.type||!venue.sources.includes(m.exchangeName)||m.exchangeTimezoneName!==venue.zone))throw Error('Historical price identity does not match the broker listing.');
-  const splits=Object.values(result.events?.splits||{}).map(s=>{
-    if(!validNumber(s.date)||!validNumber(s.numerator)||!validNumber(s.denominator)||s.numerator<=0||s.denominator<=0)throw Error('Invalid split adjustment.');
-    return {at:s.date*1000,ratio:s.numerator/s.denominator};
-  });
+  const splits=yahooSplits(result);
   // Yahoo closes are split-adjusted. Reconstruct prices in the share units
   // held at each date; dividend-adjusted closes are intentionally not used.
   const rows=asset.portfolioDailyZone?overseasPortfolioCandles(result,asset,cutoff):parseCandles(payload,asset,'D',cutoff,{full:true});
@@ -217,6 +220,19 @@ export function parseBenchmarkPrices(payload,asset,cutoff=Date.now()){
   }).sort((a,b)=>a.at-b.at);
   if(!points.length)throw Error('No completed benchmark closes.');
   return {currency:'USD',points,provider:'Yahoo Finance',basis:'Dividend- and split-adjusted daily close'};
+}
+function cfdStockIdentity(result,name){
+  const meta=result.meta;
+  if(!['EQUITY','ETF'].includes(meta.instrumentType)||meta.currency!=='USD'||meta.exchangeTimezoneName!=='America/New_York'||
+    !['NMS','NGM','NCM','NYQ','ASE','PCX','BTS','BATS','CBOE'].includes(meta.exchangeName))return false;
+  const normalize=value=>String(value||'').toLowerCase().replaceAll('&',' and ').replace(/[^a-z0-9]+/g,' ').trim();
+  const expected=normalize(name);
+  // SPY also appears under this distribution-class label in Trading 212 exports.
+  if(meta.symbol==='SPY'&&meta.instrumentType==='ETF'&&['state street spdr s and p 500 etf dist','spdr s and p 500 etf trust'].includes(expected))return true;
+  return !!expected&&[meta.shortName,meta.longName].some(value=>{
+    const reported=normalize(value);
+    return reported===expected||reported.startsWith(expected+' ')||(reported.length>=10&&expected.startsWith(reported+' '));
+  });
 }
 export function createMarketService({fetcher=fetch,now=()=>Date.now(),cachePath=null}={}){
   const cache=new Map(),failures=new Map(),pending=new Map();let blockedUntil=0,active=0,saveTimer;const queue=[];
@@ -408,7 +424,59 @@ export function createMarketService({fetcher=fetch,now=()=>Date.now(),cachePath=
       return {status:raw.status,message:raw.message,provider:'Yahoo Finance',symbol,timeframe:frame,from,to,currency:'USD',fetchedAt:raw.fetchedAt,observedThrough:cutoff/1000,candles,indicators};
     }catch{return {...unavailable('No valid historical candles cover these trade dates.'),symbol,timeframe:frame,from,to};}
   }
-  return {quote,chart,livePrimaryChart,priceHistory,portfolioPrices,benchmarkPrices,levelHistory,setupHistory,tradeHistory};
+
+  async function cfdStockHistory({symbol,name,currency,entryAt,exitAt,extended}){
+    const missing=message=>unavailable(message);
+    if(currency!=='USD'||!/^[A-Z][A-Z0-9.]{0,9}$/.test(symbol)||!name){
+      return missing('Stock candles are unavailable for this CFD instrument.');
+    }
+    const today=marketDay(now()),from=marketDay(entryAt),to=marketDay(exitAt);
+    if(from>to||to>today)return missing('The saved trade dates are outside the available stock history.');
+    const asset={symbol:symbol.replaceAll('.','-'),kind:'equity'};
+    const base=`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(asset.symbol)}`;
+    const daily=await get(`cfd-history:${asset.symbol}:daily`,3600000,async()=>({
+      payload:JSON.parse(await request(base+'?interval=1d&range=5y&events=splits&includePrePost=false')),
+    }));
+    if(!daily.payload)return missing('Stock price history is currently unavailable from Yahoo Finance.');
+    try{
+      const result=resultOf(daily.payload,asset);
+      if(result.meta.dataGranularity!=='1d'||!cfdStockIdentity(result,name))return missing('Yahoo Finance could not verify the same underlying U.S. listing.');
+      const splits=yahooSplits(result);
+      const splitSinceEntry=splits.some(split=>split.at>=Date.parse(exchangeInstant(from,0)));
+      const dailyThrough=Math.min(now(),Date.parse(daily.fetchedAt));
+      // Long holds use daily coverage. Avoid mixing split-adjusted intraday prices
+      // with the broker's original share basis across a stock split.
+      if(!splitSinceEntry&&to<=addDays(from,30)){
+        const frames=from>=addDays(today,-59)?['2m','1h']:from>=addDays(today,-729)?['1h']:[];
+        const period1=Date.parse(exchangeInstant(from,0))/1000,period2=Date.parse(exchangeInstant(addDays(to,1),0))/1000;
+        for(const frame of frames){
+          const interval=frame==='1h'?'60m':frame;
+          const raw=await get(`cfd-history:${asset.symbol}:${frame}:${from}:${to}:${extended}`,3600000,async()=>{
+            const payload=JSON.parse(await request(base+`?interval=${interval}&period1=${period1}&period2=${period2}&includePrePost=${extended}`));
+            parseCandles(payload,asset,frame,now(),{full:true,extended});
+            return {payload};
+          });
+          if(!raw.payload)continue;
+          const intraday=resultOf(raw.payload,asset),meta=intraday.meta;
+          if(!cfdStockIdentity(intraday,name)||![frame,interval].includes(meta.dataGranularity)||meta.exchangeName!==result.meta.exchangeName||
+            !validNumber(meta.regularMarketTime))continue;
+          const observedThrough=Math.min(now(),Date.parse(raw.fetchedAt));
+          const cutoff=extended?observedThrough:Math.min(observedThrough,meta.regularMarketTime*1000);
+          const candles=parseCandles(raw.payload,asset,frame,cutoff,{full:true,extended}).filter(bar=>bar.sessionDate>=from&&bar.sessionDate<=to&&bar.timestamp*1000<=cutoff);
+          if(candles.length)return {status:raw.status,provider:'Yahoo Finance',symbol,currency,timeframe:frame,candles,observedThrough:cutoff/1000,extended};
+        }
+      }
+      const candles=parseCandles(daily.payload,asset,'D',dailyThrough,{full:true})
+        .filter(bar=>bar.sessionDate>=addDays(from,-5)&&bar.sessionDate<=addDays(to,5)&&bar.complete)
+        .map(bar=>{
+          const ratio=splits.filter(split=>split.at>bar.timestamp*1000).reduce((value,split)=>value*split.ratio,1);
+          return {...bar,ohlc:bar.ohlc.map(value=>value*ratio)};
+        });
+      if(!candles.some(bar=>bar.sessionDate>=from&&bar.sessionDate<=to))return missing('Yahoo Finance has no verified stock candles for these trade dates.');
+      return {status:daily.status,provider:'Yahoo Finance',symbol,currency,timeframe:'D',candles,observedThrough:dailyThrough/1000,extended:false};
+    }catch{return missing('The underlying stock history could not be verified for these trade dates.');}
+  }
+  return {quote,chart,livePrimaryChart,priceHistory,portfolioPrices,benchmarkPrices,levelHistory,setupHistory,tradeHistory,cfdStockHistory};
 }
 let sharedMarket;
 export const defaultMarketService=()=>sharedMarket??=createMarketService({cachePath:new URL('../.cache/market-data.json',import.meta.url).pathname});

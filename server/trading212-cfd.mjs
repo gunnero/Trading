@@ -4,6 +4,8 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {addDays} from '../src/data/calendar.mjs';
 import {journalPeriodRange,localToInstant} from '../src/data/journal.mjs';
+import {tradeUsesExtendedHours} from '../src/data/journal-chart.mjs';
+import {cfdReplayTrade} from '../src/data/trading212-cfd.mjs';
 
 export const CFD_TYPES=['Closed position','Order','Transaction','Overnight interest','Interest on cash'];
 export const CFD_IMPORT_BYTES=8*1024*1024;
@@ -69,7 +71,7 @@ function parseReport(text){
   return records;
 }
 
-export function openTrading212Cfd(directory){
+export function openTrading212Cfd(directory,{stockHistory}={}){
   const filename=join(directory,'trading212-cfd.sqlite');
   const db=new DatabaseSync(filename);
   chmodSync(filename,0o600);
@@ -89,6 +91,7 @@ export function openTrading212Cfd(directory){
     FROM cfd_records WHERE type='Closed position' ORDER BY at,id`);
   const symbols=db.prepare(`SELECT DISTINCT json_extract(data,'$.Symbol') AS symbol FROM cfd_records
     WHERE json_type(data,'$.Symbol')='text' ORDER BY symbol`);
+  const closedRecord=db.prepare("SELECT data FROM cfd_records WHERE id=? AND type='Closed position'");
 
   function importReports(reports){
     if(!Array.isArray(reports)||!reports.length||reports.some(report=>typeof report!=='string')||
@@ -149,11 +152,22 @@ export function openTrading212Cfd(directory){
     return {summary:summary.all(),total:count,limit,items:rows.map(row=>({id:row.id,at:row.at,fields:JSON.parse(row.data)}))};
   }
 
-  function middleware(req,res,next){
+  async function middleware(req,res,next){
     const url=new URL(req.url,'http://localhost');
     if(url.pathname!=='/api/journal/trading212-cfd')return next();
     res.setHeader('Content-Type','application/json; charset=utf-8');
     if(req.method!=='GET'){res.setHeader('Allow','GET');res.statusCode=405;res.end(JSON.stringify({message:'Method not allowed.'}));return;}
+    if(url.searchParams.get('view')==='replay'){
+      const record=url.searchParams.get('record');
+      const row=/^[1-9]\d{0,14}$/.test(record)?closedRecord.get(Number(record)):null;
+      if(!row){res.statusCode=404;res.end(JSON.stringify({message:'Closed CFD position unavailable.'}));return;}
+      const trade=cfdReplayTrade(JSON.parse(row.data));
+      const history=trade&&stockHistory?
+        await stockHistory({...trade,extended:tradeUsesExtendedHours(trade)}):
+        {status:'unavailable',message:'Stock candles are unavailable for this CFD position.'};
+      res.end(JSON.stringify(history));
+      return;
+    }
     const data=read(url.searchParams);
     if(!data)res.statusCode=400;
     res.end(JSON.stringify(data||{message:'Invalid CFD journal filter.'}));

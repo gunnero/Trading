@@ -7,24 +7,26 @@ import {GridComponent,TooltipComponent,DataZoomComponent,MarkLineComponent,MarkA
 import {CanvasRenderer} from 'echarts/renderers';
 import {ArrowUp,ArrowDown,Plus,Minus,ArrowsOutSimple,Hand,SkipBack,SkipForward,CaretLeft,CaretRight,Play,Pause} from '@phosphor-icons/react';
 import {money,optionPremium} from './data/journal.mjs';
-import {fillSide,replayFillPoint,tradeAxisRange,tradeReplayRanges} from './data/journal-chart.mjs';
+import {fillSide,replayFillPoint,replayFrameMs,tradeAxisRange,tradeReplayRanges} from './data/journal-chart.mjs';
+import {cfdFillPrice} from './data/trading212-cfd.mjs';
 import {ribbonSegments} from './data/indicators.mjs';
 echarts.use([BarChart,CandlestickChart,LineChart,CustomChart,GridComponent,TooltipComponent,DataZoomComponent,MarkLineComponent,MarkAreaComponent,CanvasRenderer]);
 const overlaySeries = palette => [['ema9','9 EMA',palette.chartEma],['ema21','21 EMA','#a09ba9'],['vwap','Session VWAP',palette.chartVwap],['pdh','Previous high','#4caf50'],['pdl','Previous low','#ef3e52'],['pdc','Previous close','#9e7c08'],['sma20','20 SMA · 1D','#0b829d'],['sma50','50 SMA · 1D','#9e7c08'],['sma100','100 SMA · 1D','#16834d'],['sma200','200 SMA · 1D','#ef3e52']];
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
 const compactVolume=new Intl.NumberFormat('en',{notation:'compact'});
-export default function JournalTradeCanvas({trade,candles:history,markers:executions,timeframe,levels,observedThrough,option=false,journal,provider}){
+export default function JournalTradeCanvas({trade,candles:history,markers:executions,timeframe,levels,observedThrough,option=false,cfd=false,journal,provider}){
   const palette = useChartPalette();
   const overlays = useMemo(() => overlaySeries(palette), [palette]);
   const {clockTime,journalStamp,zoneLabel,displayDay}=useDisplayTime();
   const node=useRef(),engine=useRef(),[interact,setInteract]=useState(()=>matchMedia('(pointer:fine)').matches);
-  const [showIndicators,setShowIndicators]=useState(!option),[showLevels,setShowLevels]=useState(!option),viewport=useRef(null);
+  const [showIndicators,setShowIndicators]=useState(!option&&!cfd),[showLevels,setShowLevels]=useState(!option&&!cfd),viewport=useRef(null);
   const [showEvents,setShowEvents]=useState(true),[showVolume,setShowVolume]=useState(true);
   const volumeLabel=option?'Contract volume':'Share volume';
+  const fillPrice=kind=>cfd?cfdFillPrice(trade,kind):optionPremium(kind==='entry'?trade.entryPrice:trade.exitPrice);
   const axis=useMemo(()=>tradeAxisRange(trade,history,timeframe),[trade,history,timeframe]);
   const {viewport:home,playback}=useMemo(()=>tradeReplayRanges(trade,history,timeframe),[trade,history,timeframe]);
-  const focusPadding=Number.parseInt(timeframe)*60_000*5;
-  const steps=useMemo(()=>history.filter(c=>c.end*1000>playback[0]&&c.timestamp*1000<playback[1]&&!c.partial&&c.end<=observedThrough),[history,playback,observedThrough]);
+  const focusPadding=replayFrameMs(timeframe)*5;
+  const steps=useMemo(()=>cfd&&timeframe==='D'?[]:history.filter(c=>c.end*1000>playback[0]&&c.timestamp*1000<playback[1]&&!c.partial&&c.end<=observedThrough),[history,playback,observedThrough,cfd,timeframe]);
   const [cursor,setCursor]=useState(null),[playing,setPlaying]=useState(false);
   const last=steps.length-1,index=cursor===null?last:Math.min(cursor,last);
   const cutoff=cursor===null?null:steps[index]?.end;
@@ -74,19 +76,18 @@ export default function JournalTradeCanvas({trade,candles:history,markers:execut
     const entry=events.find(m=>m.kind==='entry'),exit=events.find(m=>m.kind==='exit');
     const hasVolume=showVolume&&candles.some(c=>finite(c.volume));
     const startView=viewport.current||home;
-    const premium=m=>m.kind==='entry'?trade.entryPrice:trade.exitPrice;
     const fillPoints=events.map(marker=>{
-      const [time,price]=replayFillPoint(trade,marker,option);
+      const [time,price]=replayFillPoint(trade,marker,option,cfd);
       const buy=fillSide(trade.position,marker.kind)==='buy';
       const label=marker.kind==='entry'?'Entry':'Exit';
-      const fill=optionPremium(premium(marker));
-      return {kind:marker.kind,value:[time,price],buy,color:buy?palette.green:palette.red,
-        labelText:`${label} ${fill}${option?'':' premium'}`,
-        description:`${label} · ${buy?'Buy':'Sell'} · ${clockTime(marker.time*1000,true)} ${zoneLabel} · ${fill} option fill`};
+      const fill=fillPrice(marker.kind);
+      return {kind:marker.kind,value:[time,price],barTime:marker.bar?.timestamp*1000,buy,color:buy?palette.green:palette.red,
+        labelText:`${label} ${fill}${option||cfd?'':' premium'}`,
+        description:`${label} · ${buy?'Buy':'Sell'} · ${clockTime(marker.time*1000,true)} ${zoneLabel} · ${fill} ${cfd?'CFD price':'option fill'}`};
     });
     const priceRange=(from,to)=>{
       const visible=candles.filter(c=>c.end*1000>=from&&c.timestamp*1000<=to);
-      const fills=option?fillPoints.filter(p=>p.value[0]>=from&&p.value[0]<=to).map(p=>p.value[1]):[];
+      const fills=option||cfd?fillPoints.filter(p=>p.value[0]>=from&&p.value[0]<=to).map(p=>p.value[1]):[];
       const rows=visible.length||fills.length?visible:candles;
       const low=Math.min(...rows.map(c=>c.ohlc[2]),...fills),high=Math.max(...rows.map(c=>c.ohlc[3]),...fills);
       const pad=Math.max((high-low)*.13,high*.0003,option ? .0001 : 0);
@@ -146,7 +147,7 @@ export default function JournalTradeCanvas({trade,candles:history,markers:execut
         const session=bar.sessionType==='pre'?' · Pre-market':bar.sessionType==='post'?' · After-hours':'';
         const volume=hasVolume&&finite(bar.volume)?`\n${volumeLabel} ${bar.volume.toLocaleString('en-US')}`:'';
         const format=option?optionPremium:money;
-        const fills=fillPoints.filter(point=>point.value[0]===time).map(point=>'\n'+point.description).join('');
+        const fills=fillPoints.filter(point=>(cfd?point.barTime:point.value[0])===time).map(point=>'\n'+point.description).join('');
         return `${trade.symbol} · ${journalStamp(time)} ${zoneLabel}${session}${bar.partial?' · Partial bar':''}\n${option?'Premium':'Underlying'} open ${format(o)} · close ${format(c)}\nLow ${format(l)} · high ${format(h)}${volume}${fills}`;
       }},
       xAxis:[{...timeAxis,axisLabel:{...timeAxis.axisLabel,show:!hasVolume}},...(hasVolume?[{...timeAxis,gridIndex:1}]:[])],
@@ -159,7 +160,7 @@ export default function JournalTradeCanvas({trade,candles:history,markers:execut
     chart.on('datazoom',()=>{const state=chart.getOption().dataZoom[0],start=axis[0],span=axis[1]-start;const range=[start+span*state.start/100,start+span*state.end/100];viewport.current=range;chart.setOption({yAxis:[priceRange(...range)]});});
     chart.on('click',{seriesName:'Executions'},point=>focus(point.data.kind));
     return()=>{chart.off('datazoom');chart.off('click');};
-  },[candles,markers,axis,home,trade,interact,showIndicators,showLevels,showEvents,showVolume,levels,clockTime,journalStamp,displayDay,zoneLabel,palette,overlays,option,volumeLabel]);
+  },[candles,markers,axis,home,trade,interact,showIndicators,showLevels,showEvents,showVolume,levels,clockTime,journalStamp,displayDay,zoneLabel,palette,overlays,option,cfd,volumeLabel]);
   const zoom=factor=>{const chart=engine.current;if(!chart)return;const state=chart.getOption().dataZoom[0],middle=(state.start+state.end)/2,half=Math.max(.25,Math.min(50,(state.end-state.start)*factor/2));chart.dispatchAction({type:'dataZoom',start:Math.max(0,middle-half),end:Math.min(100,middle+half)});};
   const lastInView=candles.findLast(c=>c.timestamp*1000<playback[1]&&c.end*1000>playback[0]);
   const missing=executions.filter(marker=>!marker.available);
@@ -172,10 +173,10 @@ export default function JournalTradeCanvas({trade,candles:history,markers:execut
       <div className="review-event-actions" role="group" aria-label="Find an execution">
         {executions.map(marker=>{const entry=marker.kind==='entry',label=entry?'Entry':'Exit';
           const side=fillSide(trade.position,marker.kind),Icon=side==='buy'?ArrowUp:ArrowDown;
-          const canFocus=option||marker.available||history.some(c=>c.end>marker.time-focusPadding/1000&&c.timestamp<marker.time+focusPadding/1000);
+          const canFocus=option||cfd||marker.available||history.some(c=>c.end>marker.time-focusPadding/1000&&c.timestamp<marker.time+focusPadding/1000);
           return <button key={marker.kind} type="button" className={'review-chart-event '+side} disabled={!canFocus}
           aria-label={'Focus '+marker.kind} title={canFocus?`Focus saved ${marker.kind} time`:'No underlying candles near this fill'} onClick={()=>focus(marker.kind)}>
-          <span><Icon size={13} weight="bold" aria-hidden="true"/>{label}</span><time dateTime={new Date(marker.time*1000).toISOString()}>{clockTime(marker.time*1000,true)}</time><b>{optionPremium(entry?trade.entryPrice:trade.exitPrice)}{!option&&' premium'}</b>
+          <span><Icon size={13} weight="bold" aria-hidden="true"/>{label}</span><time dateTime={new Date(marker.time*1000).toISOString()}>{clockTime(marker.time*1000,true)}</time><b>{fillPrice(marker.kind)}{!option&&!cfd&&' premium'}</b>
         </button>;})}
       </div>
       <div className="review-chart-zoom" role="group" aria-label="Replay chart zoom">
@@ -194,7 +195,7 @@ export default function JournalTradeCanvas({trade,candles:history,markers:execut
       <span>{clockTime(lastInView.timestamp*1000)} {zoneLabel}</span>
       {overlays.slice(0,3).map(([key,name,color])=><span key={key}><i style={{background:color}}/>{name} <b>{finite(lastInView.indicators[key])?lastInView.indicators[key].toFixed(2):'—'}</b></span>)}
     </div>}
-    <div className="journal-trade-canvas" data-interact={interact} ref={node} role="img" aria-label={`${trade.symbol} ${timeframe} ${option?'option premium':'underlying'} candlesticks. ${showEvents?markers.map(m=>`${m.kind} at ${journalStamp(m.time*1000)} ${zoneLabel}${m.available?' marked':' has no covering candle'} · saved option fill ${optionPremium(m.kind==='entry'?trade.entryPrice:trade.exitPrice)}`).join('. '):'Execution markers hidden.'}${showVolume&&candles.some(c=>finite(c.volume))?` ${option?'Option contract volume':'Underlying share volume'}.`:''}`} style={{touchAction:interact?'none':'pan-y'}}/>
+    <div className="journal-trade-canvas" data-interact={interact} ref={node} role="img" aria-label={`${trade.symbol} ${timeframe} ${option?'option premium':cfd?'stock':'underlying'} candlesticks. ${showEvents?markers.map(m=>`${m.kind} at ${journalStamp(m.time*1000)} ${zoneLabel}${m.available?' marked':' has no covering candle'} · saved ${cfd?'CFD price':'option fill'} ${fillPrice(m.kind)}`).join('. '):'Execution markers hidden.'}${showVolume&&candles.some(c=>finite(c.volume))?` ${option?'Option contract volume':'Underlying share volume'}.`:''}`} style={{touchAction:interact?'none':'pan-y'}}/>
     {steps.length>0&&<div className="review-player" role="group" aria-label={option?'Option candle playback':'Underlying candle playback'}>
       <div className="review-play-buttons">
         <button aria-label="First candle" disabled={index===0} onClick={()=>seek(0)}><SkipBack/></button>
@@ -206,8 +207,8 @@ export default function JournalTradeCanvas({trade,candles:history,markers:execut
       </div>
       <input type="range" aria-label="Replay candle" aria-valuetext={journalStamp(steps[index].end*1000)} min={0} max={last} value={index} disabled={last<1} onChange={e=>seek(Number(e.target.value))}/>
     </div>}
-    {!steps.length&&<p className="journal-help">No completed candles for playback in this trade window.</p>}
-    <details className="review-chart-settings"><summary>{option?'Chart controls':'Chart controls & indicators'}</summary><div className="journal-chart-overlays">{!option&&<><label><input type="checkbox" checked={showIndicators} onChange={e=>setShowIndicators(e.target.checked)}/>Indicators</label><label><input type="checkbox" checked={showLevels} onChange={e=>setShowLevels(e.target.checked)}/>Saved zones</label></>}<label><input type="checkbox" checked={showEvents} onChange={e=>setShowEvents(e.target.checked)}/>Execution markers</label><label><input type="checkbox" checked={showVolume} onChange={e=>setShowVolume(e.target.checked)}/>{volumeLabel}</label>{!option&&<span>{levels?.instrument?`${levels.instrument.sourceDate} · ${levels.instrument.timeframe} source`:'No matching dated zones'}</span>}</div>
+    {!steps.length&&!(cfd&&timeframe==='D')&&<p className="journal-help">No completed candles for playback in this trade window.</p>}
+    <details className="review-chart-settings"><summary>{option||cfd?'Chart controls':'Chart controls & indicators'}</summary><div className="journal-chart-overlays">{!option&&!cfd&&<><label><input type="checkbox" checked={showIndicators} onChange={e=>setShowIndicators(e.target.checked)}/>Indicators</label><label><input type="checkbox" checked={showLevels} onChange={e=>setShowLevels(e.target.checked)}/>Saved zones</label></>}<label><input type="checkbox" checked={showEvents} onChange={e=>setShowEvents(e.target.checked)}/>Execution markers</label><label><input type="checkbox" checked={showVolume} onChange={e=>setShowVolume(e.target.checked)}/>{volumeLabel}</label>{!option&&!cfd&&<span>{levels?.instrument?`${levels.instrument.sourceDate} · ${levels.instrument.timeframe} source`:'No matching dated zones'}</span>}</div>
     <div className="journal-trade-chart-tools"><button type="button" className="text-button" aria-pressed={interact} onClick={()=>setInteract(v=>!v)}><Hand size={16}/>{interact?'Done interacting':'Interact'}</button></div>
     {showIndicators&&<div className="journal-indicator-legend">{overlays.map(([id,label,color])=><span key={id}><i style={{background:color}}/>{label}{!candles.some(c=>finite(c.indicators[id]))?' · unavailable':''}</span>)}</div>}
   </details></div>;

@@ -48,6 +48,8 @@ test('Fill arrows anchor to the traded candle, respect buy/sell direction and ke
     assert.deepEqual(replayFillPoint(trade,exit,false),[start*1000,position==='long'?419:414]);
     assert.deepEqual(replayFillPoint(trade,entry,true),[start*1000,trade.entryPrice]);
     assert.deepEqual(replayFillPoint(trade,exit,true),[start*1000,trade.exitPrice]);
+    assert.deepEqual(replayFillPoint(trade,entry,false,true),[(start+7)*1000,trade.entryPrice]);
+    assert.deepEqual(replayFillPoint(trade,exit,false,true),[(start+116)*1000,trade.exitPrice]);
     const [missing]=executionMarkers(trade,[],now/1000);
     assert.deepEqual(replayFillPoint(trade,missing,false),[(start+7)*1000,null]);
     assert.deepEqual(replayFillPoint(trade,missing,true),[(start+7)*1000,trade.entryPrice]);
@@ -125,4 +127,30 @@ test('History route rejects unsupported identifiers and malformed dates before r
   const res={setHeader(){},end(body){this.body=JSON.parse(body);}};
   await middleware({method:'GET',url:'/api/market/trade-history?symbol=NQ&interval=2m&from=2026-10-26&to=2026-10-26'},res,()=>{});assert.equal(res.statusCode,400);assert.equal(called,false);
   await middleware({method:'GET',url:'/api/market/trade-history?symbol=NASDAQ:AMD&interval=2m&from=2026-10-26&to=2026-10-26'},res,()=>{});assert.equal(res.statusCode,200);assert.equal(called,true);
+});
+
+test('Older CFD trades use verified hourly stock candles and reject a different underlying',async()=>{
+  const urls=[],service=createMarketService({
+    now:()=>Date.parse('2026-12-31T00:00:00Z'),
+    fetcher:async url=>{
+      const interval=new URL(url).searchParams.get('interval');
+      urls.push(interval);
+      const raw=payload(interval==='1d'?390:60);
+      Object.assign(raw.chart.result[0].meta,{instrumentType:'EQUITY',exchangeName:'NMS',exchangeTimezoneName:'America/New_York',
+        shortName:'Advanced Micro Devices, Inc.',dataGranularity:interval==='1d'?'1d':'1h'});
+      return Response.json(raw);
+    },
+  });
+  const trade={symbol:'AMD',name:'Advanced Micro Devices',currency:'USD',
+    entryAt:'2026-10-26T13:39:32Z',exitAt:'2026-10-26T13:41:37Z',extended:false};
+  const history=await service.cfdStockHistory(trade);
+  assert.deepEqual(urls,['1d','60m']);
+  assert.equal(history.timeframe,'1h');
+  const markers=executionMarkers(trade,history.candles,history.observedThrough);
+  assert.ok(markers.every(marker=>marker.available));
+  assert.equal(markers[0].bar,markers[1].bar);
+  assert.ok(tradeAxisRange(trade,history.candles,'1h').every(Number.isFinite));
+  assert.equal((await service.cfdStockHistory({...trade,name:'Unrelated instrument'})).status,'unavailable');
+  assert.equal((await service.cfdStockHistory({...trade,currency:'EUR'})).status,'unavailable');
+  assert.deepEqual(urls,['1d','60m']);
 });

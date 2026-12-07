@@ -1,5 +1,22 @@
 import {duration,journalDrawdown,localStamp} from './journal.mjs';
 
+export function cfdReplayTrade(fields){
+  const entryAt=Date.parse(fields['Date opened (UTC)']?.replace(' ','T'));
+  const exitAt=Date.parse(fields['Date closed (UTC)']?.replace(' ','T'));
+  const entryText=fields['Average price (instrument currency)'],exitText=fields['Close price (instrument currency)'];
+  const entryPrice=Number(entryText),exitPrice=Number(exitText);
+  const currency=fields['Instrument currency'],direction=fields.Direction;
+  if(![entryAt,exitAt,entryPrice,exitPrice].every(Number.isFinite)||exitAt<entryAt||entryPrice<=0||exitPrice<=0||
+    !/^[A-Z]{3}$/.test(currency)||!['Buy','Sell'].includes(direction))return null;
+  return {symbol:fields.Symbol,name:fields.Instrument,currency,entryAt:new Date(entryAt).toISOString(),exitAt:new Date(exitAt).toISOString(),
+    entryPrice,exitPrice,entryText,exitText,position:direction==='Buy'?'long':'short'};
+}
+
+export function cfdFillPrice(trade,kind){
+  const value=kind==='entry'?trade.entryText:trade.exitText;
+  return `${value.includes('.')?value.replace(/0+$/,'').replace(/\.$/,''):value} ${trade.currency}`;
+}
+
 export function cfdDaily(closes){
   const days=new Map();
   let total=0;

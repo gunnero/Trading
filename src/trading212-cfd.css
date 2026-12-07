@@ -17,6 +17,11 @@
 .cfd-details dt{font-size:11px;font-weight:600;color:var(--muted);white-space:normal}
 .cfd-details dd{margin:4px 0 0;overflow-wrap:anywhere;white-space:normal}
 .cfd-position-details{border-bottom:1px solid var(--border);margin-bottom:6px}
+.cfd-execution-chart{text-align:left;padding:12px 0;border-bottom:1px solid var(--border)}
+.cfd-execution-chart .journal-execution-heading{margin-bottom:8px}
+.cfd-execution-chart .journal-execution-heading>div:last-child{display:block}
+.cfd-execution-chart .journal-trade-canvas{height:clamp(310px,46vh,460px)}
+.cfd-execution-chart>.journal-help{margin:8px 0 0}
 @media(max-width:740px){
   .cfd-dashboard-filters{justify-content:flex-start}
   .jt-results .cfd-table tbody .cfd-detail-row{display:block}

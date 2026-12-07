@@ -5,6 +5,7 @@ import {useDisplayTime} from './DisplayTime';
 import {JournalFilters} from './JournalDashboard';
 import {PortfolioPrivacyControls,usePortfolioPrivacy} from './PortfolioPrivacy';
 import Trading212CfdPerformance from './Trading212CfdPerformance';
+import Trading212CfdReplay from './Trading212CfdReplay';
 import {journalDateInRange,journalDay,journalPeriodRange} from './data/journal.mjs';
 import './broker-journal.css';
 import './trading212-cfd.css';
@@ -149,6 +150,7 @@ export default function Trading212CfdJournal(){
                 <div><dt>Average entry price</dt><dd>{price(fields[entryPrice],fields['Instrument currency'])}</dd></div>
                 <div><dt>Close price</dt><dd>{price(fields[exitPrice],fields['Instrument currency'])}</dd></div>
               </dl>}
+              {closed&&<Trading212CfdReplay record={id} fields={fields}/>}
               <dl className="cfd-details">
               {Object.entries(fields).map(([key,value])=><div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}
             </dl></td></tr>}
