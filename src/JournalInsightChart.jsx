@@ -5,20 +5,21 @@ import {GridComponent,TooltipComponent} from 'echarts/components';
 import {CanvasRenderer} from 'echarts/renderers';
 import {useChartPalette} from './appearance';
 import {useDisplayTime} from './DisplayTime';
-import {duration,money} from './data/journal.mjs';
+import {duration} from './data/journal.mjs';
 
 use([BarChart,LineChart,ScatterChart,GridComponent,TooltipComponent,CanvasRenderer]);
 
 const dayLabel=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
-const compactDollar=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',notation:'compact',maximumFractionDigits:1});
 const minutesLabel=minutes=>`${String(Math.floor(minutes/60)).padStart(2,'0')}:${String(Math.floor(minutes%60)).padStart(2,'0')}`;
 
-export default function JournalInsightChart({kind,points,basis,label}){
+export default function JournalInsightChart({kind,points,basis,label,currency='USD'}){
   const node=useRef(null);
   const palette=useChartPalette();
   const {journalStamp,zoneLabel}=useDisplayTime();
   useEffect(()=>{
     const chart=init(node.current,null,{renderer:'canvas',devicePixelRatio:Math.min(devicePixelRatio||1,2)});
+    const compactMoney=new Intl.NumberFormat('en-US',{style:'currency',currency,notation:'compact',maximumFractionDigits:1});
+    const money=new Intl.NumberFormat('en-US',{style:'currency',currency,minimumFractionDigits:2,maximumFractionDigits:2});
     const isScatter=kind==='entry'||kind==='duration';
     const isDrawdown=kind==='drawdown';
     const drawdownBounds={max:0,min:({min})=>min===0?-1:min};
@@ -37,13 +38,13 @@ export default function JournalInsightChart({kind,points,basis,label}){
       animation:false,grid:{left:8,right:13,top:14,bottom:9,containLabel:true},
       textStyle:{fontFamily:'Inter, sans-serif'},
       xAxis,yAxis:{type:'value',...(isDrawdown?drawdownBounds:{}),
-        splitNumber:4,splitLine:gridLine,axisLabel:{...axisStyle,formatter:v=>compactDollar.format(v)}},
+        splitNumber:4,splitLine:gridLine,axisLabel:{...axisStyle,formatter:compactMoney.format}},
       tooltip:{backgroundColor:palette.panel,borderColor:palette.border,textStyle:{color:palette.text},
         trigger:isScatter?'item':'axis',confine:true,renderMode:'richText',formatter:items=>{
           const point=points[(Array.isArray(items)?items[0]:items)?.dataIndex];
           if(!point)return '';
           const title=point.name||(!isDrawdown||point.x==='Start'?point.x:journalStamp(point.x)+' '+zoneLabel);
-          return `${title}\n${money(point.y)} ${basis}`;
+          return `${title}\n${point.y===null?'—':money.format(point.y)} ${basis}`;
         }},
       series:[{type,showSymbol:false,symbolSize:6,barMaxWidth:18,step:isDrawdown?'end':undefined,
         lineStyle:{color:palette.red,width:2},areaStyle:isDrawdown?{color:palette.red,opacity:.12}:undefined,
@@ -51,6 +52,6 @@ export default function JournalInsightChart({kind,points,basis,label}){
     });
     const resize=new ResizeObserver(()=>chart.resize());resize.observe(node.current);
     return()=>{resize.disconnect();chart.dispose();};
-  },[kind,points,basis,palette,journalStamp,zoneLabel]);
-  return <div ref={node} className="jt-insight-chart" role="img" aria-label={`${label} in USD, ${basis} basis, ${points.length} data points`}/>;
+  },[kind,points,basis,currency,palette,journalStamp,zoneLabel]);
+  return <div ref={node} className="jt-insight-chart" role="img" aria-label={`${label} in ${currency}, ${basis} basis, ${points.length} data points`}/>;
 }

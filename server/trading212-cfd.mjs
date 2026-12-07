@@ -2,6 +2,8 @@ import {createHash} from 'node:crypto';
 import {chmodSync} from 'node:fs';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
+import {addDays} from '../src/data/calendar.mjs';
+import {journalPeriodRange,localToInstant} from '../src/data/journal.mjs';
 
 export const CFD_TYPES=['Closed position','Order','Transaction','Overnight interest','Interest on cash'];
 export const CFD_IMPORT_BYTES=8*1024*1024;
@@ -82,6 +84,11 @@ export function openTrading212Cfd(directory){
   const existing=db.prepare('SELECT data FROM cfd_records WHERE record_key=?');
   const insert=db.prepare('INSERT INTO cfd_records(record_key,type,at,currency,result,amount,data) VALUES(?,?,?,?,?,?,?)');
   const summary=db.prepare('SELECT type,currency,COUNT(*) AS records,MIN(at) AS first,MAX(at) AS last,SUM(result) AS result,SUM(amount) AS amount FROM cfd_records GROUP BY type,currency');
+  const closes=db.prepare(`SELECT at,result,currency,json_extract(data,'$.Symbol') AS symbol,
+    json_extract(data,'$."Date opened (UTC)"') AS opened
+    FROM cfd_records WHERE type='Closed position' ORDER BY at,id`);
+  const symbols=db.prepare(`SELECT DISTINCT json_extract(data,'$.Symbol') AS symbol FROM cfd_records
+    WHERE json_type(data,'$.Symbol')='text' ORDER BY symbol`);
 
   function importReports(reports){
     if(!Array.isArray(reports)||!reports.length||reports.some(report=>typeof report!=='string')||
@@ -111,14 +118,32 @@ export function openTrading212Cfd(directory){
   }
 
   function read(params){
+    const view=params.get('view');
+    if(view==='performance'){
+      return {summary:summary.all(),symbols:symbols.all().map(row=>row.symbol),
+        closes:closes.all().map(row=>({...row,opened:timestamp(row.opened)}))};
+    }
+    if(view!==null)return null;
     const type=params.get('type')??CFD_TYPES[0],query=params.get('query')?.trim().toLowerCase()||'';
+    const symbol=params.get('symbol')||'',unit=params.get('currency')||'';
+    const from=params.get('from')||'',to=params.get('to')||'';
     const offset=Number(params.get('offset')??0),limit=25;
-    if(!CFD_TYPES.includes(type)||!Number.isInteger(offset)||offset<0||offset>1_000_000||query.length>80)return null;
-    const filter=`type=? AND (?='' OR instr(lower(json_extract(data,'$.Symbol')),?)>0
+    if(!CFD_TYPES.includes(type)||!Number.isInteger(offset)||offset<0||offset>1_000_000||query.length>80||
+      symbol.length>80||unit&&!currency.test(unit))return null;
+    let rangeStart=null,rangeEnd=null;
+    if(from||to){
+      if(!journalPeriodRange('custom',null,{from,to}))return null;
+      try{
+        rangeStart=Date.parse(localToInstant(from+'T00:00:00'));
+        rangeEnd=Date.parse(localToInstant(addDays(to,1)+'T00:00:00'));
+      }catch{return null;}
+    }
+    const filter=`type=? AND (?='' OR json_extract(data,'$.Symbol')=?) AND (?='' OR currency=?)
+      AND (? IS NULL OR (at>=? AND at<?)) AND (?='' OR instr(lower(json_extract(data,'$.Symbol')),?)>0
       OR instr(lower(json_extract(data,'$.Instrument')),?)>0 OR instr(lower(json_extract(data,'$."Order ID"')),?)>0
       OR instr(lower(json_extract(data,'$."Position ID"')),?)>0 OR instr(lower(json_extract(data,'$."Transaction type"')),?)>0
       OR instr(lower(json_extract(data,'$.Status')),?)>0)`;
-    const args=[type,query,query,query,query,query,query,query];
+    const args=[type,symbol,symbol,unit,unit,rangeStart,rangeStart,rangeEnd,query,query,query,query,query,query,query];
     const count=db.prepare(`SELECT COUNT(*) AS total FROM cfd_records WHERE ${filter}`).get(...args).total;
     const rows=db.prepare(`SELECT id,at,data FROM cfd_records WHERE ${filter} ORDER BY at DESC,id DESC LIMIT ? OFFSET ?`).all(...args,limit,offset);
     return {summary:summary.all(),total:count,limit,items:rows.map(row=>({id:row.id,at:row.at,fields:JSON.parse(row.data)}))};
