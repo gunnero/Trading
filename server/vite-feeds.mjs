@@ -13,6 +13,7 @@ import {createIbkrMarketPreview} from './ibkr-market.mjs';
 import {createOptionHistory} from './option-history.mjs';
 import {createMassiveOptions} from './massive-option-history.mjs';
 import {journalDraftsMiddleware} from './journal-drafts.mjs';
+import {openTrading212Cfd} from './trading212-cfd.mjs';
 import {createPortfolioService} from './portfolio.mjs';
 import {createDeskAssistant} from './desk-assistant.mjs';
 export function marketFeeds() {
@@ -38,6 +39,9 @@ export function marketFeeds() {
     const ibkr=globalThis[Symbol.for('opening-bell.ibkr-journal')] ||= createIbkrJournal(account,{background:process.env.NODE_ENV!=='test'});
     server.middlewares.use(ibkr.middleware);
     server.middlewares.use(journalDraftsMiddleware(dirname(store.filename)));
+    const cfd=openTrading212Cfd(dirname(store.filename));
+    server.middlewares.use(cfd.middleware);
+    server.httpServer?.once('close',cfd.close);
     server.httpServer?.once('close',ibkrMarket.close);
     server.middlewares.use(ibkrMarket.middleware);
     const massive=createMassiveOptions(account);

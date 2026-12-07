@@ -4,6 +4,7 @@ import IbkrJournal from './IbkrJournal';
 import SessionReview from './SessionReview';
 import JournalCoach from './JournalCoach';
 import PortfolioJournal from './PortfolioJournal';
+import Trading212CfdJournal from './Trading212CfdJournal';
 import {PageHeader,useSectionNavigation} from './PageHeader';
 import {useDisplayTime} from './DisplayTime';
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
@@ -186,7 +187,21 @@ export default function TradeJournal({workspace,tab='trades',tradeId:encodedId,o
   if(tab==='coach')return <JournalCoach workspace={workspace} nav={nav} onTab={onTab}/>;
   if(tab==='ibkr')return <IbkrJournal workspace={workspace} nav={nav} tradeId={tradeId} onClearTrade={onClearTrade}/>;
   if(tab==='other')return <JournalTrades workspace={other} title="Other imported trades" nav={nav} managed onClearTrade={onClearTrade}/>;
-  if(tab==='broker')return <div className="journal-page jt-page bj-page"><PageHeader title="Trading 212 journal" description="Trading 212 records with your own review notes."/>{nav}<PortfolioJournal/>{brokerWorkspace(workspace,'broker').data.journal.trades.length>0&&<JournalTrades workspace={brokerWorkspace(workspace,'broker')} title="Trading 212 option imports" managed onClearTrade={onClearTrade}/>}</div>;
+  if(tab==='broker'){
+    const cfd=tradeId==='cfd',broker=brokerWorkspace(workspace,'broker');
+    return <div className="journal-page jt-page bj-page">
+      <PageHeader title="Trading 212 journal" description={cfd?'Imported CFD account history.':'Trading 212 records with your own review notes.'}/>
+      {nav}
+      <nav className="journal-page-tabs" aria-label="Trading 212 account history">
+        <button aria-current={!cfd?'page':undefined} onClick={()=>onTab('broker')}>Invest</button>
+        <button aria-current={cfd?'page':undefined} onClick={()=>onTab('broker/cfd')}>CFD</button>
+      </nav>
+      {cfd?<Trading212CfdJournal/>:<>
+        <PortfolioJournal/>
+        {broker.data.journal.trades.length>0&&<JournalTrades workspace={broker} title="Trading 212 option imports" managed onClearTrade={onClearTrade}/>}
+      </>}
+    </div>;
+  }
   if(tab==='trades')return <JournalTrades workspace={vanquish} tradeId={tradeId} onClearTrade={onClearTrade} missing={tradeId&&!selected} nav={nav}/>;
   if(tab==='plans')return <div className="journal-page jt-page plans-page">
     <PageHeader title="Saved plans" description="Draft setups, separate from actual trades." actions={

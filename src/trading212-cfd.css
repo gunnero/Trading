@@ -1,0 +1,13 @@
+.cfd-filters,.cfd-results{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:12px 0}
+.cfd-results{gap:8px 24px;padding:12px 0}
+.cfd-results strong{margin-inline:4px}
+.cfd-filters label{display:grid;gap:6px;flex:1 1 180px;max-width:290px}
+.cfd-filters :is(input,select){min-width:0;max-width:100%;min-height:36px}
+.cfd-table{overflow:auto}
+.cfd-table table{width:100%;text-align:left;border-collapse:collapse}
+.cfd-table :is(th,td){padding:9px 10px;border-bottom:1px solid var(--desk-border,var(--line,#8884))}
+.cfd-table time,.cfd-table th{white-space:nowrap}
+.cfd-table small{display:block}
+.cfd-details{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));gap:8px 12px;margin:0;padding:4px 0}
+.cfd-details dt{font-size:.85em}
+.cfd-details dd{margin:3px 0 0;overflow-wrap:anywhere}
