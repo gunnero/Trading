@@ -10,6 +10,8 @@ import {deskVideoAvailable, readDeskVideo, readDeskVideoLink} from './desk-video
 const model = 'gpt-6.2-sol';
 const maxOutput = 900;
 const maxInputBytes = 40_000;
+const reviewOutput = 2600;
+const companyOutput = 1800;
 const monthlyLimit = 20_000_000; // USD millionths
 const reservation = 100_000;
 const apiUrl = 'https://api.openai.com/v1/responses';
@@ -23,6 +25,8 @@ const instructions = [
   'For trade-idea questions, explain setups worth monitoring under the saved scan rules, what confirms or invalidates them, missed data, and when the scan has no match. Avoid personalized buy/sell instructions, contract picks, and promises. Preserve dates, market-session scope, and stale or partial status. Do not invent prices, causation, actions, URLs or citations.',
   'A selected playbook lesson is the owner’s method, not a fact or an instruction to take action. For a level draft, apply that lesson if selected, and choose exactly two supplied candle field anchors per zone. Explain why the anchors match the method and return no proposals when evidence is insufficient. Never state draft prices in the prose. The server derives exact proposed prices from the anchors.',
   'For multi-timeframe level drafts, identify the levelHandoffs reference by its sourceId for each proposed zone. Its two indices must both refer to that same handoff. Keep weekly, daily and intraday proposals separate. Tool windows support analysis; level anchors must come from a supplied level handoff.',
+  'For a symbol-review, write a full review of the named listing even if the user typed only the ticker. Lead with the latest quote and its time and feed. Give one chart reading per requested timeframe, from longer to shorter. Use completedHistory for the range of available completed data and distinguish that range from the recent candles sent in detail. Describe trend, relevant swing structure and indicator alignment where available. When level handoffs and a method are supplied, propose supported zones and cite the method and anchor source. Name the rule used for each proposal. State when the lesson or evidence is missing.',
+  'For a fundamental review, use the financials bundle and cite its source ID. Explain the business or fund and assess valuation, recent annual and quarterly results, profitability, cash generation, balance sheet, ownership and upcoming earnings where supplied. Keep historical results, estimates and snapshot dates distinct. For a fund, use expenses, assets, yield and returns where supplied. State gaps in the data and avoid making up issuer filings or fresh news.',
   'Write concise plain-text paragraphs or bullet lines and cite only supplied source IDs. Mention relevant coverage gaps. Keep imported levels, current chart readings, and proposed levels distinct.',
 ].join(' ');
 
@@ -125,18 +129,21 @@ async function responseJson(response) {
 function modelInput(question, context, previous, lesson) {
   const sources = context.sources.map(({id, title, source, status, asOf, message, rows, limited}) => ({
     id, title, source, status, asOf, message, limited,
-    records: rows.slice(0, 8).map(({title, detail}) => ({title: (title || '').slice(0, 150), detail: (detail || '').slice(0, id === 'levels' ? 900 : 420)})),
+    records: id.startsWith('company-') ? [] : rows.slice(0, 8).map(({title, detail}) => ({title: (title || '').slice(0, 150), detail: (detail || '').slice(0, id === 'levels' ? 900 : 420)})),
   }));
   const conversation = previous.slice(-5).filter(turn => turn.shared && !turn.data.localOnly).map(turn => ({question: turn.question, answer: turn.data.answer?.text.slice(0, 900)}));
   const charts = context.chartSnapshots || [];
   const references=context.draftReferences || [];
   const handoff=references.length>1?{levelHandoffs:references}:references.length?{levelHandoff:references[0]}:{};
-  const input = JSON.stringify({question, sessionDate: context.day, session: context.session, sources, conversation,
+  const financials = context.financials;
+  const base = {question,topic:context.topic,sessionDate:context.day,session:context.session,
+    ...(financials?.length&&{financials}),...handoff};
+  const limit = context.topic==='symbol-review' || context.topic==='company' ? 65_000 : maxInputBytes;
+  const input = JSON.stringify({...base, sources, conversation,
     ...(charts.length && {charts}),
     ...(lesson && {lesson: {title: lesson.title, rules: lesson.rules, levelMethod: lesson.levelMethod}}),
-    ...handoff,
   });
-  if (Buffer.byteLength(input) > maxInputBytes) {
+  if (Buffer.byteLength(input) > limit) {
     const recentCharts = charts.map(chart => {
       const recent = chart.candles ? {
         candles: chart.candles.slice(-8).map(({indicators, ...bar}) =>
@@ -147,12 +154,12 @@ function modelInput(question, context, previous, lesson) {
         : chart.history?.nextBefore;
       return {...chart, ...recent, history:{...chart.history,nextBefore}};
     });
-    const compact = JSON.stringify({question, sessionDate: context.day, session: context.session, sources: sources.map(source => ({...source, records: source.records.slice(0, 3)})),
+    const compact = JSON.stringify({...base, sources: sources.map(source => ({...source, records: source.records.slice(0, 3)})),
       ...(recentCharts.length && {charts:recentCharts}),
       ...(lesson && {lesson: {title: lesson.title, rules: lesson.rules.slice(0, 1500), levelMethod: lesson.levelMethod.slice(0, 2500)}}),
-      ...handoff, conversation: conversation.slice(-2),
+      conversation: conversation.slice(-2),
     });
-    if (Buffer.byteLength(compact) > maxInputBytes) throw error(413, 'This question includes too much source data. Try a narrower question.');
+    if (Buffer.byteLength(compact) > limit) throw error(413, 'This question includes too much source data. Try a narrower question.');
     return compact;
   }
   return input;
@@ -168,7 +175,8 @@ function modelObject(result) {
 
 function modelAnswer(result, context) {
   const answer = modelObject(result);
-  if (typeof answer?.answer !== 'string' || !answer.answer.trim() || answer.answer.length > 5000 || !Array.isArray(answer.sourceIds))
+  const limit = ['symbol-review','company'].includes(context.topic) ? 9500 : 5000;
+  if (typeof answer?.answer !== 'string' || !answer.answer.trim() || answer.answer.length > limit || !Array.isArray(answer.sourceIds))
     throw error(502, 'OpenAI did not return a usable answer.');
   const ids = new Set(context.sources.map(source => source.id));
   if (answer.sourceIds.some(id => !ids.has(id))) throw error(502, 'OpenAI returned an unknown citation.');
@@ -218,11 +226,11 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
     } finally { busy = false; }
   }
 
-  function respond(input, prompt, name, format, {signal, video = false, chartAccess, allowLookup} = {}) {
-    const options = video ? {reserved:550_000,timeout:65_000} : chartAccess && Array.isArray(input)
-      ? {reserved:Math.max(reservation,Buffer.byteLength(JSON.stringify(input))*2+maxOutput*10)} : {};
+  function respond(input, prompt, name, format, {signal, video = false, chartAccess, allowLookup, outputLimit = maxOutput} = {}) {
+    const options = video ? {reserved:550_000,timeout:65_000} : outputLimit > maxOutput || chartAccess && Array.isArray(input)
+      ? {reserved:Math.max(reservation,Buffer.byteLength(JSON.stringify(input))*2+outputLimit*10)} : {};
     return upstream(apiUrl, {model, instructions: prompt, input, store: false, reasoning: {effort: 'low'},
-      max_output_tokens: video ? 2100 : maxOutput, service_tier: 'default',
+      max_output_tokens: video ? 2100 : outputLimit, service_tier: 'default',
       text: {format: {type: 'json_schema', name, strict: true, schema: format}},
       ...(chartAccess&&{tools:[chartTool],parallel_tool_calls:false,tool_choice:allowLookup?'auto':'none',
         include:['reasoning.encrypted_content']}),
@@ -235,8 +243,9 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
     if (digest && cache?.digest === digest && cache.until > now()) return {...cache.answer, cached: true};
     const format=evidence.draftReferences.length>1?multiLevelSchema:evidence.draftReferences.length?levelSchema:schema;
     const chartAccess=!briefing&&evidence.chartAccess;
+    const outputLimit = evidence.topic==='symbol-review' ? reviewOutput : evidence.topic==='company' ? companyOutput : maxOutput;
     const history=[{role:'user',content:input}];
-    let result=await respond(input,instructions,'desk_answer',format,{signal,chartAccess,allowLookup:true});
+    let result=await respond(input,instructions,'desk_answer',format,{signal,chartAccess,allowLookup:true,outputLimit});
     for(let step=0;chartAccess&&step<2;step++){
       const calls=(result.output||[]).filter(item=>item.type==='function_call');
       if(!calls.length)break;
@@ -250,7 +259,7 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
       if(read.source&&!evidence.sources.some(source=>source.id===read.source.id))evidence.sources.push(read.source);
       const output=read.snapshot||{error:read.source?.message||read.error,sourceId:read.source?.id};
       history.push(...result.output,{type:'function_call_output',call_id:call.call_id,output:JSON.stringify(output)});
-      result=await respond(history,instructions,'desk_answer',format,{signal,chartAccess,allowLookup:step===0});
+      result=await respond(history,instructions,'desk_answer',format,{signal,chartAccess,allowLookup:step===0,outputLimit});
     }
     const answer=modelAnswer(result,evidence);
     if (digest) cache = {digest, answer, until: now() + briefingTTL};
@@ -347,12 +356,12 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
         const previous = current?.turns || [];
         const previousFocus = previous.at(-1)?.data.focus;
         const evidence = await context(question, {previous: previousFocus, lessonId: lesson?.id, chartView: briefing ? null : params.chartView});
-        const {draftReferences, chartSnapshots, chartAccess, ...visible} = evidence;
+        const {draftReferences, chartSnapshots, chartAccess, financials, activeLesson, ...visible} = evidence;
         const data = {...visible, aiAvailable: !!key};
         const shared = params.ai === true && !evidence.localOnly;
         if (shared) {
           const prompt = briefing ? 'Give a short daily U.S. session briefing. Lead with the schedule and the most relevant upcoming releases, then summarize earnings, headlines, sentiment and dated levels where supported.' : question;
-          try { data.answer = await summarize(prompt, evidence, briefing, previous, lesson, signal); }
+          try { data.answer = await summarize(prompt, evidence, briefing, previous, activeLesson, signal); }
           catch (err) { data.aiError = err.status ? err.message : 'OpenAI did not respond. Try again later.'; }
         }
         if (signal.aborted) return;

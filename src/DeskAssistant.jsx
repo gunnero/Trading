@@ -9,7 +9,7 @@ const suggestions = [
   'What’s hot today?',
   'What do you see on my current chart?',
   'What are my saved SPY and QQQ levels?',
-  'Read TSLA weekly, daily, 4h and 1h charts',
+  'Analyze TSLA',
   'What economic releases are on today?',
   'Which watchlist companies report earnings this week?',
   'Which of my holdings report earnings this week?',
@@ -337,6 +337,7 @@ function ChatReply({data, id, onReviewLevels}) {
     {!answer && lead?.message && <p>{lead.message}</p>}
     {!answer && ['briefing', 'general'].includes(data.topic) && <p>{data.session.schedule}</p>}
     {!answer && data.topic === 'level-draft' && <p>Use OpenAI for this message to draft zones from the completed chart candles below. Select a lesson to apply its level method.</p>}
+    {!answer && data.topic === 'symbol-review' && data.aiAvailable && !data.aiError && <p>Enable Use OpenAI for a written review and level drafts. The chart, quote and fundamental sources are below.</p>}
     {(answer?.drafts || (answer?.draft ? [answer.draft] : [])).map(draft=><LevelDraft key={draft.key+'|'+draft.frame} draft={draft} onReviewLevels={onReviewLevels}/>)}
     {!!answer?.sourceIds.length && <div className="desk-ai-citations" aria-label="Cited sources">
       {data.sources.filter(source => answer.sourceIds.includes(source.id)).map(source => <button key={source.id} type="button" className="button secondary" onClick={() => focusSource(source.id)}>{source.title}</button>)}
@@ -500,18 +501,18 @@ export function AskDeskPage({chartView, onReviewLevels}) {
               <label className="sr-only" htmlFor="desk-question">Message Ask DESK</label>
               <textarea id="desk-question" ref={input} rows={2} maxLength={600} value={question} onChange={event => setQuestion(event.target.value)}
                 onKeyDown={event => {if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {event.preventDefault(); event.currentTarget.form.requestSubmit();}}}
-                placeholder={chat ? 'Ask a follow-up…' : 'Ask about charts, setups, levels or your journal…'} required/>
+                placeholder={chat ? 'Ask a follow-up…' : 'Enter a ticker like TSLA, or ask a question…'} required/>
               <div className="desk-ai-ask-actions">
                 <div className="desk-chat-options">
                   {capabilities.aiAvailable ? <label className="desk-ai-checkbox"><input type="checkbox" checked={useAi} onChange={event => setUseAi(event.target.checked)}/>
                     <Sparkle size={15}/> Use OpenAI</label> : <span className="desk-ai-muted">DESK source mode</span>}
                   {!!lessons.length && <label className="desk-chat-lesson">Apply lesson <select value={selected} onChange={event => setSelected(event.target.value)}>
-                    <option value="">None selected</option>{lessons.map(lesson => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
+                    <option value="">Auto for reviews and levels</option>{lessons.map(lesson => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
                   </select></label>}
                 </div>
                 <button className="button primary" type="submit" disabled={!question.trim() || !!pending || loading}><ArrowRight size={17}/> Ask</button>
               </div>
-              {useAi && capabilities.aiAvailable && <p className="desk-ai-muted">Shares your message, relevant chart candles and market sources, selected lesson, and recent OpenAI messages in this chat. Journal, holdings, plans, drawings and transfers use private lookup.</p>}
+              {useAi && capabilities.aiAvailable && <p className="desk-ai-muted">Shares your message, relevant chart and company data, the lesson used for the review, and recent OpenAI messages in this chat. Journal, holdings, plans, drawings and transfers use private lookup.</p>}
             </form>
           </div>
         </>}

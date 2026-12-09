@@ -75,6 +75,23 @@ test('DESK chart windows page without overlap and retain indicator warm-up',asyn
  const empty=await currentMarketChart(service,'QQQ','2m',{withEvidence:true,window:{limit:5,before:older.history.oldestAvailable}});
  assert.deepEqual(empty.candles,[]);
  assert.equal(empty.history.nextBefore,null);
+ const review=await currentMarketChart(service,'QQQ','2m',{withEvidence:true,window:{limit:5,summarize:true}});
+ assert.equal(review.candles.length,5);
+ assert.equal(review.completedHistory.completedCount,195);
+ assert.equal(review.completedHistory.first,new Date(open).toISOString());
+});
+test('reviews resolve outside-watchlist U.S. stocks and ETFs from verified quote metadata',async()=>{
+ const service=createMarketService({now:()=>NOW,fetcher:async url=>{
+  const symbol=new URL(url).pathname.split('/').at(-1);
+  const payload=yahooPayload(symbol),meta=payload.chart.result[0].meta;
+  meta.exchangeName={ORCL:'NYQ',VOO:'PCX',FOREIGN:'TOR'}[symbol];
+  if(symbol==='ORCL')meta.instrumentType='EQUITY';
+  return Response.json(payload);
+ }});
+ assert.equal(await service.listedEquity('ORCL'),'NYSE:ORCL');
+ assert.equal(await service.listedEquity('VOO'),'NYSEARCA:VOO');
+ assert.equal(await service.listedEquity('FOREIGN'),null);
+ assert.equal(await service.listedEquity('ORCL?override'),null);
 });
 test('Verified symbol mappings preserve futures/stock identity and reject unsupported venues',()=>{
  assert.equal(resolveSymbol('NASDAQ:BRK.B').symbol,'BRK-B');assert.equal(resolveSymbol('CME_MINI:NQ1!').symbol,'NQ=F');assert.equal(resolveSymbol('US10Y').symbol,'^TNX');assert.equal(resolveSymbol('US2Y').kind,'treasury');

@@ -333,3 +333,64 @@ test('TSLA chart requests resolve every named interval and cite older windows wi
     db.close();
   }
 });
+
+test('a bare ticker runs the full review with the newest saved level method, and focused follow-ups keep the ticker', async () => {
+  const options = dependencies();
+  const listed = [];
+  options.market.listedEquity = async symbol => {
+    listed.push(symbol);
+    return symbol==='ORCL'?'NYSE:ORCL':null;
+  };
+  options.market.chart = async (symbol,timeframe,{closedOnly,window}) => {
+    assert.equal(symbol,'NYSE:ORCL');
+    assert.ok(closedOnly || window.summarize);
+    const candles = [{timestamp:now()/1000-172800,end:now()/1000-86400,sessionDate:'2026-11-25',
+      complete:true,partial:false,ohlc:[100,101,99,102]}];
+    return {symbol,timeframe,candles,status:'ok',fetchedAt:timestamp,completedHistory:{completedCount:250,
+      first:'2025-01-02T14:30:00Z',last:timestamp,highestHigh:{price:120},lowestLow:{price:80}},
+      quote:{provider:'Yahoo Finance',observedAt:timestamp}};
+  };
+  options.market.quote = async key => {
+    assert.equal(key,'NYSE:ORCL');
+    return {status:'ok',quote:{provider:'Yahoo Finance',price:101,currency:'USD',observedAt:timestamp}};
+  };
+  options.company = {get:async key => {
+    assert.equal(key,'NYSE:ORCL');
+    return {status:'stale',fetchedAt:timestamp,data:{
+      name:'Fixture company',financialCurrency:'USD',quarter:'2026-09-30',profile:{industry:'Software'},
+      groups:[{title:'Profitability',ids:['margin']}],metrics:{margin:{label:'Operating margin',format:'percent',value:0.21}},
+      annual:[{period:'2025',revenue:151,income:23}],quarterly:[{period:'3Q2026',revenue:45,income:0}],
+      earnings:{dates:['2026-10-20','2026-12-08'],estimated:true,series:[{basis:'GAAP',history:[{period:'3Q2026',actual:0,estimate:0.12}]}]},
+    }};
+  }};
+  const old = {id:'old',title:'Older method',levelMethod:'Use the wick'};
+  const latest = {id:'new',title:'Latest method',levelMethod:'Use closed reversal candles'};
+  const notes = {id:'notes',title:'Notes only',rules:'Watch the market'};
+  const context = createDeskContext({...options,lessons:()=>[notes,latest,old]});
+
+  const review = await context('ORCL',{chartView:{key:'QQQ',frame:'2m'}});
+  assert.equal(review.topic,'symbol-review');
+  assert.deepEqual(review.chartSnapshots.map(item=>[item.timeframe,item.completedHistory.completedCount]),
+    [['W',250],['D',250],['4h',250],['1h',250]]);
+  assert.deepEqual(review.draftReferences.map(item=>item.frame),['W','D','4h','1h']);
+  assert.equal(review.activeLesson?.id,latest.id);
+  assert.ok(review.sources.some(source=>source.id==='quotes' && source.rows[0].title.startsWith('ORCL')));
+  assert.equal(review.sources.find(source=>source.id==='company-orcl').status,'partial');
+  assert.equal(review.financials[0].quarterly[0].income,0);
+  assert.deepEqual(review.financials[0].earnings.upcomingDates,['2026-12-08']);
+  assert.equal(review.financials[0].earnings.series[0].history[0].actual,0);
+  assert.deepEqual(listed,['ORCL']);
+
+  const followUp = await context('Fundamentals?',{previous:review.focus});
+  assert.equal(followUp.topic,'company');
+  assert.equal(followUp.financials[0].symbol,'ORCL');
+  assert.deepEqual(followUp.chartSnapshots,[]);
+  const redraw = await context('Draw levels',{previous:review.focus});
+  assert.equal(redraw.activeLesson?.id,latest.id);
+  assert.deepEqual(redraw.draftReferences.map(item=>item.frame),['W','D','4h','1h']);
+  const selected = await context('Analyze ORCL',{lessonId:old.id});
+  assert.equal(selected.activeLesson?.id,old.id);
+  const withoutLesson = await createDeskContext(options)('ORCL');
+  assert.equal(withoutLesson.draftReferences.length,0);
+  assert.match(withoutLesson.sources.find(source=>source.id==='candles').message,/Save a lesson/);
+});

@@ -16,6 +16,7 @@ const chartSymbols=['QQQ','SPY','NQ','ES','VIX','VIX1D','DXY','US10Y','US2Y',...
 export const supportsChart=(symbol,frame)=>(chartSymbols.includes(symbol)||isEquityKey(symbol))&&Object.hasOwn(FRAMES,frame)&&(symbol!=='US2Y'||frame==='D');
 export const supportsSetup=(symbol,frame)=>isEquityKey(symbol)&&['2m','5m','15m','30m','1h','4h','D'].includes(frame);
 const aliases={NQ:['NQ=F','future',10],ES:['ES=F','future',10],VIX:['^VIX','index',15],VIX1D:['^VIX1D','index',null],DXY:['DX-Y.NYB','index',null],US10Y:['^TNX','yield',15],US2Y:['US2Y','treasury',null],'CME_MINI:NQ1!':['NQ=F','future',10],'CME_MINI:ES1!':['ES=F','future',10],'CME_MINI:RTY1!':['RTY=F','future',10],'NYMEX:CL1!':['CL=F','future',30],'COMEX:GC1!':['GC=F','future',30]};
+const usListingExchanges={NMS:'NASDAQ',NGM:'NASDAQ',NCM:'NASDAQ',NYQ:'NYSE',ASE:'AMEX',PCX:'NYSEARCA',BTS:'BATS',BATS:'BATS',CBOE:'CBOE'};
 export function resolveSymbol(key){
   if(Object.hasOwn(aliases,key)){const [symbol,kind,delayMinutes]=aliases[key];return {key,symbol,kind,delayMinutes};}
   if(['QQQ','SPY'].includes(key))return {key,symbol:key,kind:'equity',delayMinutes:null};
@@ -137,6 +138,15 @@ function chartWindow(rows,window,time){
   const limit=Math.min(window.limit||80,120),start=Math.max(0,end-limit),display=rows.slice(start,end);
   return {rows:rows.slice(0,end),display,history:{oldestAvailable:rows.length?new Date(time(rows[0])).toISOString():null,
     nextBefore:start>0?new Date(time(display[0])).toISOString():null}};
+}
+
+function completedChartHistory(rows,frame){
+  const closed=rows.filter(row=>row.complete&&(!['W','M'].includes(frame)||!row.partial));
+  if(!closed.length)return null;
+  const high=closed.reduce((a,b)=>a.ohlc[3]>=b.ohlc[3]?a:b);
+  const low=closed.reduce((a,b)=>a.ohlc[2]<=b.ohlc[2]?a:b);
+  return {completedCount:closed.length,first:iso(closed[0].timestamp),last:iso(closed.at(-1).timestamp),
+    firstClose:closed[0].ohlc[1],lastClose:closed.at(-1).ohlc[1],highestHigh:{at:iso(high.timestamp),price:high.ohlc[3]},lowestLow:{at:iso(low.timestamp),price:low.ohlc[2]}};
 }
 export function parseTreasuryHistory(xml,now=Date.now()){
   const doc=new XMLParser({removeNSPrefix:true}).parse(xml);
@@ -276,9 +286,8 @@ export function createMarketService({fetcher=fetch,now=()=>Date.now(),cachePath=
     pending.set(key,task);return task;
   }
   function markAge(value){if(value.quote&&quoteIsOld(value.quote,now()))return {...value,status:'stale',message:'The source quote is older than the expected session.'};return value;}
-  async function quote(key){
-    const asset=resolveSymbol(key);if(!asset)return unavailable('No verified Yahoo mapping for this exchange/instrument.');
-    const result=markAge(await get(`quote:${asset.kind==='equity'?'extended:':''}${asset.symbol}`,asset.kind==='treasury'?3600000:60000,async()=>{
+  async function quoteAsset(asset){
+    return markAge(await get(`quote:${asset.kind==='equity'?'extended:':''}${asset.symbol}`,asset.kind==='treasury'?3600000:60000,async()=>{
       if(asset.kind==='treasury'){
         const year=marketDay(now()).slice(0,4);let xml=await request(`https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=${year}`,false);
         // Early January can precede the first publication for the new year.
@@ -288,9 +297,13 @@ export function createMarketService({fetcher=fetch,now=()=>Date.now(),cachePath=
       const payload=JSON.parse(await request(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(asset.symbol)}?interval=5m&range=5d&includePrePost=${asset.kind==='equity'}`));
       return {quote:parseYahoo(payload,asset,now(),{extended:true})};
     }));
+  }
+  async function quote(key){
+    const asset=resolveSymbol(key);if(!asset)return unavailable('No verified Yahoo mapping for this exchange/instrument.');
+    const result=await quoteAsset(asset);
     // Calendar symbols do not invent an exchange-prefixed watchlist identity.
     // Validate provider metadata even for entries returned from the shared cache.
-    if(asset.earnings&&result.quote&&(result.quote.currency!=='USD'||result.quote.instrumentType!=='EQUITY'||!['NMS','NGM','NCM','NYQ','ASE','BTS','BATS','PCX','CBOE'].includes(result.quote.exchangeName)))return unavailable('The source did not verify a U.S. stock listing for this earnings symbol.');
+    if(asset.earnings&&result.quote&&(result.quote.currency!=='USD'||result.quote.instrumentType!=='EQUITY'||!Object.hasOwn(usListingExchanges,result.quote.exchangeName)))return unavailable('The source did not verify a U.S. stock listing for this earnings symbol.');
     if(SECTOR_ETF_KEYS.has(key)&&result.quote&&(result.quote.currency!=='USD'||result.quote.instrumentType!=='ETF'||result.quote.exchangeName!=='PCX'))return unavailable('Yahoo Finance did not verify this NYSE Arca ETF listing.');
     return result;
   }
@@ -332,6 +345,12 @@ export function createMarketService({fetcher=fetch,now=()=>Date.now(),cachePath=
   }
   function chartHistory(asset,interval,range){
     return get(`history:${asset.symbol}:${interval}:${range}`,60000,async()=>({payload:JSON.parse(await request(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(asset.symbol)}?interval=${interval}&range=${range}&includePrePost=false`))}));
+  }
+  async function listedEquity(symbol){
+    if(!/^[A-Z][A-Z0-9.]{0,9}$/.test(symbol))return null;
+    const {quote:reading}=await quoteAsset({symbol:symbol.replaceAll('.','-'),kind:'equity',delayMinutes:null});
+    if(reading?.currency!=='USD'||!['EQUITY','ETF'].includes(reading.instrumentType)||!Object.hasOwn(usListingExchanges,reading.exchangeName))return null;
+    return `${usListingExchanges[reading.exchangeName]}:${symbol}`;
   }
   async function livePrimaryChart(symbol,readLive,{withEvidence=false,window}={}){
     if(!await readLive(symbol))return null;
@@ -391,7 +410,8 @@ export function createMarketService({fetcher=fetch,now=()=>Date.now(),cachePath=
       const indicators=chartIndicators({rows:page.rows,sourceRows,dailyRows,frame,now:cutoff,limit:display.length,kind:asset.kind,dailyStatus,dailyFetchedAt:dailyRaw.fetchedAt});
       const candles=withEvidence?display:display.map(({timestamp,date,ohlc,volume,partial})=>({timestamp,date,ohlc,volume,partial}));
       return markAge({status:raw.status,message:raw.message,fetchedAt:raw.fetchedAt,quote,candles,indicators,symbol,timeframe:frame,
-        ...(withEvidence&&{provider:quote.provider,observedThrough:new Date(cutoff).toISOString(),history:page.history,coverage:chartCoverage(sourceRows,cutoff,frame==='4h'?'1h':frame)})});
+        ...(withEvidence&&{provider:quote.provider,observedThrough:new Date(cutoff).toISOString(),history:page.history,
+          ...(window?.summarize&&{completedHistory:completedChartHistory(page.rows,frame)}),coverage:chartCoverage(sourceRows,cutoff,frame==='4h'?'1h':frame)})});
     }catch{return unavailable('Chart history unavailable from Yahoo.');}
   }
   async function levelHistory(symbol,frame,from){
@@ -513,7 +533,7 @@ export function createMarketService({fetcher=fetch,now=()=>Date.now(),cachePath=
       return {status:daily.status,provider:'Yahoo Finance',symbol,currency,timeframe:'D',candles,observedThrough:dailyThrough/1000,extended:false};
     }catch{return missing('The underlying stock history could not be verified for these trade dates.');}
   }
-  return {quote,chart,livePrimaryChart,priceHistory,portfolioPrices,benchmarkPrices,levelHistory,setupHistory,tradeHistory,cfdStockHistory};
+  return {quote,listedEquity,chart,livePrimaryChart,priceHistory,portfolioPrices,benchmarkPrices,levelHistory,setupHistory,tradeHistory,cfdStockHistory};
 }
 let sharedMarket;
 export const defaultMarketService=()=>sharedMarket??=createMarketService({cachePath:new URL('../.cache/market-data.json',import.meta.url).pathname});

@@ -71,7 +71,10 @@ export async function deskChart({market, readPrimaryChart, symbol, key, frame, d
     window?.before && `Candle window before ${time(window.before)}`,
   ].filter(Boolean).join(' · ');
   const indicators = Object.entries(completed?.indicators || {}).map(([name,value])=>`${indicatorNames[name]} ${value}`);
+  const history = chart.completedHistory;
   const rows = isDailyYield ? observations.slice(-5).reverse().map(point=>({title:point.date,detail:`${point.yieldPercent}%`})) : [
+    ...(history ? [{title:'Completed chart history',
+      detail:`${history.completedCount} candles · ${time(history.first)} to ${time(history.last)} · High ${history.highestHigh.price} · Low ${history.lowestLow.price}`}] : []),
     {title:'Latest completed candle indicators', detail: indicators.length ? `${time(completed.closedAt || completed.at)} · ${indicators.join(' · ')}` : 'No completed indicator readings supplied.'},
     ...snapshots.slice(-5).reverse().map(bar=>({title:`${time(bar.at)} · ${bar.status==='completed'?'Completed':'Unconfirmed / developing'}`,
       detail:`Open ${bar.open} · High ${bar.high} · Low ${bar.low} · Close ${bar.close}${bar.volume==null?'':` · Volume ${bar.volume}`}`})),
@@ -79,6 +82,7 @@ export async function deskChart({market, readPrimaryChart, symbol, key, frame, d
   return {source:{...source,source:provider || source.source,href:quote.sourceUrl || null,asOf:chart.fetchedAt || null,message,rows,limited:!!chart.history?.nextBefore,
     status:chart.status==='stale'||coverage?.hasGaps?'partial':'ok'},
   snapshot:{id:source.id,symbol:key,timeframe:frame,provider,delivery,live,chartStatus:chart.status,asObserved,sessionDate,coverage,history:chart.history,
+    ...(history&&{completedHistory:history}),
     ...(asObserved && {displayObservationTime:time(asObserved)}),
     sourceDelayMinutes:quote.delayMinutes ?? null,currency:quote.currency || null,
     ...(!window?.before&&finite(quote.price)&&{chartReferenceQuote:{price:quote.price,at:quote.observedAt,session:quote.session}}),
