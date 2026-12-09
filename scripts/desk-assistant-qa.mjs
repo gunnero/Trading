@@ -75,6 +75,19 @@ try {
   await expect(page.getByLabel('Apply lesson').locator('option:checked')).toHaveText('My candle method');
   await page.getByRole('button', {name: 'New chat', exact: true}).click();
   await expect(page.getByRole('heading', {name: 'What are we looking at today?'})).toBeVisible();
+  await page.route('**/api/desk/ask', async route => {
+    const {question,chartView} = route.request().postDataJSON();
+    assert.equal(question,'What do you see on my current chart?');
+    assert.deepEqual(chartView,{key:'QQQ',frame:'4h'});
+    await route.fulfill({json:{chat:{id:'chart-fixture',title:question,turns:[{question,data:{topic:'chart',sources:[{
+      id:'chart-qqq-4h',title:'QQQ · 4h chart',route:'overview',source:'Yahoo Finance',status:'ok',asOf:fixture.generatedAt,
+      message:'Yahoo Finance chart · Delivery may be delayed',rows:[{title:'Latest completed candle indicators',detail:'EMA 9 601 · EMA 21 599 · VWAP 600'}],
+    }]}}]}}});
+  },{times:1});
+  await page.getByRole('button', {name: 'What do you see on my current chart?'}).click();
+  await composer.press('Enter');
+  await expect(page.getByRole('region', {name: 'QQQ · 4h chart'})).toContainText('EMA 9 601');
+  await page.getByRole('button', {name: 'New chat', exact: true}).click();
   for (const theme of ['dark', 'light']) {
     await page.evaluate(value => document.documentElement.dataset.theme = value, theme);
     for (const width of [320, 390, 820, 1488]) {

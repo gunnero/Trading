@@ -7,6 +7,7 @@ import './desk-assistant.css';
 
 const suggestions = [
   'What’s hot today?',
+  'What do you see on my current chart?',
   'What are my saved SPY and QQQ levels?',
   'Draft QQQ levels from completed 4h candles',
   'What economic releases are on today?',
@@ -330,7 +331,7 @@ function ChatReply({data, id, onReviewLevels}) {
   </div>;
 }
 
-export function AskDeskPage({onReviewLevels}) {
+export function AskDeskPage({chartView, onReviewLevels}) {
   const [capabilities, setCapabilities] = useState({aiAvailable: false, videoAvailable: false});
   const [chats, setChats] = useState([]);
   const [chat, setChat] = useState(null);
@@ -419,7 +420,7 @@ export function AskDeskPage({onReviewLevels}) {
     await chatAction(async signal => {
       try {
         const lessonId = lessons.some(lesson => lesson.id === selected) ? selected : null;
-        const {chat: next} = await request('ask', {chatId: chat?.id || null, question: prompt, ai: capabilities.aiAvailable && useAi, lessonId}, signal);
+        const {chat: next} = await request('ask', {chatId: chat?.id || null, question: prompt, ai: capabilities.aiAvailable && useAi, lessonId, chartView}, signal);
         setChat(next);
         setChats(items => [next, ...items.filter(item => item.id !== next.id)].map(({id, title, updatedAt}) => ({id, title, updatedAt})));
       } catch (err) {
@@ -493,7 +494,7 @@ export function AskDeskPage({onReviewLevels}) {
                 </div>
                 <button className="button primary" type="submit" disabled={!question.trim() || !!pending || loading}><ArrowRight size={17}/> Ask</button>
               </div>
-              {useAi && capabilities.aiAvailable && <p className="desk-ai-muted">Shares your message, relevant market sources, selected lesson, and recent OpenAI messages in this chat. Journal, holdings, plans, drawings and transfers use private lookup.</p>}
+              {useAi && capabilities.aiAvailable && <p className="desk-ai-muted">Shares your message, relevant chart candles and market sources, selected lesson, and recent OpenAI messages in this chat. Journal, holdings, plans, drawings and transfers use private lookup.</p>}
             </form>
           </div>
         </>}

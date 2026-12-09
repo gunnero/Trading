@@ -148,6 +148,10 @@ function SessionDesk({workspace}) {
   function closeOrderFlow(){setOrderFlowSymbol(null);orderFlowButton.current?.focus();}
   const marketKey=['QQQ','SPY'].includes(focus)?focus:selectedStock?quoteKey(selectedStock):null;
   const [timeframe,setTimeframe]=useSavedTimeframe(marketKey,{primary:true});
+  const lastOverviewChart=useRef(null);
+  useEffect(()=>{
+    if(section==='overview'&&marketKey&&!gridActive)lastOverviewChart.current={key:marketKey,frame:timeframe};
+  },[section,marketKey,timeframe,gridActive]);
   const [macroSymbol,setMacroSymbol]=useState('NQ');
   const [watchlistView,setWatchlistView]=useState('movers');
   const [sectorBasis,setSectorBasis]=useState('stocks');
@@ -270,7 +274,7 @@ function SessionDesk({workspace}) {
         </>}
         {section === 'briefing' && <EconomicCalendar briefing={briefing}/>}
         {section === 'daily-briefing' && <DailyBriefing/>}
-        {section === 'ask' && <AskDeskPage onReviewLevels={text=>{setDraftLevels(text);setDialog('import');}}/>}
+        {section === 'ask' && <AskDeskPage chartView={marketKey?{key:marketKey,frame:timeframe}:lastOverviewChart.current} onReviewLevels={text=>{setDraftLevels(text);setDialog('import');}}/>}
         {section === 'portfolio' && <React.Suspense fallback={<p role="status">Loading portfolios…</p>}><PortfolioManager onUseCustom={openCustomListing} route={route} onNavigate={navigate} sheet={sheet} watchlist={watchlist} setupInterval={setupInterval}/></React.Suspense>}
         {section === 'insights' && <React.Suspense fallback={<p role="status">Loading insights…</p>}><PortfolioInsights watchlist={watchlist} tab={['alerts','reports','monitor','allocation','performance','calendar','annual'].includes(route.split('/')[2])?route.split('/')[2]:'exposure'} onTab={tab=>navigate(`insights/${tab}`)} onJournal={()=>navigate('journal/broker')}/></React.Suspense>}
         {section === 'activity' && <React.Suspense fallback={<p role="status">Loading activity…</p>}><PortfolioActivity notifications={notifications} watchlist={watchlist}/></React.Suspense>}

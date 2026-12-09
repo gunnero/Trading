@@ -1,6 +1,7 @@
 import {spawn} from 'node:child_process';
 import {isAbsolute} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {setTimeout as delay} from 'node:timers/promises';
 import {marketDay} from '../src/data/calendar.mjs';
 import {tradingDay} from '../src/data/market-session.mjs';
 import {readWatchlist} from '../src/data/watchlist.mjs';
@@ -36,7 +37,7 @@ export function createIbkrPreviewState(now=Date.now){
     // Only a later source bar confirms closure. An unchanged cached bar can never
     // become completed just because the clock moved forward.
     const complete=item.bars.get(timestamp)?.complete||false;
-    item.bars.set(timestamp,{timestamp,date,sessionDate:date,start:session.open,ohlc:[open,close,low,high],volume:Number.isFinite(volume)&&volume>=0?volume:null,end,complete});
+    item.bars.set(timestamp,{timestamp,date,sessionDate:date,start:session.open,sessionEnd:session.close,ohlc:[open,close,low,high],volume:Number.isFinite(volume)&&volume>=0?volume:null,end,complete});
     const sorted=[...item.bars.keys()].sort((a,b)=>a-b);
     for(const prior of sorted.slice(0,-1))item.bars.get(prior).complete=true;
     for(const removed of sorted.slice(0,-maxBars))item.bars.delete(removed);
@@ -192,6 +193,18 @@ export function createIbkrMarketPreview({
     const read=state.reading(symbol),quote=watch.read(basket.ibkr.get(symbol)).quote;
     return read.status==='live'&&read.historyStatus==='updating'&&quote?.sessionType==='regular'?{...read,quote}:null;
   }
+  async function waitForPrimaryChart(symbol){
+    const first=primaryChart(symbol),day=tradingDay(marketDay(now()));
+    if(first||!child||closed||day.kind!=='session'||now()<Date.parse(day.open)||now()>=Date.parse(day.close))return first;
+    // Ask DESK may be the first view to request the bridge after it goes idle.
+    const deadline=Date.now()+4_000;
+    while(child&&!closed&&Date.now()<deadline){
+      await delay(200);
+      const snapshot=primaryChart(symbol);
+      if(snapshot)return snapshot;
+    }
+    return null;
+  }
   async function middleware(req,res,next){
     const url=new URL(req.url,'http://localhost');
     if(url.pathname==='/api/market/ibkr-order-flow')return orderFlow.handle(req,res,url);
@@ -226,5 +239,5 @@ export function createIbkrMarketPreview({
     res.end(JSON.stringify({status,connectionCode,instruments:connected?state.snapshot():[]}));
   }
   function close(){closed=true;clearTimeout(idleTimer);orderFlow.close();stopFeeds();}
-  return {middleware,close,primaryChart,readQuotes,orderFlow:orderFlow.read};
+  return {middleware,close,primaryChart,waitForPrimaryChart,readQuotes,orderFlow:orderFlow.read};
 }

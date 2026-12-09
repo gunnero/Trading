@@ -40,7 +40,8 @@ export function marketFeeds() {
     server.middlewares.use(journalDraftsMiddleware(dirname(store.filename)));
     const cfd=openTrading212Cfd(dirname(store.filename),{stockHistory:market.cfdStockHistory});
     server.middlewares.use(createDeskAssistant({workspace:()=>store.read().data,feeds:service,earnings,market,company:defaultCompanyService(),
-      accounts:()=>portfolios.read().data.accounts,ibkrTrades:()=>ibkr.read().journal.trades,cfdRead:cfd.read,transfers:()=>nlb.store.read().data.rows,orderFlow:ibkrMarket.orderFlow,db:account.db}));
+      accounts:()=>portfolios.read().data.accounts,ibkrTrades:()=>ibkr.read().journal.trades,cfdRead:cfd.read,transfers:()=>nlb.store.read().data.rows,
+      orderFlow:ibkrMarket.orderFlow,readPrimaryChart:ibkrMarket.waitForPrimaryChart,db:account.db}));
     server.middlewares.use(cfd.middleware);
     server.httpServer?.once('close',cfd.close);
     server.httpServer?.once('close',ibkrMarket.close);

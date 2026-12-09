@@ -205,3 +205,54 @@ test('conversation scope, private history, video lessons and candle-anchored dra
     db.close();
   }
 });
+
+test('a current chart question shares recent IBKR candles, keeps a developing bar separate and refreshes follow-ups', async () => {
+  const db = new DatabaseSync(':memory:');
+  const options = dependencies(), prompts = [], requests = [];
+  const quote = {provider: 'IBKR', live: true, session: 'Regular session', sessionDate: '2026-11-27', observedAt: timestamp, price: 601, currency: 'USD'};
+  const completed = {timestamp:now()/1000-180, end:now()/1000-60, sessionDate:'2026-11-27', complete:true, ohlc:[600,601,599,602],volume:250};
+  const developing = {...completed, timestamp:now()/1000-60, end:now()/1000+60, complete:false, ohlc:[601,603,600,604]};
+  const chart = {status:'ok',provider:'IBKR',fetchedAt:timestamp,timeframe:'2m',quote,candles:[completed,developing],coverage:{hasGaps:false},
+    indicators:{series:{ema9:[601,602], ema21:[599,600], vwap:[600,601]},dailyStatus:'ok',vwapStatus:'ok'}};
+  options.market.livePrimaryChart = async (symbol, reader, config) => {
+    requests.push([symbol,config.withEvidence]);
+    return reader(symbol);
+  };
+  options.market.chart = async (symbol, timeframe) => ({...chart, symbol, timeframe, status:'stale', provider:'Yahoo Finance',quote:{...quote,provider:'Yahoo Finance',live:false}});
+  const middleware = createDeskAssistant({...options, db, key:'fixture', videoAvailable:false,
+    readPrimaryChart:symbol=>symbol==='QQQ'?{...chart,symbol}:null,
+    fetcher:async (_url, request) => {
+      const input = JSON.parse(JSON.parse(request.body).input);
+      prompts.push(input);
+      return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({answer:'Chart fixture.',sourceIds:[input.charts[0].id]})}]}],
+        usage:{input_tokens:800,output_tokens:40}});
+    }});
+  const server = createServer((req,res)=>middleware(req,res,()=>res.end()));
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const ask = async value => (await fetch('http://127.0.0.1:'+server.address().port+'/api/desk/ask',
+    {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)})).json();
+  try {
+    const first = await ask({chatId:null,question:'What do you see on my current chart?',chartView:{key:'QQQ',frame:'2m'},ai:true});
+    const firstTurn = first.chat.turns[0].data;
+    assert.equal(firstTurn.topic,'chart');
+    assert.equal(firstTurn.chartSnapshots,undefined);
+    assert.deepEqual(firstTurn.answer.sourceIds,['chart-qqq-2m']);
+    assert.match(firstTurn.sources[0].message,/Live IBKR.*Latest candle unconfirmed/);
+    const snapshot = prompts[0].charts[0];
+    assert.equal(snapshot.live,true);
+    assert.deepEqual(snapshot.candles.map(bar=>bar.status),['completed','unconfirmed']);
+    assert.equal(snapshot.candles[0].indicators.vwap,600);
+    assert.equal(snapshot.candles[1].closedAt,undefined);
+    const next = await ask({chatId:first.chat.id,question:'And SPY?',ai:true});
+    const fallback = next.chat.turns[1].data.sources[0];
+    assert.match(fallback.message,/Yahoo Finance fallback.*Cached or old history/);
+    assert.equal(fallback.status,'partial');
+    assert.equal(prompts[1].charts[0].live,false);
+    assert.deepEqual(requests,[['QQQ',true],['SPY',true]]);
+    await ask({chatId:first.chat.id,question:'Review my QQQ journal against the 2-minute chart',ai:true});
+    assert.equal(prompts.length,2);
+  } finally {
+    await new Promise(resolve=>server.close(resolve));
+    db.close();
+  }
+});

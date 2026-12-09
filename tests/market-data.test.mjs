@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {resolveSymbol,parseYahoo,parseCandles,parseTreasury,quoteIsOld,createMarketService,marketDataMiddleware} from '../server/market-data.mjs';
+import {resolveSymbol,parseYahoo,parseCandles,parseTreasury,quoteIsOld,createMarketService,currentMarketChart,marketDataMiddleware} from '../server/market-data.mjs';
 import {initialWorkspace,validateWorkspace} from '../server/workspace.mjs';
 import {entryState} from '../src/data/quotes.mjs';
 import {parseLevels} from '../src/data/market.js';
@@ -36,6 +36,29 @@ test('Overview 2-minute charts use live IBKR candles with full-session VWAP and 
  connected=false;
  const fallback=await chart('symbol=QQQ&interval=2m&view=overview');
  assert.equal(fallback.quote.provider,'Yahoo Finance');assert.equal(fallback.liveFallback,true);
+});
+test('DESK shares the active 2-minute chart and preserves source bounds when IBKR falls back',async()=>{
+ const open=Date.parse('2026-11-30T14:30Z'),at=open+27*60_000;
+ const history=yahooPayload('QQQ',{start:open/1000,minutes:390,step:2});
+ history.chart.result[0].meta.regularMarketTime=at/1000;
+ const state=createIbkrPreviewState(()=>at),bar=index=>[open/1000+index*120,600,602,598,604,100];
+ state.ingest({event:'listing',symbol:'QQQ',conId:7});state.ingest({event:'mode',symbol:'QQQ',mode:1});
+ state.ingest({event:'trade',symbol:'QQQ',price:602,at:at-1000});
+ state.ingest({event:'history',symbol:'QQQ',rows:Array.from({length:13},(_,index)=>bar(index))});
+ state.ingest({event:'bar',symbol:'QQQ',row:bar(13)});
+ const service=createMarketService({now:()=>at,fetcher:async()=>Response.json(history)});
+ const live=await currentMarketChart(service,'QQQ','2m',{withEvidence:true,readPrimaryChart:async symbol=>{
+   const observed=state.reading(symbol);
+   return {...observed,quote:{...observed.quote,provider:'IBKR',live:true}};
+ }});
+ assert.equal(live.provider,'IBKR');assert.equal(live.candles.at(-1).complete,false);
+ assert.equal(live.candles.at(-2).complete,true);assert.equal(live.coverage.hasGaps,false);
+ const fallback=await currentMarketChart(service,'QQQ','2m',{withEvidence:true,readPrimaryChart:async()=>null});
+ assert.equal(fallback.provider,'Yahoo Finance');assert.equal(fallback.liveFallback,true);
+ assert.equal(fallback.candles.at(-1).timestamp,(at-60_000)/1000);assert.equal(fallback.candles.at(-1).complete,false);
+ assert.ok(fallback.candles.every(row=>row.timestamp*1000<=at));
+ assert.ok(fallback.candles.filter(row=>row.complete).every(row=>row.end*1000<=at));
+ assert.equal(fallback.indicators.series.ema9.length,fallback.candles.length);
 });
 test('Verified symbol mappings preserve futures/stock identity and reject unsupported venues',()=>{
  assert.equal(resolveSymbol('NASDAQ:BRK.B').symbol,'BRK-B');assert.equal(resolveSymbol('CME_MINI:NQ1!').symbol,'NQ=F');assert.equal(resolveSymbol('US10Y').symbol,'^TNX');assert.equal(resolveSymbol('US2Y').kind,'treasury');
