@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {createDeskContext} from './desk-context.mjs';
 import {createDeskMemory, deskError as error, lessonFields} from './desk-memory.mjs';
 import {buildLevelDraft} from './desk-market.mjs';
-import {deskVideoAvailable, readDeskVideo} from './desk-video.mjs';
+import {deskVideoAvailable, readDeskVideo, readDeskVideoLink} from './desk-video.mjs';
 
 const model = 'gpt-6.2-sol';
 const maxOutput = 900;
@@ -153,7 +153,7 @@ function modelAnswer(result, context) {
 }
 
 export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch, now = Date.now,
-  videoAvailable = !!key && deskVideoAvailable(), decodeVideo = readDeskVideo, ...dependencies}) {
+  videoAvailable = !!key && deskVideoAvailable(), decodeVideo = readDeskVideo, decodeVideoLink = readDeskVideoLink, ...dependencies}) {
   const memory = createDeskMemory(db, now);
   const context = createDeskContext({...dependencies, lessons: memory.lessons, now});
   const budget = key ? createDeskBudget(db) : null;
@@ -218,15 +218,15 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
     return {...draft, title: draft.title || title || 'Strategy lesson'};
   }
 
-  async function analyzeVideo(req, signal) {
+  async function analyzeVideo(decode, share, signal) {
     if (!videoAvailable) throw error(503, 'Video processing is unavailable on this server. You can paste a transcript.');
     if (!key) throw error(503, 'Connect OpenAI to analyze a video lesson.');
-    if (req.headers['x-desk-share'] !== 'lesson') throw error(400, 'Confirm sharing the lesson material with OpenAI.');
+    if (!share) throw error(400, 'Confirm sharing the lesson material with OpenAI.');
     if (retryAt > now()) throw error(429, retryMessage);
     if (videoBusy) throw error(429, 'DESK is processing another video. Try again shortly.');
     videoBusy = true;
     try {
-      const {audio, frames, duration} = await decodeVideo(req, signal);
+      const {audio, frames, duration, range} = await decode();
       let transcript = '';
       if (audio?.length) {
         const form = new FormData();
@@ -239,13 +239,13 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
         transcript = result.text.slice(0, 22_000);
       }
       const lesson = await analyzeLesson({title: 'Video lesson', transcript, frames}, signal);
-      return {lesson, coverage: {duration, sampledFrames: frames.length, hasTranscript: !!transcript.trim()}};
+      return {lesson, coverage: {duration, sampledFrames: frames.length, hasTranscript: !!transcript.trim(), ...(range && {range})}};
     } finally { videoBusy = false; }
   }
 
   return async function deskAssistant(req, res, next) {
     const url = new URL(req.url, 'http://localhost');
-    const path = url.pathname.match(/^\/api\/desk\/(status|briefing|ask|chats|chat|lessons|lesson|analyze-lesson|analyze-video)$/)?.[1];
+    const path = url.pathname.match(/^\/api\/desk\/(status|briefing|ask|chats|chat|lessons|lesson|analyze-lesson|analyze-video|analyze-link)$/)?.[1];
     if (!path) return next();
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
@@ -275,9 +275,10 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
         else memory.saveLesson(await body(req, 64_000));
         return send(200, {lessons: memory.lessons()});
       }
-      if (path === 'analyze-video') return send(200, await analyzeVideo(req, signal));
+      if (path === 'analyze-video') return send(200, await analyzeVideo(()=>decodeVideo(req,signal),req.headers['x-desk-share'] === 'lesson',signal));
       const params = req.method === 'POST' ? await body(req, path === 'analyze-lesson' ? 110_000 : undefined) : {};
       if (!params || typeof params !== 'object' || Array.isArray(params) || (params.ai !== undefined && typeof params.ai !== 'boolean')) throw error(400, 'The request could not be read.');
+      if (path === 'analyze-link') return send(200, await analyzeVideo(()=>decodeVideoLink({link:params.link,start:params.start},signal),params.share===true,signal));
       if (path === 'analyze-lesson') {
         if (params.share !== true || typeof params.transcript !== 'string' || !params.transcript.trim() || params.transcript.length > 22000) throw error(400, 'Enter a transcript up to 22,000 characters and confirm sharing it with OpenAI.');
         const title = typeof params.title === 'string' ? params.title.trim().slice(0, 100) : '';

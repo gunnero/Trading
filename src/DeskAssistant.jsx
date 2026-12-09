@@ -18,7 +18,7 @@ const suggestions = [
 
 async function request(path, data, signal, method = data ? 'POST' : 'GET') {
   const video = data instanceof File;
-  const timeout = AbortSignal.timeout(video ? 195_000 : path === 'ask' ? 95_000 : 55_000);
+  const timeout = AbortSignal.timeout(path === 'analyze-link' ? 240_000 : video ? 195_000 : path === 'ask' ? 95_000 : 55_000);
   const response = await apiFetch('/api/desk/' + path, {
     method, signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     ...(data && {headers: video ? {'Content-Type': data.type || ({mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm'})[data.name.split('.').at(-1).toLowerCase()] || 'application/octet-stream', 'X-Desk-Share': 'lesson'} : {'Content-Type': 'application/json'},
@@ -152,6 +152,8 @@ function TeachDesk({lessons, capabilities, onLessons, onUse, onClose}) {
   const [draft, setDraft] = useState(emptyLesson);
   const [video, setVideo] = useState(null);
   const [transcript, setTranscript] = useState('');
+  const [videoLink,setVideoLink] = useState('');
+  const [startMinute,setStartMinute] = useState('');
   const [mode, setMode] = useState('video');
   const [share, setShare] = useState(false);
   const [review, setReview] = useState(false);
@@ -196,10 +198,13 @@ function TeachDesk({lessons, capabilities, onLessons, onUse, onClose}) {
       setError('Choose a video up to 50 MB.');
       return;
     }
-    void run(mode === 'video' ? 'Reading narration and sampled frames…' : 'Reading transcript…', async signal => {
-      const result = mode === 'video' ? await request('analyze-video', video, signal)
-        : await request('analyze-lesson', {share: true, title: draft.title, transcript}, signal);
+    void run(mode === 'link' ? 'Opening the link and reading the video section…' : mode === 'video' ? 'Reading narration and sampled frames…' : 'Reading transcript…', async signal => {
+      let result;
+      if (mode === 'video') result = await request('analyze-video',video,signal);
+      else if (mode === 'link') result = await request('analyze-link',{share:true,link:videoLink.trim(),start:Number(startMinute||0)*60},signal);
+      else result = await request('analyze-lesson',{share:true,title:draft.title,transcript},signal);
       if (signal.aborted) return;
+      if (mode === 'link') setVideoLink('');
       edit(result.lesson);
       setCoverage(result.coverage);
       setNotice('Draft ready. Check the rules and level method before saving.');
@@ -207,6 +212,9 @@ function TeachDesk({lessons, capabilities, onLessons, onUse, onClose}) {
     });
   }
 
+  const startValid = startMinute === '' || /^\d{1,4}$/.test(startMinute) && Number(startMinute)<=1440;
+  const materialReady = mode === 'video' ? video && capabilities.videoAvailable : mode === 'link' ? videoLink.trim() && startValid && capabilities.videoAvailable : transcript.trim();
+  const clipTime = value => Math.floor(value/60) + ':' + String(Math.floor(value%60)).padStart(2,'0');
   return <section className="desk-ai-card desk-teach" aria-labelledby="desk-teach-title">
     <header><h2 id="desk-teach-title" tabIndex={-1} ref={heading}><BookOpen size={20}/> Teach DESK</h2>
       <button type="button" className="button secondary" onClick={onClose}><X size={16}/> Back to chat</button></header>
@@ -214,7 +222,7 @@ function TeachDesk({lessons, capabilities, onLessons, onUse, onClose}) {
       <section aria-label="New lesson" className="desk-teach-input">
         <h3>Add a lesson</h3>
         <div className="desk-teach-tabs" aria-label="Lesson material">
-          {[['video', 'Video'], ['transcript', 'Transcript'], ['manual', 'Write rules']].map(([id, label]) => <button key={id} type="button"
+          {[['video', 'Video'], ['link', 'Video link'], ['transcript', 'Transcript'], ['manual', 'Write rules']].map(([id, label]) => <button key={id} type="button"
             aria-pressed={mode === id} className="button secondary" disabled={!!busy} onClick={() => {
               setMode(id); setShare(false); setError('');
               if (id === 'manual') edit();
@@ -224,16 +232,25 @@ function TeachDesk({lessons, capabilities, onLessons, onUse, onClose}) {
           <label htmlFor="desk-lesson-video">Strategy video</label>
           <input id="desk-lesson-video" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" disabled={!!busy} onChange={event => setVideo(event.target.files?.[0] || null)}/>
           <p className="desk-ai-muted">MP4, MOV or WebM · Up to 50 MB and 10 minutes. DESK transcribes the narration and reads up to 12 sampled frames.</p>
-          {capabilities.aiAvailable && !capabilities.videoAvailable && <p className="desk-ai-warning">Video processing is unavailable on this server. You can paste a transcript.</p>}
         </>}
+        {mode === 'link' && <>
+          <label className="desk-teach-field">Bunny Stream video link
+            <input type="url" autoComplete="off" spellCheck={false} value={videoLink} maxLength={2048} disabled={!!busy} onChange={event=>setVideoLink(event.target.value)} placeholder="Paste a direct .m3u8 playlist link"/>
+          </label>
+          <label className="desk-teach-field">Start at minute (optional)
+            <input type="number" min={0} max={1440} step={1} value={startMinute} disabled={!!busy} onChange={event=>setStartMinute(event.target.value)} placeholder="0"/>
+          </label>
+          <p className="desk-ai-muted">DESK reads up to five minutes near the selected start. For a longer lesson, repeat with a later start. The signed link stays on DESK.</p>
+        </>}
+        {['video','link'].includes(mode) && capabilities.aiAvailable && !capabilities.videoAvailable && <p className="desk-ai-warning">Video processing is unavailable on this server. You can paste a transcript.</p>}
         {mode === 'transcript' && <label className="desk-teach-field">Lesson transcript
           <textarea rows={6} value={transcript} maxLength={22000} disabled={!!busy} onChange={event => setTranscript(event.target.value)} placeholder="Paste captions or your notes from a video."/>
         </label>}
         {mode !== 'manual' && <>
           {capabilities.aiAvailable ? <label className="desk-ai-checkbox"><input type="checkbox" checked={share} disabled={!!busy} onChange={event => setShare(event.target.checked)}/>
-            {mode === 'video' ? 'Share the narration and sampled frames with OpenAI' : 'Share this transcript with OpenAI'}</label>
+            {mode === 'transcript' ? 'Share this transcript with OpenAI' : 'Share the narration and sampled frames with OpenAI'}</label>
             : <p className="desk-ai-muted">OpenAI is required to analyze lesson material. You can write rules directly.</p>}
-          <button className="button primary" type="button" disabled={!!busy || !share || !capabilities.aiAvailable || (mode === 'video' ? !video || !capabilities.videoAvailable : !transcript.trim())} onClick={analyze}><Sparkle size={17}/> Draft lesson</button>
+          <button className="button primary" type="button" disabled={!!busy || !share || !capabilities.aiAvailable || !materialReady} onClick={analyze}><Sparkle size={17}/> Draft lesson</button>
         </>}
       </section>
       <section aria-label="Saved playbook" className="desk-playbook">
@@ -258,7 +275,7 @@ function TeachDesk({lessons, capabilities, onLessons, onUse, onClose}) {
     {busy && <p role="status" className="desk-ai-muted">{busy}</p>}
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert" className="desk-ai-warning">{error}</p>}
-    {coverage && <p className="desk-ai-muted">{coverage.sampledFrames} sampled frames · {Math.round(coverage.duration)}s clip · {coverage.hasTranscript ? 'Narration transcribed' : 'No spoken transcript'}</p>}
+    {coverage && <p className="desk-ai-muted">{coverage.range && <>Video section {clipTime(coverage.range.start)}–{clipTime(coverage.range.end)} of {clipTime(coverage.range.total)} · </>}{coverage.sampledFrames} sampled frames · {Math.round(coverage.duration)}s clip · {coverage.hasTranscript ? 'Narration transcribed' : 'No spoken transcript'}</p>}
     {review && <form className="desk-teach-editor" onSubmit={event => {event.preventDefault(); void run('Saving lesson…', async signal => {
       const {lessons: next} = await request('lesson', draft, signal);
       onLessons(next);

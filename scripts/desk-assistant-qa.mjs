@@ -16,6 +16,7 @@ try {
   assert.equal((await fetch(root + 'status')).status, 401);
   assert.equal((await fetch(root + 'chats')).status, 401);
   assert.equal((await fetch(root + 'lessons')).status, 401);
+  assert.equal((await fetch(root + 'analyze-link')).status, 401);
   const request = {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{"question":"Show my QQQ levels"}'};
   assert.equal((await testFetch(root + 'ask', {...request, headers: {...request.headers, 'X-CSRF-Token': 'invalid'}})).status, 403);
   const local = await testFetch(root + 'ask', request);
@@ -116,6 +117,23 @@ try {
   await expect(page.getByText('3 sampled frames', {exact: false})).toBeVisible();
   await page.getByRole('button', {name: 'Save to playbook'}).click();
   await expect(page.getByText('Video lesson fixture')).toBeVisible();
+  await page.route('**/api/desk/analyze-link', async route => {
+    const {link,start,share} = route.request().postDataJSON();
+    assert.equal(link,'https://vz-fixture.b-cdn.net/synthetic/playlist.m3u8');
+    assert.equal(start,120);
+    assert.equal(share,true);
+    await route.fulfill({json:{lesson:{title:'Linked lesson fixture',rules:'Wait for the close.',levelMethod:'Mark the candle high.',evidence:'Frame near 120 seconds.'},
+      coverage:{sampledFrames:4,duration:30,hasTranscript:true,range:{start:120,end:150,total:1200}}}});
+  });
+  await page.getByRole('button', {name: 'Video link', exact: true}).click();
+  await page.getByLabel('Bunny Stream video link').fill('https://vz-fixture.b-cdn.net/synthetic/playlist.m3u8');
+  await page.getByLabel('Start at minute (optional)').fill('2');
+  await expect(page.getByRole('button', {name: 'Draft lesson'})).toBeDisabled();
+  await page.getByLabel('Share the narration and sampled frames with OpenAI').check();
+  await page.getByRole('button', {name: 'Draft lesson'}).click();
+  await expect(page.getByLabel('Lesson title')).toHaveValue('Linked lesson fixture');
+  await expect(page.getByText('Video section 2:00–2:30 of 20:00', {exact:false})).toBeVisible();
+  await expect(page.getByLabel('Bunny Stream video link')).toHaveValue('');
   await page.getByRole('button', {name: 'Back to chat'}).click();
   await page.getByRole('button', {name: 'New chat', exact: true}).click();
   await page.route('**/api/desk/ask', async route => {

@@ -144,6 +144,7 @@ test('the monthly budget reserves spend across service instances before an upstr
 test('conversation scope, private history, video lessons and candle-anchored drafts', async () => {
   const db = new DatabaseSync(':memory:');
   const options = dependencies(), upstream = [];
+  let linkReads = 0;
   const candle = (close, offset, complete = true) => ({timestamp: now() / 1000 - offset - 14400, end: now() / 1000 - offset,
     sessionDate: '2026-11-26', complete, partial: !complete, ohlc: [close, close, close - 1, close + 2]});
   options.market.chart = async (symbol, timeframe, settings) => {
@@ -153,6 +154,12 @@ test('conversation scope, private history, video lessons and candle-anchored dra
   };
   const middleware = createDeskAssistant({...options, db, key: 'fixture', videoAvailable: true,
     decodeVideo: async req => { req.resume(); return {audio: Buffer.from('test audio'), frames: [{second: 1, jpeg: Buffer.from('test frame')}], duration: 2}; },
+    decodeVideoLink: async ({link,start}) => {
+      linkReads++;
+      assert.equal(link,'https://vz-fixture.b-cdn.net/bcdn_token=private-link-fixture/playlist.m3u8');
+      assert.equal(start,60);
+      return {frames:[{second:61,jpeg:Buffer.from('test frame')}],duration:2,range:{start:60,end:62,total:140}};
+    },
     fetcher: async (url, init) => {
       if (url.endsWith('/audio/transcriptions')) {
         assert.equal(init.body.get('model'), 'gpt-transcribe');
@@ -183,6 +190,14 @@ test('conversation scope, private history, video lessons and candle-anchored dra
     assert.equal(learned.coverage.hasTranscript, true);
     assert.match(JSON.stringify(upstream[1].input), /Use the high and close|input_image/);
     assert.deepEqual(await get('lessons'), blank);
+    const link='https://vz-fixture.b-cdn.net/bcdn_token=private-link-fixture/playlist.m3u8';
+    const refused=await post('analyze-link',{link,start:60,share:false});
+    assert.match(refused.message,/Confirm sharing/);
+    assert.equal(linkReads,0);
+    const linked=await post('analyze-link',{link,start:60,share:true});
+    assert.equal(linkReads,1);
+    assert.deepEqual(linked.coverage.range,{start:60,end:62,total:140});
+    assert.doesNotMatch(JSON.stringify({linked,upstream}),/private-link-fixture|b-cdn\.net/);
     const {lessons: [lesson]} = await post('lesson', learned.lesson);
 
     const {chat} = await post('ask', {chatId: null, question: 'What are my QQQ levels?', ai: true});
