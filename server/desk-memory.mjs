@@ -1,0 +1,68 @@
+import {randomUUID} from 'node:crypto';
+
+export const deskError = (status, message) => Object.assign(new Error(message), {status});
+const idPattern = /^[a-f0-9-]{36}$/;
+
+export function lessonFields(value) {
+  const fields = {title: 100, rules: 4500, levelMethod: 4500, evidence: 2500};
+  return Object.fromEntries(Object.entries(fields).map(([name, limit]) => {
+    const field = value?.[name] ?? '';
+    if (typeof field !== 'string' || field.length > limit) throw deskError(400, `The lesson’s ${name} is too long or invalid.`);
+    return [name, field.trim()];
+  }));
+}
+
+export function createDeskMemory(db, now) {
+  db.exec(`CREATE TABLE IF NOT EXISTS desk_conversations (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL, updated_at TEXT NOT NULL, turns TEXT NOT NULL
+  ); CREATE TABLE IF NOT EXISTS desk_lessons (
+    id TEXT PRIMARY KEY, updated_at TEXT NOT NULL, lesson TEXT NOT NULL
+  );`);
+  const conversations = db.prepare('SELECT id,title,updated_at AS updatedAt FROM desk_conversations ORDER BY updated_at DESC, rowid DESC');
+  const read = db.prepare('SELECT id,title,updated_at AS updatedAt,turns FROM desk_conversations WHERE id=?');
+  const insert = db.prepare('INSERT INTO desk_conversations VALUES (?,?,?,?)');
+  const edit = db.prepare('UPDATE desk_conversations SET turns=?,updated_at=? WHERE id=? AND turns=?');
+  const remove = db.prepare('DELETE FROM desk_conversations WHERE id=?');
+  const listLessons = db.prepare('SELECT id,updated_at AS updatedAt,lesson FROM desk_lessons ORDER BY updated_at DESC, rowid DESC');
+  const putLesson = db.prepare('INSERT INTO desk_lessons VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at,lesson=excluded.lesson');
+  const removeLesson = db.prepare('DELETE FROM desk_lessons WHERE id=?');
+  const stamp = () => new Date(now()).toISOString();
+  const get = id => {
+    const item = typeof id === 'string' && idPattern.test(id) ? read.get(id) : null;
+    if (!item) throw deskError(404, 'This conversation could not be found.');
+    return {...item, turns: JSON.parse(item.turns)};
+  };
+  return {
+    list: () => conversations.all(), get,
+    append(current, turn) {
+      const updatedAt = stamp();
+      if (!current) {
+        if (conversations.all().length >= 50) throw deskError(409, 'Delete an old chat before starting a new one.');
+        const id = randomUUID(), title = turn.question.replace(/\s+/g, ' ').slice(0, 72);
+        insert.run(id, title, updatedAt, JSON.stringify([turn]));
+        return {id, title, updatedAt, turns: [turn]};
+      }
+      if (current.turns.length >= 100) throw deskError(409, 'This conversation is full. Start a new chat to continue.');
+      const turns = [...current.turns, turn];
+      if (!edit.run(JSON.stringify(turns), updatedAt, current.id, JSON.stringify(current.turns)).changes) {
+        throw deskError(409, 'This chat changed in another tab. Reopen it and send again.');
+      }
+      return {...current, updatedAt, turns};
+    },
+    deleteChat(id) { remove.run(get(id).id); },
+    lessons() { return listLessons.all().map(({id, updatedAt, lesson}) => ({id, updatedAt, ...JSON.parse(lesson)})); },
+    saveLesson(value) {
+      const lesson = lessonFields(value);
+      if (!lesson.title || !(lesson.rules || lesson.levelMethod)) throw deskError(400, 'Add a lesson title and at least one rule or level method.');
+      const existing = this.lessons();
+      if (value.id && !existing.some(item => item.id === value.id)) throw deskError(404, 'This lesson could not be found.');
+      if (!value.id && existing.length >= 30) throw deskError(409, 'Remove an old lesson before adding another.');
+      const id = value.id || randomUUID(), updatedAt = stamp();
+      putLesson.run(id, updatedAt, JSON.stringify(lesson));
+      return {id, updatedAt, ...lesson};
+    },
+    deleteLesson(id) {
+      if (typeof id !== 'string' || !idPattern.test(id) || !removeLesson.run(id).changes) throw deskError(404, 'This lesson could not be found.');
+    },
+  };
+}

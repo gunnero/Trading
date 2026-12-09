@@ -55,9 +55,9 @@ function PreviewTable({preview,page,onPage}){
   </>;
 }
 
-export function ImportDialog({kind,initial,sourceDates,onClose,onImport}){
+export function ImportDialog({kind,initial,sourceDates,draftText='',onClose,onImport}){
   const isLevels=kind==='levels';
-  const [text,setText]=useState(isLevels?'':initial);
+  const [text,setText]=useState(isLevels?draftText:initial);
   const [fileName,setFileName]=useState(''),[reading,setReading]=useState(false);
   const [error,setError]=useState(''),[page,setPage]=useState(0);
   const fileVersion=useRef(0);

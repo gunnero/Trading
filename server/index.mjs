@@ -5,7 +5,7 @@ import { resolve, extname, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defaultMarketService, marketDataMiddleware, withCurrentQuotes } from './market-data.mjs';
 import {createEarningsService,earningsMiddleware} from './earnings.mjs';
-import { companyMiddleware } from './company-data.mjs';
+import { companyMiddleware, defaultCompanyService } from './company-data.mjs';
 import { feedMiddleware } from './feeds.mjs';
 import { cachedFeedService } from './briefing-cache.mjs';
 import { openWorkspaceStore, workspaceMiddleware } from './workspace.mjs';
@@ -36,7 +36,6 @@ const nlb=createNlbConnection(dirname(store.filename));
 const ibkrMarket=createIbkrMarketPreview({watchText:()=>store.read().data.watchText});
 const market=withCurrentQuotes(defaultMarketService(),ibkrMarket.readQuotes);
 const portfolios=createPortfolioService(account,dirname(store.filename),{background:process.env.NODE_ENV!=='test',workspace:()=>store.read().data});
-const assistant=createDeskAssistant({workspace:()=>store.read().data,feeds:feedService,earnings:earningsService,market,accounts:()=>portfolios.read().data.accounts,db:account.db});
 const ibkrJournal=createIbkrJournal(account,{background:process.env.NODE_ENV!=='test'});
 const massive=createMassiveOptions(account);
 const options=createOptionHistory({
@@ -46,6 +45,8 @@ const options=createOptionHistory({
 const markets=marketDataMiddleware(market,{readPrimaryChart:ibkrMarket.primaryChart});
 const journalDrafts=journalDraftsMiddleware(dirname(store.filename));
 const trading212Cfd=openTrading212Cfd(dirname(store.filename),{stockHistory:market.cfdStockHistory});
+const assistant=createDeskAssistant({workspace:()=>store.read().data,feeds:feedService,earnings:earningsService,market,company:defaultCompanyService(),
+  accounts:()=>portfolios.read().data.accounts,ibkrTrades:()=>ibkrJournal.read().journal.trades,cfdRead:trading212Cfd.read,transfers:()=>nlb.store.read().data.rows,orderFlow:ibkrMarket.orderFlow,db:account.db});
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.txt':'text/plain; charset=utf-8','.woff':'font/woff','.woff2':'font/woff2','.png':'image/png'};
 async function assets(req,res){
   if(!['GET','HEAD'].includes(req.method)){res.writeHead(405,{'Allow':'GET, HEAD'});res.end();return;}

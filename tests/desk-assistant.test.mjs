@@ -140,3 +140,68 @@ test('the monthly budget reserves spend across service instances before an upstr
     assert.equal(service.reserve('2026-12'), true);
   } finally { db.close(); }
 });
+
+test('conversation scope, private history, video lessons and candle-anchored drafts', async () => {
+  const db = new DatabaseSync(':memory:');
+  const options = dependencies(), upstream = [];
+  const candle = (close, offset, complete = true) => ({timestamp: now() / 1000 - offset - 14400, end: now() / 1000 - offset,
+    sessionDate: '2026-11-26', complete, partial: !complete, ohlc: [close, close, close - 1, close + 2]});
+  options.market.chart = async (symbol, timeframe, settings) => {
+    assert.equal(settings.closedOnly, true);
+    return {symbol, timeframe, status: 'ok', fetchedAt: timestamp, quote: {provider: 'Yahoo Finance', observedAt: timestamp},
+      candles: [candle(602, 600), candle(608, -30, false)]};
+  };
+  const middleware = createDeskAssistant({...options, db, key: 'fixture', videoAvailable: true,
+    decodeVideo: async req => { req.resume(); return {audio: Buffer.from('test audio'), frames: [{second: 1, jpeg: Buffer.from('test frame')}], duration: 2}; },
+    fetcher: async (url, init) => {
+      if (url.endsWith('/audio/transcriptions')) {
+        assert.equal(init.body.get('model'), 'gpt-transcribe');
+        upstream.push({type: 'audio'});
+        return Response.json({text: 'Use the high and close of a rejection candle.'});
+      }
+      const payload = JSON.parse(init.body);
+      const name = payload.text.format.name;
+      upstream.push({type: name, input: payload.input});
+      assert.equal(payload.store, false);
+      const object = name === 'desk_lesson' ? {title: 'Rejection candle', rules: 'Wait for a completed candle.', levelMethod: 'Use close to high.', evidence: 'Frame near 1s.'}
+        : {answer: 'Here are the available readings.', sourceIds: [], proposals: [{type: 'S', first: 0, second: 0, firstField: 'close', secondField: 'high', reason: 'Rejection bounds.'},
+          {type: 'D', first: 1, second: 1, firstField: 'low', secondField: 'high', reason: 'Unusable anchor.'}]};
+      return Response.json({status: 'completed', output: [{type: 'message', content: [{type: 'output_text', text: JSON.stringify(object)}]}], usage: {input_tokens: 1000, output_tokens: 50}});
+    }});
+  const server = createServer((req, res) => middleware(req, res, () => res.end()));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${server.address().port}/api/desk/`;
+  const get = async path => (await fetch(url + path)).json();
+  const post = async (path, value) => (await fetch(url + path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(value)})).json();
+  try {
+    const blank = await get('lessons');
+    assert.deepEqual(blank.lessons, []);
+    const video = async share => fetch(url + 'analyze-video', {method: 'POST', headers: {'Content-Type': 'video/mp4', 'X-Desk-Share': share}, body: 'video fixture'});
+    assert.equal((await video('')).status, 400);
+    assert.equal(upstream.length, 0);
+    const learned = await (await video('lesson')).json();
+    assert.equal(learned.coverage.hasTranscript, true);
+    assert.match(JSON.stringify(upstream[1].input), /Use the high and close|input_image/);
+    assert.deepEqual(await get('lessons'), blank);
+    const {lessons: [lesson]} = await post('lesson', learned.lesson);
+
+    const {chat} = await post('ask', {chatId: null, question: 'What are my QQQ levels?', ai: true});
+    const {chat: continuation} = await post('ask', {chatId: chat.id, question: 'And SPY?'});
+    assert.equal(continuation.turns[1].data.topic, 'levels');
+    assert.deepEqual(continuation.turns[1].data.focus.symbols, ['SPY']);
+    await post('ask', {chatId: chat.id, question: 'Show my QQQ trades, private-journal-token', ai: true});
+    await post('ask', {chatId: chat.id, question: 'What about SPY?', ai: true});
+    const {chat: saved} = await post('ask', {chatId: chat.id, question: 'Draft QQQ levels from 4h candles', ai: true, lessonId: lesson.id});
+    const last = saved.turns.at(-1).data;
+    assert.deepEqual(last.answer.draft.zones.map(({low, high}) => [low, high]), [[602, 604]]);
+    assert.match(last.answer.draft.sheet, /QQQ\|4h\|S 604-602/);
+    assert.equal(last.draftReference, undefined);
+    assert.match(upstream.at(-1).input, /Use close to high/);
+    assert.doesNotMatch(JSON.stringify(upstream), /private-journal-token|private-account|private-journal-note/);
+    assert.equal((await get('chat?id=' + chat.id)).chat.turns.length, 5);
+    assert.equal((await get('chats')).chats[0].id, chat.id);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    db.close();
+  }
+});

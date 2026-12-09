@@ -54,6 +54,20 @@ test('Four-hour candles preserve OHLC/volume and exclude the closing marker; no 
  r.timestamp.push(...next.timestamp);r.meta.tradingPeriods.push(...next.meta.tradingPeriods);for(const k of ['open','close','low','high','volume'])r.indicators.quote[0][k].push(...next.indicators.quote[0][k]);
  const combined=parseCandles(body,asset,'4h',Date.parse('2026-10-26T21:00:00Z'));assert.equal(combined.length,4);assert.notEqual(combined[1].date,combined[2].date);
 });
+test('DESK chart evidence stops at source observation time and includes shortened closed bars',async()=>{
+ const payload=yahooPayload(),regular=payload.chart.result[0].meta,close=regular.regularMarketTime;
+ const beforeClose=structuredClone(payload);beforeClose.chart.result[0].meta.regularMarketTime=close-60;
+ const atClose=createMarketService({now:()=>NOW,fetcher:async()=>Response.json(payload)});
+ const delayed=createMarketService({now:()=>NOW,fetcher:async()=>Response.json(beforeClose)});
+ const finished=await atClose.chart('QQQ','4h',{closedOnly:true});
+ assert.equal(finished.candles.length,2);
+ assert.equal(finished.candles.at(-1).end,close);
+ assert.equal(finished.candles.at(-1).complete,true);
+ assert.equal(finished.candles.at(-1).partial,true);
+ const developing=await delayed.chart('QQQ','4h',{closedOnly:true});
+ assert.equal(developing.candles.length,1);
+ assert.ok(developing.candles.every(bar=>bar.end<=regular.regularMarketTime-60));
+});
 test('Early closes and DST use provider session bounds, and malformed candles are dropped',()=>{
  const start=Date.parse('2026-11-27T14:30:00Z')/1000,body=yahooPayload('QQQ',{start,minutes:210});
  const bars=parseCandles(body,asset,'4h',Date.parse('2026-11-27T19:00:00Z'));assert.equal(bars.length,1);assert.equal(bars[0].timestamp,start);assert.equal(bars[0].partial,true);

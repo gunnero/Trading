@@ -226,5 +226,5 @@ export function createIbkrMarketPreview({
     res.end(JSON.stringify({status,connectionCode,instruments:connected?state.snapshot():[]}));
   }
   function close(){closed=true;clearTimeout(idleTimer);orderFlow.close();stopFeeds();}
-  return {middleware,close,primaryChart,readQuotes};
+  return {middleware,close,primaryChart,readQuotes,orderFlow:orderFlow.read};
 }

@@ -328,7 +328,7 @@ export function createMarketService({fetcher=fetch,now=()=>Date.now(),cachePath=
     const candles=live.rows.slice(-limit).map(({timestamp,date,ohlc,volume,complete})=>({timestamp,date,ohlc,volume,partial:!complete}));
     return {status:'ok',provider:'IBKR',symbol,timeframe:'2m',fetchedAt:new Date(live.observedAt).toISOString(),quote:live.quote,candles,indicators};
   }
-  async function chart(symbol,frame){
+  async function chart(symbol,frame,{closedOnly=false}={}){
     if(!supportsChart(symbol,frame))return unavailable('Unsupported chart.');
     if(symbol==='US2Y'){
       const year=Number(marketDay(now()).slice(0,4));
@@ -349,6 +349,12 @@ export function createMarketService({fetcher=fetch,now=()=>Date.now(),cachePath=
     const raw=await chartHistory(asset,interval,range);
     if(!raw.payload)return raw;
     try{
+      if(closedOnly){
+        const quote=parseYahoo(raw.payload,asset,now());
+        const cutoff=Math.min(now(),Date.parse(raw.fetchedAt)-(asset.delayMinutes||0)*60000,Date.parse(quote.observedAt));
+        const candles=parseCandles(raw.payload,asset,frame,cutoff,{full:true}).filter(row=>row.complete&&(frame!=='W'||!row.partial)).slice(-30);
+        return markAge({status:raw.status,message:raw.message,fetchedAt:raw.fetchedAt,quote,candles,symbol,timeframe:frame});
+      }
       const rows=parseCandles(raw.payload,asset,frame,now(),{full:true}),sourceRows=frame==='4h'?parseCandles(raw.payload,asset,'1h',now(),{full:true}):rows;
       const dailyRaw=interval==='1d'?raw:await chartHistory(asset,'1d','5y');
       let dailyRows=[],dailyStatus=dailyRaw.status;

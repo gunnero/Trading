@@ -1,22 +1,27 @@
 import {useEffect, useRef, useState} from 'react';
-import {ArrowRight, ArrowUpRight, CalendarBlank, ChatCircleText, Clock, Sparkle} from '@phosphor-icons/react';
+import {ArrowRight, ArrowUpRight, BookOpen, CalendarBlank, ChatCircleText, Clock, Copy, Plus, Sparkle, Trash, X} from '@phosphor-icons/react';
 import {PageHeader} from './PageHeader';
 import {useDisplayTime} from './DisplayTime';
 import {apiFetch} from './auth-client';
 import './desk-assistant.css';
 
 const suggestions = [
+  'What’s hot today?',
+  'What are my saved SPY and QQQ levels?',
+  'Draft QQQ levels from completed 4h candles',
   'What economic releases are on today?',
   'Which watchlist companies report earnings this week?',
   'Which of my holdings report earnings this week?',
-  'What are my saved SPY and QQQ levels?',
   'Show my QQQ trades tagged Early entry',
 ];
 
-async function request(path, data, signal) {
+async function request(path, data, signal, method = data ? 'POST' : 'GET') {
+  const video = data instanceof File;
+  const timeout = AbortSignal.timeout(video ? 195_000 : path === 'ask' ? 95_000 : 55_000);
   const response = await apiFetch('/api/desk/' + path, {
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(55_000)]) : AbortSignal.timeout(55_000),
-    ...(data ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)} : {}),
+    method, signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    ...(data && {headers: video ? {'Content-Type': data.type || ({mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm'})[data.name.split('.').at(-1).toLowerCase()] || 'application/octet-stream', 'X-Desk-Share': 'lesson'} : {'Content-Type': 'application/json'},
+      body: video ? data : JSON.stringify(data)}),
   });
   const output = await response.json();
   if (!response.ok) throw Error(output.message || 'DESK is temporarily unavailable.');
@@ -30,12 +35,12 @@ function externalLink(value) {
   } catch { return null; }
 }
 
-function SourceCards({sources}) {
+function SourceCards({sources, prefix = 'desk-source-'}) {
   const {clockStamp, zoneLabel} = useDisplayTime();
   return <div className="desk-ai-sources">
     {sources.map(source => {
       const href = externalLink(source.href);
-      return <section className="desk-ai-card" key={source.id} id={'desk-source-' + source.id} aria-label={source.title}>
+      return <section className="desk-ai-card" key={source.id} id={prefix + source.id} aria-label={source.title}>
         <header>
           <h2>{source.title}</h2>
           <a href={'#' + source.route} className="desk-ai-link">Open in DESK <ArrowRight size={15}/></a>
@@ -140,79 +145,358 @@ export function DailyBriefing() {
   </div>;
 }
 
-export function AskDesk({aiAvailable}) {
+const emptyLesson = {title: '', rules: '', levelMethod: '', evidence: ''};
+
+function TeachDesk({lessons, capabilities, onLessons, onUse, onClose}) {
+  const [draft, setDraft] = useState(emptyLesson);
+  const [video, setVideo] = useState(null);
+  const [transcript, setTranscript] = useState('');
+  const [mode, setMode] = useState('video');
+  const [share, setShare] = useState(false);
+  const [review, setReview] = useState(false);
+  const [coverage, setCoverage] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const active = useRef(null);
+  const heading = useRef(null);
+  const editor = useRef(null);
+
+  useEffect(() => {
+    heading.current?.focus();
+    return () => active.current?.abort();
+  }, []);
+
+  function edit(lesson = emptyLesson) {
+    setDraft(lesson);
+    setCoverage(null);
+    setReview(true);
+    setNotice('');
+    setError('');
+  }
+
+  async function run(label, job) {
+    if (active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setBusy(label);
+    setError('');
+    setNotice('');
+    try { await job(controller.signal); }
+    catch (err) { if (!controller.signal.aborted) setError(err.message); }
+    finally {
+      if (active.current === controller) active.current = null;
+      if (!controller.signal.aborted) setBusy('');
+    }
+  }
+
+  function analyze() {
+    if (mode === 'video' && video.size > 50 * 1024 * 1024) {
+      setError('Choose a video up to 50 MB.');
+      return;
+    }
+    void run(mode === 'video' ? 'Reading narration and sampled frames…' : 'Reading transcript…', async signal => {
+      const result = mode === 'video' ? await request('analyze-video', video, signal)
+        : await request('analyze-lesson', {share: true, title: draft.title, transcript}, signal);
+      if (signal.aborted) return;
+      edit(result.lesson);
+      setCoverage(result.coverage);
+      setNotice('Draft ready. Check the rules and level method before saving.');
+      requestAnimationFrame(() => editor.current?.focus());
+    });
+  }
+
+  return <section className="desk-ai-card desk-teach" aria-labelledby="desk-teach-title">
+    <header><h2 id="desk-teach-title" tabIndex={-1} ref={heading}><BookOpen size={20}/> Teach DESK</h2>
+      <button type="button" className="button secondary" onClick={onClose}><X size={16}/> Back to chat</button></header>
+    <div className="desk-teach-grid">
+      <section aria-label="New lesson" className="desk-teach-input">
+        <h3>Add a lesson</h3>
+        <div className="desk-teach-tabs" aria-label="Lesson material">
+          {[['video', 'Video'], ['transcript', 'Transcript'], ['manual', 'Write rules']].map(([id, label]) => <button key={id} type="button"
+            aria-pressed={mode === id} className="button secondary" disabled={!!busy} onClick={() => {
+              setMode(id); setShare(false); setError('');
+              if (id === 'manual') edit();
+            }}>{label}</button>)}
+        </div>
+        {mode === 'video' && <>
+          <label htmlFor="desk-lesson-video">Strategy video</label>
+          <input id="desk-lesson-video" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" disabled={!!busy} onChange={event => setVideo(event.target.files?.[0] || null)}/>
+          <p className="desk-ai-muted">MP4, MOV or WebM · Up to 50 MB and 10 minutes. DESK transcribes the narration and reads up to 12 sampled frames.</p>
+          {capabilities.aiAvailable && !capabilities.videoAvailable && <p className="desk-ai-warning">Video processing is unavailable on this server. You can paste a transcript.</p>}
+        </>}
+        {mode === 'transcript' && <label className="desk-teach-field">Lesson transcript
+          <textarea rows={6} value={transcript} maxLength={22000} disabled={!!busy} onChange={event => setTranscript(event.target.value)} placeholder="Paste captions or your notes from a video."/>
+        </label>}
+        {mode !== 'manual' && <>
+          {capabilities.aiAvailable ? <label className="desk-ai-checkbox"><input type="checkbox" checked={share} disabled={!!busy} onChange={event => setShare(event.target.checked)}/>
+            {mode === 'video' ? 'Share the narration and sampled frames with OpenAI' : 'Share this transcript with OpenAI'}</label>
+            : <p className="desk-ai-muted">OpenAI is required to analyze lesson material. You can write rules directly.</p>}
+          <button className="button primary" type="button" disabled={!!busy || !share || !capabilities.aiAvailable || (mode === 'video' ? !video || !capabilities.videoAvailable : !transcript.trim())} onClick={analyze}><Sparkle size={17}/> Draft lesson</button>
+        </>}
+      </section>
+      <section aria-label="Saved playbook" className="desk-playbook">
+        <h3>Strategy playbook</h3>
+        {!lessons.length && <p className="desk-ai-muted">Saved lessons appear here.</p>}
+        {lessons.map(lesson => <div key={lesson.id} className="desk-playbook-row">
+          <strong>{lesson.title}</strong>
+          <div>
+            <button type="button" className="button secondary" disabled={!!busy} onClick={() => onUse(lesson)}>Use in chat</button>
+            <button type="button" className="button secondary" disabled={!!busy} onClick={() => {edit(lesson); requestAnimationFrame(() => editor.current?.focus());}}>Edit</button>
+            <button type="button" className="button secondary" aria-label={'Delete ' + lesson.title} disabled={!!busy} onClick={() => {
+              if (window.confirm('Delete this lesson from your playbook?')) void run('Deleting lesson…', async signal => {
+                const {lessons: next} = await request('lesson?id=' + encodeURIComponent(lesson.id), null, signal, 'DELETE');
+                onLessons(next);
+                if (draft.id === lesson.id) {setDraft(emptyLesson); setReview(false);}
+              });
+            }}><Trash size={16}/></button>
+          </div>
+        </div>)}
+      </section>
+    </div>
+    {busy && <p role="status" className="desk-ai-muted">{busy}</p>}
+    {notice && <p role="status">{notice}</p>}
+    {error && <p role="alert" className="desk-ai-warning">{error}</p>}
+    {coverage && <p className="desk-ai-muted">{coverage.sampledFrames} sampled frames · {Math.round(coverage.duration)}s clip · {coverage.hasTranscript ? 'Narration transcribed' : 'No spoken transcript'}</p>}
+    {review && <form className="desk-teach-editor" onSubmit={event => {event.preventDefault(); void run('Saving lesson…', async signal => {
+      const {lessons: next} = await request('lesson', draft, signal);
+      onLessons(next);
+      setDraft(emptyLesson);
+      setReview(false);
+      setCoverage(null);
+      setNotice('Lesson saved to your playbook.');
+    });}}>
+      <h3 tabIndex={-1} ref={editor}>{draft.id ? 'Edit saved lesson' : 'Review lesson'}</h3>
+      {[['title', 'Lesson title', 100], ['rules', 'Strategy rules', 4500], ['levelMethod', 'How to draw levels', 4500], ['evidence', 'Examples and uncertainties', 2500]].map(([key, label, max]) => <label key={key} className="desk-teach-field">{label}
+        {key === 'title' ? <input value={draft[key]} maxLength={max} required disabled={!!busy} onChange={event => setDraft({...draft, [key]: event.target.value})}/>
+          : <textarea rows={key === 'evidence' ? 3 : 5} value={draft[key]} maxLength={max} disabled={!!busy} onChange={event => setDraft({...draft, [key]: event.target.value})}/>}
+      </label>)}
+      <button className="button primary" type="submit" disabled={!!busy || !draft.title.trim() || !(draft.rules.trim() || draft.levelMethod.trim())}>Save to playbook</button>
+    </form>}
+  </section>;
+}
+
+function LevelDraft({draft, onReviewLevels}) {
+  const {clockStamp, zoneLabel} = useDisplayTime();
+  const [status, setStatus] = useState('');
+  return <section className="desk-ai-card desk-level-draft" aria-label="Proposed levels">
+    <header><h2>Proposed {draft.symbol} levels</h2><span className="desk-ai-muted">{draft.key} · {draft.frame} · {draft.day} · {draft.provider}</span></header>
+    <ul>{draft.zones.map(({type, low, high, reason, first, second}) => <li key={type + ':' + low + ':' + high}>
+      <strong>{{S: 'Supply', D: 'Demand', G: 'Gap'}[type]} {low}–{high}</strong>
+      <span>{reason}</span><span>Candle anchors {clockStamp(first)}{first !== second && ' / ' + clockStamp(second)} {zoneLabel}</span>
+    </li>)}</ul>
+    <p className="desk-ai-muted">Review these candidates before importing. Importing the draft replaces the saved row for {draft.symbol}.</p>
+    <label className="desk-teach-field">Draft level sheet<textarea readOnly rows={3} value={draft.sheet} onFocus={event => event.currentTarget.select()}/></label>
+    <div className="desk-ai-action">
+      <button type="button" className="button secondary" onClick={async () => {
+        try {await navigator.clipboard.writeText(draft.sheet); setStatus('Level sheet copied.');}
+        catch {setStatus('Select the draft level sheet and copy it.');}
+      }}><Copy size={16}/> Copy level sheet</button>
+      <button type="button" className="button secondary" onClick={() => onReviewLevels(draft.sheet)}>Review import <ArrowRight size={16}/></button>
+      {status && <span role="status" className="desk-ai-muted">{status}</span>}
+    </div>
+  </section>;
+}
+
+function ChatReply({data, id, onReviewLevels}) {
+  const answer = data.answer;
+  const [open, setOpen] = useState(!answer);
+  const prefix = 'desk-chat-source-' + id + '-';
+  const focusSource = sourceId => {
+    setOpen(true);
+    requestAnimationFrame(() => {
+      const card = document.getElementById(prefix + sourceId);
+      card?.querySelector('a')?.focus({preventScroll: true});
+      card?.scrollIntoView({block: 'nearest'});
+    });
+  };
+  const lead = data.topic === 'setups' ? data.sources.find(source => source.id === 'setups') : null;
+  return <div className="desk-chat-reply">
+    <div className="desk-chat-byline"><span><Sparkle size={16}/></span><strong>DESK</strong>
+      <small>{data.localOnly ? 'Private lookup' : answer ? 'OpenAI · DESK sources' : 'DESK sources'}</small></div>
+    {answer && <p className="desk-ai-model-text">{answer.text}</p>}
+    {data.aiError && <p className="desk-ai-warning">{data.aiError}</p>}
+    {!answer && lead?.message && <p>{lead.message}</p>}
+    {!answer && ['briefing', 'general'].includes(data.topic) && <p>{data.session.schedule}</p>}
+    {!answer && data.topic === 'level-draft' && <p>Use OpenAI for this message to draft zones from the completed chart candles below. Select a lesson to apply its level method.</p>}
+    {answer?.draft && <LevelDraft draft={answer.draft} onReviewLevels={onReviewLevels}/>}
+    {!!answer?.sourceIds.length && <div className="desk-ai-citations" aria-label="Cited sources">
+      {data.sources.filter(source => answer.sourceIds.includes(source.id)).map(source => <button key={source.id} type="button" className="button secondary" onClick={() => focusSource(source.id)}>{source.title}</button>)}
+    </div>}
+    {!!data.sources.length && <details className="desk-chat-evidence" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary>Sources and details <span>{data.sources.length}</span></summary>
+      <SourceCards sources={data.sources} prefix={prefix}/>
+    </details>}
+  </div>;
+}
+
+export function AskDeskPage({onReviewLevels}) {
+  const [capabilities, setCapabilities] = useState({aiAvailable: false, videoAvailable: false});
+  const [chats, setChats] = useState([]);
+  const [chat, setChat] = useState(null);
+  const [lessons, setLessons] = useState([]);
+  const [selected, setSelected] = useState('');
   const [question, setQuestion] = useState('');
-  const [submitted, setSubmitted] = useState('');
+  const [pending, setPending] = useState('');
   const [useAi, setUseAi] = useState(false);
-  const [data, setData] = useState(null);
-  const [busy, setBusy] = useState(false);
+  const [teaching, setTeaching] = useState(false);
+  const [showChats, setShowChats] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const active = useRef(null);
   const input = useRef(null);
+  const thread = useRef(null);
+  const teachButton = useRef(null);
 
-  useEffect(() => () => active.current?.abort(), []);
+  useEffect(() => {
+    const controller = new AbortController(), signal = controller.signal;
+    request('status', null, signal).then(setCapabilities).catch(() => {});
+    request('lessons', null, signal).then(data => setLessons(data.lessons)).catch(() => {});
+    request('chats', null, signal).then(async ({chats: list}) => {
+      setChats(list);
+      if (list.length) {
+        const {chat: latest} = await request('chat?id=' + encodeURIComponent(list[0].id), null, signal);
+        setChat(latest);
+        setSelected(latest.turns.at(-1)?.lessonId || '');
+      }
+    }).catch(err => {if (!signal.aborted) setError(err.message);})
+      .finally(() => {if (!signal.aborted) setLoading(false);});
+    return () => {controller.abort(); active.current?.abort();};
+  }, []);
+
+  useEffect(() => {
+    if (thread.current) thread.current.scrollTop = pending || chat?.turns.length ? thread.current.scrollHeight : 0;
+  }, [pending, chat?.id, chat?.turns.length]);
+
+  function useLesson(lesson) {
+    setSelected(lesson.id);
+    setTeaching(false);
+    requestAnimationFrame(() => input.current?.focus());
+  }
+
+  async function chatAction(job) {
+    if (active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setError('');
+    try {await job(controller.signal);}
+    catch (err) {if (!controller.signal.aborted) setError(err.message);}
+    finally {
+      active.current = null;
+      if (!controller.signal.aborted) {setPending(''); setLoading(false);}
+    }
+  }
+
+  function openChat(id) {
+    if (pending || loading) return;
+    setLoading(true);
+    void chatAction(async signal => {
+      const {chat: next} = await request('chat?id=' + encodeURIComponent(id), null, signal);
+      setChat(next);
+      setQuestion('');
+      setSelected(next.turns.at(-1)?.lessonId || '');
+      setUseAi(false);
+      setShowChats(false);
+    });
+  }
+
+  function newChat() {
+    setChat(null);
+    setQuestion('');
+    setSelected('');
+    setUseAi(false);
+    setError('');
+    setShowChats(false);
+    input.current?.focus();
+  }
 
   async function ask(event) {
     event.preventDefault();
     const prompt = question.trim();
-    if (!prompt || active.current) return;
-    const controller = new AbortController();
-    active.current = controller;
-    setBusy(true);
-    setError('');
-    setData(null);
-    setSubmitted(prompt);
-    try {
-      const next = await request('ask', {question: prompt, ai: aiAvailable && useAi === true}, controller.signal);
-      if (!controller.signal.aborted) setData(next);
-    } catch (err) {
-      if (!controller.signal.aborted) setError(err.message || 'The question could not be answered.');
-    } finally {
-      active.current = null;
-      if (!controller.signal.aborted) setBusy(false);
-    }
+    if (!prompt || active.current || loading) return;
+    setPending(prompt);
+    setQuestion('');
+    await chatAction(async signal => {
+      try {
+        const lessonId = lessons.some(lesson => lesson.id === selected) ? selected : null;
+        const {chat: next} = await request('ask', {chatId: chat?.id || null, question: prompt, ai: capabilities.aiAvailable && useAi, lessonId}, signal);
+        setChat(next);
+        setChats(items => [next, ...items.filter(item => item.id !== next.id)].map(({id, title, updatedAt}) => ({id, title, updatedAt})));
+      } catch (err) {
+        if (!signal.aborted) setQuestion(current => current || prompt);
+        throw err;
+      } finally { if (!signal.aborted) input.current?.focus(); }
+    });
   }
 
   return <div className="desk-ai-page">
-    <PageHeader title="Ask DESK" description="Ask about your trading session, saved levels or journal."
-      actions={<a className="button secondary" href="#markets/session"><CalendarBlank size={17}/> Daily briefing</a>}/>
-    <div className="desk-ai-content">
-      <form className="desk-ai-composer desk-ai-card" onSubmit={ask}>
-        <label htmlFor="desk-question">What would you like to look up?</label>
-        <textarea id="desk-question" ref={input} rows={3} maxLength={600} value={question} onChange={event => setQuestion(event.target.value)} placeholder="Ask about upcoming earnings, a level, or a journal tag." required/>
-        <div className="desk-ai-ask-actions">
-          <div>
-            {aiAvailable ? <>
-              <label className="desk-ai-checkbox"><input type="checkbox" checked={useAi} onChange={event => setUseAi(event.target.checked)}/> Use OpenAI to summarize</label>
-              {useAi && <p className="desk-ai-muted">Shares your question and selected sources with OpenAI. Journal and holdings lookups stay inside DESK.</p>}
-            </> : <span className="desk-ai-muted">Source lookup · OpenAI isn’t connected</span>}
+    <PageHeader title="Ask DESK" description="Review the session, ask follow-up questions, and teach DESK your trading playbook."
+      actions={<><button type="button" ref={teachButton} className="button secondary" disabled={!!pending} onClick={() => setTeaching(!teaching)}><BookOpen size={18}/> Teach DESK</button>
+        <a className="button secondary" href="#markets/session"><CalendarBlank size={17}/> Daily briefing</a></>}/>
+    <div className="desk-chat-layout">
+      {teaching ? <TeachDesk lessons={lessons} capabilities={capabilities} onLessons={next => {
+        setLessons(next); if (selected && !next.some(item => item.id === selected)) setSelected('');
+      }} onUse={useLesson} onClose={() => {setTeaching(false); requestAnimationFrame(() => teachButton.current?.focus());}}/> :
+        <>
+          <aside className="desk-chat-history" aria-label="Chat history">
+            <div className="desk-chat-history-actions">
+              <button type="button" className="button secondary" disabled={loading || !!pending} onClick={newChat}><Plus size={17}/> New chat</button>
+              <button type="button" className="button secondary desk-chat-mobile" aria-expanded={showChats} onClick={() => setShowChats(!showChats)}>Recent chats</button>
+            </div>
+            <div className="desk-chat-list" data-expanded={showChats}>
+              <h2>Recent chats</h2>
+              {!chats.length && !loading && <p className="desk-ai-muted">Your conversations will appear here.</p>}
+              {chats.map(item => <div key={item.id} className="desk-chat-history-row">
+                <button type="button" disabled={loading || !!pending} aria-current={item.id === chat?.id ? 'true' : undefined} title={item.title} onClick={() => openChat(item.id)}>{item.title}</button>
+                <button type="button" disabled={loading || !!pending} aria-label={'Delete chat ' + item.title} onClick={() => {
+                  if (!window.confirm('Delete this conversation?')) return;
+                  setLoading(true);
+                  void chatAction(async signal => {
+                    const {chats: next} = await request('chat?id=' + encodeURIComponent(item.id), null, signal, 'DELETE');
+                    setChats(next);
+                    if (item.id === chat?.id) newChat();
+                  });
+                }}><Trash size={15}/></button>
+              </div>)}
+            </div>
+          </aside>
+          <div className="desk-chat-main">
+            <div className="desk-chat-thread" ref={thread} role="log" aria-label="Conversation">
+              {!chat?.turns.length && !pending && <div className="desk-chat-welcome">
+                <div className="desk-chat-welcome-icon"><ChatCircleText size={28}/></div>
+                <h2>What are we looking at today?</h2>
+                <div className="desk-ai-suggestions" aria-label="Example questions">
+                  {suggestions.map(prompt => <button type="button" key={prompt} onClick={() => {setQuestion(prompt); input.current?.focus();}}>{prompt}</button>)}
+                </div>
+              </div>}
+              {chat?.turns.map(({question: prompt, data}, index) => <article className="desk-chat-turn" key={chat.id + '-' + index}>
+                <p className="desk-chat-user">{prompt}</p>
+                <ChatReply data={data} id={chat.id + '-' + index} onReviewLevels={onReviewLevels}/>
+              </article>)}
+              {pending && <div className="desk-chat-turn"><p className="desk-chat-user">{pending}</p>
+                <p role="status" className="desk-ai-muted desk-chat-pending"><Sparkle size={17}/> DESK is checking your sources…</p></div>}
+            </div>
+            {loading && <p role="status" className="desk-ai-muted">Loading conversations…</p>}
+            {error && <p role="alert" className="desk-ai-warning">{error}</p>}
+            <form className="desk-ai-composer desk-ai-card desk-chat-composer" onSubmit={ask}>
+              <label className="sr-only" htmlFor="desk-question">Message Ask DESK</label>
+              <textarea id="desk-question" ref={input} rows={2} maxLength={600} value={question} onChange={event => setQuestion(event.target.value)}
+                onKeyDown={event => {if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {event.preventDefault(); event.currentTarget.form.requestSubmit();}}}
+                placeholder={chat ? 'Ask a follow-up…' : 'Ask about setups, levels, earnings or your journal…'} required/>
+              <div className="desk-ai-ask-actions">
+                <div className="desk-chat-options">
+                  {capabilities.aiAvailable ? <label className="desk-ai-checkbox"><input type="checkbox" checked={useAi} onChange={event => setUseAi(event.target.checked)}/>
+                    <Sparkle size={15}/> Use OpenAI</label> : <span className="desk-ai-muted">DESK source mode</span>}
+                  {!!lessons.length && <label className="desk-chat-lesson">Apply lesson <select value={selected} onChange={event => setSelected(event.target.value)}>
+                    <option value="">None selected</option>{lessons.map(lesson => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
+                  </select></label>}
+                </div>
+                <button className="button primary" type="submit" disabled={!question.trim() || !!pending || loading}><ArrowRight size={17}/> Ask</button>
+              </div>
+              {useAi && capabilities.aiAvailable && <p className="desk-ai-muted">Shares your message, relevant market sources, selected lesson, and recent OpenAI messages in this chat. Journal, holdings, plans, drawings and transfers use private lookup.</p>}
+            </form>
           </div>
-          <button className="button primary" type="submit" disabled={!question.trim() || busy}><ArrowRight size={17}/> Ask</button>
-        </div>
-        <div className="desk-ai-suggestions" aria-label="Example questions">
-          {suggestions.map(prompt => <button key={prompt} type="button" onClick={() => {setQuestion(prompt); input.current?.focus();}}>{prompt}</button>)}
-        </div>
-      </form>
-      {busy && <p role="status" className="desk-ai-muted">Looking up your DESK sources…</p>}
-      {error && <p role="alert" className="desk-ai-warning">{error}</p>}
-      {data && <section className="desk-ai-results" aria-label="Answer" aria-live="polite">
-        <p className="desk-ai-question">{submitted}</p>
-        {data.localOnly && <p className="desk-ai-muted">Private lookup inside DESK.</p>}
-        {data.topic === 'general' && !data.answer && <p className="desk-ai-muted">Try a question about earnings, headlines, economic releases, sentiment, levels or journal tags. Here is today’s session context.</p>}
-        {['events', 'briefing', 'general'].includes(data.topic) && <p className="desk-ai-muted">{data.session.schedule}</p>}
-        <AiSummary data={data}/>
-        <SourceCards sources={data.sources}/>
-      </section>}
+        </>}
     </div>
   </div>;
-}
-
-export function AskDeskPage() {
-  const [available, setAvailable] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    request('status', null, controller.signal).then(data => setAvailable(data.aiAvailable)).catch(() => {});
-    return () => controller.abort();
-  }, []);
-  return <AskDesk aiAvailable={available}/>;
 }

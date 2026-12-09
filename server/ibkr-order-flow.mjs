@@ -161,5 +161,5 @@ export function createIbkrOrderFlow({enabled, python, port, clientId, launch, no
       stop(feed);
     }
   }
-  return {handle, close};
+  return {handle, read, close};
 }

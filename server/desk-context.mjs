@@ -2,17 +2,22 @@ import {addDays, eventDay, marketDay, validDay, weekRange} from '../src/data/cal
 import {marketSession} from '../src/data/market-session.mjs';
 import {createDisplayTime} from '../src/data/display-time.mjs';
 import {earningsMatches, reportWindow} from '../src/data/earnings.mjs';
-import {formatPrice, parseLevels, zoneName} from '../src/data/market.js';
+import {formatPrice, locate, parseLevels, zoneName} from '../src/data/market.js';
 import {readWatchlist} from '../src/data/watchlist.mjs';
-import {JOURNAL_TAGS, journalDay} from '../src/data/journal.mjs';
+import {JOURNAL_TAGS, journalDay, journalStats} from '../src/data/journal.mjs';
 import {journalBroker} from '../src/data/journal-brokers.mjs';
-import {chartableEntry, stockEntry} from '../src/data/instruments.mjs';
+import {SESSION_NOTE_FIELDS} from '../src/data/session-review.mjs';
+import {chartableEntry, isEquityKey, stockEntry} from '../src/data/instruments.mjs';
 import {portfolioListing} from '../src/data/portfolio-listings.mjs';
-import {quoteKey} from '../src/data/quotes.mjs';
+import {applyZoneRoles, LEVEL_FRAMES} from '../src/data/zone-roles.mjs';
+import {chartEvidence, deskListing, deskSetups, draftFrames, marketContextSymbols} from './desk-market.mjs';
+import {quotePrice} from '../src/data/quotes.mjs';
 
 const marketNews = 'SPY,QQQ,IWM,DIA';
 const mainSymbols = ['SPY', 'QQQ'];
 const bounded = (value, limit = 240) => typeof value === 'string' ? value.slice(0, limit) : '';
+const dateScope = /\b(?:today|tomorrow|yesterday|(?:this|next|last|current) week|\d{4}-\d{2}-\d{2})\b/;
+const otherScope = /\b(?:vanquish|ibkr|trading\s*212|cfd|15min|30min|15m|30m|1h|4h|daily|weekly)\b/g;
 
 function result(id, title, route, feed, rows, {empty, limited = false} = {}) {
   return {
@@ -29,21 +34,33 @@ async function read(work) {
 }
 
 function identify(question, watchlist, sheet, journal) {
+  question = question.replace(/\b(?:U\.?S\.?\s*)?(2|10)[ -]?(?:year(?: yield)?|Y)\b/gi, (_, term) => `US${term}Y`);
   const q = question.toLowerCase();
-  const symbols = [...new Set([...mainSymbols, ...Object.keys(sheet.instruments), ...watchlist.map(item => item.symbol), ...journal.map(item => item.symbol)])];
+  const symbols = [...new Set([...mainSymbols, ...marketContextSymbols, ...Object.keys(sheet.instruments), ...watchlist.map(item => item.symbol), ...journal.map(item => item.symbol)])];
   const mentions = new Set(question.toUpperCase().match(/[A-Z][A-Z0-9.]*[A-Z0-9]|[A-Z]/g) || []);
   const explicit = new Set(question.match(/\$[A-Z][A-Z0-9.]*|\b[A-Z]{2,}[A-Z0-9.]*/g)?.map(v => v.replace(/^\$/, '').replace(/\.$/, '')) || []);
   const named = symbols.filter(symbol => explicit.has(symbol) || symbol.length > 2 && mentions.has(symbol) && !['ALL', 'ARE', 'FOR', 'GAP', 'HAS', 'NOW', 'OUT', 'THE', 'WAS', 'YOU'].includes(symbol)).slice(0, 4);
   const tag = JOURNAL_TAGS.find(item => q.includes(item.toLowerCase())) || null;
   const unknown = /\$([a-z][a-z0-9.]{0,11})/i.exec(question)?.[1]?.replace(/\.$/, '').toUpperCase();
   let topic = 'general';
-  if (tag || /\b(journal|trades?|executions|fills|p&l)\b/.test(q)) topic = 'journal';
+  if (/\b(session review|review notes|session notes)\b/.test(q)) topic = 'reviews';
+  else if (tag || /\b(journal|my trades?|executions|fills|p&l|pnl|cfd|win rate)\b|\b(show|list|review|find)\b.*\btrades\b/.test(q)) topic = 'journal';
   else if (/\b(earnings|reporting|eps)\b/.test(q)) topic = 'earnings';
+  else if (/\b(holdings?|portfolio|positions?|stocks? (i|we) own|cash balance)\b/.test(q)) topic = 'portfolio';
+  else if (/\b(transfers?|deposits?|withdrawals?|trading net)\b/.test(q)) topic = 'transfers';
+  else if (/\b(plans?|draft trades?)\b/.test(q) && !/\b(apply|setup|level)\b/.test(q)) topic = 'plans';
+  else if (/\b(drawings?|annotations?|chart notes?)\b/.test(q)) topic = 'drawings';
+  else if (/\b(make|draft|generate|build|propose|create|mark|calculate|find new)\b.*\b(levels?|zones?)\b/.test(q)) topic = 'level-draft';
+  else if (/\b(hot|setups?|trade ideas?|should i trade|what (can|would) (i|you) trade|break(?:out)? (and|&) retest)\b/.test(q)) topic = 'setups';
+  else if (/\b(playbook|strateg(?:y|ies)|lessons?|rules)\b/.test(q)) topic = 'playbook';
+  else if (/\b(company|fundamentals?|valuation|dividend|financials?|balance sheet|revenue)\b/.test(q)) topic = 'company';
+  else if (/\b(order flow|time and sales|bid(?:\/ask)?)\b/.test(q)) topic = 'orderflow';
+  else if (/\b(watchlist|watch list)\b/.test(q) && !/\b(news|headlines?)\b/.test(q)) topic = 'watchlist';
   else if (/\b(news|headlines?)\b/.test(q)) topic = 'news';
   else if (/\b(levels?|zones?|supply|demand|gap)\b/.test(q)) topic = 'levels';
   else if (/\b(fear|greed|sentiment)\b/.test(q)) topic = 'sentiment';
   else if (/\b(calendar|economic|cpi|jobs|inflation|fed|release|events?|market hours|market open|market close)\b/.test(q)) topic = 'events';
-  else if (/\b(price|quote|quotes|trading at)\b/.test(q)) topic = 'quotes';
+  else if (/\b(price|quote|quotes|trading at|market context|futures|yields?)\b/.test(q)) topic = 'quotes';
   else if (/\b(brief|briefing|session|today)\b/.test(q)) topic = 'briefing';
   return {topic, symbols: unknown && !symbols.includes(unknown) ? [unknown] : named, tag, q};
 }
@@ -60,8 +77,8 @@ function scopeDay(day, q, {defaultWeek = false, includeElapsed = false} = {}) {
   return {from: day, to: day};
 }
 
-export function createDeskContext({workspace, feeds, earnings, market, accounts = () => [], now = Date.now}) {
-  return async function context(question = '') {
+export function createDeskContext({workspace, feeds, earnings, market, company, accounts = () => [], ibkrTrades = () => [], cfdRead, transfers, orderFlow, lessons = () => [], now = Date.now}) {
+  return async function context(question = '', {previous, lessonId} = {}) {
     const data = workspace();
     const at = now(), day = marketDay(at), display = createDisplayTime(data.displayTime);
     const session = marketSession(at);
@@ -72,14 +89,113 @@ export function createDeskContext({workspace, feeds, earnings, market, accounts 
     const watchlist = readWatchlist(data.watchText);
     const journal = data.journal?.trades || [];
     const intent = identify(question, watchlist, sheet, journal);
-    const {topic, symbols, tag, q} = intent;
+    const followUp = previous && (/^(and\b|what about\b|why\b|how about\b|same\b|show (them|those)\b|compare (them|those)\b)/i.test(question) || /\b(those|these|same|them|it)\b/i.test(question));
+    const topic = followUp && intent.topic === 'general' ? previous.topic : intent.topic;
+    const symbols = intent.symbols.length ? intent.symbols : followUp || topic === 'level-draft' ? previous?.symbols || [] : [];
+    const tag = intent.tag || (followUp ? previous.tag : null);
+    const q = followUp ? [intent.q, !dateScope.test(intent.q) && previous.dateScope, previous.otherScope].filter(Boolean).join(' ') : intent.q;
     const group = !question ? 'briefing' : topic;
     const all = group === 'briefing' || group === 'general';
     const holdings = /\b(holdings?|portfolio|positions?|stocks? (i|we) own)\b/.test(q);
-    const localOnly = group === 'journal' || holdings;
-    const selected = id => all || group === id;
+    const localOnly = ['journal', 'portfolio', 'transfers', 'plans', 'drawings', 'reviews'].includes(group) || holdings ||
+      /\b(journal|p&l|password|credentials?|api key|broker token|cash balance|account balance|bank statements?|deposits?|withdrawals?)\b/.test(q) || !!(followUp && previous.localOnly);
+    const mentions = {
+      earnings: /\b(earnings|earnings calendar|eps)\b/, events: /\b(economic releases?|economic calendar|macro events?|cpi|fed decision)\b/,
+      news: /\b(news|headlines?|catalysts?)\b/, sentiment: /\b(sentiment|fear|greed)\b/,
+      quotes: /\b(price|quotes?|trading at|yields?)\b/, levels: /\b(levels?|zones?|supply|demand)\b/,
+    };
+    const selected = id => all || group === id || (group !== 'journal' && group !== 'level-draft' && mentions[id]?.test(intent.q));
     const work = [];
     const time = value => display.clockStamp(value) + ' ' + display.zoneLabel;
+    const local = (id, title, route, rows, message, limited = false) => Promise.resolve(result(id, title, route,
+      {status: 'ok', source: {name: 'Saved DESK records'}, message}, rows, {limited}));
+    const frameText = q.match(/\b(15m(?:in)?|30m(?:in)?|1h(?:r)?|4h(?:r)?|daily|weekly|1d)\b/i)?.[0];
+    const frame = ({'15min': '15m', '30min': '30m', '1hr': '1h', '4hr': '4h', daily: 'D', '1d': 'D', weekly: 'W'})[frameText] || frameText || '4h';
+    const draftSymbol = symbols.length === 1 ? symbols[0] : null;
+    const draftKey = draftSymbol ? deskListing(draftSymbol, watchlist) : null;
+    const playbook = lessons();
+    const activeLesson = playbook.find(item => item.id === lessonId) || null;
+    let draftReference;
+    if (selected('setups')) work.push(deskSetups({market, watchlist, sheet, symbols, interval: data.preferences?.setupInterval, day, at, time}).then(scan => ({
+      ...result('setups', 'Break and retest scan', 'overview', {status: 'ok', source: {name: 'DESK Top / Hot · Yahoo Finance candles'}}, scan.rows, {limited: scan.limited}),
+      status: scan.status, message: scan.message,
+    })));
+    if (group === 'level-draft') {
+      const invalid = !isEquityKey(draftKey) || !Object.hasOwn(draftFrames, frame);
+      work.push((invalid ? Promise.resolve(null) : read(() => market.chart(draftKey, frame, {closedOnly: true}))).then(chart => {
+        const candles = chartEvidence(chart, draftKey, frame, at);
+        if (candles.length) draftReference = {symbol: draftSymbol, key: draftKey, frame, provider: chart.quote?.provider || 'Yahoo Finance', candles};
+        const message = invalid ? 'Choose one supported stock or fund and a Key levels timeframe (15m, 30m, 1h, 4h, Daily or Weekly).'
+          : candles.length ? `${candles.length} completed candles for ${draftKey} on ${frame}. ${activeLesson ? `Selected method: ${activeLesson.title}.` : 'Select a playbook lesson to apply your method.'}`
+            : 'There are no verified completed candles available for this request.';
+        return result('candles', 'Completed candles for draft levels', 'levels', {status: candles.length ? 'ok' : 'unavailable', source: {name: draftReference?.provider || 'Market chart'}, fetchedAt: chart?.fetchedAt, message},
+          candles.slice(-4).reverse().map(candle => ({title: time(candle.at), detail: `High ${candle.high} · Low ${candle.low} · Close ${candle.close}`})));
+      }));
+    }
+    if (group === 'watchlist') {
+      const entries = watchlist.filter(item => !symbols.length || symbols.includes(item.symbol));
+      work.push(local('watchlist', 'Saved watchlist', 'watchlist', entries.slice(0, 25).map(item => ({title: item.id, detail: item.group})), `${entries.length} matching listings.`, entries.length > 25));
+    }
+    if (group === 'playbook' || activeLesson) work.push(local('playbook', 'Strategy playbook', 'ask',
+      (activeLesson ? [activeLesson] : playbook.slice(0, 12)).map(item => ({title: item.title, detail: [item.rules, item.levelMethod].filter(Boolean).join('\n\n')})), playbook.length ? null : 'Your playbook is empty. Open Teach DESK to add a lesson.', !activeLesson && playbook.length > 12));
+    if (group === 'orderflow') {
+      const names = symbols.length ? symbols.filter(symbol => mainSymbols.includes(symbol)) : mainSymbols;
+      work.push(Promise.resolve(result('orderflow', 'Best bid/ask and recent prints', 'overview',
+        {status: 'ok', source: {name: 'IBKR Time & Sales and BidAsk'}}, names.map(symbol => {
+          const reading = orderFlow?.(symbol), quote = reading?.quote?.reading, prints = reading?.tape?.trades || [];
+          return {title: symbol, detail: [quote ? `${reading.quote.status} bid ${quote.bid} × ${quote.bidSize} / ask ${quote.ask} × ${quote.askSize} · ${time(quote.at)}` : `Bid/ask ${reading?.quote?.status || 'unavailable'}`,
+            prints.length ? `${reading.tape.status} time & sales: ${prints.slice(0, 3).map(trade => `${trade.price} × ${trade.size}${trade.venue ? ' ' + trade.venue : ''} · ${time(trade.at)}`).join(' / ')}` : `Time & sales ${reading?.tape?.status || 'unavailable'}`].join('\n')};
+        }), {empty: 'Order flow is available for SPY and QQQ when IBKR provides readings.'})));
+    }
+    if (group === 'company') {
+      work.push(Promise.all(symbols.map(async symbol => {
+        const key = deskListing(symbol, watchlist);
+        const feed = key && company ? await read(() => company.get(key)) : null;
+        const item = feed?.data;
+        return item ? {title: `${symbol} · ${item.name}`, href: item.sourceUrl, detail: [feed.status === 'stale' ? 'Cached' : '', feed.fetchedAt && time(feed.fetchedAt), item.profile?.sector, item.profile?.industry,
+          item.financialCurrency && `Financial currency ${item.financialCurrency}`, item.earnings?.dates?.length && `Earnings dates ${item.earnings.dates.join(' / ')}`, item.profile?.description,
+          ...(item.groups || []).flatMap(group => group.ids.map(id => item.metrics[id]).filter(metric => Number.isFinite(metric?.value)).slice(0, 4).map(metric => {
+            const value = metric.format === 'percent' ? `${formatPrice(metric.value * 100)}%` : metric.format === 'percent-points' ? `${formatPrice(metric.value)}%` : formatPrice(metric.value);
+            return `${metric.label} ${value}${metric.currency ? ' ' + metric.currency : ''}${metric.asOf ? ` (${metric.asOf})` : ''}`;
+          }))].filter(Boolean).join(' · ')} : {title: symbol, detail: 'No company snapshot available for this listing.'};
+      })).then(rows => result('company', 'Company snapshots', 'watchlist', {status: 'ok', source: {name: 'Yahoo Finance'}}, rows, {empty: 'Name a supported ticker on your watchlist.'})));
+    }
+    if (group === 'portfolio') {
+      const snapshots = accounts().flatMap(account => account.snapshot ? [{...account.snapshot, label: account.label}] : []);
+      const rows = snapshots.flatMap(snapshot => [
+        ...(!symbols.length ? [{title: snapshot.label || 'Account snapshot', detail: [snapshot.asOf || snapshot.fetchedAt,
+          Number.isFinite(snapshot.accountValue) && `Account value ${formatPrice(snapshot.accountValue)} ${snapshot.currency}`,
+          Number.isFinite(snapshot.cash) && `Saved cash ${formatPrice(snapshot.cash)} ${snapshot.currency}`].filter(Boolean).join(' · ')}] : []),
+        ...(snapshot.holdings || []).filter(holding => !symbols.length || symbols.includes(portfolioListing(holding, watchlist)?.symbol)).map(holding => ({
+          title: holding.name || holding.ticker, detail: [holding.ticker, `Quantity ${holding.quantity}`, Number.isFinite(holding.value) && `Value ${formatPrice(holding.value)} ${snapshot.currency}`, snapshot.asOf || snapshot.fetchedAt].filter(Boolean).join(' · '),
+        })),
+      ]);
+      work.push(local('portfolio', 'Saved portfolio snapshots', 'portfolio', rows.slice(0, 20), rows.length ? 'Amounts are from saved broker snapshots.' : 'No matching saved holdings.', rows.length > 20));
+    }
+    if (group === 'plans') {
+      const plans = [...(data.plans || [])].reverse().filter(plan => !symbols.length || symbols.includes(plan.symbol));
+      work.push(local('plans', 'Saved trade plans', 'journal/plans', plans.slice(0, 12).map(plan => ({title: `${plan.symbol} · ${plan.strategy}`, detail: [plan.sessionDate, plan.scenarioTitle, plan.thesis, plan.notes].filter(Boolean).join(' · ')})), `${plans.length} matching drafts.`, plans.length > 12));
+    }
+    if (group === 'drawings') {
+      const rows = Object.entries(data.chartDrawings || {}).filter(([scope]) => !symbols.length || symbols.includes(scope.split('|')[0].split(':').at(-1))).flatMap(([scope, drawings]) => drawings.map(drawing => ({
+        title: `${scope.replace('|', ' · ')} · ${drawing.type}`, detail: [drawing.text, ...drawing.points.map(point => `${point.price} at ${time(point.time * 1000)}`)].filter(Boolean).join(' · '),
+      })));
+      work.push(local('drawings', 'Saved chart drawings', 'overview', rows.slice(0, 18), `${rows.length} matching drawings.`, rows.length > 18));
+    }
+    if (group === 'transfers') {
+      const range = dateScope.test(q) ? scopeDay(journalDay(at), q, {includeElapsed: true}) : null;
+      const rows = (transfers?.() || []).filter(row => !range || row.date >= range.from && row.date <= range.to);
+      work.push(local('transfers', 'Saved transfers and costs', 'settings/transfers', rows.slice(0, 12).map(row => ({
+        title: row.description || row.recipient || 'Saved transaction', detail: [row.date, Number.isFinite(row.amount) && `${formatPrice(row.amount)} ${row.currency}`, row.sourceLabel, row.status].filter(Boolean).join(' · '),
+      })), `${rows.length} matching ledger entries. See Transfers & Costs for reviewed trading totals.`, rows.length > 12));
+    }
+    if (group === 'reviews') {
+      const range = scopeDay(day, q, {includeElapsed: true});
+      const saved = (data.sessionReviews?.days || []).filter(review => review.date >= range.from && review.date <= range.to);
+      work.push(local('reviews', 'Session review notes', 'journal/review', saved.slice(0, 10).map(review => ({title: review.date,
+        detail: [...SESSION_NOTE_FIELDS.map(([key, label]) => review[key] && `${label} — ${review[key]}`), review.reflection].filter(Boolean).join('\n')})),
+      saved.length ? null : 'No review notes in that session date range.', saved.length > 10));
+    }
     if (selected('events')) {
       const range = all ? {from: day, to: day} : scopeDay(day, q);
       work.push(read(() => feeds.get('calendar', range)).then(feed => {
@@ -136,11 +252,10 @@ export function createDeskContext({workspace, feeds, earnings, market, accounts 
         return result('sentiment', 'Fear & Greed', 'sentiment', feed, rows);
       }));
     }
-    if (market && selected('quotes')) {
-      const names = symbols.length && question ? symbols : mainSymbols;
+    if (market && (selected('quotes') || group === 'setups' || group === 'levels' && /\b(price|near|closest|above|below|current)\b/.test(q))) {
+      const names = symbols.length && question ? symbols : /\b(market context|futures|yields?)\b/.test(q) ? marketContextSymbols : mainSymbols;
       work.push(Promise.all(names.map(async symbol => {
-        const entries = watchlist.filter(item => item.symbol === symbol && chartableEntry(item));
-        const key = mainSymbols.includes(symbol) ? symbol : entries.length === 1 ? quoteKey(entries[0]) : null;
+        const key = deskListing(symbol, watchlist);
         const item = key ? await read(() => market.quote(key)) : null;
         return {symbol, item};
       })).then(items => {
@@ -148,8 +263,8 @@ export function createDeskContext({workspace, feeds, earnings, market, accounts 
           const quote = item?.quote;
           if (!quote || !Number.isFinite(quote.price)) return {title: symbol, detail: 'No usable quote for this listing.'};
           return {
-            title: `${symbol} · ${formatPrice(quote.price)}${quote.currency ? ' ' + quote.currency : ''}`,
-            detail: [quote.provider, quote.live ? 'Live' : item.liveFallback ? 'Fallback' : '', quote.session, quote.sessionDate, quote.observedAt ? time(quote.observedAt) : '', item.status === 'stale' ? 'Cached or old' : '', quote.delayMinutes ? `${quote.delayMinutes} min source delay` : quote.live ? '' : 'Delivery may be delayed'].filter(Boolean).join(' · '),
+            title: `${symbol} · ${quotePrice(quote)}${quote.currency ? ' ' + quote.currency : ''}`,
+            detail: [quote.provider, quote.live ? 'Live' : item.liveFallback ? 'Fallback' : '', quote.session, quote.sessionDate, quote.observedAt ? time(quote.observedAt) : '', Number.isFinite(quote.changePercent) && `${quote.changePercent.toFixed(2)}% change`, item.status === 'stale' ? 'Cached or old' : '', quote.delayMinutes ? `${quote.delayMinutes} min source delay` : quote.live ? '' : 'Delivery may be delayed'].filter(Boolean).join(' · '),
             href: quote.sourceUrl,
           };
         });
@@ -162,43 +277,73 @@ export function createDeskContext({workspace, feeds, earnings, market, accounts 
         return result('quotes', 'Market quotes', 'overview', feed, rows);
       }));
     }
-    if (selected('levels')) {
-      const names = symbols.length && !all ? symbols : mainSymbols;
-      const rows = names.flatMap(symbol => {
-        const instrument = Object.hasOwn(sheet.instruments, symbol) ? sheet.instruments[symbol] : null;
-        if (!instrument) return [];
-        const zones = instrument.zones.slice(0, 8).map(zone => `${zoneName(zone.type)} ${zone.low}–${zone.high}`);
-        return [{
+    if (selected('levels') || group === 'setups' || group === 'level-draft') {
+      const requestedDay = q.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0];
+      const archive = data.levelHistory?.find(item => item.date === requestedDay);
+      const sourceSheet = archive ? parseLevels(archive.levelText, archive.levelSourceDates) : sheet;
+      const names = symbols.length && question ? symbols : /\ball (my |saved )?levels\b/.test(q) ? Object.keys(sourceSheet.instruments).slice(0, 20) : mainSymbols;
+      work.push(Promise.all((requestedDay && requestedDay !== sourceSheet.date ? [] : names).map(async symbol => {
+        const instrument = sourceSheet.instruments[symbol];
+        if (!instrument) return null;
+        const key = deskListing(symbol, watchlist), frame = LEVEL_FRAMES[instrument.timeframe];
+        const current = group === 'levels' && /\b(current|flipped|price|near|close|closest|above|below|roles?)\b/.test(q) && !archive;
+        let live = null;
+        if (current && key && frame && market?.levelHistory) live = await read(() => market.levelHistory(key, frame, instrument.sourceDate));
+        const verified = live && ['ok', 'stale'].includes(live.status) && live.bars?.length;
+        const evaluated = verified ? applyZoneRoles(instrument, live.bars) : instrument;
+        const zones = evaluated.zones.slice(0, 16).map(zone => `${zoneName(zone.type)} ${zone.low}–${zone.high}${zone.lastFlip ? ` (flipped ${time(zone.lastFlip.at * 1000)})` : ''}`);
+        const location = current && verified && live.status === 'ok' && live.quote?.sessionDate === instrument.sourceDate && !instrument.futures ? locate(live.quote.price, evaluated).label : '';
+        return {
           title: `${symbol} · ${instrument.timeframe} levels`,
-          detail: [instrument.sourceDate, instrument.sourceDate !== day ? 'Different from this session date' : '', instrument.futures ? 'Futures reference' : '', zones.join(' · '), instrument.zones.length > zones.length ? 'More in Key levels' : ''].filter(Boolean).join(' · '),
-        }];
-      });
-      work.push(Promise.resolve(result('levels', 'Saved levels', 'levels', {status: 'ok', source: {name: 'Your imported level sheet'}}, rows, {empty: `No saved levels for ${names.join(', ')}.`})));
+          detail: [instrument.sourceDate, instrument.sourceDate !== day ? 'Different from this session date' : '', instrument.futures ? 'Futures reference, contract basis may differ' : '',
+            current && (verified ? (live.status === 'stale' ? 'Cached roles' : 'Closed-candle roles') : 'Imported roles, current roles unavailable'), location,
+            zones.join(' · '), instrument.zones.length > zones.length ? 'More in Key levels' : ''].filter(Boolean).join(' · '),
+        };
+      })).then(rows => result('levels', 'Saved levels', 'levels', {status: 'ok', source: {name: 'Your imported level sheet'}}, rows.filter(Boolean), {
+        empty: `No saved levels for ${names.join(', ')}${requestedDay ? ` on ${requestedDay}` : ''}.`, limited: names.length === 20,
+      })));
     }
     if (group === 'journal') {
       const broker = /\bvanquish\b/.test(q) ? 'trades' : /\b(ibkr|interactive brokers)\b/.test(q) ? 'ibkr' : /\b(trading\s*212|t212)\b/.test(q) ? 'broker' : null;
-      const range = /\b(today|tomorrow|yesterday|this week|current week|next week|last week|\d{4}-\d{2}-\d{2})\b/.test(q) ? scopeDay(journalDay(at), q, {includeElapsed: true}) : null;
-      const items = journal.filter(trade => {
-        const date = journalDay(trade.entryAt);
+      const range = dateScope.test(q) ? scopeDay(journalDay(at), q, {includeElapsed: true}) : null;
+      const synced = broker && broker !== 'ibkr' ? [] : ibkrTrades();
+      const performance = /\b(p&l|pnl|win rate|performance)\b/.test(q);
+      const items = [...new Map([...journal, ...synced].map(trade => [trade.id, trade])).values()].filter(trade => {
+        if (performance && !trade.exitAt) return false;
+        const date = journalDay(performance ? trade.exitAt : trade.entryAt);
         return (!broker || journalBroker(trade) === broker) && (!symbols.length || symbols.includes(trade.symbol)) && (!tag || trade.tags.includes(tag)) && (!range || date >= range.from && date <= range.to);
       }).sort((a, b) => b.entryAt.localeCompare(a.entryAt));
       const rows = items.slice(0, 12).map(trade => {
         const section = journalBroker(trade);
         return {
           title: `${trade.symbol} · ${trade.optionType} · ${trade.position}`,
-          detail: [time(trade.entryAt), trade.exitAt ? 'Closed' : 'Open', ...trade.tags].join(' · '),
+          detail: [time(trade.entryAt), trade.exitAt ? `Closed ${time(trade.exitAt)}` : 'Open', trade.strike != null && `Strike ${trade.strike}`, ...trade.tags].filter(Boolean).join(' · '),
           route: section === 'trades' ? `journal/trades/${encodeURIComponent(trade.id)}` : `journal/${section}`,
         };
       });
       work.push(Promise.resolve(result('journal', 'Saved journal entries', 'journal', {
         status: 'ok', source: {name: 'Your saved workspace journal'},
-        message: `${items.length} matching entr${items.length === 1 ? 'y' : 'ies'}${tag ? ` tagged ${tag}` : ''}${range ? ` (${range.from}${range.to !== range.from ? ' to ' + range.to : ''}, Skopje entry dates)` : ''}. Synced broker journals are available separately in Journal.`,
+        message: `${items.length} matching entr${items.length === 1 ? 'y' : 'ies'}${tag ? ` tagged ${tag}` : ''}${range ? ` (${range.from}${range.to !== range.from ? ' to ' + range.to : ''}, Skopje ${performance ? 'exit' : 'entry'} dates)` : ''}.`,
       }, rows, {limited: items.length > rows.length})));
+      if (performance && items.length) {
+        const stats = journalStats(items);
+        work.push(local('journal-stats', 'Closed option results', 'journal/reports', [{title: `${stats.closed} closed option trades`,
+          detail: `Gross ${formatPrice(stats.gross)} USD · ${stats.net == null ? 'Net unavailable (fees missing)' : `Net ${formatPrice(stats.net)} USD`} · ${formatPrice(stats.winRate)}% winners`}], 'From matching journal trades. CFD results appear separately.'));
+      }
+      if (cfdRead && !tag && (!broker || broker === 'broker' || /\bcfd\b/.test(q))) {
+        const params = new URLSearchParams({type: 'Closed position', ...(range || {}), ...(symbols.length === 1 ? {symbol: symbols[0]} : {})});
+        const cfd = cfdRead(params);
+        work.push(local('cfd', 'Trading 212 CFD closes', 'journal/broker/cfd', (cfd?.items || []).slice(0, 12).map(({at, fields}) => ({
+          title: fields.Symbol || fields.Instrument, detail: [time(at), fields['Total result (account currency)'] && `Broker total result ${fields['Total result (account currency)']}`, fields['Account currency']].filter(Boolean).join(' · '),
+        })), `${cfd?.total || 0} matching broker-reported closed positions.`, cfd?.total > 12));
+      }
     }
+    const sources = await Promise.all(work);
     return {
       day, generatedAt: new Date(at).toISOString(), topic: group, localOnly,
+      focus: {topic: group, symbols, tag, localOnly, dateScope: q.match(dateScope)?.[0], otherScope: [...new Set(q.match(otherScope))].join(' ')},
       session: {label: session.label, schedule, nextOpen: session.nextOpen},
-      sources: await Promise.all(work),
+      sources, draftReference,
     };
   };
 }

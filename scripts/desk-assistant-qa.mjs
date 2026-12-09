@@ -14,6 +14,8 @@ try {
   const root = runtime.url + '/api/desk/';
   assert.equal((await fetch(root + 'briefing')).status, 401);
   assert.equal((await fetch(root + 'status')).status, 401);
+  assert.equal((await fetch(root + 'chats')).status, 401);
+  assert.equal((await fetch(root + 'lessons')).status, 401);
   const request = {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{"question":"Show my QQQ levels"}'};
   assert.equal((await testFetch(root + 'ask', {...request, headers: {...request.headers, 'X-CSRF-Token': 'invalid'}})).status, 403);
   const local = await testFetch(root + 'ask', request);
@@ -51,9 +53,28 @@ try {
   await page.getByRole('button', {name: 'What are my saved SPY and QQQ levels?'}).click();
   await page.getByRole('button', {name: 'Ask', exact: true}).click();
   await expect(page.getByRole('region', {name: 'Saved levels'})).toContainText('QQQ');
-  await page.getByRole('button', {name: 'Show my QQQ trades tagged Early entry'}).click();
-  await page.getByRole('button', {name: 'Ask', exact: true}).click();
+  const composer = page.getByRole('textbox', {name: 'Message Ask DESK'});
+  await composer.fill('What about SPY?');
+  await composer.press('Enter');
+  await expect(page.getByRole('region', {name: 'Saved levels'}).last()).toContainText('SPY');
+  await expect(page.getByRole('region', {name: 'Saved levels'}).last()).not.toContainText('QQQ');
+  await composer.fill('Show my QQQ trades tagged Early entry');
+  await composer.press('Enter');
   await expect(page.getByRole('region', {name: 'Saved journal entries'})).toContainText('0 matching entries tagged Early entry');
+  await page.reload();
+  await expect(page.getByRole('region', {name: 'Saved journal entries'})).toContainText('0 matching entries tagged Early entry');
+  assert.equal(await page.locator('.desk-chat-turn').count(), 3);
+  await page.getByRole('button', {name: 'Teach DESK', exact: true}).click();
+  await expect(page.getByRole('heading', {name: 'Teach DESK'})).toBeFocused();
+  await page.getByRole('button', {name: 'Write rules'}).click();
+  await page.getByLabel('Lesson title').fill('My candle method');
+  await page.getByLabel('How to draw levels').fill('Mark the rejection candle from its close to its high.');
+  await page.getByRole('button', {name: 'Save to playbook'}).click();
+  await expect(page.getByText('Lesson saved to your playbook.')).toBeVisible();
+  await page.getByRole('button', {name: 'Use in chat'}).click();
+  await expect(page.getByLabel('Apply lesson').locator('option:checked')).toHaveText('My candle method');
+  await page.getByRole('button', {name: 'New chat', exact: true}).click();
+  await expect(page.getByRole('heading', {name: 'What are we looking at today?'})).toBeVisible();
   for (const theme of ['dark', 'light']) {
     await page.evaluate(value => document.documentElement.dataset.theme = value, theme);
     for (const width of [320, 390, 820, 1488]) {
@@ -61,12 +82,51 @@ try {
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
     }
   }
+  await page.setViewportSize({width: 320, height: 800});
+  await page.getByRole('button', {name: 'Teach DESK', exact: true}).click();
+  await expect(page.getByText('My candle method')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  await page.route('**/api/desk/status', route => route.fulfill({json: {aiAvailable: true, videoAvailable: true}}));
+  await page.route('**/api/desk/analyze-video', async route => {
+    assert.equal(route.request().headers()['x-desk-share'], 'lesson');
+    assert.equal(route.request().postDataBuffer().toString(), 'video fixture');
+    await route.fulfill({json: {lesson: {title: 'Video lesson fixture', rules: 'Wait for the candle to close.', levelMethod: 'Mark high to close.', evidence: 'Frame at 1s.'},
+      coverage: {sampledFrames: 3, duration: 4, hasTranscript: true}}});
+  });
+  await page.reload();
+  await page.getByRole('button', {name: 'Teach DESK', exact: true}).click();
+  await page.getByLabel('Strategy video').setInputFiles({name: 'sample.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video fixture')});
+  await expect(page.getByRole('button', {name: 'Draft lesson'})).toBeDisabled();
+  await page.getByLabel('Share the narration and sampled frames with OpenAI').check();
+  await page.getByRole('button', {name: 'Draft lesson'}).click();
+  await expect(page.getByLabel('How to draw levels')).toHaveValue('Mark high to close.');
+  await expect(page.getByText('3 sampled frames', {exact: false})).toBeVisible();
+  await page.getByRole('button', {name: 'Save to playbook'}).click();
+  await expect(page.getByText('Video lesson fixture')).toBeVisible();
+  await page.getByRole('button', {name: 'Back to chat'}).click();
+  await page.getByRole('button', {name: 'New chat', exact: true}).click();
+  await page.route('**/api/desk/ask', async route => {
+    const question = route.request().postDataJSON().question;
+    const answer = {text: 'The completed example candle provides one candidate.', sourceIds: [], draft: {
+      symbol: 'QQQ', key: 'QQQ', frame: '4h', day: '2026-11-27', provider: 'Fixture', sheet: 'LVLS 2026-11-27\nQQQ|4h|S 604-602\n',
+      zones: [{type: 'S', low: 602, high: 604, reason: 'Example rejection.', first: '2026-11-26T12:00:00Z', second: '2026-11-26T12:00:00Z'}],
+    }};
+    await route.fulfill({json: {chat: {id: 'fixture', title: question, turns: [{question, data: {...fixture, answer}}]}}});
+  });
+  await composer.fill('Draft QQQ levels from 4h candles');
+  await page.getByLabel('Use OpenAI').check();
+  await composer.press('Enter');
+  await page.getByRole('button', {name: 'Review import'}).click();
+  const importDialog = page.getByRole('dialog', {name: 'Import levels'});
+  await expect(importDialog.getByRole('textbox', {name: 'Level sheet'})).toHaveValue('LVLS 2026-11-27\nQQQ|4h|S 604-602\n');
+  await expect(importDialog.getByRole('region', {name: 'Level import preview'})).toBeVisible();
+  await importDialog.getByRole('button', {name: 'Cancel', exact: true}).click();
   await page.getByRole('link', {name: 'Daily briefing', exact: true}).click();
   await expect(page.getByRole('heading', {name: 'Daily Session Briefing'})).toBeVisible();
   await page.setViewportSize({width: 320, height: 800});
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   assert.deepEqual(errors, []);
-  console.log('PASS: authenticated routes, briefing navigation, cited summary, source and journal lookups, and responsive layout');
+  console.log('PASS: authenticated routes, briefing and citations, follow-ups, saved chats, private lookups, playbook and responsive layout');
 } finally {
   await browser?.close();
   await runtime.close();

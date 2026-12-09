@@ -34,12 +34,13 @@ export function marketFeeds() {
     const nlb=globalThis[Symbol.for('opening-bell.nlb-connection')] ||= createNlbConnection(dirname(store.filename));
     server.middlewares.use(nlb.middleware);
     const portfolios=globalThis[Symbol.for('opening-bell.portfolios')] ||= createPortfolioService(account,dirname(store.filename),{background:process.env.NODE_ENV!=='test',workspace:()=>store.read().data});
-    server.middlewares.use(globalThis[Symbol.for('opening-bell.desk-assistant')] ||= createDeskAssistant({workspace:()=>store.read().data,feeds:service,earnings,market,accounts:()=>portfolios.read().data.accounts,db:account.db}));
     server.middlewares.use(portfolios.middleware);
     const ibkr=globalThis[Symbol.for('opening-bell.ibkr-journal')] ||= createIbkrJournal(account,{background:process.env.NODE_ENV!=='test'});
     server.middlewares.use(ibkr.middleware);
     server.middlewares.use(journalDraftsMiddleware(dirname(store.filename)));
     const cfd=openTrading212Cfd(dirname(store.filename),{stockHistory:market.cfdStockHistory});
+    server.middlewares.use(createDeskAssistant({workspace:()=>store.read().data,feeds:service,earnings,market,company:defaultCompanyService(),
+      accounts:()=>portfolios.read().data.accounts,ibkrTrades:()=>ibkr.read().journal.trades,cfdRead:cfd.read,transfers:()=>nlb.store.read().data.rows,orderFlow:ibkrMarket.orderFlow,db:account.db}));
     server.middlewares.use(cfd.middleware);
     server.httpServer?.once('close',cfd.close);
     server.httpServer?.once('close',ibkrMarket.close);
