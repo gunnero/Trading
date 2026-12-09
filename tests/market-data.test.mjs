@@ -60,6 +60,22 @@ test('DESK shares the active 2-minute chart and preserves source bounds when IBK
  assert.ok(fallback.candles.filter(row=>row.complete).every(row=>row.end*1000<=at));
  assert.equal(fallback.indicators.series.ema9.length,fallback.candles.length);
 });
+test('DESK chart windows page without overlap and retain indicator warm-up',async()=>{
+ const open=Date.parse('2026-11-30T14:30Z'),at=open+390*60_000;
+ const payload=yahooPayload('QQQ',{start:open/1000,minutes:390,step:2});
+ const service=createMarketService({now:()=>at,fetcher:async()=>Response.json(payload)});
+ const full=await currentMarketChart(service,'QQQ','2m',{withEvidence:true});
+ const latest=await currentMarketChart(service,'QQQ','2m',{withEvidence:true,window:{limit:5}});
+ const older=await currentMarketChart(service,'QQQ','2m',{withEvidence:true,window:{limit:7,before:latest.history.nextBefore}});
+ assert.deepEqual([...older.candles,...latest.candles],full.candles.slice(-12));
+ assert.deepEqual(older.indicators.series.ema21,full.indicators.series.ema21.slice(-12,-5));
+ assert.deepEqual(older.indicators.series.vwap,full.indicators.series.vwap.slice(-12,-5));
+ assert.equal(older.history.oldestAvailable,new Date(open).toISOString());
+ assert.ok(older.history.nextBefore < latest.history.nextBefore);
+ const empty=await currentMarketChart(service,'QQQ','2m',{withEvidence:true,window:{limit:5,before:older.history.oldestAvailable}});
+ assert.deepEqual(empty.candles,[]);
+ assert.equal(empty.history.nextBefore,null);
+});
 test('Verified symbol mappings preserve futures/stock identity and reject unsupported venues',()=>{
  assert.equal(resolveSymbol('NASDAQ:BRK.B').symbol,'BRK-B');assert.equal(resolveSymbol('CME_MINI:NQ1!').symbol,'NQ=F');assert.equal(resolveSymbol('US10Y').symbol,'^TNX');assert.equal(resolveSymbol('US2Y').kind,'treasury');
  for(const key of ['BITSTAMP:BTCUSD','LSE:QQQ','https://bad.test','NASDAQ:AAPL?x','NASDAQ:NQ1!'])assert.equal(resolveSymbol(key),null);

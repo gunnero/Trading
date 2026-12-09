@@ -138,16 +138,20 @@ try {
   await page.getByRole('button', {name: 'New chat', exact: true}).click();
   await page.route('**/api/desk/ask', async route => {
     const question = route.request().postDataJSON().question;
-    const answer = {text: 'The completed example candle provides one candidate.', sourceIds: [], draft: {
+    const draft = {
       symbol: 'QQQ', key: 'QQQ', frame: '4h', day: '2026-11-27', provider: 'Fixture', sheet: 'LVLS 2026-11-27\nQQQ|4h|S 604-602\n',
       zones: [{type: 'S', low: 602, high: 604, reason: 'Example rejection.', first: '2026-11-26T12:00:00Z', second: '2026-11-26T12:00:00Z'}],
-    }};
+    };
+    const answer = {text: 'Completed example candles provide two timeframe drafts.', sourceIds: [],
+      drafts:[draft, {...draft, frame:'D',sheet:'LVLS 2026-11-27\nQQQ|Daily|S 604-602\n'}]};
     await route.fulfill({json: {chat: {id: 'fixture', title: question, turns: [{question, data: {...fixture, answer}}]}}});
   });
-  await composer.fill('Draft QQQ levels from 4h candles');
+  await composer.fill('Draft QQQ levels from 4h and daily candles');
   await page.getByLabel('Use OpenAI').check();
   await composer.press('Enter');
-  await page.getByRole('button', {name: 'Review import'}).click();
+  const drafts = page.getByRole('region', {name: 'Proposed levels'});
+  await expect(drafts).toHaveCount(2);
+  await drafts.filter({hasText:'QQQ · 4h'}).getByRole('button', {name: 'Review import'}).click();
   const importDialog = page.getByRole('dialog', {name: 'Import levels'});
   await expect(importDialog.getByRole('textbox', {name: 'Level sheet'})).toHaveValue('LVLS 2026-11-27\nQQQ|4h|S 604-602\n');
   await expect(importDialog.getByRole('region', {name: 'Level import preview'})).toBeVisible();

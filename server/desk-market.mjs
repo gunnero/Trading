@@ -2,15 +2,20 @@ import {compareSetups, evaluateRetest, stageLabel, topRetest} from '../src/data/
 import {LEVEL_FRAMES} from '../src/data/zone-roles.mjs';
 import {matchingInstrument, zoneName} from '../src/data/market.js';
 import {chartableEntry, stockEntry} from '../src/data/instruments.mjs';
+import {LEVEL_LISTINGS} from '../src/data/level-listings.mjs';
+import {FUTURES_CONTEXT} from '../src/data/market-context.mjs';
 import {quoteKey} from '../src/data/quotes.mjs';
 import {addDays} from '../src/data/calendar.mjs';
 import {tradingDay} from '../src/data/market-session.mjs';
 
-export const marketContextSymbols = ['NQ', 'ES', 'VIX', 'VIX1D', 'DXY', 'US10Y', 'US2Y'];
+const futures = Object.fromEntries(FUTURES_CONTEXT.map(item => [item.label, item.key]));
+export const marketContextSymbols = [...Object.keys(futures), 'VIX', 'VIX1D', 'DXY', 'US10Y', 'US2Y'];
 export function deskListing(symbol, watchlist) {
-  if (['SPY', 'QQQ', ...marketContextSymbols].includes(symbol)) return symbol;
+  if (Object.hasOwn(futures,symbol)) return futures[symbol];
+  if (['SPY','QQQ',...marketContextSymbols].includes(symbol)) return symbol;
   const entries = watchlist.filter(item => item.symbol === symbol && (chartableEntry(item) || ['FUTURES', 'CRYPTO'].includes(item.group)));
-  return entries.length === 1 ? quoteKey(entries[0]) : null;
+  if(entries.length===1)return quoteKey(entries[0]);
+  return !entries.length && Object.hasOwn(LEVEL_LISTINGS,symbol) ? quoteKey(LEVEL_LISTINGS[symbol]) : null;
 }
 
 export async function deskSetups({market, watchlist, sheet, symbols, interval = '2m', day, at, time}) {

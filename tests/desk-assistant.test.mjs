@@ -271,3 +271,65 @@ test('a current chart question shares recent IBKR candles, keeps a developing ba
     db.close();
   }
 });
+
+test('TSLA chart requests resolve every named interval and cite older windows without using the active QQQ chart', async () => {
+  const options = dependencies(), requests = [], db = new DatabaseSync(':memory:');
+  const frames = ['W','D','4h','1h'];
+  options.market.chart = async (symbol, frame, config) => {
+    requests.push({symbol,frame,...config});
+    const offset = frames.indexOf(frame) * 10;
+    const end = Date.parse(config.window?.before || timestamp)/1000 - 86400;
+    const candles = [3,2].map(n => ({timestamp:end-n*86400,end:end-(n-1)*86400,
+      sessionDate:'2026-11-20',complete:true,partial:false,ohlc:[300+offset,301+offset,299+offset,302+offset]}));
+    return {symbol,timeframe:frame,candles,status:'ok',fetchedAt:timestamp,
+      quote:{provider:'Yahoo Finance',observedAt:timestamp},history:{nextBefore:'2026-10-21T13:30:00.000Z'}};
+  };
+  const middleware = createDeskAssistant({...options,db,key:'fixture',videoAvailable:false,fetcher:async (_url, request) => {
+    const body = JSON.parse(request.body);
+    assert.equal(body.tools[0].name,'read_chart');
+    const reason = {type:'reasoning',summary:[],encrypted_content:'opaque'};
+    if (Array.isArray(body.input)) {
+      assert.deepEqual(body.input[1],reason);
+      const tool = body.input.at(-1);
+      assert.equal(tool.call_id,'call_daily');
+      const history = JSON.parse(tool.output);
+      assert.equal(history.symbol,'NASDAQ:TSLA');
+      assert.ok(history.candles.every(bar => bar.at < '2026-10-23'));
+      return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',
+        text:JSON.stringify({answer:'Daily history is available.',sourceIds:[history.id]})}]}]});
+    }
+    const input = JSON.parse(body.input);
+    if (input.levelHandoffs) {
+      const proposals = input.levelHandoffs.map(({id:sourceId})=>({sourceId,type:'D',first:0,firstField:'low',second:1,secondField:'open',reason:'Fixture'}));
+      return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',
+        text:JSON.stringify({answer:'Four level drafts.',sourceIds:input.levelHandoffs.map(item=>item.id),proposals})}]}]});
+    }
+    assert.deepEqual(body.include,['reasoning.encrypted_content']);
+    assert.deepEqual(input.charts.map(({symbol,timeframe})=>[symbol,timeframe]),frames.map(frame=>['NASDAQ:TSLA',frame]));
+    return Response.json({status:'completed',output:[reason,{type:'function_call',name:'read_chart',call_id:'call_daily',
+      arguments:JSON.stringify({symbol:'NASDAQ:TSLA',frame:'D',before:'2026-10-23',limit:70})}]});
+  }});
+  const server = createServer((req,res)=>middleware(req,res,()=>res.end()));
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const ask = async ({question,chatId}) => (await fetch('http://127.0.0.1:'+server.address().port+'/api/desk/ask',
+    {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question,chatId,chartView:{key:'QQQ',frame:'D'},ai:true})})).json();
+  try {
+    const {chat} = await ask({question:'Read the TSLA weekly, daily, 4H and 1H charts',chatId:null});
+    const result = chat.turns[0].data;
+    assert.deepEqual(result.focus.chartFrames,frames);
+    assert.deepEqual(result.focus.symbols,['TSLA']);
+    assert.match(result.answer.sourceIds[0],/^chart-tsla-d-\d+$/);
+    assert.equal(result.sources.find(source=>source.id===result.answer.sourceIds[0]).status,'ok');
+    assert.equal(result.chartAccess,undefined);
+    assert.deepEqual(requests.map(({symbol,frame})=>[symbol,frame]),[...frames,'D'].map(frame=>['NASDAQ:TSLA',frame]));
+    assert.deepEqual(requests.at(-1).window,{before:'2026-10-23',limit:70});
+
+    const followUp = await ask({question:'Now draw levels for those charts',chatId:chat.id});
+    const drafts = followUp.chat.turns[1].data.answer.drafts;
+    assert.deepEqual(drafts.map(({frame,zones})=>[frame,zones[0].low,zones[0].high]),
+      frames.map((frame,index)=>[frame,299+index*10,300+index*10]));
+  } finally {
+    await new Promise(resolve=>server.close(resolve));
+    db.close();
+  }
+});

@@ -9,7 +9,7 @@ const suggestions = [
   'What’s hot today?',
   'What do you see on my current chart?',
   'What are my saved SPY and QQQ levels?',
-  'Draft QQQ levels from completed 4h candles',
+  'Read TSLA weekly, daily, 4h and 1h charts',
   'What economic releases are on today?',
   'Which watchlist companies report earnings this week?',
   'Which of my holdings report earnings this week?',
@@ -18,7 +18,7 @@ const suggestions = [
 
 async function request(path, data, signal, method = data ? 'POST' : 'GET') {
   const video = data instanceof File;
-  const timeout = AbortSignal.timeout(path === 'analyze-link' ? 240_000 : video ? 195_000 : path === 'ask' ? 95_000 : 55_000);
+  const timeout = AbortSignal.timeout(path === 'analyze-link' ? 240_000 : video ? 195_000 : path === 'ask' ? 115_000 : 55_000);
   const response = await apiFetch('/api/desk/' + path, {
     method, signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     ...(data && {headers: video ? {'Content-Type': data.type || ({mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm'})[data.name.split('.').at(-1).toLowerCase()] || 'application/octet-stream', 'X-Desk-Share': 'lesson'} : {'Content-Type': 'application/json'},
@@ -337,7 +337,7 @@ function ChatReply({data, id, onReviewLevels}) {
     {!answer && lead?.message && <p>{lead.message}</p>}
     {!answer && ['briefing', 'general'].includes(data.topic) && <p>{data.session.schedule}</p>}
     {!answer && data.topic === 'level-draft' && <p>Use OpenAI for this message to draft zones from the completed chart candles below. Select a lesson to apply its level method.</p>}
-    {answer?.draft && <LevelDraft draft={answer.draft} onReviewLevels={onReviewLevels}/>}
+    {(answer?.drafts || (answer?.draft ? [answer.draft] : [])).map(draft=><LevelDraft key={draft.key+'|'+draft.frame} draft={draft} onReviewLevels={onReviewLevels}/>)}
     {!!answer?.sourceIds.length && <div className="desk-ai-citations" aria-label="Cited sources">
       {data.sources.filter(source => answer.sourceIds.includes(source.id)).map(source => <button key={source.id} type="button" className="button secondary" onClick={() => focusSource(source.id)}>{source.title}</button>)}
     </div>}
@@ -500,7 +500,7 @@ export function AskDeskPage({chartView, onReviewLevels}) {
               <label className="sr-only" htmlFor="desk-question">Message Ask DESK</label>
               <textarea id="desk-question" ref={input} rows={2} maxLength={600} value={question} onChange={event => setQuestion(event.target.value)}
                 onKeyDown={event => {if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {event.preventDefault(); event.currentTarget.form.requestSubmit();}}}
-                placeholder={chat ? 'Ask a follow-up…' : 'Ask about setups, levels, earnings or your journal…'} required/>
+                placeholder={chat ? 'Ask a follow-up…' : 'Ask about charts, setups, levels or your journal…'} required/>
               <div className="desk-ai-ask-actions">
                 <div className="desk-chat-options">
                   {capabilities.aiAvailable ? <label className="desk-ai-checkbox"><input type="checkbox" checked={useAi} onChange={event => setUseAi(event.target.checked)}/>

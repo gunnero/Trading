@@ -130,6 +130,14 @@ function chartCoverage(rows,observedThrough,frame){
   return {sessionDate:last.sessionDate,completedThrough:completedThrough>start?iso(completedThrough):null,
     hasGaps:first.timestamp!==start||sessionRows.some((row,i)=>i>0&&row.timestamp!==sessionRows[i-1].end)||completedThrough<expected};
 }
+
+function chartWindow(rows,window,time){
+  if(!window)return {rows};
+  const end=window.before?rows.findLastIndex(row=>time(row)<Date.parse(window.before))+1:rows.length;
+  const limit=Math.min(window.limit||80,120),start=Math.max(0,end-limit),display=rows.slice(start,end);
+  return {rows:rows.slice(0,end),display,history:{oldestAvailable:rows.length?new Date(time(rows[0])).toISOString():null,
+    nextBefore:start>0?new Date(time(display[0])).toISOString():null}};
+}
 export function parseTreasuryHistory(xml,now=Date.now()){
   const doc=new XMLParser({removeNSPrefix:true}).parse(xml);
   const entries=doc?.feed?.entry;const list=Array.isArray(entries)?entries:entries?[entries]:[];
@@ -325,23 +333,24 @@ export function createMarketService({fetcher=fetch,now=()=>Date.now(),cachePath=
   function chartHistory(asset,interval,range){
     return get(`history:${asset.symbol}:${interval}:${range}`,60000,async()=>({payload:JSON.parse(await request(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(asset.symbol)}?interval=${interval}&range=${range}&includePrePost=false`))}));
   }
-  async function livePrimaryChart(symbol,readLive,{withEvidence=false}={}){
+  async function livePrimaryChart(symbol,readLive,{withEvidence=false,window}={}){
     if(!await readLive(symbol))return null;
     const asset=resolveSymbol(symbol),daily=await chartHistory(asset,'1d','5y');
     // A reconnect or stale trade while the daily context loads must not return a live chart.
     const live=await readLive(symbol);
     if(!live)return null;
-    const cutoff=now(),limit=FRAMES['2m'][2];
+    const cutoff=now(),page=chartWindow(live.rows,window,row=>row.timestamp*1000),limit=page.display?.length??FRAMES['2m'][2];
+    if(!page.rows.length)return null;
     let dailyRows=[],dailyStatus=daily.status;
     try{dailyRows=parseCandles(daily.payload,asset,'D',Math.min(cutoff,Date.parse(daily.fetchedAt)),{full:true});}
     catch{dailyStatus='unavailable';}
-    const indicators=chartIndicators({rows:live.rows,dailyRows,frame:'2m',now:cutoff,limit,kind:asset.kind,dailyStatus,dailyFetchedAt:daily.fetchedAt});
+    const indicators=chartIndicators({rows:page.rows,dailyRows,frame:'2m',now:cutoff,limit,kind:asset.kind,dailyStatus,dailyFetchedAt:daily.fetchedAt});
     if(withEvidence)return {status:'ok',provider:'IBKR',symbol,timeframe:'2m',fetchedAt:new Date(live.observedAt).toISOString(),
-      quote:live.quote,candles:live.rows.slice(-limit),indicators,coverage:chartCoverage(live.rows,live.observedAt,'2m')};
+      quote:live.quote,candles:page.display||live.rows.slice(-limit),indicators,history:page.history,coverage:chartCoverage(live.rows,live.observedAt,'2m')};
     const candles=live.rows.slice(-limit).map(({timestamp,date,ohlc,volume,complete})=>({timestamp,date,ohlc,volume,partial:!complete}));
     return {status:'ok',provider:'IBKR',symbol,timeframe:'2m',fetchedAt:new Date(live.observedAt).toISOString(),quote:live.quote,candles,indicators};
   }
-  async function chart(symbol,frame,{closedOnly=false,withEvidence=false}={}){
+  async function chart(symbol,frame,{closedOnly=false,withEvidence=false,window}={}){
     if(!supportsChart(symbol,frame))return unavailable('Unsupported chart.');
     if(symbol==='US2Y'){
       const year=Number(marketDay(now()).slice(0,4));
@@ -356,7 +365,9 @@ export function createMarketService({fetcher=fetch,now=()=>Date.now(),cachePath=
         if(!rows.length)throw new Error('Treasury history unavailable.');
         return {points:rows,quote:treasuryQuote(rows)};
       });
-      return markAge({...data,symbol,timeframe:'D'});
+      if(!window||!data.points)return markAge({...data,symbol,timeframe:'D'});
+      const page=chartWindow(data.points,window,row=>Date.parse(row.date));
+      return markAge({...data,points:page.display,history:page.history,symbol,timeframe:'D'});
     }
     const asset=resolveSymbol(symbol),[interval,range]=FRAMES[frame];
     const raw=await chartHistory(asset,interval,range);
@@ -375,11 +386,12 @@ export function createMarketService({fetcher=fetch,now=()=>Date.now(),cachePath=
       const dailyRaw=interval==='1d'?raw:await chartHistory(asset,'1d','5y');
       let dailyRows=[],dailyStatus=dailyRaw.status;
       try{dailyRows=parseCandles(dailyRaw.payload,asset,'D',cutoff,options);if(quoteIsOld(parseYahoo(dailyRaw.payload,asset,now()),now()))dailyStatus='stale';}catch{dailyStatus='unavailable';}
-      const indicators=chartIndicators({rows,sourceRows,dailyRows,frame,now:cutoff,limit:FRAMES[frame][2],kind:asset.kind,dailyStatus,dailyFetchedAt:dailyRaw.fetchedAt});
-      const display=rows.slice(-FRAMES[frame][2]);
+      const page=chartWindow(rows,window,row=>row.timestamp*1000);
+      const display=page.display||rows.slice(-FRAMES[frame][2]);
+      const indicators=chartIndicators({rows:page.rows,sourceRows,dailyRows,frame,now:cutoff,limit:display.length,kind:asset.kind,dailyStatus,dailyFetchedAt:dailyRaw.fetchedAt});
       const candles=withEvidence?display:display.map(({timestamp,date,ohlc,volume,partial})=>({timestamp,date,ohlc,volume,partial}));
       return markAge({status:raw.status,message:raw.message,fetchedAt:raw.fetchedAt,quote,candles,indicators,symbol,timeframe:frame,
-        ...(withEvidence&&{provider:quote.provider,observedThrough:new Date(cutoff).toISOString(),coverage:chartCoverage(sourceRows,cutoff,frame==='4h'?'1h':frame)})});
+        ...(withEvidence&&{provider:quote.provider,observedThrough:new Date(cutoff).toISOString(),history:page.history,coverage:chartCoverage(sourceRows,cutoff,frame==='4h'?'1h':frame)})});
     }catch{return unavailable('Chart history unavailable from Yahoo.');}
   }
   async function levelHistory(symbol,frame,from){
@@ -537,14 +549,14 @@ export function withCurrentQuotes(service,readLive,now=Date.now){
   return {...service,quotes,quote:async key=>(await quotes([key]))[key]};
 }
 
-export async function currentMarketChart(service,symbol,frame,{readPrimaryChart,withEvidence=false}={}){
+export async function currentMarketChart(service,symbol,frame,{readPrimaryChart,withEvidence=false,window}={}){
   if(!supportsChart(symbol,frame))return unavailable('This listing or interval has no supported chart feed.');
   if(readPrimaryChart&&frame==='2m'&&['SPY','QQQ'].includes(symbol)){
-    const live=await service.livePrimaryChart(symbol,readPrimaryChart,{withEvidence});
+    const live=await service.livePrimaryChart(symbol,readPrimaryChart,{withEvidence,...(window&&{window})});
     if(live)return live;
-    return {...await service.chart(symbol,frame,{withEvidence}),liveFallback:true};
+    return {...await service.chart(symbol,frame,{withEvidence,...(window&&{window})}),liveFallback:true};
   }
-  return service.chart(symbol,frame,{withEvidence});
+  return service.chart(symbol,frame,{withEvidence,...(window&&{window})});
 }
 
 export function marketDataMiddleware(service=defaultMarketService(),{readPrimaryChart}={}){

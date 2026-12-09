@@ -12,7 +12,9 @@ import {portfolioListing} from '../src/data/portfolio-listings.mjs';
 import {applyZoneRoles, LEVEL_FRAMES} from '../src/data/zone-roles.mjs';
 import {chartEvidence, deskListing, deskSetups, draftFrames, marketContextSymbols} from './desk-market.mjs';
 import {quotePrice} from '../src/data/quotes.mjs';
-import {chartQuestion, defaultDeskChart, deskChart, preferredDeskFrame, requestedChartFrame} from './desk-chart.mjs';
+import {chartQuestion, defaultDeskChart, deskChart, preferredDeskFrame, requestedChartFrames} from './desk-chart.mjs';
+import {LEVEL_LISTINGS} from '../src/data/level-listings.mjs';
+import {FRAMES} from './market-data.mjs';
 
 const marketNews = 'SPY,QQQ,IWM,DIA';
 const mainSymbols = ['SPY', 'QQQ'];
@@ -35,14 +37,15 @@ async function read(work) {
 }
 
 function identify(question, watchlist, sheet, journal) {
-  question = question.replace(/\b(?:U\.?S\.?\s*)?(2|10)[ -]?(?:year(?: yield)?|Y)\b/gi, (_, term) => `US${term}Y`);
+  question = question.replace(/\b(?:U\.?S\.?\s*)?(2|10)[ -]?(?:year(?: yield)?|Y)\b/gi, (_, term) => `US${term}Y`).replace(/\bTesla\b/gi,'TSLA');
   const q = question.toLowerCase();
-  const symbols = [...new Set([...mainSymbols, ...marketContextSymbols, ...Object.keys(sheet.instruments), ...watchlist.map(item => item.symbol), ...journal.map(item => item.symbol)])];
+  const symbols = [...new Set([...mainSymbols, ...marketContextSymbols, ...Object.keys(LEVEL_LISTINGS), ...Object.keys(sheet.instruments), ...watchlist.map(item => item.symbol), ...journal.map(item => item.symbol)])];
   const mentions = new Set(question.toUpperCase().match(/[A-Z][A-Z0-9.]*[A-Z0-9]|[A-Z]/g) || []);
   const explicit = new Set(question.match(/\$[A-Z][A-Z0-9.]*|\b[A-Z]{2,}[A-Z0-9.]*/g)?.map(v => v.replace(/^\$/, '').replace(/\.$/, '')) || []);
   const named = symbols.filter(symbol => explicit.has(symbol) || (symbol.length > 2 || marketContextSymbols.includes(symbol)) && mentions.has(symbol) && !['ALL', 'ARE', 'FOR', 'GAP', 'HAS', 'NOW', 'OUT', 'THE', 'WAS', 'YOU'].includes(symbol)).slice(0, 4);
   const tag = JOURNAL_TAGS.find(item => q.includes(item.toLowerCase())) || null;
-  const unknown = /\$([a-z][a-z0-9.]{0,11})/i.exec(question)?.[1]?.replace(/\.$/, '').toUpperCase();
+  const specified = [...question.matchAll(/(?:\$|\b(?:NASDAQ|NYSE|AMEX|NYSEARCA|CBOE):|\b(?:ticker|symbol)\s+)([a-z][a-z0-9.]{0,11})\b/gi)]
+    .map(match => match[1].toUpperCase());
   let topic = 'general';
   if (/\b(session review|review notes|session notes)\b/.test(q)) topic = 'reviews';
   else if (tag || /\b(journal|my trades?|executions|fills|p&l|pnl|cfd|win rate)\b|\b(show|list|review|find)\b.*\btrades\b/.test(q)) topic = 'journal';
@@ -51,7 +54,7 @@ function identify(question, watchlist, sheet, journal) {
   else if (/\b(transfers?|deposits?|withdrawals?|trading net)\b/.test(q)) topic = 'transfers';
   else if (/\b(plans?|draft trades?)\b/.test(q) && !/\b(apply|setup|level)\b/.test(q)) topic = 'plans';
   else if (/\b(drawings?|annotations?|chart notes?)\b/.test(q)) topic = 'drawings';
-  else if (/\b(make|draft|generate|build|propose|create|mark|calculate|find new)\b.*\b(levels?|zones?)\b/.test(q)) topic = 'level-draft';
+  else if (/\b(make|draft|generate|build|propose|create|mark|draw|derive|calculate|find new)\b.*\b(levels?|zones?)\b/.test(q)) topic = 'level-draft';
   else if (/\b(hot|setups?|trade ideas?|should i trade|what (can|would) (i|you) trade|break(?:out)? (and|&) retest)\b/.test(q)) topic = 'setups';
   else if (/\b(playbook|strateg(?:y|ies)|lessons?|rules)\b/.test(q)) topic = 'playbook';
   else if (/\b(company|fundamentals?|valuation|dividend|financials?|balance sheet|revenue)\b/.test(q)) topic = 'company';
@@ -59,12 +62,12 @@ function identify(question, watchlist, sheet, journal) {
   else if (/\b(watchlist|watch list)\b/.test(q) && !/\b(news|headlines?)\b/.test(q)) topic = 'watchlist';
   else if (/\b(news|headlines?)\b/.test(q)) topic = 'news';
   else if (/\b(levels?|zones?|supply|demand|gap)\b/.test(q)) topic = 'levels';
-  else if (chartQuestion.test(q) || named.length && (requestedChartFrame(q) || /\b(right now|what do you see|how (?:is|are) .* (?:looking|doing))\b/.test(q))) topic = 'chart';
+  else if (chartQuestion.test(q) || named.length && (requestedChartFrames(q).length || /\b(right now|what do you see|how (?:is|are) .* (?:looking|doing))\b/.test(q))) topic = 'chart';
   else if (/\b(fear|greed|sentiment)\b/.test(q)) topic = 'sentiment';
   else if (/\b(calendar|economic|cpi|jobs|inflation|fed|release|events?|market hours|market open|market close)\b/.test(q)) topic = 'events';
   else if (/\b(price|quote|quotes|trading at|market context|futures|yields?)\b/.test(q)) topic = 'quotes';
   else if (/\b(brief|briefing|session|today)\b/.test(q)) topic = 'briefing';
-  return {topic, symbols: unknown && !symbols.includes(unknown) ? [unknown] : named, tag, q};
+  return {topic, symbols: [...new Set([...specified, ...named])].slice(0, 4), tag, q};
 }
 
 function scopeDay(day, q, {defaultWeek = false, includeElapsed = false} = {}) {
@@ -100,16 +103,16 @@ export function createDeskContext({workspace, feeds, earnings, market, company, 
     const holdings = /\b(holdings?|portfolio|positions?|stocks? (i|we) own)\b/.test(q);
     const localOnly = ['journal', 'portfolio', 'transfers', 'plans', 'drawings', 'reviews'].includes(group) || holdings ||
       /\b(journal|p&l|password|credentials?|api key|broker token|cash balance|account balance|bank statements?|deposits?|withdrawals?)\b/.test(q) || !!(followUp && previous.localOnly);
-    const directFrame = requestedChartFrame(intent.q);
+    const directFrames = requestedChartFrames(intent.q);
     const currentChart = defaultDeskChart(data,chartView);
     const currentSymbol = currentChart.key.split(':').at(-1);
     const isCurrentChart = /\b(?:this|my(?: current)?|current) chart\b/.test(intent.q);
-    const usePastChart = !isCurrentChart && ['chart','quotes','levels','setups'].includes(previous?.topic) && !previous.localOnly;
+    const usePastChart = !isCurrentChart && ['chart','quotes','levels','level-draft','setups'].includes(previous?.topic) && !previous.localOnly;
     let symbols = intent.symbols;
     if (!symbols.length && (followUp || group === 'level-draft' || group === 'chart' && usePastChart)) symbols = previous?.symbols || [];
     if (group === 'chart' && !intent.symbols.length && (isCurrentChart || !symbols.length)) symbols = [currentSymbol];
     const wantsChart = !!question && !!market && !localOnly && group !== 'level-draft' &&
-      (group === 'chart' || chartQuestion.test(intent.q) || ['setups','general'].includes(group) && symbols.length > 0);
+      (group === 'chart' || chartQuestion.test(intent.q) || (directFrames.length || ['setups','general'].includes(group)) && symbols.length > 0);
     if (wantsChart && !symbols.length && group !== 'setups') symbols = [currentSymbol];
     const mentions = {
       earnings: /\b(earnings|earnings calendar|eps)\b/, events: /\b(economic releases?|economic calendar|macro events?|cpi|fed decision)\b/,
@@ -121,37 +124,54 @@ export function createDeskContext({workspace, feeds, earnings, market, company, 
     const time = value => display.clockStamp(value) + ' ' + display.zoneLabel;
     const local = (id, title, route, rows, message, limited = false) => Promise.resolve(result(id, title, route,
       {status: 'ok', source: {name: 'Saved DESK records'}, message}, rows, {limited}));
-    const frame = directFrame || requestedChartFrame(q) || '4h';
+    const inheritedFrames = followUp && !isCurrentChart && ['chart','level-draft'].includes(previous.topic) ? previous.chartFrames || [previous.chartFrame].filter(Boolean) : [];
+    const requested = directFrames.length ? directFrames : inheritedFrames;
+    const draftFramesForQuestion = requested.length ? requested : ['4h'];
     const draftSymbol = symbols.length === 1 ? symbols[0] : null;
     const draftKey = draftSymbol ? deskListing(draftSymbol, watchlist) : null;
     const playbook = lessons();
     const activeLesson = playbook.find(item => item.id === lessonId) || null;
-    const chartRequests = wantsChart ? (symbols.length ? symbols : [currentSymbol]).slice(0,2).map(symbol => {
-      const key = symbol === currentSymbol ? currentChart.key : deskListing(symbol,watchlist);
+    const listing = symbol => symbol === currentSymbol ? currentChart.key : deskListing(symbol,watchlist);
+    const getChart = details => deskChart({...details,key:listing(details.symbol),market,readPrimaryChart,day,sessionState:session.state,time});
+    const requestedCharts = wantsChart ? (symbols.length ? symbols : [currentSymbol]).flatMap(symbol => {
+      const key = listing(symbol);
       const setupFrame = data.preferences?.setupInterval === 'source' ? LEVEL_FRAMES[sheet.instruments[symbol]?.timeframe] : data.preferences?.setupInterval || '2m';
       const savedFrame = symbol === currentSymbol ? currentChart.frame : preferredDeskFrame(data,key);
-      const inheritedFrame = followUp && previous.topic === 'chart' && !isCurrentChart ? previous.chartFrame : null;
-      const frame = directFrame || inheritedFrame || (group === 'setups' && !isCurrentChart && setupFrame ? setupFrame : savedFrame);
-      return {symbol,key,frame};
+      const frames = requested.length ? requested : [group === 'setups' && !isCurrentChart && setupFrame ? setupFrame : savedFrame];
+      return frames.map(frame=>({symbol,key,frame}));
     }) : [];
-    const charts = chartRequests.map(request => deskChart({...request,market,readPrimaryChart,day,sessionState:session.state,time}));
+    const chartRequests = requestedCharts.slice(0, 12);
+    if (requestedCharts.length > chartRequests.length) {
+      work.push(Promise.resolve(result('chart-scope', 'Chart request coverage', 'overview', {status:'ok', message:
+        `Loaded the first ${chartRequests.length} of ${requestedCharts.length} chart windows. Ask about fewer listings or timeframes to review the rest.`}, [], {limited:true})));
+    }
+    const charts = chartRequests.map(request => getChart(request));
     work.push(...charts.map(chart => chart.then(item => item.source)));
-    let draftReference;
+    const draftJobs = [];
     if (selected('setups')) work.push(deskSetups({market, watchlist, sheet, symbols, interval: data.preferences?.setupInterval, day, at, time}).then(scan => ({
       ...result('setups', 'Break and retest scan', 'overview', {status: 'ok', source: {name: 'DESK Top / Hot · Yahoo Finance candles'}}, scan.rows, {limited: scan.limited}),
       status: scan.status, message: scan.message,
     })));
     if (group === 'level-draft') {
-      const invalid = !isEquityKey(draftKey) || !Object.hasOwn(draftFrames, frame);
-      work.push((invalid ? Promise.resolve(null) : read(() => market.chart(draftKey, frame, {closedOnly: true}))).then(chart => {
-        const candles = chartEvidence(chart, draftKey, frame, at);
-        if (candles.length) draftReference = {symbol: draftSymbol, key: draftKey, frame, provider: chart.quote?.provider || 'Yahoo Finance', candles};
-        const message = invalid ? 'Choose one supported stock or fund and a Key levels timeframe (15m, 30m, 1h, 4h, Daily or Weekly).'
-          : candles.length ? `${candles.length} completed candles for ${draftKey} on ${frame}. ${activeLesson ? `Selected method: ${activeLesson.title}.` : 'Select a playbook lesson to apply your method.'}`
-            : 'There are no verified completed candles available for this request.';
-        return result('candles', 'Completed candles for draft levels', 'levels', {status: candles.length ? 'ok' : 'unavailable', source: {name: draftReference?.provider || 'Market chart'}, fetchedAt: chart?.fetchedAt, message},
-          candles.slice(-4).reverse().map(candle => ({title: time(candle.at), detail: `High ${candle.high} · Low ${candle.low} · Close ${candle.close}`})));
-      }));
+      const frames = draftFramesForQuestion.filter(frame=>Object.hasOwn(draftFrames,frame));
+      if (!isEquityKey(draftKey) || !frames.length) work.push(local('candles','Completed candles for draft levels','levels',[],
+        'Choose one supported stock or fund and a Key levels timeframe (15m, 30m, 1h, 4h, Daily or Weekly).'));
+      else {
+        for (const frame of frames) {
+          const id = frames.length===1 ? 'candles' : `candles-${draftSymbol.toLowerCase()}-${frame.toLowerCase()}`;
+          const job = read(() => market.chart(draftKey, frame, {closedOnly:true})).then(chart => {
+            const candles = chartEvidence(chart, draftKey, frame, at);
+            const reference = candles.length ? {id,symbol:draftSymbol,key:draftKey,frame,provider:chart.quote?.provider || 'Yahoo Finance',candles} : null;
+            const message = candles.length ? `${candles.length} completed candles for ${draftKey} on ${frame}. ${activeLesson ? `Selected method: ${activeLesson.title}.` : 'Select a playbook lesson to apply your method.'}`
+                : 'There are no verified completed candles available for this request.';
+            return {reference,source:result(id, frames.length===1?'Completed candles for draft levels':`${draftSymbol} · ${frame} draft candles`, 'levels',
+              {status:candles.length?'ok':'unavailable',source:{name:reference?.provider||'Market chart'},fetchedAt:chart?.fetchedAt,message},
+              candles.slice(-4).reverse().map(candle=>({title:time(candle.at),detail:`High ${candle.high} · Low ${candle.low} · Close ${candle.close}`})))};
+          });
+          draftJobs.push(job);
+          work.push(job.then(item=>item.source));
+        }
+      }
     }
     if (group === 'watchlist') {
       const entries = watchlist.filter(item => !symbols.length || symbols.includes(item.symbol));
@@ -363,11 +383,22 @@ export function createDeskContext({workspace, feeds, earnings, market, company, 
     }
     const sources = await Promise.all(work);
     const chartSnapshots = (await Promise.all(charts)).flatMap(item => item.snapshot ? [item.snapshot] : []);
+    const draftReferences = (await Promise.all(draftJobs)).flatMap(item=>item.reference?[item.reference]:[]);
+    const chartAccess = !localOnly && market && (wantsChart || group==='level-draft') ? async ({symbol,frame,before,limit}) => {
+      if (typeof symbol!=='string' || !/^(?:[A-Z_]{1,12}:)?[A-Z][A-Z0-9.]{0,14}!?$/.test(symbol) || typeof frame!=='string' || !Object.hasOwn(FRAMES,frame) ||
+          !Number.isInteger(limit) || limit<1 || limit>120 || before!==null && (typeof before!=='string' || !(validDay(before)||/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(before)&&Number.isFinite(Date.parse(before))))) return {error:'Invalid chart listing, timeframe, candle count or history cursor.'};
+      const ticker = symbol.split(':').at(-1);
+      const known = marketContextSymbols.find(item => deskListing(item,watchlist)===symbol) || ticker;
+      const key = listing(known);
+      const primaryAlias = mainSymbols.includes(known) && LEVEL_LISTINGS[known]?.id===symbol;
+      if (symbol.includes(':') && key!==symbol && !primaryAlias) return {error:`No verified DESK chart listing for ${symbol}.`};
+      return getChart({symbol:known,frame,window:{before,limit}});
+    } : null;
     return {
       day, generatedAt: new Date(at).toISOString(), topic: group, localOnly,
-      focus: {topic: group, symbols, tag, localOnly, chartFrame: chartRequests[0]?.frame, dateScope: q.match(dateScope)?.[0], otherScope: [...new Set(q.match(otherScope))].join(' ')},
+      focus: {topic: group, symbols, tag, localOnly, chartFrame: chartRequests[0]?.frame, chartFrames:group==='level-draft'?draftFramesForQuestion:[...new Set(chartRequests.map(item=>item.frame))], dateScope: q.match(dateScope)?.[0], otherScope: [...new Set(q.match(otherScope))].join(' ')},
       session: {label: session.label, schedule, nextOpen: session.nextOpen},
-      sources, draftReference, chartSnapshots,
+      sources, draftReferences, chartSnapshots, chartAccess,
     };
   };
 }
