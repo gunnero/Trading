@@ -21,6 +21,7 @@ export function DeskReview({data,drafts,onReviewLevels,focusSource}) {
   const quote = data.sources.find(item=>item.id==='quotes')?.rows
     .find(row=>row.title.startsWith(symbol+' · '));
   const fundamentals = data.sources.find(item=>item.id==='company-'+symbol.toLowerCase());
+  const filings = data.sources.find(item=>item.id==='filings-'+symbol.toLowerCase());
   const setup = data.sources.find(item=>item.id==='setups')?.rows.find(row=>row.title.startsWith(symbol+' · '));
   const original = drafts.find(item=>item.frame===chart.frame && item.key===chart.key)?.zones;
   const inputs = edits[selected] || original || [];
@@ -36,6 +37,7 @@ export function DeskReview({data,drafts,onReviewLevels,focusSource}) {
           {data.reviewCharts.map(item=><option key={item.id} value={item.id}>{ticker(item.key)} · {deskFrameLabels[item.frame] || item.frame}</option>)}
         </select></label>
         {fundamentals && <button type="button" className="button secondary" onClick={()=>focusSource(fundamentals.id)}>Fundamentals</button>}
+        {!!filings?.rows.length && <button type="button" className="button secondary" onClick={()=>focusSource(filings.id)}>SEC filings</button>}
         {isEquityKey(chart.key) && <button type="button" className="button secondary" aria-pressed={mode==='replay'}
           onClick={()=>setMode(mode==='replay'?'chart':'replay')}>{mode==='replay'?'Back to chart':'Replay break and retest'}</button>}
       </div>

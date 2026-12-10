@@ -16,6 +16,7 @@ import {journalDraftsMiddleware} from './journal-drafts.mjs';
 import {openTrading212Cfd} from './trading212-cfd.mjs';
 import {createPortfolioService} from './portfolio.mjs';
 import {createDeskAssistant} from './desk-assistant.mjs';
+import {createDeskFilings} from './desk-filings.mjs';
 export function marketFeeds() {
   function attach(server){
     if(authConfig().secure)throw Error('Use the built standalone server for public mode; Vite is local development only.');
@@ -39,9 +40,12 @@ export function marketFeeds() {
     server.middlewares.use(ibkr.middleware);
     server.middlewares.use(journalDraftsMiddleware(dirname(store.filename)));
     const cfd=openTrading212Cfd(dirname(store.filename),{stockHistory:market.cfdStockHistory});
-    server.middlewares.use(createDeskAssistant({workspace:()=>store.read().data,feeds:service,earnings,market,company:defaultCompanyService(),
+    const assistant=createDeskAssistant({workspace:()=>store.read().data,feeds:service,earnings,market,company:defaultCompanyService(),
+      filings:process.env.NODE_ENV==='test'?null:createDeskFilings(),monitorSetups:process.env.NODE_ENV!=='test',
       accounts:()=>portfolios.read().data.accounts,ibkrTrades:()=>ibkr.read().journal.trades,cfdRead:cfd.read,transfers:()=>nlb.store.read().data.rows,
-      orderFlow:ibkrMarket.orderFlow,readPrimaryChart:ibkrMarket.waitForPrimaryChart,db:account.db}));
+      orderFlow:ibkrMarket.orderFlow,readPrimaryChart:ibkrMarket.waitForPrimaryChart,db:account.db});
+    server.middlewares.use(assistant);
+    server.httpServer?.once('close',assistant.close);
     server.middlewares.use(cfd.middleware);
     server.httpServer?.once('close',cfd.close);
     server.httpServer?.once('close',ibkrMarket.close);

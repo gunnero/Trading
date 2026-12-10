@@ -3,6 +3,8 @@ import {parseEnv} from 'node:util';
 import {createHash} from 'node:crypto';
 import {createDeskContext} from './desk-context.mjs';
 import {createDeskMemory, deskError as error, lessonFields} from './desk-memory.mjs';
+import {createDeskPractice} from './desk-practice.mjs';
+import {createDeskAlerts} from './desk-alerts.mjs';
 import {buildLevelDraft} from './desk-market.mjs';
 import {FRAMES} from './market-data.mjs';
 import {deskVideoAvailable, readDeskVideo, readDeskVideoLink} from './desk-video.mjs';
@@ -27,6 +29,7 @@ const instructions = [
   'For multi-timeframe level drafts, identify the levelHandoffs reference by its sourceId for each proposed zone. Its two indices must both refer to that same handoff. Keep weekly, daily and intraday proposals separate. Tool windows support analysis; level anchors must come from a supplied level handoff.',
   'For a symbol-review, write a full review of the named listing even if the user typed only the ticker. Lead with the latest quote and its time and feed. Give one chart reading per requested timeframe, from longer to shorter. Use completedHistory for the range of available completed data and distinguish that range from the recent candles sent in detail. Describe trend, relevant swing structure and indicator alignment where available. When level handoffs and a method are supplied, propose supported zones and cite the method and anchor source. Name the rule used for each proposal. State when the lesson or evidence is missing.',
   'For a fundamental review, use the financials bundle and cite its source ID. Explain the business or fund and assess valuation, recent annual and quarterly results, profitability, cash generation, balance sheet, ownership and upcoming earnings where supplied. Keep historical results, estimates and snapshot dates distinct. For a fund, use expenses, assets, yield and returns where supplied. State gaps in the data and avoid making up issuer filings or fresh news.',
+  'When SEC filings are supplied, cite that source as the issuer document reference. Keep SEC filing and reporting dates separate from the Yahoo Finance metrics. Do not claim a metric was reconciled against a filing or imply you read the linked document.',
   'Write concise plain-text paragraphs or bullet lines and cite only supplied source IDs. Mention relevant coverage gaps. Keep imported levels, current chart readings, and proposed levels distinct.',
 ].join(' ');
 
@@ -199,9 +202,12 @@ function modelAnswer(result, context) {
 }
 
 export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch, now = Date.now,
-  videoAvailable = !!key && deskVideoAvailable(), decodeVideo = readDeskVideo, decodeVideoLink = readDeskVideoLink, ...dependencies}) {
+  videoAvailable = !!key && deskVideoAvailable(), decodeVideo = readDeskVideo, decodeVideoLink = readDeskVideoLink,
+  monitorSetups = false, ...dependencies}) {
   const memory = createDeskMemory(db, now);
   const context = createDeskContext({...dependencies, lessons: memory.lessons, now});
+  const practice = createDeskPractice({db,market:dependencies.market,now});
+  const setupAlerts = createDeskAlerts({db,workspace:dependencies.workspace,market:dependencies.market,now,background:monitorSetups});
   const budget = key ? createDeskBudget(db) : null;
   const pendingChats = new Set();
   let busy = false, videoBusy = false, cache = null, retryAt = 0, retryMessage = '';
@@ -313,16 +319,16 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
     } finally { videoBusy = false; }
   }
 
-  return async function deskAssistant(req, res, next) {
+  async function deskAssistant(req, res, next) {
     const url = new URL(req.url, 'http://localhost');
-    const path = url.pathname.match(/^\/api\/desk\/(status|briefing|ask|chats|chat|lessons|lesson|analyze-lesson|analyze-video|analyze-link)$/)?.[1];
+    const path = url.pathname.match(/^\/api\/desk\/(status|briefing|ask|chats|chat|lessons|lesson|analyze-lesson|analyze-video|analyze-link|replay-checkpoints|setup-alerts)$/)?.[1];
     if (!path) return next();
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     const send = (status, data) => { res.statusCode = status; res.end(JSON.stringify(data)); };
     const briefing = path === 'briefing';
     const allowed = ({status: ['GET'], briefing: ['GET', 'POST'], chats: ['GET'], chat: ['GET', 'DELETE'],
-      lessons: ['GET'], lesson: ['POST', 'DELETE']})[path] || ['POST'];
+      lessons: ['GET'], lesson: ['POST', 'DELETE'], 'replay-checkpoints':['GET','POST'], 'setup-alerts':['GET','POST']})[path] || ['POST'];
     if (!allowed.includes(req.method)) {
       res.setHeader('Allow', allowed.join(', '));
       return send(405, {message: `Use ${allowed.join(' or ')}.`});
@@ -348,6 +354,12 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
       if (path === 'analyze-video') return send(200, await analyzeVideo(()=>decodeVideo(req,signal),req.headers['x-desk-share'] === 'lesson',signal));
       const params = req.method === 'POST' ? await body(req, path === 'analyze-lesson' ? 110_000 : undefined) : {};
       if (!params || typeof params !== 'object' || Array.isArray(params) || (params.ai !== undefined && typeof params.ai !== 'boolean')) throw error(400, 'The request could not be read.');
+      if (path==='setup-alerts') return send(200,req.method==='GET'?setupAlerts.read():setupAlerts.change(params));
+      if (path==='replay-checkpoints') {
+        const checkpoints=req.method==='GET'?practice.list(url.searchParams.get('listing')):await practice.record(params,signal);
+        if (!signal.aborted) return send(200,{checkpoints});
+        return;
+      }
       if (path === 'analyze-link') return send(200, await analyzeVideo(()=>decodeVideoLink({link:params.link,start:params.start},signal),params.share===true,signal));
       if (path === 'analyze-lesson') {
         if (params.share !== true || typeof params.transcript !== 'string' || !params.transcript.trim() || params.transcript.length > 22000) throw error(400, 'Enter a transcript up to 22,000 characters and confirm sharing it with OpenAI.');
@@ -386,5 +398,6 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
     } catch (err) {
       if (!signal.aborted) return send(err.status || 503, {message: err.status ? err.message : 'DESK could not complete this request. Try again shortly.'});
     }
-  };
+  }
+  return Object.assign(deskAssistant,{close:setupAlerts.close});
 }

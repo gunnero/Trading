@@ -369,6 +369,11 @@ test('a bare ticker runs the full review with the newest saved level method, and
       earnings:{dates:['2026-10-20','2026-12-08'],estimated:true,series:[{basis:'GAAP',history:[{period:'3Q2026',actual:0,estimate:0.12}]}]},
     }};
   }};
+  options.filings = {get:async (symbol,day) => {
+    assert.equal(symbol,'ORCL');
+    assert.equal(day,'2026-11-27');
+    return {status:'ok',rows:[{title:'Quarterly report · 10-Q',kind:'Quarterly report',period:'2026-09-30',href:'https://www.sec.gov/Archives/edgar/data/1341439/report.htm'}]};
+  }};
   const old = {id:'old',title:'Older method',levelMethod:'Use the wick'};
   const latest = {id:'new',title:'Latest method',levelMethod:'Use closed reversal candles'};
   const notes = {id:'notes',title:'Notes only',rules:'Watch the market'};
@@ -382,6 +387,8 @@ test('a bare ticker runs the full review with the newest saved level method, and
   assert.equal(review.activeLesson?.id,latest.id);
   assert.ok(review.sources.some(source=>source.id==='quotes' && source.rows[0].title.startsWith('ORCL')));
   assert.equal(review.sources.find(source=>source.id==='company-orcl').status,'partial');
+  assert.ok(review.sources.find(source=>source.id==='company-orcl').rows.some(row=>row.title==='SEC filing for the period ended 2026-09-30'));
+  assert.equal(review.sources.find(source=>source.id==='filings-orcl').rows.length,1);
   assert.equal(review.financials[0].quarterly[0].income,0);
   assert.deepEqual(review.financials[0].earnings.upcomingDates,['2026-12-08']);
   assert.equal(review.financials[0].earnings.series[0].history[0].actual,0);

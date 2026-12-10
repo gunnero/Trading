@@ -20,6 +20,7 @@ import {journalDraftsMiddleware} from './journal-drafts.mjs';
 import {openTrading212Cfd} from './trading212-cfd.mjs';
 import {createPortfolioService} from './portfolio.mjs';
 import {createDeskAssistant} from './desk-assistant.mjs';
+import {createDeskFilings} from './desk-filings.mjs';
 const root=fileURLToPath(new URL('../dist/client/',import.meta.url));
 if(!existsSync(resolve(root,'index.html')))throw new Error('Build the app before starting it: npm run build');
 const port=Number(process.env.OPENING_BELL_PORT || 4173);
@@ -46,6 +47,7 @@ const markets=marketDataMiddleware(market,{readPrimaryChart:ibkrMarket.primaryCh
 const journalDrafts=journalDraftsMiddleware(dirname(store.filename));
 const trading212Cfd=openTrading212Cfd(dirname(store.filename),{stockHistory:market.cfdStockHistory});
 const assistant=createDeskAssistant({workspace:()=>store.read().data,feeds:feedService,earnings:earningsService,market,company:defaultCompanyService(),
+  filings:process.env.NODE_ENV==='test'?null:createDeskFilings(),monitorSetups:process.env.NODE_ENV!=='test',
   accounts:()=>portfolios.read().data.accounts,ibkrTrades:()=>ibkrJournal.read().journal.trades,cfdRead:trading212Cfd.read,transfers:()=>nlb.store.read().data.rows,
   orderFlow:ibkrMarket.orderFlow,readPrimaryChart:ibkrMarket.waitForPrimaryChart,db:account.db});
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.txt':'text/plain; charset=utf-8','.woff':'font/woff','.woff2':'font/woff2','.png':'image/png'};
@@ -72,5 +74,5 @@ const server=createServer(async(req,res)=>{
 });
 server.requestTimeout=15000;server.headersTimeout=10000;
 server.listen(port,'127.0.0.1',()=>console.log(`Trading Desk: http://127.0.0.1:${port} (saved workspace enabled)`));
-function close(){options.close();ibkrJournal.close();ibkrMarket.close();server.close(async()=>{await nlb.close();portfolios.close();trading212Cfd.close();store.close();account.close();process.exit(0);});setTimeout(()=>process.exit(1),5000).unref();}
+function close(){assistant.close();options.close();ibkrJournal.close();ibkrMarket.close();server.close(async()=>{await nlb.close();portfolios.close();trading212Cfd.close();store.close();account.close();process.exit(0);});setTimeout(()=>process.exit(1),5000).unref();}
 process.on('SIGINT',close);process.on('SIGTERM',close);

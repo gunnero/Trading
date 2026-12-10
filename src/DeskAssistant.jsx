@@ -4,6 +4,7 @@ import {PageHeader} from './PageHeader';
 import {useDisplayTime} from './DisplayTime';
 import {apiFetch} from './auth-client';
 import {DeskReview} from './DeskReview';
+import {DeskSetupAlerts} from './DeskSetupAlerts';
 import './desk-assistant.css';
 
 const suggestions = [
@@ -354,7 +355,7 @@ function ChatReply({data, id, onReviewLevels}) {
   </div>;
 }
 
-export function AskDeskPage({chartView, onReviewLevels}) {
+export function AskDeskPage({chartView, onReviewLevels, setupAlerts}) {
   const [capabilities, setCapabilities] = useState({aiAvailable: false, videoAvailable: false});
   const [chats, setChats] = useState([]);
   const [chat, setChat] = useState(null);
@@ -364,6 +365,7 @@ export function AskDeskPage({chartView, onReviewLevels}) {
   const [pending, setPending] = useState('');
   const [useAi, setUseAi] = useState(false);
   const [teaching, setTeaching] = useState(false);
+  const [showAlerts, setShowAlerts] = useState(false);
   const [showChats, setShowChats] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -456,7 +458,10 @@ export function AskDeskPage({chartView, onReviewLevels}) {
   return <div className="desk-ai-page">
     <PageHeader title="Ask DESK" description="Review the session, ask follow-up questions, and teach DESK your trading playbook."
       actions={<><button type="button" ref={teachButton} className="button secondary" disabled={!!pending} onClick={() => setTeaching(!teaching)}><BookOpen size={18}/> Teach DESK</button>
+        <button type="button" className="button secondary" aria-expanded={showAlerts} onClick={()=>setShowAlerts(!showAlerts)}>
+          Setup alerts{setupAlerts.feed?.unread>0?` (${setupAlerts.feed.unread})`:''}</button>
         <a className="button secondary" href="#markets/session"><CalendarBlank size={17}/> Daily briefing</a></>}/>
+    {showAlerts&&<div className="desk-ai-content"><DeskSetupAlerts alerts={setupAlerts}/></div>}
     <div className="desk-chat-layout">
       {teaching ? <TeachDesk lessons={lessons} capabilities={capabilities} onLessons={next => {
         setLessons(next); if (selected && !next.some(item => item.id === selected)) setSelected('');

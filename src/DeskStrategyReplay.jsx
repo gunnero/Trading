@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {apiFetch} from './auth-client';
 import {GridChart} from './Charts';
+import {DeskReplayJournal} from './DeskReplayJournal';
 import {useDisplayTime} from './DisplayTime';
 import {priorReplaySession,replayHistory,replayRetest,reviewZone} from './data/desk-review.mjs';
 import {formatPrice,zoneText} from './data/market';
@@ -93,5 +94,6 @@ export function DeskStrategyReplay({listing,symbol,initialDay,initialZone}) {
         <ul>{explanation.checks.map(check=><li key={check.id}><strong>{check.label} · {check.state}</strong><span>{check.detail}</span></li>)}</ul>
       </details>
     </>}
+    <DeskReplayJournal listing={listing} run={run} result={result}/>
   </section>;
 }

@@ -99,6 +99,10 @@
   .desk-review-editor { min-width: 0; padding: 4px 10px; border: 1px solid var(--border); border-radius: 8px; }
   .desk-review-editor legend { color: var(--muted); font-size: 13px; padding-inline: 4px; }
   .desk-replay-checks { margin-top: 10px; }
+  .desk-replay-journal { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--border); }
+  .desk-replay-journal > summary { width: fit-content; cursor: pointer; color: var(--primary); font-weight: 650; }
+  .desk-checkpoint-notes { flex: 1 1 160px; }
+  .desk-setup-alerts { margin-bottom: 14px; }
   @media (max-width: 1000px) {
     .desk-chat-layout { grid-template-columns: minmax(0, 860px); gap: 6px; }
     .desk-chat-history .desk-chat-mobile { display: inline-flex; }

@@ -17,6 +17,8 @@ try {
   assert.equal((await fetch(root + 'chats')).status, 401);
   assert.equal((await fetch(root + 'lessons')).status, 401);
   assert.equal((await fetch(root + 'analyze-link')).status, 401);
+  assert.equal((await fetch(root + 'replay-checkpoints?listing=QQQ')).status, 401);
+  assert.equal((await fetch(root + 'setup-alerts')).status, 401);
   const request = {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{"question":"Show my QQQ levels"}'};
   assert.equal((await testFetch(root + 'ask', {...request, headers: {...request.headers, 'X-CSRF-Token': 'invalid'}})).status, 403);
   const local = await testFetch(root + 'ask', request);
@@ -173,7 +175,10 @@ try {
     const candles=replayBars.map(({timestamp,ohlc})=>({at:new Date(timestamp*1000).toISOString(),sessionDate:fixture.day,
       status:'completed',open:ohlc[0],close:ohlc[1],low:ohlc[2],high:ohlc[3]}));
     const reviewCharts=['W','D','4h','1h'].map(frame=>({id:'tsla-'+frame,key:'NASDAQ:TSLA',frame,provider:'Fixture',candles}));
-    const TSLA={...fixture,topic:'symbol-review',reviewCharts,
+    const TSLA={...fixture,topic:'symbol-review',reviewCharts,sources:[...fixture.sources,{
+      id:'filings-tsla',title:'TSLA SEC filings',route:'watchlist',source:'SEC EDGAR',status:'ok',rows:[
+        {title:'Quarterly report · 10-Q',detail:'Reporting period ended 2026-09-30',href:'https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/tsla-20260930.htm'},
+      ]}],
       answer:{text:'TSLA review fixture',sourceIds:[],draft:{symbol:'TSLA',key:'NASDAQ:TSLA',provider:'Fixture',frame:'D',day:fixture.day,
         zones:[{type:'S',low:100,high:101,first:candles[0].at,second:candles[1].at,reason:'Fixture rejection.'}]}}};
     return route.fulfill({json:{chat:{id:'review-fixture',title:'TSLA',turns:[{question:'TSLA',data:TSLA}]}}});
@@ -182,6 +187,8 @@ try {
   await composer.press('Enter');
   await page.getByText('TSLA chart review',{exact:true}).click();
   await expect(page.getByRole('img',{name:/TSLA W Fixture chart/})).toBeVisible();
+  await page.getByRole('button',{name:'SEC filings',exact:true}).click();
+  await expect(page.getByRole('link',{name:'Quarterly report · 10-Q'})).toHaveAttribute('href',/www\.sec\.gov\/Archives\/edgar/);
   await page.getByRole('combobox',{name:'Chart timeframe',exact:true}).selectOption('tsla-D');
   await expect(page.getByRole('img',{name:/TSLA D Fixture chart/})).toBeVisible();
   await expect(page.getByText('Fixture rejection.',{exact:true})).toBeVisible();
@@ -199,15 +206,35 @@ try {
   await expect(replay.getByText('Waiting for retest',{exact:true})).toBeVisible();
   await replay.getByRole('button',{name:'Next candle'}).click();
   await expect(replay.getByText('Retest confirmed',{exact:true})).toBeVisible();
+  await page.route('**/api/desk/replay-checkpoints',async route=>{
+    const save=route.request().postDataJSON();
+    assert.equal(save.candleEnd,open+360);
+    assert.equal(save.listing,'NASDAQ:TSLA');
+    assert.equal(save.notes,'The second candle retested.');
+    assert.equal(save.decision,'take');
+    return route.fulfill({json:{checkpoints:[{...save,id:'checkpoint-fixture',stage:'confirmed',price:101.2,agreement:true,provider:'Fixture'}]}});
+  });
+  await replay.getByText('Replay journal',{exact:true}).click();
+  await replay.getByLabel('Your decision').selectOption('take');
+  await replay.getByLabel('Notes',{exact:true}).fill('The second candle retested.');
+  await replay.getByRole('button',{name:'Save decision',exact:true}).click();
+  await expect(replay.getByText('Decision saved.',{exact:true})).toBeVisible();
+  await expect(replay.getByText(/1 of 1 recent checkpoints agree/)).toBeVisible();
   await replay.getByRole('button',{name:'Restart'}).click();
   await expect(replay.getByRole('img')).toHaveAttribute('data-candle-count','1');
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  await page.getByRole('button',{name:'Setup alerts',exact:true}).click();
+  const setupAlerts=page.getByRole('region',{name:'DESK setup alerts'});
+  await setupAlerts.getByRole('button',{name:'Enable setup alerts',exact:true}).click();
+  await expect(setupAlerts.getByRole('button',{name:'Pause setup alerts',exact:true})).toBeVisible();
+  await setupAlerts.getByRole('button',{name:'Pause setup alerts',exact:true}).click();
+  await expect(setupAlerts.getByRole('button',{name:'Enable setup alerts',exact:true})).toBeVisible();
   await page.getByRole('link', {name: 'Daily briefing', exact: true}).click();
   await expect(page.getByRole('heading', {name: 'Daily Session Briefing'})).toBeVisible();
   await page.setViewportSize({width: 320, height: 800});
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   assert.deepEqual(errors, []);
-  console.log('PASS: authenticated DESK, playbook, editable chart levels, candle replay and responsive layout');
+  console.log('PASS: authenticated DESK, filings, replay journal, setup alerts and responsive layout');
 } finally {
   await browser?.close();
   await runtime.close();

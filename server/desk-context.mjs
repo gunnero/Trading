@@ -95,7 +95,7 @@ function scopeDay(day, q, {defaultWeek = false, includeElapsed = false} = {}) {
   return {from: day, to: day};
 }
 
-export function createDeskContext({workspace, feeds, earnings, market, company, accounts = () => [], ibkrTrades = () => [], cfdRead, transfers, orderFlow, readPrimaryChart, lessons = () => [], now = Date.now}) {
+export function createDeskContext({workspace, feeds, earnings, market, company, filings, accounts = () => [], ibkrTrades = () => [], cfdRead, transfers, orderFlow, readPrimaryChart, lessons = () => [], now = Date.now}) {
   return async function context(question = '', {previous, lessonId, chartView} = {}) {
     const data = workspace();
     const at = now(), day = marketDay(at), display = createDisplayTime(data.displayTime);
@@ -228,9 +228,22 @@ export function createDeskContext({workspace, feeds, earnings, market, company, 
     const companyJobs = review || group === 'company' ? symbols.map(async symbol => {
       const key = listing(symbol);
       const feed = key && company ? await read(() => company.get(key)) : null;
-      return deskFundamentals(symbol,feed,day);
+      return {...deskFundamentals(symbol,feed,day), symbol, key, fund:feed?.data?.fund};
     }) : [];
     work.push(...companyJobs.map(job=>job.then(item=>item.source)));
+    if (filings && !localOnly) {
+      work.push(...companyJobs.map(job=>job.then(async ({symbol,key,fund,source,financials})=>{
+        if (!isEquityKey(key) || fund || mainSymbols.includes(symbol)) return null;
+        const feed=await filings.get(symbol,day).catch(()=>({status:'unavailable',rows:[]}));
+        const periodReport=financials?.quarter && feed.rows.find(row=>row.period===financials.quarter &&
+          !row.amendment && ['Annual report','Quarterly report'].includes(row.kind));
+        if (periodReport) source.rows.splice(1,0,{title:`SEC filing for the period ended ${periodReport.period}`,
+          href:periodReport.href,detail:periodReport.title});
+        return {id:'filings-'+symbol.toLowerCase(),title:`${symbol} SEC filings`,route:'watchlist',source:'SEC EDGAR',
+          status:feed.status,asOf:feed.asOf || null,href:null,rows:feed.rows,limited:true,
+          message:feed.message || (feed.status==='partial'?'Showing cached SEC filings.':feed.status==='unavailable'?'SEC filings are temporarily unavailable.':null)};
+      })));
+    }
     if (group==='company' && !companyJobs.length) {
       work.push(Promise.resolve(deskFundamentals('Company',null,day).source));
     }
@@ -414,7 +427,7 @@ export function createDeskContext({workspace, feeds, earnings, market, company, 
         })), `${cfd?.total || 0} matching broker-reported closed positions.`, cfd?.total > 12));
       }
     }
-    const sources = await Promise.all(work);
+    const sources = (await Promise.all(work)).filter(Boolean);
     const chartSnapshots = (await Promise.all(charts)).flatMap(item => item.snapshot ? [item.snapshot] : []);
     const draftReferences = (await Promise.all(draftJobs)).flatMap(item=>item.reference?[item.reference]:[]);
     const financials = (await Promise.all(companyJobs)).flatMap(item=>item.financials?[item.financials]:[]);

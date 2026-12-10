@@ -1,0 +1,81 @@
+import {useEffect,useRef,useState} from 'react';
+import {apiFetch} from './auth-client';
+import {useDisplayTime} from './DisplayTime';
+import {zoneText} from './data/market';
+
+const url='/api/desk/setup-alerts';
+
+async function callAlerts(input,signal) {
+  const response=await apiFetch(url,{signal,...(input&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)})});
+  if (!response.ok) throw Error('Setup alerts are unavailable. Try again shortly.');
+  return response.json();
+}
+
+export function useDeskSetupAlerts() {
+  const [feed,setFeed]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+  const pending=useRef(null),controller=useRef(null);
+  useEffect(()=>{
+    const life=new AbortController();
+    controller.current=life;
+    async function refresh() {
+      if (document.hidden || pending.current || life.signal.aborted) return;
+      const request=new AbortController();
+      pending.current=request;
+      try {
+        const data=await callAlerts(null,AbortSignal.any([life.signal,request.signal,AbortSignal.timeout(10000)]));
+        if (pending.current===request && !life.signal.aborted) {setFeed(data);setError('');}
+      } catch (err) {
+        if (pending.current===request && !life.signal.aborted) setError(err.message);
+      } finally {if(pending.current===request)pending.current=null;}
+    }
+    void refresh();
+    const timer=setInterval(refresh,30000);
+    document.addEventListener('visibilitychange',refresh);
+    return ()=>{life.abort();clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
+  },[]);
+  async function change(input) {
+    if (busy) return;
+    const signal=controller.current.signal;
+    pending.current?.abort();
+    const request=new AbortController();
+    pending.current=request;
+    setBusy(true);
+    try {
+      const data=await callAlerts(input,AbortSignal.any([signal,request.signal,AbortSignal.timeout(10000)]));
+      if (!signal.aborted) {setFeed(data);setError('');}
+    } catch (err) {
+      if (!signal.aborted) setError(err.message);
+    } finally {
+      if(pending.current===request)pending.current=null;
+      if (!signal.aborted) setBusy(false);
+    }
+  }
+  return {feed,error,busy,change};
+}
+
+const states={scanning:'Checking saved levels…',ready:'Watching confirmed setups.',partial:'Scan coverage is incomplete.',
+  closed:'Waiting for the regular U.S. session.',unavailable:'The scan is temporarily unavailable.',idle:'Waiting for the next check.'};
+
+export function DeskSetupAlerts({alerts}) {
+  const {feed,error,busy,change}=alerts;
+  const {clockStamp,zoneLabel}=useDisplayTime();
+  return <section className="desk-ai-card desk-setup-alerts" aria-label="DESK setup alerts">
+    <header><h2>Setup alerts</h2>{feed?.enabled&&<span className="desk-ai-muted">{states[feed.scanState]}</span>}</header>
+    <p className="desk-ai-muted">DESK checks saved levels during the regular U.S. session and adds confirmed break-and-retest setups here. Monitoring can continue when this page is closed.</p>
+    {error&&<p className="desk-ai-warning" role="alert">{error}</p>}
+    {!feed&&!error&&<p className="desk-ai-muted" role="status">Loading setup alerts…</p>}
+    {feed && <>
+      <div className="desk-review-toolbar">
+        <button type="button" className="button secondary" disabled={busy} onClick={()=>void change({action:feed.enabled?'disable':'enable'})}>
+          {feed.enabled?'Pause setup alerts':'Enable setup alerts'}</button>
+        {feed.unread>0&&<button type="button" className="button secondary" disabled={busy}
+          onClick={()=>void change({action:'seen',through:feed.alerts[0]?.sequence})}>Mark alerts read</button>}
+      </div>
+      {feed.enabled&&feed.lastScan&&<p className="desk-ai-muted">Last check {clockStamp(feed.lastScan)} {zoneLabel}</p>}
+      {feed.alerts.length ? <ul>{feed.alerts.map(item=><li key={item.id}>
+        <strong>{item.symbol} · {item.direction} retest · {item.timeframe}{item.unread?' · New':''}</strong>
+        <span>{clockStamp(item.confirmedAt)} {zoneLabel} · Zone {zoneText(item.zone)} · {item.source}</span>
+      </li>)}</ul> : <p className="desk-ai-muted">{feed.enabled?'Confirmed setups will appear here.':'Setup monitoring is paused.'}</p>}
+    </>}
+  </section>;
+}

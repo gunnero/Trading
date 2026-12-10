@@ -47,7 +47,7 @@ export async function deskSetups({market, watchlist, sheet, symbols, interval = 
     eligible.length > candidates.length ? `${eligible.length - candidates.length} had dated levels.` : '',
     top ? `Highest-ranked match in the checked listings is ${top.entry.symbol} (${stageLabel(top.stage)}, ${top.sessionDate === day ? top.sessionDate : `last regular session ${top.sessionDate}`}).` : 'No listing passed the current Top / Hot criteria.',
     'Ranking uses closed candles, EMA and VWAP alignment, and price proximity.'].filter(Boolean).join(' ');
-  return {status: partial ? 'partial' : 'ok', message, rows: ranked.slice(0, 10).map(item => ({
+  return {status: partial ? 'partial' : 'ok', message, confirmed:ranked.filter(item=>item.stage==='confirmed'), rows: ranked.slice(0, 10).map(item => ({
     title: `${item.entry.symbol} · ${stageLabel(item.stage)}`,
     detail: [item.sessionDate && (item.sessionDate === day ? item.sessionDate : `Last regular session ${item.sessionDate}`), item.direction, item.zone && `${zoneName(item.zone.type)} ${item.zone.low}–${item.zone.high}`, item.timeframe, setupSource(item),
       item.breakAt && `Closed break ${item.breakClose} at ${time(item.breakAt * 1000)}`,

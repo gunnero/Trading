@@ -6,6 +6,7 @@ import TransfersNet from './TransfersNet';
 import {PageHeader,PageNavigation} from './PageHeader';
 import {ChatCircleText} from '@phosphor-icons/react';
 import {AskDeskPage,DailyBriefing} from './DeskAssistant';
+import {useDeskSetupAlerts} from './DeskSetupAlerts';
 import {canonicalRoute,routeView,routeGroup,marketTabs,portfolioTabs} from './data/navigation.mjs';
 import {journalRouteTab} from './data/journal-navigation.mjs';
 import {useDisplayTime} from './DisplayTime';
@@ -108,6 +109,7 @@ function SessionDesk({workspace}) {
   const [draftLevels,setDraftLevels]=useState('');
   useEffect(()=>{if(!user.mfaEnabled)navigate('settings/account');},[]);
   const notifications=usePortfolioNotifications();
+  const setupAlerts=useDeskSetupAlerts();
   const [toast, setToast] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const sidebarRef=useRef(null);
@@ -221,7 +223,7 @@ function SessionDesk({workspace}) {
       <nav aria-label="Main navigation">{sections.filter(item=>!['settings','sentiment'].includes(item.id)).map(({ id, title, icon: Icon }) => {
         const active = group === id && section !== 'news';
         return <React.Fragment key={id}>
-          <button aria-label={title} title={title} className={`nav-item ${active ? 'active' : ''}`} onClick={() => navigate(id)} aria-current={active ? 'page' : undefined}><Icon size={22} weight={active ? 'regular' : 'light'}/><span>{title}</span>{id==='portfolio'&&notifications.feed?.unread>0&&<span className="pa-badge" aria-label={`${notifications.feed.unread} unread alerts`}>{notifications.feed.unread>99?'99+':notifications.feed.unread}</span>}</button>
+          <button aria-label={title} title={title} className={`nav-item ${active ? 'active' : ''}`} onClick={() => navigate(id)} aria-current={active ? 'page' : undefined}><Icon size={22} weight={active ? 'regular' : 'light'}/><span>{title}</span>{id==='portfolio'&&notifications.feed?.unread>0&&<span className="pa-badge" aria-label={`${notifications.feed.unread} unread alerts`}>{notifications.feed.unread>99?'99+':notifications.feed.unread}</span>}{id==='ask'&&setupAlerts.feed?.unread>0&&<span className="pa-badge" aria-label={`${setupAlerts.feed.unread} unread setup alerts`}>{setupAlerts.feed.unread>99?'99+':setupAlerts.feed.unread}</span>}</button>
           {id === 'markets' && <button className={`nav-item nav-subitem ${section === 'news' ? 'active' : ''}`} aria-current={section === 'news' ? 'page' : undefined} onClick={() => navigate('markets/news')}><Newspaper size={17}/><span>News</span></button>}
         </React.Fragment>;
       })}</nav>
@@ -274,7 +276,7 @@ function SessionDesk({workspace}) {
         </>}
         {section === 'briefing' && <EconomicCalendar briefing={briefing}/>}
         {section === 'daily-briefing' && <DailyBriefing/>}
-        {section === 'ask' && <AskDeskPage chartView={marketKey?{key:marketKey,frame:timeframe}:lastOverviewChart.current} onReviewLevels={text=>{setDraftLevels(text);setDialog('import');}}/>}
+        {section === 'ask' && <AskDeskPage chartView={marketKey?{key:marketKey,frame:timeframe}:lastOverviewChart.current} setupAlerts={setupAlerts} onReviewLevels={text=>{setDraftLevels(text);setDialog('import');}}/>}
         {section === 'portfolio' && <React.Suspense fallback={<p role="status">Loading portfolios…</p>}><PortfolioManager onUseCustom={openCustomListing} route={route} onNavigate={navigate} sheet={sheet} watchlist={watchlist} setupInterval={setupInterval}/></React.Suspense>}
         {section === 'insights' && <React.Suspense fallback={<p role="status">Loading insights…</p>}><PortfolioInsights watchlist={watchlist} tab={['alerts','reports','monitor','allocation','performance','calendar','annual'].includes(route.split('/')[2])?route.split('/')[2]:'exposure'} onTab={tab=>navigate(`insights/${tab}`)} onJournal={()=>navigate('journal/broker')}/></React.Suspense>}
         {section === 'activity' && <React.Suspense fallback={<p role="status">Loading activity…</p>}><PortfolioActivity notifications={notifications} watchlist={watchlist}/></React.Suspense>}
