@@ -4,6 +4,7 @@ import {PageHeader} from './PageHeader';
 import {useDisplayTime} from './DisplayTime';
 import {apiFetch} from './auth-client';
 import {DeskReview} from './DeskReview';
+import {EventPlaybook} from './EventPlaybook';
 import {DeskSetupAlerts} from './DeskSetupAlerts';
 import './desk-assistant.css';
 
@@ -87,11 +88,12 @@ function AiSummary({data}) {
   </section>;
 }
 
-export function DailyBriefing() {
+export function DailyBriefing({sheet, archives, primarySymbol}) {
   const {clockStamp, zoneLabel} = useDisplayTime();
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [calendarRefresh, setCalendarRefresh] = useState(0);
   const active = useRef(null);
 
   async function load(ai = false) {
@@ -125,18 +127,20 @@ export function DailyBriefing() {
 
   return <div className="desk-ai-page">
     <PageHeader title="Daily Session Briefing" description="U.S. releases, watchlist earnings, headlines, sentiment and your saved levels."
-      actions={<><a className="button secondary" href="#ask"><ChatCircleText size={17}/> Ask DESK</a><button className="button secondary" disabled={busy} onClick={() => void load()}>Refresh briefing</button></>}/>
+      actions={<><a className="button secondary" href="#ask"><ChatCircleText size={17}/> Ask DESK</a><button className="button secondary" disabled={busy}
+        onClick={() => {setCalendarRefresh(value => value + 1); void load();}}>Refresh briefing</button></>}/>
     <div className="desk-ai-content">
       {busy && <p role="status" className="desk-ai-muted">{data ? 'Updating briefing…' : 'Loading today’s sources…'}</p>}
       {error && <p role="alert" className="desk-ai-warning">{error}{data && ' Showing the last loaded briefing.'}</p>}
-      {data && <>
-        <section className="desk-ai-session desk-ai-card" aria-label="U.S. session schedule">
+      {data && <section className="desk-ai-session desk-ai-card" aria-label="U.S. session schedule">
           <div className="desk-ai-session-icon"><CalendarBlank size={23}/></div>
           <div><div className="desk-ai-muted">U.S. session · {data.day}</div><h2>{data.session.label}</h2><p>{data.session.schedule}</p>
             {data.session.nextOpen && <p>Next regular open · {clockStamp(data.session.nextOpen)} {zoneLabel}</p>}
             <p className="desk-ai-muted"><Clock size={14}/> Updated {clockStamp(data.generatedAt)} {zoneLabel}</p>
           </div>
-        </section>
+        </section>}
+      <EventPlaybook sheet={sheet} archives={archives} primarySymbol={primarySymbol} refreshVersion={calendarRefresh}/>
+      {data && <>
         <AiSummary data={data}/>
         {data.aiAvailable && <div className="desk-ai-action">
           <button className="button secondary" type="button" disabled={busy} onClick={() => void load(true)}><Sparkle size={17}/> Summarize with OpenAI</button>

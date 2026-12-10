@@ -1,0 +1,74 @@
+@layer base {
+  .event-playbook-controls,
+  .event-playbook-release,
+  .event-playbook-reaction > header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 14px;
+  }
+  .event-playbook-controls { margin-block: 14px 10px; }
+  .event-playbook-controls label {
+    min-width: 0;
+    max-width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 9px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .event-playbook-controls select { min-width: 0; max-width: 100%; min-height: 36px; padding: 5px 9px; }
+  .event-playbook-controls .segmented button { min-height: 34px; }
+  .event-playbook-release,
+  .event-playbook-scenarios > div {
+    padding: 11px 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .event-playbook-release > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+  }
+  .event-playbook-release :is(time,span), .event-playbook-reaction-values span {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .event-playbook-release .event-playbook-phase { color: var(--primary); }
+  .event-playbook-readings { margin-top: 10px; font-size: 13px; }
+  .event-playbook-readings summary { cursor: pointer; width: fit-content; color: var(--primary); }
+  .event-playbook-readings table { width: 100%; border-collapse: collapse; margin-top: 7px; }
+  .event-playbook-readings :is(th,td) { border-bottom: 1px solid var(--border); text-align: left; padding: 5px; }
+  .event-playbook-readings :is(thead,small) { color: var(--muted); }
+  .event-playbook-readings small { display: block; }
+  .event-playbook-plan, .event-playbook-reaction { margin-top: 16px; }
+  .event-playbook :is(h3,h4) { margin: 0; font-weight: 650; }
+  .event-playbook h3 { font-size: 15px; }
+  .event-playbook h4 { font-size: 13px; display: flex; align-items: center; gap: 6px; color: var(--amber); }
+  .event-playbook-scenarios [data-tone="up"] h4 { color: var(--green); }
+  .event-playbook-scenarios [data-tone="down"] h4 { color: var(--red); }
+  .event-playbook-scenarios, .event-playbook-reaction-values {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .event-playbook-scenarios strong { display: block; margin-top: 6px; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .event-playbook-scenarios p { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .event-playbook-setup { font-size: 13px; }
+  .event-playbook-setup span { color: var(--muted); }
+  .event-playbook-reaction { border-top: 1px solid var(--border); padding-top: 14px; min-width: 0; }
+  .event-playbook-reaction-values > div { display: grid; gap: 3px; }
+  .event-playbook-reaction-values strong { font-variant-numeric: tabular-nums; }
+  .event-playbook-reaction .grid-mini-chart { height: clamp(210px, 29vh, 275px); margin-top: 10px; }
+  .event-playbook-source { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
+  @media (max-width: 620px) {
+    .event-playbook-scenarios { grid-template-columns: minmax(0, 1fr); }
+    .event-playbook-controls select { font-size: 16px; }
+    .event-playbook-controls .segmented button { min-height: 40px; }
+  }
+}

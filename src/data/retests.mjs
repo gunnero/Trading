@@ -5,7 +5,7 @@ export const RETEST_STAGES=Object.freeze({'confirmed':'Retest confirmed','waitin
 export const stageLabel=stage=>RETEST_STAGES[stage]||'Waiting for data';
 export const setupSource=result=>result?.provider?`${result.provider}${result.liveFallback?' fallback':''}`:null;
 const candidateStages=['confirmed','retesting','waiting-retest'];
-export function evaluateRetest(instrument,sheetDate,data,now=Date.now()){
+export function evaluateRetest(instrument,sheetDate,data,now=Date.now(),{breakFrom}={}){
   sheetDate=instrument?.sourceDate||sheetDate;
   const base={quote:data?.quote,timeframe:data?.timeframe,through:data?.through,fetchedAt:data?.fetchedAt,sessionDate:data?.quote?.sessionDate,levelDate:instrument?sheetDate:null,coverage:data?.coverage,provider:data?.provider||data?.quote?.provider,liveFallback:data?.liveFallback,dailyProvider:data?.dailyProvider};
   if(!instrument||instrument.futures||!instrument.zones.some(z=>z.type!=='G'))return {...base,stage:'no-levels'};
@@ -35,7 +35,8 @@ export function evaluateRetest(instrument,sheetDate,data,now=Date.now()){
       if(flip){
         const crossed=flip==='bullish'?(previous??bar.open)<=zone.high:(previous??bar.open)>=zone.low;
         role=flip==='bullish'?'D':'S';
-        active=crossed?{zone:{...zone},direction:flip,stage:'waiting-retest',breakAt:bar.end,breakClose:bar.close,breakIndex:i,confirmIndex:null}:null;
+        const eligible=breakFrom===undefined||bar.timestamp>=breakFrom;
+        active=crossed&&eligible?{zone:{...zone},direction:flip,stage:'waiting-retest',breakAt:bar.end,breakClose:bar.close,breakIndex:i,confirmIndex:null}:null;
       }else if(active){
         const holds=active.direction==='bullish'?above:below,touches=bar.low<=zone.high&&bar.high>=zone.low;
         if(active.confirmIndex!==null&&i-active.confirmIndex>=CONFIRMATION_WINDOW)active.stage='expired';

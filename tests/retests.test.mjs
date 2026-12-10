@@ -15,6 +15,15 @@ test('Bullish break needs a separate completed retest with EMA and VWAP alignmen
  assert.equal(evaluateRetest(instrument,date,data(bull().slice(0,2))).stage,'waiting-retest');
  assert.equal(evaluateRetest(instrument,date,data([bar(0,100.5),bar(1,101.4,100.5,101.5)])).stage,'waiting-retest');
 });
+test('An event-scoped retest requires a break candle that opens at or after the release',()=>{
+ const initial=bull(),source=data(initial),release=initial[1].timestamp;
+ assert.equal(evaluateRetest(instrument,date,source,NOW,{breakFrom:release}).stage,'confirmed');
+ assert.equal(evaluateRetest(instrument,date,source,NOW,{breakFrom:release+1}).stage,'waiting-break');
+ const newBreak=[...initial,bar(3,99.9),bar(4,101.4),bar(5,101.3,100.8,101.4)];
+ const result=evaluateRetest(instrument,date,data(newBreak),NOW,{breakFrom:release+1});
+ assert.equal(result.stage,'confirmed');
+ assert.equal(result.breakAt,newBreak[4].end);
+});
 test('Bearish break and retest mirror the bullish rules',()=>{
  const bearish={...instrument,zones:[{type:'D',low:99,high:100}]};
  const b=[bar(0,99.5),bar(1,98.8,98.5,99),bar(2,98.9,98.6,99.3)].map(b=>({...b,indicators:{ema9:99,ema21:99.4,vwap:99.3}}));

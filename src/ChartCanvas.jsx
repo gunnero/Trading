@@ -149,7 +149,7 @@ export function TreasuryHistoryChart({points}) {
 }
 
 // Read-only overview: independent of full-chart saved axes, panels and drawings.
-export function GridChart({symbol,timeframe,candles,indicators,instrument,provider,fitLevels=false,focusZone,anchorTimes=[],onZoneSelect}){
+export function GridChart({symbol,timeframe,candles,indicators,instrument,provider,fitLevels=false,focusZone,anchorTimes=[],eventMarker,onZoneSelect}){
   const palette = useChartPalette();
   const {clockStamp,zoneLabel}=useDisplayTime();
   const singleSession=candles[0].date===candles.at(-1).date;
@@ -168,6 +168,7 @@ export function GridChart({symbol,timeframe,candles,indicators,instrument,provid
   });
   const zoneAreas=zones.filter(zone=>zone.low!==zone.high), zoneLines=zones.filter(zone=>zone.low===zone.high);
   const anchors=[...new Set(anchorTimes)].map(at=>candles.findIndex(row=>row.timestamp===Date.parse(at)/1000)).filter(index=>index>=0);
+  const eventIndex=eventMarker ? candles.findIndex(row=>row.timestamp===eventMarker.timestamp) : -1;
   const {ref,chart}=useChart({animation:false,textStyle:{fontFamily:'Inter, sans-serif'},grid:[{left:10,right:62,top:14,bottom:78},{left:10,right:62,bottom:32,height:30}],
     tooltip:{show:false},
     xAxis:[{type:'category',data:candles.map(row=>row.timestamp),boundaryGap:true,axisLabel:{show:false},axisTick:{show:false},axisLine:{show:false}},
@@ -177,7 +178,9 @@ export function GridChart({symbol,timeframe,candles,indicators,instrument,provid
       markArea:{silent:!onZoneSelect,data:zoneAreas.map(zone=>[{yAxis:zone.low,itemStyle:{color:zone.type==='S'?'#ef747324':zone.type==='D'?'#29c5b029':'#8f590024',
         ...(zone===focusZone&&{borderWidth:2,borderColor:palette.primary})}},{yAxis:zone.high}])},
       markLine:{silent:!onZoneSelect,symbol:['none','none'],label:{show:false},data:[{yAxis:lastClose,lineStyle:{color:palette.primary,type:'dotted',width:1},label:{show:true,position:'end',formatter:lastClose.toFixed(2),backgroundColor:palette.primary,color:palette.onPrimary,padding:[3,4],borderRadius:3,fontSize:10}},...zoneLines.map(zone=>({yAxis:zone.low,lineStyle:{color:zone.type==='S'?palette.red:zone.type==='D'?palette.green:palette.amber,width:zone===focusZone?3:1}})),
-        ...anchors.map(index=>({xAxis:index,lineStyle:{color:palette.primary,type:'dashed',width:1}}))]}},
+        ...anchors.map(index=>({xAxis:index,lineStyle:{color:palette.primary,type:'dashed',width:1}})),
+        ...(eventIndex>=0?[{xAxis:eventIndex,lineStyle:{color:palette.amber,type:'dashed',width:2},
+          label:{show:true,position:'insideEndTop',color:palette.amber,formatter:eventMarker.label,fontSize:10}}]:[])]}},
       {id:'volume',type:'bar',xAxisIndex:1,yAxisIndex:1,silent:true,data:candles.map(row=>({value:row.volume,itemStyle:{color:row.ohlc[1]>=row.ohlc[0]?palette.chartVolumeUp:palette.chartVolumeDown}}))},...overlays],
   });
   useEffect(()=>{
@@ -190,5 +193,5 @@ export function GridChart({symbol,timeframe,candles,indicators,instrument,provid
     chart.on('click',select);
     return ()=>{if(!chart.isDisposed())chart.off('click',select);};
   },[chart,onZoneSelect,zoneAreas,zoneLines]);
-  return <div ref={ref} className="grid-mini-chart" role="img" data-candle-count={candles.length} data-history-from={candles[0].date} data-history-to={candles.at(-1).date} aria-label={`${symbol} ${timeframe} ${provider} chart · ${candles.length} available candles from ${candles[0].date} to ${candles.at(-1).date} · Last candle close ${lastClose.toFixed(2)} · ${zoneLabel} time${indicators?' · EMA 9/21 and VWAP when available':''}`}/>;
+  return <div ref={ref} className="grid-mini-chart" role="img" data-candle-count={candles.length} data-history-from={candles[0].date} data-history-to={candles.at(-1).date} aria-label={`${symbol} ${timeframe} ${provider} chart · ${candles.length} available candles from ${candles[0].date} to ${candles.at(-1).date} · Last candle close ${lastClose.toFixed(2)} · ${zoneLabel} time${indicators?' · EMA 9/21 and VWAP when available':''}${eventIndex>=0?` · ${eventMarker.label} marker at ${clockStamp(eventMarker.time)} ${zoneLabel}`:''}`}/>;
 }
