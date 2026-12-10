@@ -1,6 +1,7 @@
 """Read-only TWS API client for the saved DESK market-data basket."""
 
 import json
+import os
 import re
 import sys
 import time
@@ -14,6 +15,8 @@ REQUEST_ERRORS = {162, 165, 166, 200, 321, 354, 420, 10167, 10168, 10186,
                   10187, 10197, 10276, 10089, 10090, 10091, 101, 2117, 2186, 2187, 2188}
 QUOTE_ID = 1000
 HISTORY_ID = 2000
+SETUP_FRAMES = {"2m": ("3 D", "2 mins"), "5m": ("3 D", "5 mins"),
+                "15m": ("1 W", "15 mins"), "30m": ("1 M", "30 mins")}
 INDEX_RETRY_SECONDS = 60
 HEARTBEAT_SECONDS = 15
 
@@ -29,6 +32,11 @@ class MarketClient(EWrapper, EClient):
         self.day = day
         self.contracts = {key: {} for key in self.listings}
         self.pending_history = {}
+        self.stocks = {}
+        self.setup_requests = {}
+        self.commands = b""
+        self.command_pipe = True
+        self.next_command_check = 0
         self.started = False
         self.next_send = 0
         self.index_contract = None
@@ -108,6 +116,7 @@ class MarketClient(EWrapper, EClient):
             return
         if is_stock:
             contract.exchange = "SMART"
+            self.stocks[symbol] = contract
             emit("listing", symbol=symbol, conId=contract.conId)
         elif is_index:
             emit("listing", symbol=symbol, conId=contract.conId)
@@ -135,9 +144,47 @@ class MarketClient(EWrapper, EClient):
     def maintain_connection(self):
         self.retry_index()
         now = time.monotonic()
+        if self.started and now >= self.next_command_check:
+            self.next_command_check = now + 0.1
+            self.poll_setups(now)
         if self.started and self.isConnected() and now >= self.next_heartbeat:
             self.next_heartbeat = now + HEARTBEAT_SECONDS
             self.reqCurrentTime()
+
+    def poll_setups(self, now):
+        for req_id, (_, _, deadline) in list(self.setup_requests.items()):
+            if now >= deadline:
+                self.cancelHistoricalData(req_id)
+                self.finish_setup(req_id, False)
+        if not self.command_pipe:
+            return
+        try:
+            chunk = os.read(0, 8192)
+        except BlockingIOError:
+            return
+        if not chunk:
+            self.command_pipe = False
+            return
+        lines = (self.commands + chunk).split(b"\n")
+        self.commands = lines.pop()
+        for line in lines:
+            command = json.loads(line)
+            token, key, frame = command["token"], command["key"], command["frame"]
+            if not isinstance(token, int) or not 0 < token < 2_000_000_000:
+                continue
+            if key not in self.stocks or frame not in SETUP_FRAMES or len(self.setup_requests) >= 3:
+                emit("setup", token=token, symbol=key, frame=frame, rows=[])
+                continue
+            req_id = 5000 + token
+            duration, size = SETUP_FRAMES[frame]
+            self.setup_requests[req_id] = (key, frame, now + 7)
+            self.pending_history[req_id] = []
+            self.paced(self.reqHistoricalData, req_id, self.stocks[key], "", duration, size, "TRADES", 1, 2, False, [])
+
+    def finish_setup(self, req_id, success, paced=False):
+        key, frame, _ = self.setup_requests.pop(req_id)
+        bars = self.pending_history.pop(req_id)
+        emit("setup", token=req_id-5000, symbol=key, frame=frame, rows=bars if success else [], paced=paced)
 
     def currentTime(self, _time):
         emit("heartbeat")
@@ -200,7 +247,9 @@ class MarketClient(EWrapper, EClient):
                 rows.append(row)
 
     def historicalDataEnd(self, reqId, start, end):
-        if reqId in self.pending_history:
+        if reqId in self.setup_requests:
+            self.finish_setup(reqId, True)
+        elif reqId in self.pending_history:
             emit("history", symbol=self.listings[reqId - HISTORY_ID]["key"], rows=self.pending_history.pop(reqId))
 
     def historicalDataUpdate(self, reqId, bar):
@@ -216,6 +265,9 @@ class MarketClient(EWrapper, EClient):
             emit("disconnected", code=errorCode)
             self.disconnect()
         elif errorCode in REQUEST_ERRORS:
+            if reqId in self.setup_requests:
+                self.finish_setup(reqId, False, errorCode == 420 or "pacing" in errorMsg.lower())
+                return
             if self.index_key and reqId == self.index_req_id:
                 emit("issue", symbol=self.index_key, channel="quote", code=errorCode)
                 self.index_retry_at = time.monotonic() + INDEX_RETRY_SECONDS
@@ -228,6 +280,7 @@ class MarketClient(EWrapper, EClient):
 
 
 if __name__ == "__main__":
+    os.set_blocking(0, False)
     client = MarketClient(json.loads(sys.argv[3]), sys.argv[4])
     client.connect("127.0.0.1", int(sys.argv[1]), clientId=int(sys.argv[2]))
     try:

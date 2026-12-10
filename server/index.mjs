@@ -3,7 +3,7 @@ import { createReadStream, existsSync } from 'node:fs';
 import { stat, realpath } from 'node:fs/promises';
 import { resolve, extname, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defaultMarketService, marketDataMiddleware, withCurrentQuotes } from './market-data.mjs';
+import { defaultMarketService, marketDataMiddleware, withIbkrMarket } from './market-data.mjs';
 import {createEarningsService,earningsMiddleware} from './earnings.mjs';
 import { companyMiddleware, defaultCompanyService } from './company-data.mjs';
 import { feedMiddleware } from './feeds.mjs';
@@ -34,7 +34,7 @@ const earningsService=createEarningsService({cachePath:new URL('../.cache/earnin
 const feeds=feedMiddleware(feedService),companies=companyMiddleware(),earnings=earningsMiddleware(earningsService);
 const nlb=createNlbConnection(dirname(store.filename));
 const ibkrMarket=createIbkrMarketPreview({watchText:()=>store.read().data.watchText});
-const market=withCurrentQuotes(defaultMarketService(),ibkrMarket.readQuotes);
+const market=withIbkrMarket(defaultMarketService(),ibkrMarket);
 const portfolios=createPortfolioService(account,dirname(store.filename),{background:process.env.NODE_ENV!=='test',workspace:()=>store.read().data});
 const ibkrJournal=createIbkrJournal(account,{background:process.env.NODE_ENV!=='test'});
 const massive=createMassiveOptions(account);

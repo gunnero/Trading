@@ -17,7 +17,7 @@
     "test:market-groups": "node --test tests/market-context.test.mjs && node scripts/market-groups-qa.mjs",
     "test:context": "node scripts/qa-runner.mjs context",
     "test:indicators": "node scripts/qa-runner.mjs indicators",
-    "test:market": "node --test tests/ibkr-market.test.mjs && node scripts/qa-runner.mjs market",
+    "test:market": "node --test tests/ibkr-market.test.mjs tests/ibkr-setup.test.mjs && node scripts/qa-runner.mjs market",
     "test:clock": "node scripts/qa-runner.mjs clock",
     "start": "node server/index.mjs",
     "test:watchlist": "node --test tests/watchlist.test.mjs tests/watchlist-movers.test.mjs tests/watchlist-sectors.test.mjs && node scripts/qa-runner.mjs watchlist",

@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {CaretDown, ListChecks} from '@phosphor-icons/react';
 import {useDisplayTime} from './DisplayTime';
+import {setupSource} from './data/retests.mjs';
 import {explainSetup} from './data/setup-explanation.mjs';
 import './setup-explanation.css';
 
@@ -22,7 +23,7 @@ export function SetupExplanation({symbol, result}) {
     <summary><ListChecks size={17}/> <span>Explain this setup</span><CaretDown className="setup-explain-chevron" size={14}/></summary>
     {explanation && <section aria-label={`${symbol} setup explanation`} className="setup-explain-body">
       <p className="setup-explain-lead">{explanation.summary}</p>
-      <p className="setup-explain-meta">{meta.join(' · ')} · Yahoo Finance</p>
+      <p className="setup-explain-meta">{[...meta,setupSource(result)].filter(Boolean).join(' · ')}</p>
       <dl className="setup-explain-rules">{explanation.checks.map(check => <div key={check.id} className="setup-explain-rule">
         <dt>{check.label}</dt>
         <dd><strong className={`setup-explain-state ${check.state}`}>{status[check.state]}</strong>

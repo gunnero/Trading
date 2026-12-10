@@ -3,10 +3,11 @@ import {tradingDay} from './market-session.mjs';
 export const RETEST_WINDOW=12,CONFIRMATION_WINDOW=3;
 export const RETEST_STAGES=Object.freeze({'confirmed':'Retest confirmed','waiting-retest':'Waiting for retest',retesting:'Retesting zone','waiting-break':'Waiting for break','awaiting-session':'Today’s levels ready','awaiting-candle':'Waiting for first close',extended:'Extended from zone',expired:'Setup expired',invalidated:'Setup invalidated','indicator-conflict':'Indicator conflict','indicators-unavailable':'Indicators unavailable','no-levels':'No supplied levels',dated:'Dated levels',stale:'Cached / old data',loading:'Checking candles',unavailable:'Data unavailable',insufficient:'Incomplete history'});
 export const stageLabel=stage=>RETEST_STAGES[stage]||'Waiting for data';
+export const setupSource=result=>result?.provider?`${result.provider}${result.liveFallback?' fallback':''}`:null;
 const candidateStages=['confirmed','retesting','waiting-retest'];
 export function evaluateRetest(instrument,sheetDate,data,now=Date.now()){
   sheetDate=instrument?.sourceDate||sheetDate;
-  const base={quote:data?.quote,timeframe:data?.timeframe,through:data?.through,fetchedAt:data?.fetchedAt,sessionDate:data?.quote?.sessionDate,levelDate:instrument?sheetDate:null,coverage:data?.coverage};
+  const base={quote:data?.quote,timeframe:data?.timeframe,through:data?.through,fetchedAt:data?.fetchedAt,sessionDate:data?.quote?.sessionDate,levelDate:instrument?sheetDate:null,coverage:data?.coverage,provider:data?.provider||data?.quote?.provider,liveFallback:data?.liveFallback,dailyProvider:data?.dailyProvider};
   if(!instrument||instrument.futures||!instrument.zones.some(z=>z.type!=='G'))return {...base,stage:'no-levels'};
   if(!data||data.status==='loading')return {...base,stage:'loading'};
   if(!['ok','insufficient'].includes(data.status))return {...base,stage:data.status==='stale'?'stale':'unavailable',message:data.message};
@@ -14,7 +15,7 @@ export function evaluateRetest(instrument,sheetDate,data,now=Date.now()){
   if(sheetDate!==data.quote?.sessionDate){
     if(awaitingSessionQuote(sheetDate,data.quote,now)){
       const open=tradingDay(sheetDate).open;
-      return {...base,stage:'awaiting-session',through:null,sessionOpen:open,message:now<Date.parse(open)?`Your ${sheetDate} levels are ready for pre-market preparation. Break-and-retest confirmation uses regular-session candles, starting at the U.S. market open. No new import is needed.`:`Your ${sheetDate} levels are ready. Waiting for today's regular-session candles from Yahoo before confirming a setup. No new import is needed.`};
+      return {...base,stage:'awaiting-session',through:null,sessionOpen:open,message:now<Date.parse(open)?`Your ${sheetDate} levels are ready for pre-market preparation. Break-and-retest confirmation uses regular-session candles, starting at the U.S. market open. No new import is needed.`:`Your ${sheetDate} levels are ready. Waiting for today's regular-session candles before confirming a setup. No new import is needed.`};
     }
     return {...base,stage:'dated',through:null};
   }

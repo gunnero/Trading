@@ -19,7 +19,7 @@ const missing = {
   dated: 'The saved levels and quote are from different sessions.',
   stale: 'The source data is cached or old. Current checks are paused.',
   loading: 'Waiting for the setup scan to finish.',
-  unavailable: 'Yahoo setup candles or the regular-session quote are unavailable.',
+  unavailable: 'Setup candles or the regular-session quote are unavailable.',
   insufficient: 'Some required regular-session candles are missing.',
 };
 

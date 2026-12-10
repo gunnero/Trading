@@ -63,9 +63,10 @@ try {
       low:index === 2 ? 600.9 : close - .1, high:close + .1, closed:index < 2 || complete,
       indicators:{ema9:601.2, ema21:601, vwap:600.9},
     }));
+    const provider=missing?'Yahoo Finance':'IBKR';
     return route.fulfill({json:{
-      ...fixture, status:missing ? 'insufficient' : 'ok', symbol, timeframe, from,
-      quote:{...fixture.quote, sessionDate:day, price:601.32},
+      ...fixture, provider, liveFallback:missing, status:missing ? 'insufficient' : 'ok', symbol, timeframe, from,
+      quote:{...fixture.quote, provider, sessionDate:day, price:601.32},
       coverage:{expected:complete?3:2,received:missing?2:complete?3:2,firstMissing:missing?start+120:null,recovered:0},
       bars:missing ? [] : bars, through:missing ? null : bars[complete ? 2 : 1].end, dailyStatus:'ok',
     }});
@@ -79,6 +80,8 @@ try {
   const retestRule = explanation.locator('.setup-explain-rule').filter({has:page.getByText('Separate retest', {exact:true})});
   await expect(explanation).toContainText('The break closed above supply. A separate retest hasn’t confirmed.');
   await expect(retestRule).toContainText('Pending');
+  await expect(explanation.locator('.setup-explain-meta')).toContainText('IBKR');
+  await expect(page.locator('.retest-panel .setup-source')).toContainText('IBKR reference');
   mkdirSync('docs/qa', {recursive:true});
   await page.locator('.setup-explain').screenshot({path:'docs/qa/setup-explanation.png'});
   complete = true;
@@ -88,6 +91,7 @@ try {
   missing = true;
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(explanation.locator('.setup-explain-state.unavailable')).toHaveCount(6);
+  await expect(explanation.locator('.setup-explain-meta')).toContainText('Yahoo Finance fallback');
   await expect(page.locator('.retest-panel')).toContainText(/First missing candle starts at .*15:32 Skopje/);
   for (const width of [320, 390, 820, 1488]) {
     await page.setViewportSize({width, height:950});

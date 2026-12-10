@@ -6,6 +6,7 @@ import {marketDay} from '../src/data/calendar.mjs';
 import {tradingDay} from '../src/data/market-session.mjs';
 import {readWatchlist} from '../src/data/watchlist.mjs';
 import {createBitstampWatchlist,createLiveWatchlistState,liveBasket} from './live-watchlist.mjs';
+import {ibkrBar,ibkrSession,createIbkrSetupRequests} from './ibkr-setup-bars.mjs';
 import {createIbkrOrderFlow} from './ibkr-order-flow.mjs';
 
 const symbols=['SPY','QQQ'];
@@ -21,23 +22,17 @@ export function createIbkrPreviewState(now=Date.now){
   reset();
   function sessionFor(date){
     if(!sessionCache.has(date)){
-      const day=tradingDay(date);
-      sessionCache.set(date,day.kind==='session'?{open:Date.parse(day.open)/1000,close:Date.parse(day.close)/1000}:null);
+      sessionCache.set(date,ibkrSession(date));
       if(sessionCache.size>10)sessionCache.delete(sessionCache.keys().next().value);
     }
     return sessionCache.get(date);
   }
   function saveBar(item,row){
-    if(!Array.isArray(row)||row.length!==6)return;
-    const [timestamp,open,close,low,high,volume]=row;
-    if(!Number.isSafeInteger(timestamp)||timestamp<1_500_000_000||timestamp*1000>now()||![open,close,low,high].every(positive)||low>Math.min(open,close)||high<Math.max(open,close))return;
-    const date=marketDay(timestamp*1000),session=sessionFor(date);
-    if(!session||timestamp<session.open||timestamp>=session.close||(timestamp-session.open)%barLength!==0)return;
-    const end=Math.min(timestamp+barLength,session.close);
-    // Only a later source bar confirms closure. An unchanged cached bar can never
-    // become completed just because the clock moved forward.
-    const complete=item.bars.get(timestamp)?.complete||false;
-    item.bars.set(timestamp,{timestamp,date,sessionDate:date,start:session.open,sessionEnd:session.close,ohlc:[open,close,low,high],volume:Number.isFinite(volume)&&volume>=0?volume:null,end,complete});
+    const candle=ibkrBar(row,barLength,sessionFor,now());
+    if(!candle)return;
+    const {timestamp}=candle;
+    candle.complete=item.bars.get(timestamp)?.complete||false;
+    item.bars.set(timestamp,candle);
     const sorted=[...item.bars.keys()].sort((a,b)=>a-b);
     for(const prior of sorted.slice(0,-1))item.bars.get(prior).complete=true;
     for(const removed of sorted.slice(0,-maxBars))item.bars.delete(removed);
@@ -113,6 +108,7 @@ export function createIbkrMarketPreview({
   const orderFlow=createIbkrOrderFlow({enabled,python,port,clientId,launch,now});
   const state=createIbkrPreviewState(now);
   const watch=createLiveWatchlistState(now);
+  const setups=createIbkrSetupRequests(now);
   let child=null,connected=false,closed=false,nextRetry=0,connectionCode=null,restarting=false,basketKey='',lastText=null,basket,idleTimer;
   let bridgeSeenAt=null;
   function stopFeeds(){
@@ -127,7 +123,7 @@ export function createIbkrMarketPreview({
     const signature=JSON.stringify(listings);
     const key=listings.some(listing=>listing.type==='FUT')?`${day}:${signature}`:signature;
     if(key!==basketKey){
-      basketKey=key;connected=false;connectionCode=null;state.reset();watch.reset(basket.ibkr);
+      basketKey=key;connected=false;connectionCode=null;setups.reset();state.reset();watch.reset(basket.ibkr);
       if(child&&!restarting){restarting=true;child.kill();}
     }
     return {signature,day};
@@ -136,13 +132,14 @@ export function createIbkrMarketPreview({
     const {signature,day}=refreshBasket();
     if(!enabled||closed||child||now()<nextRetry)return;
     const script=fileURLToPath(new URL('./ibkr-market-bridge.py',import.meta.url));
-    const worker=launch(python,['-I',script,String(port),String(clientId),signature,day],{stdio:['ignore','pipe','ignore'],env:{PATH:'/usr/bin:/bin',LANG:'C.UTF-8'}});
+    const worker=launch(python,['-I',script,String(port),String(clientId),signature,day],{stdio:['pipe','pipe','ignore'],env:{PATH:'/usr/bin:/bin',LANG:'C.UTF-8'}});
     child=worker;let buffered='';
+    worker.stdin?.on('error',()=>{if(child===worker)setups.reset();});
     const limit=setTimeout(()=>{if(child===worker&&!connected)worker.kill();},15_000);
     limit.unref();
     function finish(){
       if(child!==worker)return;
-      clearTimeout(limit);child=null;connected=false;nextRetry=now()+(restarting?0:retryMs);restarting=false;state.reset();watch.reset(basket.ibkr);
+      clearTimeout(limit);child=null;connected=false;nextRetry=now()+(restarting?0:retryMs);restarting=false;setups.reset();state.reset();watch.reset(basket.ibkr);
     }
     worker.once('error',finish);
     worker.once('exit',finish);
@@ -158,8 +155,9 @@ export function createIbkrMarketPreview({
         if(message?.event==='ready'){connected=true;bridgeSeenAt=now();connectionCode=null;clearTimeout(limit);}
         else if(message?.event==='heartbeat'&&connected)bridgeSeenAt=now();
         else if(message?.event==='disconnected'){
-          connectionCode=Number.isInteger(message.code)?message.code:null;connected=false;state.reset();watch.reset(basket.ibkr);worker.kill();return;
-        }else if(connected){state.ingest(message);watch.ingest(message);}
+          connectionCode=Number.isInteger(message.code)?message.code:null;connected=false;setups.reset();state.reset();watch.reset(basket.ibkr);worker.kill();return;
+        }else if(connected&&message?.event==='setup')setups.ingest(message);
+        else if(connected){state.ingest(message);watch.ingest(message);}
       }
     });
   }
@@ -192,6 +190,22 @@ export function createIbkrMarketPreview({
     if(!connected)return null;
     const read=state.reading(symbol),quote=watch.read(basket.ibkr.get(symbol)).quote;
     return read.status==='live'&&read.historyStatus==='updating'&&quote?.sessionType==='regular'?{...read,quote}:null;
+  }
+  async function setupBars(symbol,frame){
+    if(!enabled||closed)return null;
+    requestFeed();
+    const listing=basket.byKey.get(symbol);
+    if(!connected||listing?.type!=='STK'||!basket.ibkr.has(listing.key))return null;
+    if(frame==='2m'&&symbols.includes(listing.key)){
+      const streaming=primaryChart(listing.key);
+      if(streaming)return streaming;
+    }
+    const worker=child,trade=watch.read(listing).quote;
+    if(!trade?.live||trade.sessionType!=='regular'||!worker?.stdin?.writable)return null;
+    const snapshot=await setups.read(listing.key,frame,command=>worker.stdin.write(JSON.stringify(command)+'\n'));
+    if(!snapshot||worker!==child||!connected||closed||restarting)return null;
+    const quote=watch.read(listing).quote;
+    return quote?.live&&quote.sessionType==='regular'?{...snapshot,quote}:null;
   }
   async function waitForPrimaryChart(symbol){
     const first=primaryChart(symbol),day=tradingDay(marketDay(now()));
@@ -238,6 +252,6 @@ export function createIbkrMarketPreview({
     }
     res.end(JSON.stringify({status,connectionCode,instruments:connected?state.snapshot():[]}));
   }
-  function close(){closed=true;clearTimeout(idleTimer);orderFlow.close();stopFeeds();}
-  return {middleware,close,primaryChart,waitForPrimaryChart,readQuotes,orderFlow:orderFlow.read};
+  function close(){closed=true;setups.reset();clearTimeout(idleTimer);orderFlow.close();stopFeeds();}
+  return {middleware,close,primaryChart,waitForPrimaryChart,setupBars,readQuotes,orderFlow:orderFlow.read};
 }

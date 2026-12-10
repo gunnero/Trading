@@ -1,4 +1,4 @@
-import {compareSetups, evaluateRetest, stageLabel, topRetest} from '../src/data/retests.mjs';
+import {compareSetups, evaluateRetest, setupSource, stageLabel, topRetest} from '../src/data/retests.mjs';
 import {LEVEL_FRAMES} from '../src/data/zone-roles.mjs';
 import {matchingInstrument, zoneName} from '../src/data/market.js';
 import {chartableEntry, stockEntry} from '../src/data/instruments.mjs';
@@ -49,7 +49,7 @@ export async function deskSetups({market, watchlist, sheet, symbols, interval = 
     'Ranking uses closed candles, EMA and VWAP alignment, and price proximity.'].filter(Boolean).join(' ');
   return {status: partial ? 'partial' : 'ok', message, rows: ranked.slice(0, 10).map(item => ({
     title: `${item.entry.symbol} · ${stageLabel(item.stage)}`,
-    detail: [item.sessionDate && (item.sessionDate === day ? item.sessionDate : `Last regular session ${item.sessionDate}`), item.direction, item.zone && `${zoneName(item.zone.type)} ${item.zone.low}–${item.zone.high}`, item.timeframe,
+    detail: [item.sessionDate && (item.sessionDate === day ? item.sessionDate : `Last regular session ${item.sessionDate}`), item.direction, item.zone && `${zoneName(item.zone.type)} ${item.zone.low}–${item.zone.high}`, item.timeframe, setupSource(item),
       item.breakAt && `Closed break ${item.breakClose} at ${time(item.breakAt * 1000)}`,
       item.confirmedAt && `Retest closed ${time(item.confirmedAt * 1000)}`, item.through && `Checked through ${time(item.through * 1000)}`,
       Number.isFinite(item.invalidation) && `Invalidation edge ${item.invalidation}`,

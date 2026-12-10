@@ -142,6 +142,26 @@ function setupCoverage(rows,session,step,cutoff){
   return {expected,missing,through};
 }
 
+// IBKR supplies native half-hours for longer setups. Anchor larger bars at
+// the opening bell and require every constituent through the actual close.
+function aggregateClosedSetupBars(rows,step){
+  const groups=new Map();
+  for(const row of rows){
+    const start=row.start+Math.floor((row.timestamp-row.start)/step)*step;
+    if(!groups.has(start))groups.set(start,[]);
+    groups.get(start).push(row);
+  }
+  const result=[];
+  for(const [start,parts] of groups){
+    const first=parts[0],last=parts.at(-1),end=Math.min(start+step,first.sessionEnd);
+    if(first.timestamp!==start||last.end!==end||parts.some((p,i)=>i>0&&parts[i-1].end!==p.timestamp))continue;
+    result.push({...first,end,partial:end-start<step,
+      ohlc:[first.ohlc[0],last.ohlc[1],Math.min(...parts.map(p=>p.ohlc[2])),Math.max(...parts.map(p=>p.ohlc[3]))],
+      volume:parts.every(p=>p.volume!==null)?parts.reduce((sum,p)=>sum+p.volume,0):null});
+  }
+  return result;
+}
+
 function rebuildSetupBars(minutes,missing,session,step){
   const byTime=new Map(minutes.filter(row=>row.complete&&row.start===session.open&&row.sessionEnd===session.close)
     .map(row=>[row.timestamp,row]));
@@ -382,8 +402,8 @@ export function createMarketService({fetcher=fetch,now=()=>Date.now(),cachePath=
     if(!raw.payload||raw.status!=='ok')throw Error('Benchmark history is unavailable.');
     return parseBenchmarkPrices(raw.payload,asset,Math.min(to,Date.parse(raw.fetchedAt)));
   }
-  function chartHistory(asset,interval,range){
-    return get(`history:${asset.symbol}:${interval}:${range}`,60000,async()=>({payload:JSON.parse(await request(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(asset.symbol)}?interval=${interval}&range=${range}&includePrePost=false`))}));
+  function chartHistory(asset,interval,range,ttl=60000){
+    return get(`history:${asset.symbol}:${interval}:${range}`,ttl,async()=>({payload:JSON.parse(await request(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(asset.symbol)}?interval=${interval}&range=${range}&includePrePost=false`))}));
   }
   async function listedEquity(symbol){
     if(!/^[A-Z][A-Z0-9.]{0,9}$/.test(symbol))return null;
@@ -482,14 +502,62 @@ export function createMarketService({fetcher=fetch,now=()=>Date.now(),cachePath=
       return rebuildSetupBars(minutes,missing,session,step);
     }catch{return [];}
   }
-  async function setupHistory(symbol,frame,from){
+  function setupDailyHistory(asset){
+    return chartHistory(asset,'1d','5y',3600000);
+  }
+  function finishSetup(base,coverage,through,rows,sourceRows,frame,asset,cutoff,dailyRaw,status){
+    let dailyRows=[],dailyStatus=dailyRaw.status;
+    try{dailyRows=parseCandles(dailyRaw.payload,asset,'D',cutoff,{full:true,strictTime:true});}catch{dailyStatus='unavailable';}
+    const complete=rows.filter(row=>row.complete),date=base.quote.sessionDate;
+    const previous=complete.findLast(row=>row.sessionDate<date);
+    const indicators=chartIndicators({rows:complete,sourceRows:sourceRows.filter(r=>r.complete),dailyRows,frame,now:cutoff,dailyStatus,dailyFetchedAt:dailyRaw.fetchedAt,kind:'equity'});
+    const bars=complete.flatMap((row,i)=>row===previous||row.sessionDate===date?[{timestamp:row.timestamp,end:row.end,sessionDate:row.sessionDate,open:row.ohlc[0],close:row.ohlc[1],low:row.ohlc[2],high:row.ohlc[3],volume:row.volume,closed:true,indicators:Object.fromEntries(Object.entries(indicators.series).map(([key,values])=>[key,values[i]??null]))}]:[]);
+    return {...base,status:status.status,message:status.message,coverage,bars,dailyStatus,dailyProvider:'Yahoo Finance',through};
+  }
+  async function ibkrSetupHistory(symbol,frame,from,asset,readLive){
+    const longer=frame==='4h'||frame==='1h',sourceFrame=longer?'30m':frame;
+    if(!await readLive(symbol,sourceFrame))return null;
+    const daily=await setupDailyHistory(asset);
+    // Recheck the stream and listing after daily context loads, including reconnects.
+    const live=await readLive(symbol,sourceFrame),quote=live?.quote,at=now();
+    if(quote?.provider!=='IBKR'||!quote.live||quote.sessionType!=='regular'||quote.kind!=='equity'||
+      quote.providerSymbol!==symbol.split(':').at(-1)||quote.currency!=='USD'||!validNumber(quote.price)||quote.price<=0||
+      quote.sessionDate!==from||marketDay(at)!==from)return null;
+    const lastTrade=Date.parse(quote.observedAt),day=tradingDay(from);
+    if(day.kind!=='session'||!validNumber(lastTrade)||lastTrade>at+1000||at-lastTrade>30_000||
+      !validNumber(live.observedAt)||live.observedAt>at||at-live.observedAt>30_000)return null;
+    const session={date:from,open:Date.parse(day.open)/1000,close:Date.parse(day.close)/1000};
+    if(at<session.open*1000||at>=session.close*1000||lastTrade<session.open*1000)return null;
+    const cutoff=Math.min(at,lastTrade);
+    const closed=live.rows.filter(r=>r.complete&&r.end*1000<=cutoff&&r.end*1000<=live.observedAt);
+    const hours=longer?aggregateClosedSetupBars(closed,3600):closed;
+    const rows=frame==='4h'?aggregateClosedSetupBars(hours,14400):hours;
+    const step=frame==='4h'?14400:sourceBarSeconds[frame],slots=setupCoverage(rows,session,step,cutoff/1000);
+    if(slots.missing.length)return null;
+    const coverage={expected:slots.expected,received:slots.expected,firstMissing:null,recovered:0,firstClose:Math.min(session.open+step,session.close)};
+    const base={symbol,timeframe:frame,from,provider:'IBKR',quote,fetchedAt:new Date(live.observedAt).toISOString()};
+    if(!slots.expected)return {...base,status:'ok',coverage,bars:[],through:null};
+    const result=finishSetup(base,coverage,slots.through,rows,hours,frame,asset,cutoff,daily,{status:'ok'});
+    // An incomplete warm-up or missing session volume cannot confirm an IBKR setup.
+    const current=result.bars.at(-1)?.indicators;
+    return current&&[current.ema9,current.ema21,current.vwap].every(validNumber)?result:null;
+  }
+  async function setupHistory(symbol,frame,from,readLive){
     if(!supportsSetup(symbol,frame)||!validDay(from))return unavailable('Unsupported setup request.');
     const asset=resolveSymbol(symbol),[interval,range]=FRAMES[frame];
+    const preferLive=!!readLive&&frame!=='D'&&from===marketDay(now());
+    if(preferLive){
+      try{
+        const live=await ibkrSetupHistory(symbol,frame,from,asset,readLive);
+        if(live)return live;
+      }catch{/* The Yahoo path independently verifies the full session. */}
+    }
+    const source={provider:'Yahoo Finance',liveFallback:preferLive};
     const raw=await chartHistory(asset,interval,range);
-    if(!raw.payload)return {...raw,symbol,timeframe:frame,from};
+    if(!raw.payload)return {...raw,...source,symbol,timeframe:frame,from};
     try{
       const quote=parseYahoo(raw.payload,asset,now()),day=tradingDay(quote.sessionDate);
-      const base={symbol,timeframe:frame,from,quote,fetchedAt:raw.fetchedAt};
+      const base={...source,symbol,timeframe:frame,from,quote,fetchedAt:raw.fetchedAt};
       const granularity=raw.payload.chart.result[0].meta.dataGranularity;
       if(granularity&&granularity!==interval&&!(interval==='1h'&&granularity==='60m'))throw Error('Unexpected setup interval.');
       if(day.kind!=='session')return {...base,status:'unavailable',message:'Regular-session hours are unavailable for the quote date.',bars:[],through:null};
@@ -520,14 +588,9 @@ export function createMarketService({fetcher=fetch,now=()=>Date.now(),cachePath=
       if(slots.missing.length)return {...base,status:'insufficient',coverage,bars:[],through:null,
         message:`Yahoo supplied ${coverage.received} of ${coverage.expected} closed ${frame} candles. Confirmation will retry automatically.`};
       if(!slots.expected)return markAge({...base,status:raw.status,message:raw.message,coverage,bars:[],through:null});
-      const complete=rows.filter(row=>row.complete),previous=complete.findLast(row=>row.sessionDate<quote.sessionDate);
-      const dailyRaw=interval==='1d'?raw:await get(`history:${asset.symbol}:1d:5y`,3600000,async()=>({payload:JSON.parse(await request(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(asset.symbol)}?interval=1d&range=5y&includePrePost=false`))}));
-      let dailyRows=[],dailyStatus=dailyRaw.status;
-      try{dailyRows=parseCandles(dailyRaw.payload,asset,'D',cutoff,options);}catch{dailyStatus='unavailable';}
-      const indicators=chartIndicators({rows:complete,sourceRows:frame==='4h'?sourceRows.filter(r=>r.complete):complete,dailyRows,frame,now:cutoff,dailyStatus,dailyFetchedAt:dailyRaw.fetchedAt,kind:'equity'});
-      const bars=complete.flatMap((row,i)=>row===previous||row.sessionDate===quote.sessionDate?[{timestamp:row.timestamp,end:row.end,sessionDate:row.sessionDate,open:row.ohlc[0],close:row.ohlc[1],low:row.ohlc[2],high:row.ohlc[3],volume:row.volume,closed:true,indicators:Object.fromEntries(Object.entries(indicators.series).map(([key,values])=>[key,values[i]??null]))}]:[]);
-      return markAge({...base,status:raw.status,message:raw.message,coverage,bars,dailyStatus,through:slots.through});
-    }catch{return {...unavailable('Setup candles unavailable. Retrying automatically.'),symbol,timeframe:frame,from};}
+      const dailyRaw=interval==='1d'?raw:await setupDailyHistory(asset);
+      return markAge(finishSetup(base,coverage,slots.through,rows,sourceRows,frame,asset,cutoff,dailyRaw,raw));
+    }catch{return {...unavailable('Setup candles unavailable. Retrying automatically.'),...source,symbol,timeframe:frame,from};}
   }
   async function tradeHistory(symbol,frame,from,to,extended=false){
     if(!validTradeHistory(symbol,frame,from,to)||from>marketDay(now())||to>marketDay(now()))return unavailable('Choose a supported U.S. listing and a past/current date range of at most 31 days.');
@@ -643,6 +706,11 @@ export function withCurrentQuotes(service,readLive,now=Date.now){
     })));
   }
   return {...service,quotes,quote:async key=>(await quotes([key]))[key]};
+}
+
+export function withIbkrMarket(service,bridge){
+  return {...withCurrentQuotes(service,bridge.readQuotes),
+    setupHistory:(symbol,frame,from)=>service.setupHistory(symbol,frame,from,bridge.setupBars)};
 }
 
 export async function currentMarketChart(service,symbol,frame,{readPrimaryChart,withEvidence=false,window}={}){

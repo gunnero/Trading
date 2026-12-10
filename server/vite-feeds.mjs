@@ -1,4 +1,4 @@
-import { defaultMarketService, marketDataMiddleware, withCurrentQuotes } from './market-data.mjs';
+import { defaultMarketService, marketDataMiddleware, withIbkrMarket } from './market-data.mjs';
 import {defaultCompanyService,companyMiddleware} from './company-data.mjs';
 import {createEarningsService,earningsMiddleware} from './earnings.mjs';
 import { feedMiddleware } from './feeds.mjs';
@@ -29,7 +29,7 @@ export function marketFeeds() {
     const store=globalThis[storeKey] ||= openWorkspaceStore();
     const earnings=globalThis[Symbol.for('opening-bell.earnings-service')] ||= createEarningsService({cachePath:new URL('../.cache/earnings.json',import.meta.url).pathname});
     const ibkrMarket=createIbkrMarketPreview({watchText:()=>store.read().data.watchText});
-    const market=withCurrentQuotes(defaultMarketService(),ibkrMarket.readQuotes);
+    const market=withIbkrMarket(defaultMarketService(),ibkrMarket);
     server.middlewares.use(workspaceMiddleware(store));
     const nlb=globalThis[Symbol.for('opening-bell.nlb-connection')] ||= createNlbConnection(dirname(store.filename));
     server.middlewares.use(nlb.middleware);
