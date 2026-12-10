@@ -66,6 +66,7 @@ try {
     return route.fulfill({json:{
       ...fixture, status:missing ? 'insufficient' : 'ok', symbol, timeframe, from,
       quote:{...fixture.quote, sessionDate:day, price:601.32},
+      coverage:{expected:complete?3:2,received:missing?2:complete?3:2,firstMissing:missing?start+120:null,recovered:0},
       bars:missing ? [] : bars, through:missing ? null : bars[complete ? 2 : 1].end, dailyStatus:'ok',
     }});
   });
@@ -83,9 +84,11 @@ try {
   complete = true;
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(retestRule).toContainText('Passed');
+  await expect(page.locator('.retest-panel')).toContainText('3 of 3 closed candles');
   missing = true;
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(explanation.locator('.setup-explain-state.unavailable')).toHaveCount(6);
+  await expect(page.locator('.retest-panel')).toContainText(/First missing candle starts at .*15:32 Skopje/);
   for (const width of [320, 390, 820, 1488]) {
     await page.setViewportSize({width, height:950});
     await expect.poll(() => explanation.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);

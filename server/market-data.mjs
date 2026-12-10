@@ -66,11 +66,12 @@ export function parseYahoo(payload,asset,now=Date.now(),{extended=false}={}){
   }
   return regular;
 }
-export function parseCandles(payload,asset,frame,now=Date.now(),{full=false,extended=false,strictTime=false}={}){
+const sourceBarSeconds={'1m':60,'2m':120,'5m':300,'15m':900,'30m':1800,'1h':3600,'4h':3600};
+export function parseCandles(payload,asset,frame,now=Date.now(),{full=false,extended=false,strictTime=false,allowEmpty=false}={}){
   const r=resultOf(payload,asset),q=r.indicators?.quote?.[0],intraday=!['D','W','M'].includes(frame);
-  const seconds={ '2m':120,'5m':300,'15m':900,'30m':1800,'1h':3600,'4h':3600 }[frame];
+  const seconds=sourceBarSeconds[frame];
   const source=r.meta.tradingPeriods;
-  const periods=(Array.isArray(source)?source:source?.regular||[]).flat(Infinity)
+  const periods=[Array.isArray(source)?source:source?.regular,r.meta.currentTradingPeriod?.regular].flat(Infinity)
     .filter(p=>validNumber(p?.start)&&validNumber(p?.end));
   const extendedPeriods=extended?['pre','post'].flatMap(type=>[source?.[type]||[],r.meta.currentTradingPeriod?.[type]||[]].flat(Infinity)
     .filter(p=>validNumber(p?.start)&&validNumber(p?.end)&&p.end>p.start).map(p=>({...p,type}))) : [];
@@ -83,6 +84,9 @@ export function parseCandles(payload,asset,frame,now=Date.now(),{full=false,exte
     // Use the source's actual sessions (including early closes). Do not turn the closing quote marker into another candle.
     const period=intraday?(periods.find(p=>t>=p.start&&t<p.end)||extendedPeriods.find(p=>t>=p.start&&t<p.end)):null;
     if(intraday&&!period)return [];
+    // Yahoo can append a quote at the last trade's exact second inside a regular candle.
+    // Keep the quote in parseYahoo, but only interval-aligned equity bars enter OHLC history.
+    if(period&&!period.type&&asset.kind==='equity'&&(t-period.start)%seconds!==0)return [];
     const sourceEnd=r.meta.currentTradingPeriod?.regular?.end;
     const suppliedEnd=validNumber(sourceEnd)&&marketDay((sourceEnd-1)*1000)===day?sourceEnd:null;
     // DXY trades beyond the U.S. equity close; VIX1D can publish through the
@@ -92,33 +96,68 @@ export function parseCandles(payload,asset,frame,now=Date.now(),{full=false,exte
     const end=intraday?Math.min(t+seconds,period.end):dailyEnd;
     return [{timestamp:t,date:day,sessionDate:period?marketDay((period.end-1)*1000):day,ohlc:[o,c,l,h],volume:validNumber(v)&&v>=0?v:null,start:period?.start,end,sessionEnd:period?.end,complete:now/1000>=end,partial:now/1000<end||(intraday&&end-t<seconds),...(extended&&{sessionType:period?.type||'regular'})}];
   }).sort((a,b)=>a.timestamp-b.timestamp);
-  if(frame==='4h'||frame==='W'||frame==='M'){
-    const groups=new Map();
-    for(const row of rows){
-      let key;
-      if(frame==='4h')key=`${row.start}:${Math.floor((row.timestamp-row.start)/14400)}`;
-      else if(frame==='M')key=row.date.slice(0,7);
-      else {const d=new Date(`${row.date}T12:00:00Z`);key=addDays(row.date,-(d.getUTCDay()+6)%7);}
-      let group=groups.get(key);
-      if(!group){group={...row,ohlc:[...row.ohlc],volume:0,count:0,partial:false,key};groups.set(key,group);}
-      group.ohlc[1]=row.ohlc[1];group.ohlc[2]=Math.min(group.ohlc[2],row.ohlc[2]);group.ohlc[3]=Math.max(group.ohlc[3],row.ohlc[3]);
-      group.volume=group.volume===null||row.volume===null?null:group.volume+row.volume;group.count++;group.end=row.end;group.lastDate=row.date;group.partial ||= row.partial;group.complete &&= row.complete;
-    }
-    rows=[...groups.values()].map(g=>{
-      if(frame==='4h'){
-        const start=g.start+Math.floor((g.timestamp-g.start)/14400)*14400,end=Math.min(start+14400,g.sessionEnd);
-        g.partial ||= g.timestamp!==start||end-start<14400||g.count<Math.ceil((end-start)/3600)||now/1000<end;
-        g.complete &&= g.timestamp===start&&g.end===end&&g.count===Math.ceil((end-start)/3600)&&now/1000>=end;
-      }else{
-        const last=frame==='W'?addDays(g.key,4):new Date(Date.UTC(+g.key.slice(0,4),+g.key.slice(5,7),0,12)).toISOString().slice(0,10);
-        const close=tradingDay(last).close||`${last}T21:00:00Z`;
-        g.partial ||= now<Date.parse(close);
-      }
-      return g;
-    });
-  }
-  if(!rows.length)throw new Error('Yahoo returned no valid candles.');
+  if(frame==='4h'||frame==='W'||frame==='M')rows=aggregateCandles(rows,frame,now);
+  if(!rows.length&&!allowEmpty)throw new Error('Yahoo returned no valid candles.');
   return full?rows:rows.slice(-FRAMES[frame][2]).map(({timestamp,date,ohlc,volume,partial})=>({timestamp,date,ohlc,volume,partial}));
+}
+function aggregateCandles(rows,frame,now){
+  const groups=new Map();
+  for(const row of rows){
+    let key;
+    if(frame==='4h')key=`${row.start}:${Math.floor((row.timestamp-row.start)/14400)}`;
+    else if(frame==='M')key=row.date.slice(0,7);
+    else {const d=new Date(`${row.date}T12:00:00Z`);key=addDays(row.date,-(d.getUTCDay()+6)%7);}
+    let group=groups.get(key);
+    if(!group){group={...row,ohlc:[...row.ohlc],volume:0,count:0,partial:false,key};groups.set(key,group);}
+    group.ohlc[1]=row.ohlc[1];group.ohlc[2]=Math.min(group.ohlc[2],row.ohlc[2]);group.ohlc[3]=Math.max(group.ohlc[3],row.ohlc[3]);
+    group.volume=group.volume===null||row.volume===null?null:group.volume+row.volume;group.count++;group.end=row.end;group.lastDate=row.date;group.partial ||= row.partial;group.complete &&= row.complete;
+  }
+  return [...groups.values()].map(g=>{
+    if(frame==='4h'){
+      const start=g.start+Math.floor((g.timestamp-g.start)/14400)*14400,end=Math.min(start+14400,g.sessionEnd);
+      g.partial ||= g.timestamp!==start||end-start<14400||g.count<Math.ceil((end-start)/3600)||now/1000<end;
+      g.complete &&= g.timestamp===start&&g.end===end&&g.count===Math.ceil((end-start)/3600)&&now/1000>=end;
+    }else{
+      const last=frame==='W'?addDays(g.key,4):new Date(Date.UTC(+g.key.slice(0,4),+g.key.slice(5,7),0,12)).toISOString().slice(0,10);
+      const close=tradingDay(last).close||`${last}T21:00:00Z`;
+      g.partial ||= now<Date.parse(close);
+    }
+    return g;
+  });
+}
+
+function setupCoverage(rows,session,step,cutoff){
+  const {date,open,close}=session;
+  const closed=new Map(rows.filter(row=>row.complete&&row.sessionDate===date)
+    .map(row=>[row.start===undefined?open:row.timestamp,row.end]));
+  const missing=[];
+  let expected=0,through=open;
+  for(let start=open;start<close;start+=step){
+    const end=Math.min(start+step,close);
+    if(end>cutoff)break;
+    expected++;
+    through=end;
+    if(closed.get(start)!==end)missing.push(start);
+  }
+  return {expected,missing,through};
+}
+
+function rebuildSetupBars(minutes,missing,session,step){
+  const byTime=new Map(minutes.filter(row=>row.complete&&row.start===session.open&&row.sessionEnd===session.close)
+    .map(row=>[row.timestamp,row]));
+  const rebuilt=[];
+  for(const start of missing){
+    const end=Math.min(start+step,session.close),parts=[];
+    for(let t=start;t<end;t+=60){
+      const row=byTime.get(t);
+      if(!row||row.end!==t+60||row.volume===null)break;
+      parts.push(row);
+    }
+    if(parts.length*60!==end-start)continue;
+    const ohlc=[parts[0].ohlc[0],parts.at(-1).ohlc[1],Math.min(...parts.map(p=>p.ohlc[2])),Math.max(...parts.map(p=>p.ohlc[3]))];
+    rebuilt.push({...parts[0],end,ohlc,volume:parts.reduce((sum,p)=>sum+p.volume,0),partial:end-start<step});
+  }
+  return rebuilt;
 }
 
 function chartCoverage(rows,observedThrough,frame){
@@ -430,27 +469,64 @@ export function createMarketService({fetcher=fetch,now=()=>Date.now(),cachePath=
       return covered?markAge(result):result;
     }catch{return unavailable('Closed-candle history unavailable. Imported roles shown.');}
   }
+  async function recoverSetupBars(asset,quote,missing,session,step,cutoff){
+    const raw=await chartHistory(asset,'1m','1d');
+    if(raw.status!=='ok')return [];
+    try{
+      const reading=parseYahoo(raw.payload,asset,now());
+      if(resultOf(raw.payload,asset).meta.dataGranularity!=='1m'||reading.sessionDate!==session.date||
+        !quote.exchangeName||reading.exchangeName!==quote.exchangeName||reading.instrumentType!==quote.instrumentType||
+        reading.currency!=='USD'||quote.currency!==reading.currency)return [];
+      const minuteCutoff=Math.min(cutoff,Date.parse(raw.fetchedAt),Date.parse(reading.observedAt));
+      const minutes=parseCandles(raw.payload,asset,'1m',minuteCutoff,{full:true,strictTime:true});
+      return rebuildSetupBars(minutes,missing,session,step);
+    }catch{return [];}
+  }
   async function setupHistory(symbol,frame,from){
     if(!supportsSetup(symbol,frame)||!validDay(from))return unavailable('Unsupported setup request.');
     const asset=resolveSymbol(symbol),[interval,range]=FRAMES[frame];
-    const raw=await get(`history:${asset.symbol}:${interval}:${range}`,60000,async()=>({payload:JSON.parse(await request(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(asset.symbol)}?interval=${interval}&range=${range}&includePrePost=false`))}));
+    const raw=await chartHistory(asset,interval,range);
     if(!raw.payload)return {...raw,symbol,timeframe:frame,from};
     try{
-      const quote=parseYahoo(raw.payload,asset,now()),cutoff=Math.min(now(),Date.parse(raw.fetchedAt),Date.parse(quote.observedAt)+1000);
-      const rows=parseCandles(raw.payload,asset,frame,cutoff,{full:true}),dayRows=rows.filter(row=>row.sessionDate===quote.sessionDate);
-      const complete=rows.filter(row=>row.complete),previous=complete.filter(row=>row.sessionDate<quote.sessionDate).at(-1);
-      const day=tradingDay(quote.sessionDate),expected=Date.parse(day.open)/1000,sessionEnd=Date.parse(day.close)/1000;
-      const step={'2m':120,'5m':300,'15m':900,'30m':1800,'1h':3600,'4h':14400,D:sessionEnd-expected}[frame];
-      const requiredEnd=cutoff/1000>=sessionEnd?sessionEnd:expected+Math.max(0,Math.floor((cutoff/1000-expected)/step))*step;
-      const latestComplete=complete.findLast(row=>row.sessionDate===quote.sessionDate)?.end??expected;
-      const covered=!!dayRows.length&&(frame==='D'||dayRows[0].timestamp===expected)&&dayRows.every((row,i)=>!i||dayRows[i-1].end===row.timestamp)&&latestComplete>=requiredEnd;
+      const quote=parseYahoo(raw.payload,asset,now()),day=tradingDay(quote.sessionDate);
+      const base={symbol,timeframe:frame,from,quote,fetchedAt:raw.fetchedAt};
+      const granularity=raw.payload.chart.result[0].meta.dataGranularity;
+      if(granularity&&granularity!==interval&&!(interval==='1h'&&granularity==='60m'))throw Error('Unexpected setup interval.');
+      if(day.kind!=='session')return {...base,status:'unavailable',message:'Regular-session hours are unavailable for the quote date.',bars:[],through:null};
+      const session={date:quote.sessionDate,open:Date.parse(day.open)/1000,close:Date.parse(day.close)/1000};
+      const sourceStep=sourceBarSeconds[frame]??(session.close-session.open),step=frame==='4h'?14400:sourceStep;
+      const cutoff=Math.min(now(),Date.parse(raw.fetchedAt),Date.parse(quote.observedAt));
+      const options={full:true,strictTime:true};
+      const sourceFrame=frame==='4h'?'1h':frame;
+      let sourceRows=parseCandles(raw.payload,asset,sourceFrame,cutoff,{...options,allowEmpty:true})
+        .filter(row=>row.sessionDate!==session.date||frame==='D'||(row.start===session.open&&row.sessionEnd===session.close));
+      let rows=frame==='4h'?aggregateCandles(sourceRows,frame,cutoff):sourceRows;
+      let slots=setupCoverage(rows,session,step,cutoff/1000);
+      const originallyMissing=slots.missing.length;
+      if(originallyMissing&&frame!=='D'&&raw.status==='ok'&&from===session.date&&!quoteIsOld(quote,now())){
+        // Recover only closed slots. For 4h rebuild the underlying hourly series too, so VWAP uses the same bars.
+        const missingSource=frame==='4h'?setupCoverage(sourceRows,session,sourceStep,slots.through).missing:slots.missing;
+        const recovered=await recoverSetupBars(asset,quote,missingSource,session,sourceStep,cutoff);
+        if(recovered.length){
+          const replacements=new Map(sourceRows.map(row=>[row.timestamp,row]));
+          for(const row of recovered)replacements.set(row.timestamp,row);
+          sourceRows=[...replacements.values()].sort((a,b)=>a.timestamp-b.timestamp);
+          rows=frame==='4h'?aggregateCandles(sourceRows,frame,cutoff):sourceRows;
+          slots=setupCoverage(rows,session,step,cutoff/1000);
+        }
+      }
+      const coverage={expected:slots.expected,received:slots.expected-slots.missing.length,firstMissing:slots.missing[0]??null,
+        recovered:originallyMissing-slots.missing.length,firstClose:Math.min(session.open+step,session.close)};
+      if(slots.missing.length)return {...base,status:'insufficient',coverage,bars:[],through:null,
+        message:`Yahoo supplied ${coverage.received} of ${coverage.expected} closed ${frame} candles. Confirmation will retry automatically.`};
+      if(!slots.expected)return markAge({...base,status:raw.status,message:raw.message,coverage,bars:[],through:null});
+      const complete=rows.filter(row=>row.complete),previous=complete.findLast(row=>row.sessionDate<quote.sessionDate);
       const dailyRaw=interval==='1d'?raw:await get(`history:${asset.symbol}:1d:5y`,3600000,async()=>({payload:JSON.parse(await request(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(asset.symbol)}?interval=1d&range=5y&includePrePost=false`))}));
       let dailyRows=[],dailyStatus=dailyRaw.status;
-      try{dailyRows=parseCandles(dailyRaw.payload,asset,'D',cutoff,{full:true});}catch{dailyStatus='unavailable';}
-      const indicators=chartIndicators({rows:complete,sourceRows:frame==='4h'?parseCandles(raw.payload,asset,'1h',cutoff,{full:true}).filter(r=>r.complete):complete,dailyRows,frame,now:cutoff,dailyStatus,dailyFetchedAt:dailyRaw.fetchedAt,kind:'equity'});
+      try{dailyRows=parseCandles(dailyRaw.payload,asset,'D',cutoff,options);}catch{dailyStatus='unavailable';}
+      const indicators=chartIndicators({rows:complete,sourceRows:frame==='4h'?sourceRows.filter(r=>r.complete):complete,dailyRows,frame,now:cutoff,dailyStatus,dailyFetchedAt:dailyRaw.fetchedAt,kind:'equity'});
       const bars=complete.flatMap((row,i)=>row===previous||row.sessionDate===quote.sessionDate?[{timestamp:row.timestamp,end:row.end,sessionDate:row.sessionDate,open:row.ohlc[0],close:row.ohlc[1],low:row.ohlc[2],high:row.ohlc[3],volume:row.volume,closed:true,indicators:Object.fromEntries(Object.entries(indicators.series).map(([key,values])=>[key,values[i]??null]))}]:[]);
-      const result={status:covered?raw.status:'insufficient',message:covered?raw.message:'Incomplete session candles; setup confirmation paused.',symbol,timeframe:frame,from,quote,fetchedAt:raw.fetchedAt,bars:covered?bars:[],dailyStatus,through:covered?(bars.at(-1)?.end??null):null};
-      return covered?markAge(result):result;
+      return markAge({...base,status:raw.status,message:raw.message,coverage,bars,dailyStatus,through:slots.through});
     }catch{return {...unavailable('Setup candles unavailable. Retrying automatically.'),symbol,timeframe:frame,from};}
   }
   async function tradeHistory(symbol,frame,from,to,extended=false){

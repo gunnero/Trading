@@ -4,6 +4,7 @@ import {parseYahoo,parseCandles,resolveSymbol,quoteIsOld,createMarketService} fr
 import {entryState,quoteDelay,quoteStamp} from '../src/data/quotes.mjs';
 import {parseLevels} from '../src/data/market.js';
 import {evaluateRetest,topRetest} from '../src/data/retests.mjs';
+import {createDisplayTime} from '../src/data/display-time.mjs';
 import {PRE_NOW,premarketPayload} from './fixtures/market.mjs';
 const asset=resolveSymbol('QQQ'),today='2026-10-26';
 const sheet=parseLevels('LVLS 2026-10-26\nQQQ|30min|S 709-708|D 702-700'),instrument=sheet.instruments.QQQ;
@@ -92,9 +93,11 @@ test('Today’s levels provide pre-market context without requiring completed re
 test('Today’s setup waits for the real regular session and follows Skopje DST without asking for a new import',()=>{
  const quote=parseYahoo(premarketPayload(),asset,PRE_NOW),source={status:'ok',quote,timeframe:'2m',bars:[],through:quote.observedAt};
  const result=evaluateRetest(instrument,today,source,PRE_NOW);
- assert.equal(result.stage,'awaiting-session');assert.equal(result.through,null);assert.match(result.message,/14:30 Skopje/);assert.match(result.message,/No new import/);assert.equal(topRetest([result]),null);
+ const display=createDisplayTime(),openLabel=setup=>display.clockStamp(setup.sessionOpen)+' '+display.zoneLabel;
+ assert.equal(result.stage,'awaiting-session');assert.equal(result.through,null);assert.match(openLabel(result),/14:30 Skopje/);assert.match(result.message,/No new import/);assert.equal(topRetest([result]),null);
  const afterOpen=evaluateRetest(instrument,today,source,Date.parse('2026-10-26T13:31Z'));assert.match(afterOpen.message,/Waiting for today's regular-session candles/);
- const nextWeek=evaluateRetest({...instrument,sourceDate:'2026-11-02'},'2026-11-02',source,Date.parse('2026-11-02T13:30Z'));assert.match(nextWeek.message,/15:30 Skopje/);
+ const nextWeek=evaluateRetest({...instrument,sourceDate:'2026-11-02'},'2026-11-02',source,Date.parse('2026-11-02T13:30Z'));assert.match(openLabel(nextWeek),/15:30 Skopje/);
+ assert.equal(evaluateRetest(instrument,today,{...source,status:'insufficient'},PRE_NOW).stage,'awaiting-session');
  assert.equal(evaluateRetest({...instrument,sourceDate:'2026-10-22'},today,source,PRE_NOW).stage,'dated');
  assert.equal(evaluateRetest(instrument,today,{...source,status:'stale'},PRE_NOW).stage,'stale');
 });

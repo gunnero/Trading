@@ -24,6 +24,10 @@ function setup(symbol,timeframe,from){
  if(mode==='conflict'&&!bearish)base.bars.at(-1).indicators.ema9=220;
  if(mode==='missing')base.bars.at(-1).indicators.vwap=null;
  if(mode==='empty')base.bars=[];
+ if(mode==='gap'){
+  base.status='insufficient';base.bars=[];base.through=null;
+  base.coverage={expected:195,received:194,firstMissing:end-120,recovered:0};
+ }
  if(mode==='outage'){base.status='unavailable';base.message='Test source outage';base.bars=[];}
  return base;
 }
@@ -60,7 +64,7 @@ try{
  expect(await page.getByLabel('Custom watchlist stock').locator('option').allTextContents()).not.toContain('NQ1! · CME_MINI');mark('Custom stock and setup interval persist independently of the primary ticker and chart interval');
  let release;const held=new Promise(r=>release=r);
  await page.route('**/api/market/chart?symbol=NASDAQ%3AAMD&interval=4h',async route=>{await held;await route.fallback();});
- await page.getByLabel('Custom watchlist stock').selectOption('NASDAQ:AMD');await expect(page.getByRole('heading',{name:'Loading Yahoo chart…'})).toBeVisible();
+ await page.getByLabel('Custom watchlist stock').selectOption('NASDAQ:AMD');await expect(page.getByRole('heading',{name:'Loading chart…'})).toBeVisible();
  await page.getByLabel('Custom watchlist stock').selectOption('NASDAQ:TSLA');release();await expect(page.getByRole('img',{name:/TSLA Yahoo Finance 4h/})).toBeVisible();await expect(page.getByRole('img',{name:/AMD Yahoo Finance/})).toHaveCount(0);
  mark('Late Custom chart responses cannot replace the newly selected stock');
  await page.getByLabel('Custom watchlist stock').selectOption('NYSE:TSM');await expect(page.getByRole('img',{name:/TSM Yahoo Finance 4h/})).toBeVisible();
@@ -71,6 +75,9 @@ try{
  await expect(hot).toContainText('No qualifying setup');await expect(page.getByRole('heading',{name:'No qualifying setup',exact:true})).toBeVisible();
  await page.locator('.scan-details summary').click();await expect(page.locator('.scan-table>div').filter({hasText:'NVDA'})).toContainText('Indicators unavailable');
  await page.screenshot({path:'docs/qa/hot-stock-no-match.png',fullPage:true});mark('Missing VWAP leaves no Top pick instead of a fabricated winner');
+ mode='gap';await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+ await expect(page.locator('.scan-table>div').filter({hasText:'NVDA'})).toContainText(/194\/195 candles · first missing at .*21:58 Skopje/);
+ await expect(hot).toContainText('No qualifying setup');
  mode='outage';await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await expect(page.locator('.scan-table>div').filter({hasText:'NVDA'})).toContainText('Data unavailable');await expect(hot).toContainText('No qualifying setup');
  await custom.click();await expect(page.locator('.workspace-save-status')).toContainText('Workspace saved');
  const state=await (await page.request.get(url+'/api/workspace')).json();state.data.watchText=state.data.watchText.replace('NYSE:TSM,','');

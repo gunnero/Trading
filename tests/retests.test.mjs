@@ -75,3 +75,97 @@ test('Missing final session bars cannot leave an old confirmation eligible under
  const service=createMarketService({now:()=>NOW,fetcher:async()=>Response.json(payload)});
  const result=await service.setupHistory('NASDAQ:NVDA','2m',date);assert.equal(result.status,'insufficient');assert.deepEqual(result.bars,[]);
 });
+
+
+function setupFeed(step,{open=start,minutes=390,observed=open+minutes*60}={}){
+ const feed=yahooPayload('QQQ',{step,start:open,minutes}),r=feed.chart.result[0];
+ Object.assign(r.meta,{dataGranularity:step===60?'1h':step+'m',exchangeName:'NGM',regularMarketTime:observed});
+ return feed;
+}
+function setupService(primary,minute,{now=(primary.chart.result[0].meta.regularMarketTime+10)*1000}={}){
+ const requests=[];
+ const service=createMarketService({now:()=>now,fetcher:async url=>{
+  const interval=new URL(url).searchParams.get('interval');requests.push(interval);
+  if(interval==='1m'&&!minute)throw Error('Minute history unavailable');
+  return Response.json(interval==='1m'?minute:primary);
+ }});
+ return {service,requests};
+}
+
+test('Live quote inside a developing candle never creates a gap or changes closed-candle indicators',async()=>{
+ const observed=start+53*120+119;
+ const feed=setupFeed(2,{observed}),r=feed.chart.result[0];
+ const baseline=await setupService(feed).service.setupHistory('QQQ','2m',date);
+ r.timestamp.push(observed);
+ for(const [key,values] of Object.entries(r.indicators.quote[0]))values.push(key==='volume'?0:r.meta.regularMarketPrice);
+ const {service,requests}=setupService(feed);
+ const result=await service.setupHistory('QQQ','2m',date);
+ assert.equal(result.status,'ok');assert.equal(result.coverage.expected,53);
+ assert.equal(result.coverage.received,53);assert.equal(result.coverage.firstMissing,null);
+ assert.equal(result.through,start+53*120);assert.deepEqual(result.bars,baseline.bars);
+ assert.equal(result.quote.observedAt,new Date(observed*1000).toISOString());
+ assert.ok(!requests.includes('1m'));
+ const chart=await service.chart('QQQ','2m',{withEvidence:true});
+ assert.equal(chart.coverage.hasGaps,false);
+ assert.equal(chart.candles.at(-1).timestamp,start+53*120);
+ // Even the absence of the still-developing candle does not invalidate closed history.
+ r.indicators.quote[0].open[53]=null;
+ assert.deepEqual((await setupService(feed).service.setupHistory('QQQ','2m',date)).bars,baseline.bars);
+});
+test('A first candle still forming has its own waiting state, including the instant before its close',async()=>{
+ const primary=setupFeed(2,{observed:start+119});
+ const {service,requests}=setupService(primary);
+ const result=await service.setupHistory('QQQ','2m',date);
+ assert.equal(result.status,'ok');assert.deepEqual(result.bars,[]);assert.equal(result.through,null);
+ assert.equal(result.coverage.expected,0);assert.equal(result.coverage.firstClose,start+120);
+ assert.equal(evaluateRetest(instrument,date,result).stage,'awaiting-candle');
+ assert.deepEqual(requests,['2m']);
+});
+test('Missing opening, interior and last closed slots are rebuilt only from every real minute',async()=>{
+ const observed=start+24*120+20,primary=setupFeed(2,{observed}),minute=setupFeed(1,{observed});
+ const q=minute.chart.result[0].indicators.quote[0],gaps=[0,5,23];
+ for(const index of gaps)primary.chart.result[0].indicators.quote[0].open[index]=null;
+ const {service,requests}=setupService(primary,minute);
+ const result=await service.setupHistory('QQQ','2m',date);
+ assert.equal(result.status,'ok');assert.equal(result.coverage.recovered,3);
+ assert.equal(result.coverage.received,24);assert.equal(result.bars.length,24);
+ for(const i of gaps){
+  const bar=result.bars[i],first=i*2,last=first+1;
+  assert.deepEqual([bar.open,bar.high,bar.low,bar.close,bar.volume],
+    [q.open[first],Math.max(q.high[first],q.high[last]),Math.min(q.low[first],q.low[last]),q.close[last],q.volume[first]+q.volume[last]]);
+ }
+ assert.ok(result.bars.at(-1).indicators.ema21);assert.ok(result.bars.at(-1).indicators.vwap);
+ await service.setupHistory('QQQ','2m',date);assert.equal(requests.filter(i=>i==='1m').length,1);
+ q.open[11]=null;
+ const incomplete=await setupService(primary,minute).service.setupHistory('QQQ','2m',date);
+ assert.equal(incomplete.status,'insufficient');assert.deepEqual(incomplete.bars,[]);assert.equal(incomplete.through,null);
+ assert.deepEqual(incomplete.coverage,{expected:24,received:23,firstMissing:start+5*120,recovered:2,firstClose:start+120});
+ assert.equal(topRetest([evaluateRetest(instrument,date,incomplete)]),null);
+});
+test('Minute recovery rejects the wrong listing, granularity, source session or unfinished last minute',async()=>{
+ const observed=start+600,primary=setupFeed(2,{observed});
+ primary.chart.result[0].indicators.quote[0].open[4]=null;
+ for(const meta of [{symbol:'SPY'},{exchangeName:'LSE'},{dataGranularity:'5m'},{regularMarketTime:start-86400},{regularMarketTime:observed-1}]){
+  const minute=setupFeed(1,{observed});Object.assign(minute.chart.result[0].meta,meta);
+  const result=await setupService(primary,minute).service.setupHistory('QQQ','2m',date);
+  assert.equal(result.status,'insufficient');assert.equal(result.coverage.firstMissing,start+480);assert.deepEqual(result.bars,[]);
+ }
+});
+test('An empty native candle series can recover the session but still needs enough EMA warm-up',async()=>{
+ const observed=start+600,primary=setupFeed(2,{observed}),minute=setupFeed(1,{observed});
+ primary.chart.result[0].timestamp=[];
+ const result=await setupService(primary,minute).service.setupHistory('QQQ','2m',date);
+ assert.equal(result.status,'ok');assert.equal(result.coverage.recovered,5);
+ assert.equal(result.bars.length,5);assert.equal(result.bars.at(-1).indicators.ema21,null);
+});
+test('Hourly backfill preserves the shortened 4h closing bar and its hourly VWAP on an early close',async()=>{
+ const shortDay='2026-11-27',open=Date.parse(shortDay+'T14:30Z')/1000,session={open,minutes:210};
+ const primary=setupFeed(60,session),minute=setupFeed(1,session);
+ primary.chart.result[0].indicators.quote[0].open[3]=null;
+ const service=setupService(primary,minute).service;
+ const hours=await service.setupHistory('QQQ','1h',shortDay),four=await service.setupHistory('QQQ','4h',shortDay);
+ assert.equal(four.status,'ok');assert.equal(four.coverage.expected,1);assert.equal(four.coverage.recovered,1);
+ assert.equal(four.bars.length,1);assert.equal(four.bars[0].end,open+210*60);
+ assert.equal(four.bars[0].volume,hours.bars.reduce((vol,b)=>vol+b.volume,0));
+ assert.equal(four.bars[0].indicators.vwap,hours.bars.at(-1).indicators.vwap);
+});

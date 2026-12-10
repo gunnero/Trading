@@ -19,20 +19,31 @@ export function FocusTabs({focus,onFocus,quotes,qqqRoles,spyRoles,sheet,scan,cus
 export function SetupControls({focus,watchlist,customKey,onCustom,interval,onInterval,scan,sheetDate}){
   const {clockStamp,zoneLabel}=useDisplayTime();
   const day=marketDay(Date.now()),session=tradingDay(day),live=session.kind==='session'&&Date.now()>=Date.parse(session.open)&&Date.now()<Date.parse(session.close),date=scan.top?.sessionDate||scan.byKey.QQQ?.sessionDate||scan.byKey.SPY?.sessionDate;
-  const unavailable=scan.stocks.filter(r=>['unavailable','stale','insufficient','indicators-unavailable'].includes(r.stage)).length;
+  const incomplete=scan.stocks.filter(r=>r.stage==='insufficient').length;
+  const unavailable=scan.stocks.filter(r=>['unavailable','stale','indicators-unavailable'].includes(r.stage)).length;
   return <div className="setup-controls">
     <div className="setup-control-row"><span><strong>Break & retest</strong><small>Bullish + bearish · EMA 9/21 + VWAP</small></span><label>Confirm on<select aria-label="Setup confirmation interval" value={interval} onChange={e=>onInterval(e.target.value)}>{SETUP_INTERVALS.map(value=><option key={value} value={value}>{value==='source'?'Level timeframe':value}</option>)}</select></label>
       {focus==='custom'&&<label>Watchlist stock<select aria-label="Custom watchlist stock" value={watchlist.some(e=>e.id===customKey&&chartableEntry(e))?customKey:''} onChange={e=>onCustom(e.target.value)}><option value="">Choose a symbol</option>{watchlist.filter(chartableEntry).toSorted((a,b)=>a.symbol.localeCompare(b.symbol)).map(e=><option key={e.id} value={e.id}>{e.symbol} · {e.exchange}</option>)}</select></label>}
       <small className="scan-state">{scan.status==='loading'?`Scanning ${scan.progress||0}/${scan.total||0}…`:date?`${live&&date===day?'Today':'Last regular session'} · ${date}`:'Session data unavailable'}{scan.refreshing?' · Updating…':''}</small>
     </div>
-    <details className="scan-details"><summary>Scan details & rules{scan.status==='ready'?` · ${scan.eligible}/${scan.stocks.length} stocks have levels${unavailable?` · ${unavailable} data gaps`:''}`:''}</summary>
+    <details className="scan-details"><summary>Scan details &amp; rules{scan.status==='ready'&&<>
+      {` · ${scan.eligible}/${scan.stocks.length} stocks have levels`}
+      {incomplete>0&&` · ${incomplete} with missing candles`}
+      {unavailable>0&&` · ${unavailable} with stale or unavailable data`}
+    </>}</summary>
       <p>A completed candle closes above the full zone for a bullish break, or below for a bearish break. A later candle must touch the zone and close back on the breakout side. The break candle cannot count as its own retest.</p>
       <p>Bullish alignment: EMA 9 above EMA 21, with the candle close and latest quote above EMA 21 and session VWAP. Bearish alignment reverses these checks. Confirmation requires alignment on both the retest candle and the latest completed candle. Missing or conflicting readings exclude a Top/Hot pick. Previous-day levels and daily SMAs provide context, not extra votes.</p>
       <p>Wait up to {RETEST_WINDOW} candles for a retest; confirmed setups stay current for {CONFIRMATION_WINDOW} candles. Picks must remain within one zone width of the broken edge (minimum width 0.1% of price). Ranking: confirmed retest first, then retesting, then waiting; newest event, nearest edge, then symbol. This is a rule match, not a probability or market-wide ranking.</p>
       <p>Scans your U.S. watchlist stocks and ADRs that have same-session levels. Refreshes each minute while visible. Yahoo regular-session data can lag; pre-market/after-hours are not scanned. Chart interval and zone-flip timeframe remain independent. Options spreads, liquidity and Greeks are not assessed.</p>
       <a href="https://www.fidelity.com/learning-center/trading-investing/technical-analysis/support-and-resistance" target="_blank" rel="noopener noreferrer">Support/resistance background · Fidelity ↗</a>
       {scan.updatedAt&&<p>Scan finished {clockStamp(scan.updatedAt)} · {zoneLabel}</p>}
-      <div className="scan-table">{scan.stocks.toSorted(compareSetups).map(r=><div key={r.key}><strong>{r.entry.symbol}</strong><span className={tone(r)}>{stageLabel(r.stage)}{r.direction?` · ${r.direction}`:''}</span><button className="text-button" onClick={()=>onCustom(r.entry.id)}>Open custom<CaretRight size={13}/></button></div>)}</div>
+      <div className="scan-table">{scan.stocks.toSorted(compareSetups).map(r=><div key={r.key}>
+        <strong>{r.entry.symbol}</strong>
+        <span className={tone(r)}>{stageLabel(r.stage)}{r.direction?` · ${r.direction}`:''}
+          {r.stage==='insufficient'&&r.coverage?.firstMissing&&<small className="scan-gap">{r.coverage.received}/{r.coverage.expected} candles · first missing at {clockStamp(r.coverage.firstMissing*1000)} {zoneLabel}</small>}
+        </span>
+        <button className="text-button" onClick={()=>onCustom(r.entry.id)}>Open custom<CaretRight size={13}/></button>
+      </div>)}</div>
     </details>
   </div>;
 }
@@ -44,11 +55,17 @@ export function RetestPanel({symbol,result,canPlan,onPlan}){
   return <section className="scenario-panel retest-panel"><h2>Break & retest</h2><p className={`scenario-status ${tone(result)}`}>{stageLabel(result?.stage||'loading')}</p>
     <small className="muted">{result?.direction?`${bull?'Bullish':'Bearish'} · `:''}{result?.timeframe||'Selected'} confirmation candles</small><div className="scenario-divider"/>
     {zone?<><div className={`zone-banner ${bull?'demand':'supply'}`}><strong>{bull?'Break above':'Break below'}</strong><span>{zoneText(zone)}</span></div><div className="scenario-copy"><p>Break: {clockStamp(result.breakAt*1000)} · {zoneLabel}</p><p>{result.confirmedAt?`Retest: ${clockStamp(result.confirmedAt*1000)} · ${zoneLabel}`:`Waiting for a later candle to touch ${zoneText(zone)} and close ${bull?'above '+formatPrice(zone.high):'below '+formatPrice(zone.low)}.`}</p><p>Invalidation reference: {bull?'below':'above'} {formatPrice(result.invalidation)}.</p></div></>:<p className="scenario-copy">{result?.stage==='no-levels'?'Import levels for this symbol to check your strategy.':result?.stage==='dated'?'Import levels dated for the quote session before evaluating a setup.':result?.stage==='waiting-break'?'Wait for a closed candle beyond a full zone, then a separate retest. Both directions are monitored.':result?.message||'Waiting for complete candles and matching levels.'}</p>}
+    {result?.stage==='insufficient'&&result.coverage?.firstMissing&&<p className="small-copy muted">First missing candle starts at {clockStamp(result.coverage.firstMissing*1000)} {zoneLabel}.</p>}
+    {result?.stage==='awaiting-candle'&&result.coverage?.firstClose&&<p className="small-copy muted">First close at {clockStamp(result.coverage.firstClose*1000)} {zoneLabel}.</p>}
+    {result?.stage==='awaiting-session'&&result.sessionOpen&&<p className="small-copy muted">Regular open at {clockStamp(result.sessionOpen)} {zoneLabel}.</p>}
     {stageNote&&<p className="small-copy amber">{stageNote}</p>}
     {!!result?.checks?.length&&<div className="setup-checks">{result.checks.map(check=><div key={check.name}><span>{check.name}</span><strong className={check.passed===true?'green':'amber'}>{check.passed===null?'Unavailable':check.passed?'Aligned':'Conflict'}</strong></div>)}<small>EMA 9 {Number.isFinite(values.ema9)?formatPrice(values.ema9):'—'} · EMA 21 {Number.isFinite(values.ema21)?formatPrice(values.ema21):'—'}<br/>VWAP {Number.isFinite(values.vwap)?formatPrice(values.vwap):'—'}</small></div>}
     {!!references.length&&<details className="setup-references"><summary>Previous day & daily averages</summary>{references.map(r=><div key={r.label}><span>{r.label}</span><strong>{formatPrice(r.value)}</strong><small>{r.value>price?'Above price':'Below price'}</small></div>)}{result.dailyStatus!=='ok'&&<small className="amber">Daily references: {result.dailyStatus||'unavailable'}</small>}</details>}
     {result?.through&&!references.length&&<p className="small-copy muted">Previous-day levels and daily averages unavailable.</p>}
-    {result?.through&&<p className="setup-source">Checked through {clockStamp(result.through*1000)} · {zoneLabel}<br/>Yahoo reference {quotePrice(result.quote)} · data may be delayed</p>}
+    {result?.through&&<p className="setup-source">
+      {result.coverage?.expected>0&&<>{result.coverage.received} of {result.coverage.expected} closed candles{result.coverage.recovered>0?` · ${result.coverage.recovered} rebuilt from Yahoo 1m history`:''}<br/></>}
+      Checked through {clockStamp(result.through*1000)} · {zoneLabel}<br/>Yahoo reference {quotePrice(result.quote)} · data may be delayed
+    </p>}
     <button className="button primary review-button" disabled={!canPlan} onClick={onPlan}>Review {symbol||'stock'} plan<CaretRight size={21}/></button><button className="options-link" disabled={!canPlan} onClick={onPlan}><FileText size={24} weight="light"/><span><strong>Options</strong><small>Plan the setup · contract feed pending</small></span><CaretRight size={16}/></button>
   </section>;
 }

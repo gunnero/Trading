@@ -36,7 +36,7 @@ export function explainSetup(result) {
       ]};
     }
     const summary = result?.message || missing[stage] || missing.unavailable;
-    const state = ['loading', 'awaiting-session'].includes(stage) ? 'pending' : 'unavailable';
+    const state = ['loading', 'awaiting-session', 'awaiting-candle'].includes(stage) ? 'pending' : 'unavailable';
     return {summary, checks: rules.map(([id, label]) => rule(id, label, state))};
   }
 

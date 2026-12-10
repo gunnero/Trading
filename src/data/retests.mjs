@@ -1,23 +1,26 @@
 import {awaitingSessionQuote,isExtendedQuote} from './quotes.mjs';
 import {tradingDay} from './market-session.mjs';
 export const RETEST_WINDOW=12,CONFIRMATION_WINDOW=3;
-export const RETEST_STAGES=Object.freeze({'confirmed':'Retest confirmed','waiting-retest':'Waiting for retest',retesting:'Retesting zone','waiting-break':'Waiting for break','awaiting-session':'Today’s levels ready',extended:'Extended from zone',expired:'Setup expired',invalidated:'Setup invalidated','indicator-conflict':'Indicator conflict','indicators-unavailable':'Indicators unavailable','no-levels':'No supplied levels',dated:'Dated levels',stale:'Cached / old data',loading:'Checking candles',unavailable:'Data unavailable',insufficient:'Incomplete history'});
+export const RETEST_STAGES=Object.freeze({'confirmed':'Retest confirmed','waiting-retest':'Waiting for retest',retesting:'Retesting zone','waiting-break':'Waiting for break','awaiting-session':'Today’s levels ready','awaiting-candle':'Waiting for first close',extended:'Extended from zone',expired:'Setup expired',invalidated:'Setup invalidated','indicator-conflict':'Indicator conflict','indicators-unavailable':'Indicators unavailable','no-levels':'No supplied levels',dated:'Dated levels',stale:'Cached / old data',loading:'Checking candles',unavailable:'Data unavailable',insufficient:'Incomplete history'});
 export const stageLabel=stage=>RETEST_STAGES[stage]||'Waiting for data';
 const candidateStages=['confirmed','retesting','waiting-retest'];
 export function evaluateRetest(instrument,sheetDate,data,now=Date.now()){
   sheetDate=instrument?.sourceDate||sheetDate;
-  const base={quote:data?.quote,timeframe:data?.timeframe,through:data?.through,fetchedAt:data?.fetchedAt,sessionDate:data?.quote?.sessionDate,levelDate:instrument?sheetDate:null};
+  const base={quote:data?.quote,timeframe:data?.timeframe,through:data?.through,fetchedAt:data?.fetchedAt,sessionDate:data?.quote?.sessionDate,levelDate:instrument?sheetDate:null,coverage:data?.coverage};
   if(!instrument||instrument.futures||!instrument.zones.some(z=>z.type!=='G'))return {...base,stage:'no-levels'};
   if(!data||data.status==='loading')return {...base,stage:'loading'};
-  if(data.status!=='ok')return {...base,stage:['stale','insufficient'].includes(data.status)?data.status:'unavailable',message:data.message};
+  if(!['ok','insufficient'].includes(data.status))return {...base,stage:data.status==='stale'?'stale':'unavailable',message:data.message};
+  if(!data.quote?.sessionDate)return {...base,stage:data.status==='insufficient'?'insufficient':'unavailable',message:data.message};
   if(sheetDate!==data.quote?.sessionDate){
     if(awaitingSessionQuote(sheetDate,data.quote,now)){
       const open=tradingDay(sheetDate).open;
-      return {...base,stage:'awaiting-session',through:null,message:now<Date.parse(open)?`Your ${sheetDate} levels are ready for pre-market preparation. Break-and-retest confirmation uses regular-session candles, starting at the U.S. market open. No new import is needed.`:`Your ${sheetDate} levels are ready. Waiting for today's regular-session candles from Yahoo before confirming a setup. No new import is needed.`};
+      return {...base,stage:'awaiting-session',through:null,sessionOpen:open,message:now<Date.parse(open)?`Your ${sheetDate} levels are ready for pre-market preparation. Break-and-retest confirmation uses regular-session candles, starting at the U.S. market open. No new import is needed.`:`Your ${sheetDate} levels are ready. Waiting for today's regular-session candles from Yahoo before confirming a setup. No new import is needed.`};
     }
-    return {...base,stage:'dated'};
+    return {...base,stage:'dated',through:null};
   }
   if(isExtendedQuote(data.quote))return {...base,stage:'awaiting-session',through:null,message:'Extended-hours prices provide level context only. Break-and-retest confirmation requires regular-session candles and a regular-session quote.'};
+  if(data.status==='insufficient')return {...base,stage:'insufficient',message:data.message};
+  if(data.coverage?.expected===0)return {...base,stage:'awaiting-candle',message:`Waiting for the first ${data.timeframe} regular-session candle to close.`};
   const ordered=[...new Map((data.bars||[]).filter(b=>b.closed===true&&[b.open,b.close,b.high,b.low,b.end].every(Number.isFinite)).map(b=>[b.end,b])).values()].sort((a,b)=>a.end-b.end);
   const bars=ordered.filter(b=>b.sessionDate===sheetDate),prior=ordered.filter(b=>b.sessionDate<sheetDate).at(-1);
   const patterns=[],latest=bars.at(-1),reference=latest?.indicators||{};
