@@ -179,7 +179,8 @@ export function createDeskContext({workspace, feeds, earnings, market, company, 
     const charts = chartRequests.map(request => getChart({...request,...(review&&{window:{limit:24,summarize:true}})}));
     work.push(...charts.map(chart => chart.then(item => item.source)));
     const draftJobs = [];
-    if (selected('setups')) work.push(deskSetups({market, watchlist, sheet, symbols, interval: data.preferences?.setupInterval, day, at, time}).then(scan => ({
+    const reviewScan = review && market?.setupHistory && symbols.some(symbol=>sheet.instruments[symbol]);
+    if (selected('setups') || reviewScan) work.push(deskSetups({market, watchlist, sheet, symbols, interval: data.preferences?.setupInterval, day, at, time}).then(scan => ({
       ...result('setups', 'Break and retest scan', 'overview', {status: 'ok', source: {name: 'DESK Top / Hot · Yahoo Finance candles'}}, scan.rows, {limited: scan.limited}),
       status: scan.status, message: scan.message,
     })));

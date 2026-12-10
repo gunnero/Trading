@@ -328,6 +328,12 @@ test('TSLA chart requests resolve every named interval and cite older windows wi
     const drafts = followUp.chat.turns[1].data.answer.drafts;
     assert.deepEqual(drafts.map(({frame,zones})=>[frame,zones[0].low,zones[0].high]),
       frames.map((frame,index)=>[frame,299+index*10,300+index*10]));
+
+    const full = await ask({question:'TSLA',chatId:null});
+    const review = full.chat.turns[0].data;
+    assert.deepEqual(review.reviewCharts.map(({key,frame})=>[key,frame]),frames.map(frame=>['NASDAQ:TSLA',frame]));
+    assert.ok(review.reviewCharts.every(chart=>chart.candles.length===2 && chart.provider==='Yahoo Finance'));
+    assert.equal(review.chartSnapshots,undefined);
   } finally {
     await new Promise(resolve=>server.close(resolve));
     db.close();

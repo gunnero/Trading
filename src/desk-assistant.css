@@ -83,6 +83,22 @@
   .desk-teach-field :is(input, textarea) { width: 100%; padding: 8px; }
   .desk-teach-field textarea { resize: vertical; }
   .desk-level-draft .desk-teach-field, .desk-level-draft .desk-ai-action { margin-top: 10px; }
+  .desk-review { padding: 14px; background: var(--panel); }
+  .desk-review > summary, .desk-replay-checks > summary { width: fit-content; cursor: pointer; color: var(--primary); font-weight: 650; }
+  .desk-review-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-block: 10px; }
+  .desk-review-toolbar label { display: grid; gap: 4px; min-width: 0; font-size: 13px; }
+  .desk-review-toolbar select, .desk-review-toolbar input:not([type=range]) { min-width: 0; max-width: 100%; min-height: 36px; padding: 6px 8px; }
+  .desk-review-toolbar input[type=number] { width: 7em; }
+  .desk-review-toolbar button[aria-pressed=true] { color: var(--primary); background: var(--selection); border-color: var(--accent-border); }
+  .desk-review-body { min-width: 0; border-top: 1px solid var(--border); }
+  .desk-review-body h3 { font-size: 15px; font-weight: 650; margin-bottom: 0; }
+  .desk-review-body .grid-mini-chart { height: clamp(240px,35vh,330px); min-width: 0; }
+  .desk-review-body .desk-ai-checkbox { margin-top: 8px; }
+  .desk-review-quote { display: grid; gap: 3px; }
+  .desk-review-quote span { color: var(--muted); font-size: 12px; }
+  .desk-review-editor { min-width: 0; padding: 4px 10px; border: 1px solid var(--border); border-radius: 8px; }
+  .desk-review-editor legend { color: var(--muted); font-size: 13px; padding-inline: 4px; }
+  .desk-replay-checks { margin-top: 10px; }
   @media (max-width: 1000px) {
     .desk-chat-layout { grid-template-columns: minmax(0, 860px); gap: 6px; }
     .desk-chat-history .desk-chat-mobile { display: inline-flex; }

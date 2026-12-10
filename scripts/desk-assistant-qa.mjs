@@ -156,12 +156,58 @@ try {
   await expect(importDialog.getByRole('textbox', {name: 'Level sheet'})).toHaveValue('LVLS 2026-11-27\nQQQ|4h|S 604-602\n');
   await expect(importDialog.getByRole('region', {name: 'Level import preview'})).toBeVisible();
   await importDialog.getByRole('button', {name: 'Cancel', exact: true}).click();
+  await page.getByRole('button', {name: 'New chat', exact: true}).click();
+  const open=Date.parse('2026-11-27T14:30:00Z')/1000;
+  const replayBars=[[100.6,100.8,100.3,101.2],[100.8,101.08,100.5,101.2],[101.08,101.2,100.98,101.28]]
+    .map((ohlc,index)=>({ohlc,date:fixture.day,sessionDate:fixture.day,timestamp:open+index*120,end:open+(index+1)*120,complete:true}));
+  await page.route('**/api/market/trade-history?*',route=>{
+    const query=new URL(route.request().url()).searchParams;
+    assert.equal(query.get('symbol'),'NASDAQ:TSLA');
+    assert.equal(query.get('interval'),'2m');
+    assert.equal(query.get('to'),fixture.day);
+    return route.fulfill({json:{symbol:'NASDAQ:TSLA',timeframe:'2m',observedThrough:open+360,candles:replayBars,
+      status:'ok',provider:'Fixture',indicators:{series:{ema9:[100.7,100.8,100.9],ema21:[100.4,100.5,100.6],vwap:[100.4,100.6,100.7]}}}});
+  });
+  await page.route('**/api/desk/ask',async route=>{
+    assert.equal(route.request().postDataJSON().question,'TSLA');
+    const candles=replayBars.map(({timestamp,ohlc})=>({at:new Date(timestamp*1000).toISOString(),sessionDate:fixture.day,
+      status:'completed',open:ohlc[0],close:ohlc[1],low:ohlc[2],high:ohlc[3]}));
+    const reviewCharts=['W','D','4h','1h'].map(frame=>({id:'tsla-'+frame,key:'NASDAQ:TSLA',frame,provider:'Fixture',candles}));
+    const TSLA={...fixture,topic:'symbol-review',reviewCharts,
+      answer:{text:'TSLA review fixture',sourceIds:[],draft:{symbol:'TSLA',key:'NASDAQ:TSLA',provider:'Fixture',frame:'D',day:fixture.day,
+        zones:[{type:'S',low:100,high:101,first:candles[0].at,second:candles[1].at,reason:'Fixture rejection.'}]}}};
+    return route.fulfill({json:{chat:{id:'review-fixture',title:'TSLA',turns:[{question:'TSLA',data:TSLA}]}}});
+  },{times:1});
+  await composer.fill('TSLA');
+  await composer.press('Enter');
+  await page.getByText('TSLA chart review',{exact:true}).click();
+  await expect(page.getByRole('img',{name:/TSLA W Fixture chart/})).toBeVisible();
+  await page.getByRole('combobox',{name:'Chart timeframe',exact:true}).selectOption('tsla-D');
+  await expect(page.getByRole('img',{name:/TSLA D Fixture chart/})).toBeVisible();
+  await expect(page.getByText('Fixture rejection.',{exact:true})).toBeVisible();
+  await page.getByLabel('Low',{exact:true}).fill('100.25');
+  await page.getByRole('button',{name:'Review import'}).click();
+  await expect(importDialog.getByRole('textbox',{name:'Level sheet'})).toHaveValue('LVLS 2026-11-27\nTSLA|Daily|S 101-100.25\n');
+  await importDialog.getByRole('button',{name:'Cancel',exact:true}).click();
+  await page.getByRole('button',{name:'Use zone in replay'}).click();
+  await expect(page.getByLabel('Low',{exact:true})).toHaveValue('100.25');
+  await page.getByRole('button',{name:'Load replay'}).click();
+  const replay=page.getByRole('region',{name:'Break and retest replay'});
+  await expect(replay.getByText('Waiting for break',{exact:true})).toBeVisible();
+  await expect(replay.getByRole('img')).toHaveAttribute('data-candle-count','1');
+  await replay.getByRole('button',{name:'Next candle'}).click();
+  await expect(replay.getByText('Waiting for retest',{exact:true})).toBeVisible();
+  await replay.getByRole('button',{name:'Next candle'}).click();
+  await expect(replay.getByText('Retest confirmed',{exact:true})).toBeVisible();
+  await replay.getByRole('button',{name:'Restart'}).click();
+  await expect(replay.getByRole('img')).toHaveAttribute('data-candle-count','1');
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   await page.getByRole('link', {name: 'Daily briefing', exact: true}).click();
   await expect(page.getByRole('heading', {name: 'Daily Session Briefing'})).toBeVisible();
   await page.setViewportSize({width: 320, height: 800});
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   assert.deepEqual(errors, []);
-  console.log('PASS: authenticated routes, briefing and citations, follow-ups, saved chats, private lookups, playbook and responsive layout');
+  console.log('PASS: authenticated DESK, playbook, editable chart levels, candle replay and responsive layout');
 } finally {
   await browser?.close();
   await runtime.close();

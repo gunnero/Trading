@@ -149,14 +149,15 @@ export function TreasuryHistoryChart({points}) {
 }
 
 // Read-only overview: independent of full-chart saved axes, panels and drawings.
-export function GridChart({symbol,timeframe,candles,indicators,instrument,provider}){
+export function GridChart({symbol,timeframe,candles,indicators,instrument,provider,fitLevels=false,focusZone,anchorTimes=[],onZoneSelect}){
   const palette = useChartPalette();
   const {clockStamp,zoneLabel}=useDisplayTime();
   const singleSession=candles[0].date===candles.at(-1).date;
   const dateFormat=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',month:'short',...(['W','M'].includes(timeframe)?{year:'2-digit'}:{day:'numeric',...(candles[0].date.slice(0,4)!==candles.at(-1).date.slice(0,4)?{year:'2-digit'}:{})})});
   const labels=candles.map(row=>singleSession?clockStamp(row.timestamp*1000).split(' · ').at(-1):dateFormat.format(new Date(`${row.date}T12:00:00Z`)));
   const lastClose=candles.at(-1).ohlc[1];
-  const low=Math.min(...candles.map(row=>row.ohlc[2])),high=Math.max(...candles.map(row=>row.ohlc[3]));
+  const fitted=fitLevels?instrument?.zones || []:[];
+  const low=Math.min(...candles.map(row=>row.ohlc[2]),...fitted.map(zone=>zone.low)),high=Math.max(...candles.map(row=>row.ohlc[3]),...fitted.map(zone=>zone.high));
   const padding=Math.max((high-low)*.12,high*.001),min=low-padding,max=high+padding;
   const zones=instrument?.zones.filter(zone=>zone.low<=max&&zone.high>=min)||[];
   const overlays=[['ema9','EMA 9',palette.muted],['ema21','EMA 21',palette.muted],['vwap','VWAP',palette.chartVwap]].flatMap(([id,name,color])=>{
@@ -165,15 +166,29 @@ export function GridChart({symbol,timeframe,candles,indicators,instrument,provid
     const groups=new Map();values.forEach((value,index)=>{const session=indicators.sessions?.[index]||candles[index]?.date;if(!groups.has(session))groups.set(session,Array(candles.length).fill(null));groups.get(session)[index]=value;});
     return [...groups].map(([session,data])=>({id:`vwap-${session}`,name,type:'line',data,showSymbol:false,connectNulls:false,lineStyle:{color,width:1.2},silent:true}));
   });
-  const {ref}=useChart({animation:false,textStyle:{fontFamily:'Inter, sans-serif'},grid:[{left:10,right:62,top:14,bottom:78},{left:10,right:62,bottom:32,height:30}],
+  const zoneAreas=zones.filter(zone=>zone.low!==zone.high), zoneLines=zones.filter(zone=>zone.low===zone.high);
+  const anchors=[...new Set(anchorTimes)].map(at=>candles.findIndex(row=>row.timestamp===Date.parse(at)/1000)).filter(index=>index>=0);
+  const {ref,chart}=useChart({animation:false,textStyle:{fontFamily:'Inter, sans-serif'},grid:[{left:10,right:62,top:14,bottom:78},{left:10,right:62,bottom:32,height:30}],
     tooltip:{show:false},
     xAxis:[{type:'category',data:candles.map(row=>row.timestamp),boundaryGap:true,axisLabel:{show:false},axisTick:{show:false},axisLine:{show:false}},
       {type:'category',gridIndex:1,data:labels,axisLabel:{color:palette.muted,fontSize:10,lineHeight:13,hideOverlap:true,interval:Math.max(1,Math.floor(candles.length/4))},axisTick:{show:false},axisLine:{lineStyle:{color:palette.border}}}],
     yAxis:[{type:'value',position:'right',min,max,splitNumber:4,axisLabel:{color:palette.muted,fontSize:11,formatter:value=>value.toFixed(2)},splitLine:{lineStyle:{color:palette.chartGrid}}},{type:'value',gridIndex:1,show:false}],
     series:[{id:'candles',type:'candlestick',data:candles.map(row=>row.ohlc),itemStyle:{color:palette.green,color0:palette.red,borderColor:palette.green,borderColor0:palette.red},barMaxWidth:10,
-      markArea:{silent:true,data:zones.filter(zone=>zone.low!==zone.high).map(zone=>[{yAxis:zone.low,itemStyle:{color:zone.type==='S'?'#ef747324':zone.type==='D'?'#29c5b029':'#8f590024'}},{yAxis:zone.high}])},
-      markLine:{silent:true,symbol:['none','none'],label:{show:false},data:[{yAxis:lastClose,lineStyle:{color:palette.primary,type:'dotted',width:1},label:{show:true,position:'end',formatter:lastClose.toFixed(2),backgroundColor:palette.primary,color:palette.onPrimary,padding:[3,4],borderRadius:3,fontSize:10}},...zones.filter(zone=>zone.low===zone.high).map(zone=>({yAxis:zone.low,lineStyle:{color:zone.type==='S'?palette.red:zone.type==='D'?palette.green:palette.amber,width:1}}))]}},
+      markArea:{silent:!onZoneSelect,data:zoneAreas.map(zone=>[{yAxis:zone.low,itemStyle:{color:zone.type==='S'?'#ef747324':zone.type==='D'?'#29c5b029':'#8f590024',
+        ...(zone===focusZone&&{borderWidth:2,borderColor:palette.primary})}},{yAxis:zone.high}])},
+      markLine:{silent:!onZoneSelect,symbol:['none','none'],label:{show:false},data:[{yAxis:lastClose,lineStyle:{color:palette.primary,type:'dotted',width:1},label:{show:true,position:'end',formatter:lastClose.toFixed(2),backgroundColor:palette.primary,color:palette.onPrimary,padding:[3,4],borderRadius:3,fontSize:10}},...zoneLines.map(zone=>({yAxis:zone.low,lineStyle:{color:zone.type==='S'?palette.red:zone.type==='D'?palette.green:palette.amber,width:zone===focusZone?3:1}})),
+        ...anchors.map(index=>({xAxis:index,lineStyle:{color:palette.primary,type:'dashed',width:1}}))]}},
       {id:'volume',type:'bar',xAxisIndex:1,yAxisIndex:1,silent:true,data:candles.map(row=>({value:row.volume,itemStyle:{color:row.ohlc[1]>=row.ohlc[0]?palette.chartVolumeUp:palette.chartVolumeDown}}))},...overlays],
   });
+  useEffect(()=>{
+    if(!chart||!onZoneSelect)return;
+    const select=event=>{
+      const zone=event.componentType==='markArea'?zoneAreas[event.dataIndex]
+        :event.componentType==='markLine'?zoneLines[event.dataIndex-1]:null;
+      if(zone)onZoneSelect(zone);
+    };
+    chart.on('click',select);
+    return ()=>{if(!chart.isDisposed())chart.off('click',select);};
+  },[chart,onZoneSelect,zoneAreas,zoneLines]);
   return <div ref={ref} className="grid-mini-chart" role="img" data-candle-count={candles.length} data-history-from={candles[0].date} data-history-to={candles.at(-1).date} aria-label={`${symbol} ${timeframe} ${provider} chart · ${candles.length} available candles from ${candles[0].date} to ${candles.at(-1).date} · Last candle close ${lastClose.toFixed(2)} · ${zoneLabel} time${indicators?' · EMA 9/21 and VWAP when available':''}`}/>;
 }

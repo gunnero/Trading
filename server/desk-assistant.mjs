@@ -165,6 +165,17 @@ function modelInput(question, context, previous, lesson) {
   return input;
 }
 
+function reviewCharts(snapshots, references) {
+  return snapshots.filter(chart=>chart.candles?.length).map(({id,symbol, timeframe,provider,candles})=>{
+    const reference=references.find(item=>item.key===symbol && item.frame===timeframe && item.provider===provider);
+    const byTime=new Map(candles.map(bar=>[bar.at,bar]));
+    for (const {at,session:sessionDate,...prices} of reference?.candles || []) {
+      if (!byTime.has(at)) byTime.set(at,{at,sessionDate,...prices,status:'completed'});
+    }
+    return {id,key:symbol,frame:timeframe,provider,candles:[...byTime.values()].sort((a,b)=>a.at.localeCompare(b.at))};
+  });
+}
+
 function modelObject(result) {
   if (result.status !== 'completed') throw error(502, 'OpenAI did not complete the answer. Try a narrower question.');
   const texts = (result.output || []).filter(item => item.type === 'message')
@@ -358,6 +369,9 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
         const evidence = await context(question, {previous: previousFocus, lessonId: lesson?.id, chartView: briefing ? null : params.chartView});
         const {draftReferences, chartSnapshots, chartAccess, financials, activeLesson, ...visible} = evidence;
         const data = {...visible, aiAvailable: !!key};
+        if (!evidence.localOnly && evidence.topic === 'symbol-review') {
+          data.reviewCharts = reviewCharts(chartSnapshots,draftReferences);
+        }
         const shared = params.ai === true && !evidence.localOnly;
         if (shared) {
           const prompt = briefing ? 'Give a short daily U.S. session briefing. Lead with the schedule and the most relevant upcoming releases, then summarize earnings, headlines, sentiment and dated levels where supported.' : question;

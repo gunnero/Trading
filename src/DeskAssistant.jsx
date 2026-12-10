@@ -3,6 +3,7 @@ import {ArrowRight, ArrowUpRight, BookOpen, CalendarBlank, ChatCircleText, Clock
 import {PageHeader} from './PageHeader';
 import {useDisplayTime} from './DisplayTime';
 import {apiFetch} from './auth-client';
+import {DeskReview} from './DeskReview';
 import './desk-assistant.css';
 
 const suggestions = [
@@ -318,6 +319,8 @@ function LevelDraft({draft, onReviewLevels}) {
 
 function ChatReply({data, id, onReviewLevels}) {
   const answer = data.answer;
+  const drafts = answer?.drafts || (answer?.draft ? [answer.draft] : []);
+  const hasCharts = !!data.reviewCharts?.length;
   const [open, setOpen] = useState(!answer);
   const prefix = 'desk-chat-source-' + id + '-';
   const focusSource = sourceId => {
@@ -338,7 +341,9 @@ function ChatReply({data, id, onReviewLevels}) {
     {!answer && ['briefing', 'general'].includes(data.topic) && <p>{data.session.schedule}</p>}
     {!answer && data.topic === 'level-draft' && <p>Use OpenAI for this message to draft zones from the completed chart candles below. Select a lesson to apply its level method.</p>}
     {!answer && data.topic === 'symbol-review' && data.aiAvailable && !data.aiError && <p>Enable Use OpenAI for a written review and level drafts. The chart, quote and fundamental sources are below.</p>}
-    {(answer?.drafts || (answer?.draft ? [answer.draft] : [])).map(draft=><LevelDraft key={draft.key+'|'+draft.frame} draft={draft} onReviewLevels={onReviewLevels}/>)}
+    {hasCharts && <DeskReview data={data} drafts={drafts} onReviewLevels={onReviewLevels} focusSource={focusSource}/>}
+    {drafts.filter(draft=>!data.reviewCharts?.some(chart=>chart.key===draft.key && chart.frame===draft.frame))
+      .map(draft=><LevelDraft key={draft.key+'|'+draft.frame} draft={draft} onReviewLevels={onReviewLevels}/>)}
     {!!answer?.sourceIds.length && <div className="desk-ai-citations" aria-label="Cited sources">
       {data.sources.filter(source => answer.sourceIds.includes(source.id)).map(source => <button key={source.id} type="button" className="button secondary" onClick={() => focusSource(source.id)}>{source.title}</button>)}
     </div>}
