@@ -157,7 +157,12 @@ function parallelPlans(group){
  const first=stages.get(1)||[];
  if(first.length<2||first.some(({row})=>row.review?.automatic))return [group];
  if(group.items.some(({row})=>!row.id||row.possibleDuplicate||row.possibleChange||row.review?.platform!=='Vanquish'||row.review?.activity!=='cost'||!row.settlementAmount?.startsWith('-'))||new Set(group.items.map(x=>x.row.id)).size!==group.items.length)return [group];
- for(const items of stages.values())if(items.length>first.length||new Set(items.map(x=>x.row.settlementAmount)).size!==1||new Set(items.map(x=>x.row.bookingDate)).size!==1||!items[0].row.bookingDate)return [group];
+ for(const items of stages.values())if(items.length>first.length||new Set(items.map(x=>x.row.settlementAmount)).size!==1||items.some(x=>!validDay(x.row.bookingDate)))return [group];
+ // Separate confirmed purchases may post equivalent installments on different days.
+ // Allow that only with complete parallel stages, so date-dependent projections
+ // cannot depend on an arbitrary assignment of an incomplete later stage.
+ const staggered=[...stages.values()].some(items=>new Set(items.map(x=>x.row.bookingDate)).size>1);
+ if(staggered&&[...stages.values()].some(items=>items.length!==first.length))return [group];
  const plans=first.map(()=>({...group,items:[]}));
  for(const items of stages.values())items.slice().sort((a,b)=>a.row.id.localeCompare(b.row.id)).forEach((item,i)=>plans[i].items.push(item));
  return plans;

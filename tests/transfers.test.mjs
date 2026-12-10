@@ -209,6 +209,11 @@ test('confirmed identical purchases keep separate installment plans and stable U
  const second=first.map((r,i)=>({...r,id:`second:${i+1}`,bookingDate:'2026-12-04',description:'MIAMI VANQUISH TRADER 2/6'}));
  for(const rows of [[...first,second[0]],[...first,...second],[...second,...first].reverse()]){assert.equal(transferSummary(rows)[0].cost,'198');assert.equal(bankMkdCoverage(rows).fullAmount,'10944');}
  assert.equal(groupInstallments([...first,...second]).length,2);
+ const staggered=[{...second[0],bookingDate:'2026-12-02'},{...second[1],bookingDate:'2026-12-03'}];
+ for(const rows of [[...first,...staggered],[...first,...staggered].reverse()]){assert.equal(bankMkdCoverage(rows).fullAmount,'10944');assert.equal(bankMkdCoverage(rows).remainingCount,8);assert.equal(transferSummary(rows)[0].cost,'198');}
+ const flows=[];bankMkdCoverage([...first,...staggered],(r,amount,currency,count=1)=>flows.push({date:r.bookingDate,count}));assert.deepEqual(flows.filter(f=>f.count===4).map(f=>f.date).sort(),['2026-12-02','2026-12-03']);
+ assert.equal(bankMkdCoverage([...first,...staggered,{...second[0],id:'third:1',description:'MIAMI VANQUISH TRADER 3/6',bookingDate:'2027-01-02'}]).fullAmount,null);
+ assert.equal(bankMkdCoverage([...first,{...staggered[0],settlementAmount:'-913'},staggered[1]]).fullAmount,null);
  const complete=Array.from({length:6},(_,i)=>first.map((r,j)=>({...r,id:`${i}:${j}`,description:`MIAMI VANQUISH TRADER ${i+1}/6`,settlementAmount:i===5?'-913':'-912'}))).flat();
  assert.equal(bankMkdCoverage(complete).fullAmount,'10946');assert.equal(bankMkdCoverage(complete).remaining,'0');assert.equal(transferSummary(complete)[0].cost,'198');
  for(const patch of [{possibleDuplicate:true},{possibleChange:true},{review:{platform:'Vanquish',activity:'cost',automatic:true}},{settlementAmount:'-913'},{id:'first:1'}])assert.equal(bankMkdCoverage([first[0],{...first[1],...patch}]).fullAmount,null);
