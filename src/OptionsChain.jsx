@@ -1,0 +1,232 @@
+import {lazy,Suspense,useEffect,useRef,useState} from 'react';
+import {ArrowClockwise,CaretLeft,CaretRight,Crosshair,BookmarkSimple,ChartLine} from '@phosphor-icons/react';
+import {PageHeader} from './PageHeader';
+import {useDisplayTime} from './DisplayTime';
+import {useStockSetup} from './useStockSetup';
+import {SetupExplanation} from './SetupExplanation';
+import {Modal} from './DeskModal';
+import {useOptions,optionRequest} from './useOptionChain';
+import {addDays} from './data/calendar.mjs';
+import {chainClock,contractLabel,daysToExpiry,closest,quoteState,spread,positive,fillable,moneyness} from './data/option-chain.mjs';
+import './options-chain.css';
+
+const Premium=lazy(()=>import('./OptionPremium'));
+const num=(n,d=2)=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}):'—';
+const usd=n=>Number.isFinite(n)?(n<0?'−$':'$')+num(Math.abs(n)):'—';
+const pct=n=>Number.isFinite(n)?num(n*100)+'%':'—';
+const date=d=>new Date(d+'T12:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+const dte=(today,d)=>daysToExpiry(today,d)+' DTE';
+const columns={
+  Quotes:['OI','Vol','IV','Δ','Last','Bid','Ask'],
+  Greeks:['IV','Theta','Vega','Gamma','Delta','Bid','Ask'],
+  Spread:['OI','Vol','Width','Width %','Mid','Bid','Ask'],
+};
+function values(row,mode){
+  const g=row.model||{},s=spread(row);
+  const quotes=[num(row.bid),num(row.ask)];
+  if(mode==='Greeks')return [pct(g.iv),num(g.theta,3),num(g.vega,3),num(g.gamma,4),num(g.delta,3),...quotes];
+  const activity=[num(row.oi,0),num(row.volume,0)];
+  if(mode==='Spread')return [...activity,num(s?.width),s?num(s.percent,1)+'%':'—',num(s?.mid,3),...quotes];
+  return [...activity,pct(g.iv),num(g.delta,3),num(row.last),...quotes];
+}
+const mobile={Quotes:[4,5,6],Greeks:[2,3,4],Spread:[2,3,4]};
+function Cells({right,items,mode}){
+  const cells=items.map((v,i)=><span key={i} className={'oc-col-'+i+(mobile[mode].includes(i)?' oc-small':'')}>{v}</span>);
+  return right==='C'?cells:cells.reverse();
+}
+function Matrix({data,mode,selected,pick,clock,now}){
+  const spot=data.stock?.last,atm=closest(data.strikes,spot);
+  return <div className="oc-table" aria-label="Options by strike" role="group">
+    <div className="oc-row oc-group"><span>Calls</span><span>Strike</span><span>Puts</span></div>
+    <div className="oc-row oc-head">
+      <div><Cells right="C" items={columns[mode]} mode={mode}/></div><b>USD</b>
+      <div><Cells right="P" items={columns[mode]} mode={mode}/></div>
+    </div>
+    {data.window.map(strike=>{
+      function side(right){
+        const row=data.contracts.find(c=>c.strike===strike&&c.right===right);
+        if(!row)return <div className="oc-missing">{data.status==='loading'?'…':'Unavailable'}</div>;
+        const money=moneyness(row,spot);
+        const status=quoteState(row,clock,now);
+        const description=contractLabel(row)+' · '+status+(row.issue?' '+row.issue:'')+' · '+money;
+        const items=values(row,mode);
+        return <button type="button" title={description} aria-label={description+' · '+columns[mode].map((name,i)=>name+' '+items[i]).join(', ')}
+          aria-pressed={selected===row.key} className={(money==='In the money'?'oc-itm ':'')+(['Stale','Restricted','Delayed','Incomplete'].includes(status)?'oc-muted':'')}
+          onClick={()=>pick(row)}><Cells right={right} items={items} mode={mode}/></button>;
+      }
+      return <div key={strike} className={'oc-row oc-pair'+(atm===strike?' oc-atm':'')}>
+        {side('C')}<strong>{strike}{atm===strike&&<small>ATM</small>}</strong>{side('P')}
+      </div>;
+    })}
+  </div>;
+}
+
+function Ticket({leg,position,save,busy,cancel,error}){
+  const [fee,setFee]=useState('0'),[quantity,setQuantity]=useState(String(position?.entry.quantity||1));
+  const price=position?leg.bid:leg.ask,total=(price*100+(position?-1:1)*Number(fee))*Number(quantity);
+  return <Modal title={position?'Close paper position':'Simulate a long option'} subtitle={contractLabel(leg)+' · '+date(leg.expiry)} onClose={cancel}>
+    <form className="oc-ticket" onSubmit={async event=>{
+      event.preventDefault();
+      if(await save({action:position?'sell':'buy',position:position?.id,key:leg.key,price,fee:Number(fee),quantity:Number(quantity),confirm:true}))cancel();
+    }}>
+      <p>Simulation only. Uses the displayed {position?'bid':'ask'} of {usd(price)} × 100 shares. The fill is rejected if the price changes, size is insufficient or the quote goes stale.</p>
+      <label>Contracts<input required type="number" min="1" max="100" step="1" readOnly={!!position} value={quantity} onChange={e=>setQuantity(e.target.value)}/></label>
+      <label>Fee per contract for this fill ($)<input required type="number" min="0" max="100" step=".01" value={fee} onChange={e=>setFee(e.target.value)}/></label>
+      <strong>{position?'Simulated credit':'Simulated debit'} · {usd(total)}</strong>
+      {error&&<p role="alert">{error}</p>}
+      <div className="oc-line"><button type="button" disabled={busy} onClick={cancel} className="button secondary">Cancel</button>
+        <button className="button primary" disabled={busy}>Confirm paper {position?'exit':'entry'}</button></div>
+    </form>
+  </Modal>;
+}
+
+function Selection({leg,spot,clock,now,setup,save,book,busy,review}){
+  const {clockStamp,journalStamp,zoneLabel}=useDisplayTime();
+  const saved=book.picks.some(p=>p.key===leg.key);
+  const g=leg.model||{},s=spread(leg),state=quoteState(leg,clock,now);
+  const positions=book.positions.filter(p=>p.key===leg.key&&!p.exit);
+  const alignment=setup.stage==='confirmed'?(setup.direction==='bullish')===(leg.right==='C')?'Matches':'Opposes':null;
+  const fields=[['Bid × size',num(leg.bid)+' × '+num(leg.bidSize,0)],['Ask × size',num(leg.ask)+' × '+num(leg.askSize,0)],
+    ['Mid',num(s?.mid,3)],['Spread',s?num(s.width)+' · '+num(s.percent,1)+'%':'—'],
+    ['Volume',num(leg.volume,0)],['Open interest',num(leg.oi,0)],['Delta',num(g.delta,4)],['Gamma',num(g.gamma,4)],
+    ['Theta',num(g.theta,4)],['Vega',num(g.vega,4)],['Model IV',pct(g.iv)],['Model ETF',usd(g.underlying)]];
+  return <section className="oc-box oc-detail">
+    <div className="oc-line oc-detail-title">
+      <div><h2>{contractLabel(leg)} <span>· {date(leg.expiry)}</span></h2>
+        <small>{moneyness(leg,spot)} · {state}{leg.issue?' · IBKR '+leg.issue:''} · Last {usd(leg.last)} {leg.tradeTime?'at '+journalStamp(leg.tradeTime)+' '+zoneLabel:''}</small></div>
+      <div className="oc-actions">
+        <button className="button secondary" disabled={busy||!Number.isInteger(book.revision)} onClick={()=>save({action:saved?'remove':'save',key:leg.key})}>
+          <BookmarkSimple size={17} weight={saved?'fill':'regular'}/>{saved?'Remove pick':'Save pick'}</button>
+        <button className="button primary" disabled={busy||!Number.isInteger(book.revision)||!fillable(leg,'ask',1,clock,now)} onClick={()=>review({leg})}>Paper buy</button>
+      </div>
+    </div>
+    <div className="oc-split">
+      <Suspense fallback={<p>Loading chart…</p>}><Premium leg={leg}/></Suspense>
+      <div className="oc-stats">
+        <dl>{fields.map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+        <small>{alignment?alignment+' the confirmed '+setup.direction+' setup for '+setup.sessionDate+'.':'No confirmed underlying setup.'} The setup uses ETF candles. Model inputs can differ from the last ETF trade.</small>
+        <small>IBKR · {zoneLabel} · Bid received {leg.bidAt?journalStamp(leg.bidAt):'—'} · Ask {leg.askAt?journalStamp(leg.askAt):'—'} · Model {g.at?clockStamp(g.at):'—'} · OI {leg.oiAt?clockStamp(leg.oiAt):'—'}</small>
+        {!fillable(leg,'ask',1,clock,now)&&<small>Paper fills require live bid, ask and sufficient size received within 15 seconds during option hours.</small>}
+        {positions.map(p=><button key={p.id} className="button secondary" disabled={busy||!Number.isInteger(book.revision)||!fillable(leg,'bid',p.entry.quantity,clock,now)} onClick={()=>review({leg,position:p})}>
+          Close {p.entry.quantity} paper · entry {usd(p.entry.price)} at {journalStamp(p.entry.at)}</button>)}
+      </div>
+    </div>
+  </section>;
+}
+
+function Book({book,load,save,busy,clock}){
+  const {journalStamp,zoneLabel}=useDisplayTime();
+  return <section className="oc-box oc-book">
+    <div className="oc-line"><h2>Paper options</h2><a href="#journal/strategy">Underlying strategy history ↗</a></div>
+    <small>Manual simulations only · Buy at ask and close at bid, 100 shares per contract. No broker orders, automatic exercise or settlement. Expired positions without exits stay unmeasured.</small>
+    {book.message&&<p role="alert">{book.message}</p>}
+    <h3>Saved picks · {book.picks.length}</h3>
+    {!book.picks.length&&<small>Select a call or put to save it for later.</small>}
+    {book.picks.map(c=><div key={c.key} className="oc-line oc-record">
+      <button className="text-button" disabled={c.expiry<clock.first} onClick={()=>load(c)}>{contractLabel(c)} · {date(c.expiry)} {c.expiry<clock.first?'· Expired':''}</button>
+      <button className="text-button" disabled={busy} onClick={()=>save({action:'remove',key:c.key})}>Remove</button></div>)}
+    <h3>Simulation history · {book.positions.length}</h3>
+    {!book.positions.length&&<small>No option simulations recorded.</small>}
+    {book.positions.map(p=><div key={p.id} className="oc-line oc-record">
+      <div><button className="text-button" disabled={p.expiry<clock.first} onClick={()=>load(p)}>{contractLabel(p)} · {date(p.expiry)}</button>
+        <small>{p.entry.quantity} × {usd(p.entry.price)} · {journalStamp(p.entry.at)}{p.exit?' → '+usd(p.exit.price)+' · '+journalStamp(p.exit.at):''} {zoneLabel} · Fees {usd((p.entry.fee+(p.exit?.fee||0))*p.entry.quantity)}</small></div>
+      <strong>{p.exit?'Net '+usd(p.net):p.expiry<clock.first?'Expired · no exit':'Open · select to close'}</strong>
+    </div>)}
+  </section>;
+}
+
+export default function OptionsChain({primary,sheet,interval}){
+  const [view,setView]=useState({symbol:primary,expiry:'',center:0});
+  const [mode,setMode]=useState('Quotes'),[selected,select]=useState(''),[refresh,reload]=useState(0);
+  const [ticket,review]=useState(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
+  const [bookRefresh,sync]=useState(0);
+  const [time,tick]=useState(Date.now);
+  const top=useRef(null),detail=useRef(null),scrollToLeg=useRef(false);
+  const {symbol}=view,{zoneLabel,journalStamp}=useDisplayTime();
+  const data=useOptions('chain?'+new URLSearchParams(view),refresh,2000,true);
+  const ledger=useOptions('paper',bookRefresh,30000);
+  const book={picks:[],positions:[],...ledger};
+  const setup=useStockSetup({id:symbol==='SPY'?'AMEX:SPY':'NASDAQ:QQQ',symbol,group:'FUND'},sheet,interval);
+  const now=Math.max(time,data.serverTime||0),clock=data.clock||chainClock(now);
+  const dates=data.dates||[],expiry=data.expiry||view.expiry;
+  const spot=data.stock?.last,rows=data.contracts||[],strikes=data.strikes||[],window=data.window||[];
+  const active=rows.find(c=>c.key===selected);
+  const left=strikes.indexOf(window[0]),right=strikes.indexOf(window.at(-1));
+  const states=new Set(rows.map(row=>quoteState(row,clock,now)));
+  const status=data.status==='loading'?'Connecting':!rows.length?'Unavailable':states.size===1?[...states][0]:'Mixed coverage';
+  const live=rows.filter(c=>quoteState(c,clock,now)==='Live').length;
+  useEffect(()=>{const timer=setInterval(()=>tick(Date.now()),1000);return()=>clearInterval(timer);},[]);
+  useEffect(()=>{
+    if(active&&scrollToLeg.current){detail.current?.scrollIntoView({block:'nearest'});scrollToLeg.current=false;}
+  },[active?.key,selected]);
+  function change(symbol,expiry='',center=0,key=''){
+    setView({symbol,expiry,center});select(key);scrollToLeg.current=!!key;
+    setError('');setNotice('');reload(n=>n+1);
+  }
+  async function save(input){
+    if(busy)return false;
+    setBusy(true);setError('');setNotice('');
+    try{
+      await optionRequest('paper',new AbortController().signal,{...input,revision:ticket?.revision??book.revision});
+      setNotice(({save:'Pick saved.',remove:'Pick removed.',buy:'Paper entry recorded.',sell:'Paper exit recorded.'})[input.action]);
+      sync(n=>n+1);return true;
+    }catch(e){setError(e.message);sync(n=>n+1);return false;}
+    finally{setBusy(false);}
+  }
+  return <div ref={top}>
+    <PageHeader title="Options Chain" description="SPY and QQQ · SMART · USD per share" actions={
+      <button className="button secondary" onClick={()=>reload(n=>n+1)}><ArrowClockwise size={16}/>Refresh</button>}/>
+    <div className="oc">
+      <section className="oc-box">
+        <div className="oc-line oc-toolbar">
+          <div className="oc-actions">
+            <div className="oc-switch">{['SPY','QQQ'].map(t=><button key={t} aria-pressed={t===symbol} onClick={()=>change(t)}>{t}</button>)}</div>
+            <strong className="oc-spot">{usd(spot)}</strong>
+            <small>{data.stock?.mode===2?'Frozen ETF':data.stock?.mode>=3?'Delayed ETF':'ETF'} last{data.stock?.tradeTime?' · '+journalStamp(data.stock.tradeTime)+' '+zoneLabel:''}</small>
+          </div>
+          <div className="oc-source"><i className={status==='Live'?'green':'amber'}/>IBKR TWS · {status}</div>
+        </div>
+        <SetupExplanation key={symbol} symbol={symbol} result={setup}/>
+        <div className="oc-line oc-expiry">
+          <div className="oc-actions">
+            {[0,1].map(n=>{const day=addDays(clock.today,n);return <button key={day} disabled={!dates.includes(day)}
+              className="oc-date" aria-pressed={day===expiry} title={dates.includes(day)?date(day):'No listed expiration for '+date(day)}
+              onClick={()=>change(symbol,day)}>{n}DTE</button>;})}
+            <select aria-label="Expiration" value={expiry} disabled={!dates.length} onChange={e=>change(symbol,e.target.value)}>
+              {!dates.includes(expiry)&&<option value={expiry}>{expiry?date(expiry):'Expiration'}</option>}
+              {dates.map(d=><option key={d} value={d}>{date(d)} · {dte(clock.today,d)}</option>)}
+            </select>
+          </div>
+          <div className="oc-switch">{Object.keys(columns).map(tab=><button key={tab} aria-pressed={mode===tab} onClick={()=>setMode(tab)}>{tab}</button>)}</div>
+        </div>
+        {window.length>0&&<Matrix data={data} mode={mode} selected={selected} pick={c=>{scrollToLeg.current=true;select(c.key);}} clock={clock} now={now}/>}
+        {data.status!=='ready'&&<div className="oc-empty" role="status"><ChartLine size={28}/>
+          <strong>{data.message||'Verifying '+symbol+' contracts with IBKR…'}</strong>
+          {data.code&&<span>IBKR {data.code}</span>}
+          <small>{data.status==='loading'?'Fetching the selected expiration, open interest and quotes.':data.status==='other'?'Use Refresh to switch the active window.':'Check Trader Workstation and the DESK connection, then refresh.'}</small>
+          <a href="#settings/connections">Connections</a>
+        </div>}
+        <div className="oc-line oc-foot">
+          <small><i/> In the money · ATM = nearest strike to ETF last · OI = open interest · IV = model IV</small>
+          <div className="oc-actions">
+            <button aria-label="Lower strikes" disabled={left<=0} onClick={()=>change(symbol,expiry,strikes[Math.max(0,left-5)])}><CaretLeft/></button>
+            <button disabled={!positive(spot)} onClick={()=>change(symbol,expiry,closest(strikes,spot))}><Crosshair/>ATM</button>
+            <button aria-label="Higher strikes" disabled={right<0||right>=strikes.length-1} onClick={()=>change(symbol,expiry,strikes[Math.min(strikes.length-1,right+5)])}><CaretRight/></button>
+            <select aria-label="Center strike" value="" disabled={!strikes.length} onChange={e=>change(symbol,expiry,+e.target.value)}>
+              <option value="" disabled>Find strike</option>{strikes.map(s=><option key={s} value={s}>{s}</option>)}
+            </select>
+          </div>
+        </div>
+        {rows.length>0&&<small className="oc-note">{rows.length} verified contracts · {live} live · {status==='Frozen'?'Frozen quotes. ':''}
+          {rows.length<window.length*2?'Partial window. Refresh to retry missing contracts. ':''}Select a call or put for details. Strikes vary by expiration. Width % uses the midpoint. DTE counts New York calendar days.</small>}
+      </section>
+      {notice&&<p role="status">{notice}</p>}
+      {error&&!ticket&&<p role="alert">{error}</p>}
+      <div ref={detail}>{active?<Selection leg={active} spot={spot} clock={clock} now={now} setup={setup} book={book} busy={busy} save={save}
+        review={value=>{setError('');review({...value,revision:book.revision});}}/>:
+        selected&&data.status==='ready'?<p role="status">This contract could not be verified in the selected window.</p>:null}</div>
+      <Book book={book} save={save} busy={busy} clock={clock} load={c=>{change(c.symbol,c.expiry,c.strike,c.key);top.current.scrollIntoView();}}/>
+    </div>
+    {ticket&&<Ticket {...ticket} error={error} save={save} busy={busy} cancel={()=>review(null)}/>}
+  </div>;
+}

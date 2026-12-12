@@ -1,0 +1,91 @@
+"""Exercise TWS callbacks without connecting to a broker or requiring its SDK."""
+import contextlib
+import io
+import json
+from pathlib import Path
+import runpy
+import sys
+from types import SimpleNamespace
+
+for module, name in [('client', 'EClient'), ('wrapper', 'EWrapper'), ('contract', 'Contract')]:
+    sys.modules['ibapi.' + module] = SimpleNamespace(**{name: type(name, (), {'__init__': lambda self, *args: None})})
+worker = runpy.run_path(str(Path(__file__).parents[2] / 'server' / 'ibkr-chain.py'))
+worker['time'].sleep = lambda _: None
+
+
+class Fixture(worker['Window']):
+    def __init__(self):
+        super().__init__()
+        self.lookups = 0
+        self.active = set()
+
+    def isConnected(self):
+        return True
+
+    def reqContractDetails(self, i, c):
+        self.lookups += 1
+        c.conId = i
+        if c.secType == 'OPT':
+            if c.strike == 699:
+                c.multiplier = '10'
+            if c.strike == 700 and c.right == 'P':
+                self.error(i, 0, 200, 'no match')
+                return
+        self.contractDetails(i, SimpleNamespace(contract=c))
+        self.contractDetailsEnd(i)
+
+    def reqMarketDataType(self, mode):
+        self.mode = mode
+
+    def reqSecDefOptParams(self, i, symbol, exchange, kind, underlying):
+        self.securityDefinitionOptionParameter(i, 'SMART', underlying, symbol, '100',
+            ['20261211', '20261214'], list(range(680, 720)))
+        self.securityDefinitionOptionParameterEnd(i)
+
+    def reqMktData(self, i, c, generic, snapshot, regulatory, options):
+        self.active.add(i)
+        assert len(self.active) <= 19
+        self.marketDataType(i, self.mode)
+        if c.secType == 'STK':
+            self.tickPrice(i, 4, 701.08, None)
+            return
+        assert generic == '101' and c.multiplier == '100'
+        if self.mode == 1:
+            self.tickSize(i, 27, 23)
+            self.tickSize(i, 28, 45)
+        if self.mode == 2 or not self.frozen:
+            self.tickPrice(i, 1, 1.12, None)
+            self.tickPrice(i, 2, 1.15, None)
+            self.tickSize(i, 0, 50)
+            self.tickSize(i, 3, 40)
+            self.tickOptionComputation(i, 13, 0, .23, .53, 0, 0, .12, .01, -.39, 701.12)
+
+    def cancelMktData(self, i):
+        self.active.remove(i)
+
+    def wait(self, seconds, condition=None):
+        if condition:
+            assert condition()
+        if seconds == 1:
+            self.commands.put('end')
+        return True
+
+
+client = Fixture()
+for generation, mode in enumerate([2, 1]):
+    client.frozen = mode == 2
+    with contextlib.redirect_stdout(io.StringIO()) as captured:
+        client.window(dict(symbol='SPY', generation=generation, mode=mode,
+                           expiry='', center=0, first='20261212'))
+    client.commands.get_nowait()
+    snapshot = json.loads(captured.getvalue().splitlines()[-1])
+    assert snapshot['dates'] == ['20261214'] and snapshot['window'][4] == 701
+    assert len(snapshot['contracts']) == 15
+    assert client.lookups == 19 + generation * 3  # Retry only the missing legs.
+    for row in snapshot['contracts']:
+        assert row['strike'] != 699 and (row['strike'], row['right']) != (700, 'P')
+        assert row['oi'] == (23 if row['right'] == 'C' else 45)
+        assert row['mode'] == mode and row['oiAt'] and row['model']['theta'] == -.39
+        assert row['askSizeAt'] and row['bidAt'] and row['bid'] == 1.12
+    client.stop_ticks(list(client.ticks))
+    assert not client.active

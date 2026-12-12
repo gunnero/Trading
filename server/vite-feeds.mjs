@@ -1,3 +1,4 @@
+import {createOptionsChain} from './options-chain.mjs';
 import {reviewEvidence} from './review-evidence.mjs';
 import { defaultMarketService, marketDataMiddleware, withIbkrMarket } from './market-data.mjs';
 import {defaultCompanyService,companyMiddleware} from './company-data.mjs';
@@ -57,6 +58,9 @@ export function marketFeeds() {
       db:account.db,massive,
       readTrades:journal=>journal==='ibkr'?ibkr.optionTrades():(store.read().data.journal?.trades||[]),
     });
+    const optionChain=createOptionsChain({db:account.db});
+    server.middlewares.use(optionChain.middleware);
+    server.httpServer?.once('close',optionChain.close);
     server.middlewares.use(options.middleware);
     server.middlewares.use(marketDataMiddleware(market,{capture:reviewEvidence(account.db,store,()=>ibkr.read().journal.trades),readPrimaryChart:ibkrMarket.primaryChart}));
     server.middlewares.use(companyMiddleware(defaultCompanyService()));

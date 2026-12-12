@@ -1,0 +1,110 @@
+import {DatabaseSync} from 'node:sqlite';
+import {randomUUID} from 'node:crypto';
+import {createChainFeed,parseSelection,fail} from './chain-feed.mjs';
+import {createOptionHistory} from './option-history.mjs';
+import {marketDay,addDays} from '../src/data/calendar.mjs';
+import {tradingDay} from '../src/data/market-session.mjs';
+import {chainClock,fillable} from '../src/data/option-chain.mjs';
+
+const money=value=>Math.round(value*100)/100;
+const identity=({key,symbol,right,expiry,strike})=>({key,symbol,right,expiry,strike});
+const expired=(row,now)=>row.expiry<chainClock(now).first;
+
+export function createOptionPaper(db,feed,now){
+  db.exec(`CREATE TABLE IF NOT EXISTS option_paper (
+    id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, data TEXT NOT NULL
+  ); INSERT OR IGNORE INTO option_paper VALUES(1,0,'{"picks":[],"positions":[]}')`);
+  const get=db.prepare('SELECT revision,data FROM option_paper WHERE id=1');
+  const update=db.prepare('UPDATE option_paper SET revision=revision+1,data=? WHERE id=1 AND revision=?');
+  function read(){
+    const {revision,data}=get.get();
+    return {revision,...JSON.parse(data)};
+  }
+  function change(input){
+    const {revision,picks,positions}=read();
+    const {action,key,quantity,price,fee}=input;
+    const at=now();
+    if(input.revision!==revision)throw fail(409,'Paper records changed. Refresh and review again.');
+    if(typeof key!=='string'||!key||key.length>100)throw fail(400,'Choose a contract.');
+    if(action==='remove'){
+      const index=picks.findIndex(row=>row.key===key);
+      if(index<0)throw fail(404,'Pick not found.');
+      picks.splice(index,1);
+    }else if(action==='save'){
+      const row=feed.resolve(key);
+      if(expired(row,at)||picks.length>=50||picks.some(p=>p.key===key))throw fail(409,'Save up to 50 distinct unexpired contracts.');
+      picks.unshift({...identity(row),saved:at});
+    }else if(['buy','sell'].includes(action)){
+      if(input.confirm!==true||!Number.isInteger(quantity)||quantity<1||quantity>100||
+        !Number.isFinite(fee)||fee<0||fee>100||money(fee)!==fee)throw fail(400,'Review the simulation quantity and fee.');
+      const row=feed.resolve(key);
+      const buy=action==='buy',side=buy?'ask':'bid';
+      if(expired(row,at)||!fillable(row,side,quantity,chainClock(at),at)||price!==row[side])throw fail(409,'Quote changed or insufficient fresh size. Review the current quote.');
+      const fill={at,price,fee,quantity,bid:row.bid,ask:row.ask,bidAt:row.bidAt,askAt:row.askAt,
+        size:row[side+'Size'],sizeAt:row[side+'SizeAt'],model:row.model};
+      if(buy){
+        if(positions.filter(p=>!p.exit&&!expired(p,at)).length>=50)throw fail(409,'Close an open simulation first.');
+        positions.unshift({...identity(row),id:randomUUID(),entry:fill});
+      }else{
+        const position=positions.find(p=>p.id===input.position&&p.key===key&&!p.exit);
+        if(!position||position.entry.quantity!==quantity)throw fail(409,'Review the open paper position.');
+        position.exit=fill;
+        position.net=money(((price-position.entry.price)*100-fee-position.entry.fee)*quantity);
+      }
+    }else throw fail(400,'Choose a paper action.');
+    if(!update.run(JSON.stringify({picks,positions}),revision).changes)throw fail(409,'Refresh paper records.');
+    return read();
+  }
+  return {read,change};
+}
+
+async function body(req){
+  if(req.headers['content-type']?.split(';')[0]!=='application/json')throw fail(415,'JSON required.');
+  const parts=[];let size=0;
+  for await(const part of req){
+    size+=part.length;if(size>4096)throw fail(413,'Request too large.');
+    parts.push(part);
+  }
+  try{
+    const input=JSON.parse(Buffer.concat(parts).toString('utf8'));
+    if(input&&typeof input==='object'&&!Array.isArray(input))return input;
+  }catch{}
+  throw fail(400,'Invalid paper request.');
+}
+
+export function createOptionsChain({db,now=Date.now,
+  python=process.env.NODE_ENV==='test'?undefined:process.env.OPENING_BELL_IBKR_MARKET_PYTHON,
+  port=process.env.OPENING_BELL_IBKR_MARKET_PORT||'4001',
+  clientId=Number(process.env.OPENING_BELL_IBKR_MARKET_CLIENT_ID||71)+4,
+  feed=createChainFeed({python,port,clientId,now}),load}){
+  // Chain chart browsing must never evict the journal's stored executions or candles.
+  const cache=new DatabaseSync(':memory:');
+  const history=createOptionHistory({db:cache,python,port,clientId:clientId+1,now,load,readTrades:()=>[]});
+  const paper=createOptionPaper(db,feed,now);
+  async function middleware(req,res,next){
+    const {pathname,searchParams:params}=new URL(req.url,'http://localhost');
+    if(!['/api/options/chain','/api/options/history','/api/options/paper'].includes(pathname))return next();
+    res.setHeader('Cache-Control','no-store');
+    res.setHeader('Content-Type','application/json');
+    function send(code,data){res.statusCode=code;res.end(JSON.stringify(data));}
+    try{
+      if(pathname==='/api/options/paper'&&req.method==='POST')return send(200,paper.change(await body(req)));
+      if(req.method!=='GET')throw fail(405,'Use GET.');
+      if(pathname==='/api/options/paper')return send(200,paper.read());
+      if(pathname==='/api/options/chain'){
+        const view=parseSelection(params);
+        return send(200,{...feed.read(view,params.get('select')==='1'),clock:chainClock(now()),serverTime:now()});
+      }
+      const row=feed.resolve(params.get('key')),frame=params.get('frame');
+      if(!['1m','2m','5m','15m'].includes(frame))throw fail(400,'Invalid interval.');
+      const today=marketDay(now());
+      const session=Array.from({length:10},(_,i)=>tradingDay(addDays(today,-i)))
+        .find(d=>d.kind==='session'&&now()>=Date.parse(d.open));
+      if(!session)throw fail(503,'No verified session is available.');
+      const data=await history.read({symbol:row.symbol,conId:row.id,optionType:row.right==='C'?'CALL':'PUT',
+        strike:row.strike,multiplier:100,expiration:row.expiry,entryAt:session.open,exitAt:session.close},frame);
+      return send(200,{...data,key:row.key,frame,day:session.day});
+    }catch(error){send(error.status||500,{message:error.status?error.message:'Options service unavailable.'});}
+  }
+  return {middleware,close(){feed.close();history.close();cache.close();}};
+}

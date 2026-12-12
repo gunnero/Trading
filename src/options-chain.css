@@ -1,0 +1,98 @@
+.oc,.oc-ticket{font-size:13px;line-height:1.5;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.oc{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin:12px 0 30px;--oc-strike:76px}
+.oc>div:empty{display:none}
+.oc-box{background:var(--surface);border:1px solid var(--border);border-radius:12px;min-width:0;overflow:hidden}
+.oc h2,.oc h3,.oc p,.oc dl,.oc dd{margin:0}
+.oc h2{font-size:18px;letter-spacing:-.4px}
+.oc h3{font-size:14px;font-weight:600}
+.oc small,.oc dt,.oc h2 span,.oc-ticket p{font-size:12px;color:var(--muted);font-weight:450}
+.oc a,.oc>p{color:var(--primary);font-weight:550}
+.oc [role=alert],.oc-ticket [role=alert]{color:var(--red)}
+.oc-line,.oc-actions,.oc-source,.oc-foot button{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
+.oc-line{justify-content:space-between}
+.oc-toolbar,.oc-expiry,.oc-detail-title,.oc-foot{padding:14px 18px}
+.oc-toolbar{padding-block:18px}
+.oc-source{font-size:12px;font-weight:600;gap:7px}
+.oc-source i{border-radius:50%;width:8px;height:8px;background:var(--amber)}
+.oc-source i.green{background:var(--green)}
+.oc-spot{font-size:24px;letter-spacing:-.65px;font-weight:600}
+.oc-switch{display:inline-flex;gap:2px;padding:3px;background:var(--panel);border:1px solid var(--border);border-radius:9px}
+.oc-switch button,.oc-date,.oc-foot button,.oc select{padding:7px 12px;font:inherit;font-size:12px;font-weight:550;border-radius:6px;color:var(--text);background:var(--surface);border:1px solid var(--border)}
+.oc select{max-width:100%;padding:8px 10px;min-width:0}
+.oc-switch button{background:transparent;border:0;color:var(--muted)}
+.oc-toolbar .oc-switch button{font-size:14px;min-width:64px}
+.oc button:not(.button):not(:disabled):hover{color:var(--primary);background:var(--panel-hover)}
+.oc .oc-switch button[aria-pressed=true],.oc button.oc-date[aria-pressed=true]{background:var(--primary);color:var(--on-primary)}
+.oc button:disabled{cursor:default;opacity:.52}
+.oc-expiry .oc-actions,.oc-foot .oc-actions{gap:6px}
+.oc-row{display:grid;grid-template-columns:minmax(0,1fr) var(--oc-strike) minmax(0,1fr);border-top:1px solid var(--border);font-size:12px;align-items:stretch;text-align:center}
+.oc-group{font-size:13px;font-weight:650}
+.oc-group span,.oc-row>b,.oc-pair strong{padding:9px 0;display:flex;justify-content:center;align-items:center;gap:4px;background:var(--panel)}
+.oc-group span:first-child{background:var(--positive-tint);color:var(--green)}
+.oc-group span:last-child{background:var(--negative-tint);color:var(--red)}
+.oc-head{color:var(--muted);font-weight:500;font-size:11px}
+.oc-head div,.oc-pair button{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:0 3px;align-items:center}
+.oc-pair button{border:0;background:transparent;color:var(--text);font:inherit;min-height:42px;text-align:center;cursor:pointer;position:relative}
+.oc-pair button:focus-visible{outline-offset:-3px}
+.oc-pair .oc-itm,.oc-foot i{background:color-mix(in srgb,var(--primary) 7%,var(--surface))}
+.oc-pair .oc-muted{color:var(--muted)}
+.oc-pair .oc-col-5,.oc-pair .oc-col-6{font-weight:650}
+.oc-pair button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--primary);background:var(--selection);color:var(--primary)}
+.oc-pair strong{font-size:13px}
+.oc-atm strong{background:var(--primary);color:var(--on-primary);flex-direction:column;gap:0;padding:3px}
+.oc-atm strong small{font-size:9px;color:inherit;font-weight:600;letter-spacing:.6px}
+.oc-missing{display:grid;place-items:center;color:var(--muted);font-size:11px}
+.oc-foot,.oc-detail-title{border-top:1px solid var(--border)}
+.oc-foot button{gap:4px;min-height:35px}
+.oc-foot i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;border:1px solid var(--accent-border)}
+.oc-note{display:block;padding:0 18px 14px}
+.oc-empty{display:grid;text-align:center;justify-items:center;padding:38px 10px;gap:8px;border-top:1px solid var(--border)}
+.oc-detail-title{border-top:0;border-bottom:1px solid var(--border)}
+.oc-split{display:grid;grid-template-columns:1.6fr 1fr}
+.oc-history,.oc-stats,.oc-book{min-width:0;padding:18px}
+.oc-canvas{height:330px;width:100%;margin-bottom:10px}
+.oc-history>p{padding:70px 0;text-align:center;color:var(--muted)}
+.oc-stats{border-left:1px solid var(--border);display:grid;align-content:start;gap:12px}
+.oc-stats dl{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.oc-stats dt{font-size:11px}
+.oc-stats dd{font-weight:600;font-size:14px}
+.oc-book h3{margin:18px 0 6px}
+.oc-book small{display:block;margin-top:5px}
+.oc-record{border-top:1px solid var(--border);padding:12px 0}
+.oc-ticket,.oc-ticket label{display:grid;gap:10px}
+.oc-ticket{padding:16px 22px 24px;gap:16px}
+.oc-ticket input{width:100%;min-width:0;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:10px}
+@media(max-width:1320px){
+  .oc-head div,.oc-pair button{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .oc-row :is(.oc-col-0,.oc-col-1){display:none}
+  .oc-split{grid-template-columns:1.45fr 1fr}
+}
+@media(max-width:930px){
+  .oc{--oc-strike:60px}
+  .oc-head div,.oc-pair button{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .oc-row .oc-pair span,.oc-head div span:not(.oc-small),.oc-pair button span:not(.oc-small){display:none}
+  .oc-split{grid-template-columns:minmax(0,1fr)}
+  .oc-stats{border-left:0;border-top:1px solid var(--border)}
+  .oc-stats dl{grid-template-columns:repeat(4,1fr)}
+}
+@media(max-width:600px){
+  .oc{--oc-strike:46px;gap:12px}
+  .oc-toolbar,.oc-expiry,.oc-detail-title,.oc-foot,.oc-book,.oc-history,.oc-stats{padding:12px}
+  .oc-note{padding:0 12px 12px}
+  .oc-toolbar small{flex-basis:100%}
+  .oc-stats dl{grid-template-columns:1fr 1fr}
+  .oc-row,.oc-head,.oc-pair strong{font-size:11px}
+  .oc-head div,.oc-pair button{padding:0}
+  .oc-pair button{min-height:44px;letter-spacing:-.3px}
+  .oc-expiry .oc-actions{width:100%}
+  .oc-expiry select{flex:1}
+  .oc-date,.oc-switch button,.oc-foot button,.oc select{padding:7px}
+  .oc-detail-title .button{font-size:12px}
+  .oc-canvas{height:280px}
+}
+@media(max-width:420px){
+  .oc{--oc-strike:42px}
+  .oc-row,.oc-head{font-size:10px}
+  .oc-expiry .oc-date{padding:7px 5px}
+  .oc-row span{letter-spacing:-.35px}
+}

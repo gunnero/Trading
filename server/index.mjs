@@ -1,3 +1,4 @@
+import {createOptionsChain} from './options-chain.mjs';
 import {reviewEvidence} from './review-evidence.mjs';
 import { createServer } from 'node:http';
 import { createReadStream, existsSync } from 'node:fs';
@@ -44,6 +45,7 @@ const options=createOptionHistory({
   db:account.db,massive,background:process.env.NODE_ENV!=='test',
   readTrades:journal=>journal==='ibkr'?ibkrJournal.optionTrades():(store.read().data.journal?.trades||[]),
 });
+const optionChain=createOptionsChain({db:account.db});
 const markets=marketDataMiddleware(market,{capture:reviewEvidence(account.db,store,()=>ibkrJournal.read().journal.trades),readPrimaryChart:ibkrMarket.primaryChart});
 const journalDrafts=journalDraftsMiddleware(dirname(store.filename));
 const trading212Cfd=openTrading212Cfd(dirname(store.filename),{stockHistory:market.cfdStockHistory});
@@ -68,12 +70,12 @@ async function assets(req,res){
 }
 const server=createServer(async(req,res)=>{
   try{
-    const handlers=[assistant,ibkrJournal.middleware,sentimentConnection.middleware,massive.middleware,workspace,nlb.middleware,portfolios.middleware,journalDrafts,trading212Cfd.middleware,ibkrMarket.middleware,options.middleware,markets,companies,earnings,feeds,assets];
+    const handlers=[optionChain.middleware,assistant,ibkrJournal.middleware,sentimentConnection.middleware,massive.middleware,workspace,nlb.middleware,portfolios.middleware,journalDrafts,trading212Cfd.middleware,ibkrMarket.middleware,options.middleware,markets,companies,earnings,feeds,assets];
     const dispatch=index=>handlers[index](req,res,()=>dispatch(index+1));
     await auth(req,res,()=>dispatch(0));
   }catch{if(!res.headersSent)res.writeHead(500);res.end('Request failed.');}
 });
 server.requestTimeout=15000;server.headersTimeout=10000;
 server.listen(port,'127.0.0.1',()=>console.log(`Trading Desk: http://127.0.0.1:${port} (saved workspace enabled)`));
-function close(){assistant.close();options.close();ibkrJournal.close();ibkrMarket.close();server.close(async()=>{await nlb.close();portfolios.close();trading212Cfd.close();store.close();account.close();process.exit(0);});setTimeout(()=>process.exit(1),5000).unref();}
+function close(){optionChain.close();assistant.close();options.close();ibkrJournal.close();ibkrMarket.close();server.close(async()=>{await nlb.close();portfolios.close();trading212Cfd.close();store.close();account.close();process.exit(0);});setTimeout(()=>process.exit(1),5000).unref();}
 process.on('SIGINT',close);process.on('SIGTERM',close);

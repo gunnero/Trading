@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test:sites": "node --test tests/sites-worker.test.mjs",
     "test:release": "node scripts/check-release.mjs",
+    "test:options": "node --test tests/options-chain.test.mjs && node scripts/options-chain-qa.mjs",
     "test:strategy": "node --test tests/strategy.test.mjs && node scripts/strategy-qa.mjs",
     "test:browser": "node scripts/qa-runner.mjs desk",
     "test:data": "node --test tests/briefing.test.mjs tests/sentiment.test.mjs tests/sentiment-connection.test.mjs tests/news-images.test.mjs tests/market-session.test.mjs tests/market-data.test.mjs tests/extended-market.test.mjs tests/indicators.test.mjs tests/zone-roles.test.mjs tests/retests.test.mjs tests/company-data.test.mjs",

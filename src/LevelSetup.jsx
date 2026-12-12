@@ -35,7 +35,7 @@ export function LevelSetup({entry,sheet,result,initialInterval,onPlan,historical
       </section>
       {!historical&&<RetestPanel symbol={entry.symbol} result={setup} canPlan={canPlan} onPlan={()=>onPlan({symbol:entry.symbol,marketKey:key,setup,quote,context:setup.zone?{...context,zone:setup.zone}:context})}/>}
     </div>
-    {!historical&&<p className="small-copy muted">Bullish and bearish break & retest · EMA 9/21 + session VWAP. The chart interval is separate from setup confirmation and the original level timeframe. Yahoo data may be delayed; options prices, Greeks and liquidity are not connected.</p>}
+    {!historical&&<p className="small-copy muted">Bullish and bearish break & retest · EMA 9/21 + session VWAP. The chart interval is separate from setup confirmation and the original level timeframe. Yahoo data may be delayed. Check SPY and QQQ contract prices and liquidity separately in Options Chain.</p>}
     {entry.sourceUrl&&<a className="text-button" href={entry.sourceUrl} target="_blank" rel="noopener noreferrer">{entry.exchange} listing reference · verified {entry.verifiedAt} ↗</a>}
   </div>;
 }

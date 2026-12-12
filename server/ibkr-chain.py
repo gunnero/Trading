@@ -1,0 +1,330 @@
+"""One read-only TWS option window. stdin changes the view, stdout carries snapshots."""
+import datetime
+import json
+import logging
+import math
+import queue
+import sys
+import threading
+import time
+
+from ibapi.client import EClient
+from ibapi.contract import Contract
+from ibapi.wrapper import EWrapper
+
+logging.disable(logging.CRITICAL)
+VENUES = {'SPY': ['ARCA'], 'QQQ': ['NASDAQ', 'ISLAND']}
+FATAL = {326, 502, 504, 1100, 1101, 1300, 2110}
+ISSUES = {101, 200, 321, 354, 420, 10089, 10090, 10091, 10167, 10168, 10186, 10197}
+
+
+def emit(**data):
+    print(json.dumps(data, allow_nan=False, separators=(',', ':')), flush=True)
+
+
+def stamp():
+    return int(time.time()*1000)
+
+
+def valid(value, low=0, high=1e7):
+    return value is not None and math.isfinite(value) and low <= value < high
+
+
+def contract(symbol, kind):
+    c = Contract()
+    c.symbol, c.currency, c.exchange, c.secType = symbol, 'USD', 'SMART', kind
+    return c
+
+
+class Window(EWrapper, EClient):
+    def __init__(self):
+        EClient.__init__(self, self)
+        self.ready = threading.Event()
+        self.commands = queue.Queue()
+        self.cache = {}
+        self.listings = {}
+        self.ids = 0
+        self.lookup = {}
+        self.params = {}
+        self.details = {}
+        self.ticks = {}
+        self.errors = {}
+        self.lock = threading.RLock()
+
+    def nextValidId(self, orderId):
+        self.ready.set()
+
+    def request(self):
+        self.ids += 1
+        return self.ids
+
+    def error(self, reqId, errorTime, errorCode, errorString, advancedOrderRejectJson=''):
+        if errorCode in FATAL:
+            emit(fatal=errorCode)
+            self.disconnect()
+        elif errorCode in ISSUES:
+            with self.lock:
+                self.errors[reqId] = errorCode
+                if reqId in self.ticks:
+                    self.ticks[reqId]['issue'] = errorCode
+                event = self.lookup.get(reqId)
+                if event:
+                    event.set()
+
+    def contractDetails(self, reqId, details):
+        if reqId in self.lookup and len(self.details.get(reqId, ())) <= 2000:
+            self.details.setdefault(reqId, []).append(details.contract)
+
+    def contractDetailsEnd(self, reqId):
+        event = self.lookup.get(reqId)
+        if event:
+            event.set()
+
+    def securityDefinitionOptionParameter(self, reqId, exchange, underlyingConId,
+                                          tradingClass, multiplier, expirations, strikes):
+        if exchange == 'SMART' and multiplier == '100' and reqId in self.lookup:
+            self.params[reqId, underlyingConId, tradingClass] = (
+                sorted(d for d in expirations if len(d) == 8 and d.isdigit()),
+                sorted(s for s in strikes if valid(s, .01, 1e5)))
+
+    securityDefinitionOptionParameterEnd = contractDetailsEnd
+
+    def marketDataType(self, reqId, marketDataType):
+        with self.lock:
+            row = self.ticks.get(reqId)
+            if row is not None:
+                if row.get('mode') and row['mode'] != marketDataType:
+                    row.clear()
+                row['mode'] = marketDataType
+
+    def tickPrice(self, reqId, tickType, price, attrib):
+        field = {1:'bid', 2:'ask', 4:'last', 9:'close'}.get(tickType)
+        with self.lock:
+            row = self.ticks.get(reqId)
+            if field and row is not None:
+                row[field] = price if valid(price, .000001) else None
+                row[field+'At'] = stamp()
+
+    def tickString(self, reqId, tickType, value):
+        with self.lock:
+            if reqId in self.ticks and tickType == 45 and value.isdigit():
+                self.ticks[reqId]['tradeTime'] = int(value)*1000
+
+    def tickSize(self, reqId, tickType, size):
+        field = {0:'bidSize', 3:'askSize', 8:'volume', 27:'callOI', 28:'putOI'}.get(tickType)
+        with self.lock:
+            if field and reqId in self.ticks and valid(float(size), 0, 1e11):
+                self.ticks[reqId][field] = float(size)
+                self.ticks[reqId][field+'At'] = stamp()
+
+    def tickOptionComputation(self, reqId, tickType, attr, iv, delta, price,
+                              dividend, gamma, vega, theta, underlying):
+        if tickType != 13:
+            return
+        with self.lock:
+            if reqId not in self.ticks:
+                return
+            model = {'at':stamp()}
+            for name, value, low, high in [('iv',iv,.000001,100), ('delta',delta,-1,1.00001),
+                    ('gamma',gamma,0,1e4), ('vega',vega,0,1e4), ('theta',theta,-1e4,1e4),
+                    ('underlying',underlying,.01,1e5)]:
+                if valid(value, low, high) and value != -2:
+                    model[name] = value
+            self.ticks[reqId]['model'] = model
+
+    def subscribe(self, c):
+        i = self.request()
+        self.ticks[i] = {}
+        self.reqMktData(i, c, '101' if c.secType == 'OPT' else '', False, False, [])
+        return i
+
+    def resolve(self, c):
+        i = self.request()
+        self.lookup[i] = threading.Event()
+        self.reqContractDetails(i, c)
+        return i
+
+    def pick(self, i, symbol, key=None):
+        choices = {}
+        for c in self.details.get(i, []):
+            if c.symbol != symbol or c.currency != 'USD' or c.conId <= 0:
+                continue
+            if key is None:
+                if c.secType != 'STK' or c.primaryExchange not in VENUES[symbol]:
+                    continue
+            elif (c.secType != 'OPT' or c.tradingClass != symbol or c.multiplier != '100'
+                  or (c.lastTradeDateOrContractMonth[:8], c.strike, c.right) != key):
+                continue
+            c.exchange = 'SMART'
+            choices[c.conId] = c
+        return next(iter(choices.values())) if len(choices) == 1 else None
+
+    def stop_ticks(self, ids):
+        for i in ids:
+            self.ticks.pop(i, None)
+            self.cancelMktData(i)
+            time.sleep(.035)
+
+    def wait(self, seconds, condition=lambda:False):
+        until = time.monotonic()+seconds
+        while time.monotonic()<until and not condition():
+            if not self.isConnected() or not self.commands.empty():
+                return False
+            time.sleep(.08)
+        return self.commands.empty() and self.isConnected()
+
+    def window(self, view):
+        symbol, generation = view['symbol'], view['generation']
+        mode = view['mode']
+        self.reqMarketDataType(1)
+        listing = self.listings.get(symbol)
+        if listing and time.monotonic() < listing[0]:
+            _, stock, dates, strikes = listing
+            params_id = None
+        else:
+            stk = contract(symbol, 'STK')
+            stk.primaryExchange = VENUES[symbol][0]
+            stock_id = self.resolve(stk)
+            if not self.wait(10, self.lookup[stock_id].is_set):
+                return
+            stock = self.pick(stock_id, symbol) if self.lookup[stock_id].is_set() else None
+            if not stock:
+                emit(generation=generation, error='listing', code=self.errors.get(stock_id))
+                return
+            params_id = self.request()
+            self.lookup[params_id] = threading.Event()
+            self.reqSecDefOptParams(params_id, symbol, '', 'STK', stock.conId)
+        if mode == 2:
+            self.reqMarketDataType(2)
+        spot_id = self.subscribe(stock)
+        spot = self.ticks[spot_id]
+        if not self.wait(12, lambda:(params_id is None or self.lookup[params_id].is_set()) and spot.get('last')):
+            return
+        if params_id is not None:
+            dates, strikes = self.params.get((params_id, stock.conId, symbol), ([], []))
+            if dates and strikes and self.lookup[params_id].is_set():
+                self.listings[symbol] = (time.monotonic()+300, stock, dates, strikes)
+        dates = [d for d in dates if d >= view['first']]
+        if not dates or not strikes:
+            emit(generation=generation, error='definitions', code=self.errors.get(params_id))
+            return
+        expiry = view['expiry'] or dates[0]
+        center = view['center'] or spot.get('last') or spot.get('close')
+        meta = dict(generation=generation, dates=dates, expiry=expiry, strikes=strikes)
+        if expiry not in dates or not center:
+            emit(**meta, error='expiry' if expiry not in dates else 'spot', code=spot.get('issue'))
+            return
+        # Definition strikes span all expirations. Match each exact leg in
+        # this narrow window without downloading every contract in the chain.
+        index = min(range(len(strikes)), key=lambda i:abs(strikes[i]-center))
+        start = max(0, min(len(strikes)-9, index-4))
+        window = strikes[start:start+9]
+        emit(**meta, window=window, stock=spot.copy(), loading=True)
+        requests, options = {}, []
+        for strike in sorted(window, key=lambda s:abs(s-center)):
+            for right in 'CP':
+                key = (expiry, strike, right)
+                cached = self.cache.get((stock.conId, key))
+                if cached:
+                    options.append(cached)
+                    continue
+                c = contract(symbol, 'OPT')
+                c.strike, c.right, c.multiplier = strike, right, '100'
+                c.tradingClass, c.lastTradeDateOrContractMonth = symbol, expiry
+                requests[self.resolve(c)] = key
+                if not self.wait(.06):
+                    return
+        if not self.wait(20, lambda:all(self.lookup[i].is_set() for i in requests)):
+            return
+        for i,key in requests.items():
+            if not self.lookup[i].is_set():
+                continue
+            c = self.pick(i, symbol, key)
+            if c:
+                options.append(c)
+                if len(self.cache)>=180:
+                    self.cache.pop(next(iter(self.cache)))
+                self.cache[stock.conId, key] = c
+        if not options:
+            emit(**meta, window=window, error='contracts')
+            return
+        quotes = {}
+        interest = {}
+        def stream():
+            for c in options:
+                quotes[self.subscribe(c)] = c
+                if not self.wait(.05):
+                    return False
+            return True
+
+        # Open interest is available on standard subscriptions, even when
+        # weekend quotes require a separate frozen request.
+        self.reqMarketDataType(1)
+        if not stream():
+            return
+        if mode == 2:
+            if not self.wait(4, lambda:all(('callOI' if c.right=='C' else 'putOI') in self.ticks[i]
+                                           for i,c in quotes.items())):
+                return
+            for i,c in quotes.items():
+                tick = self.ticks[i]
+                if tick.get('mode') == 1:
+                    field = 'callOI' if c.right=='C' else 'putOI'
+                    interest[c.conId] = (tick.get(field), tick.get(field+'At'))
+            self.stop_ticks(list(quotes))
+            quotes.clear()
+            self.reqMarketDataType(2)
+            if not stream():
+                return
+        heartbeat = time.monotonic()
+        while self.isConnected() and self.commands.empty():
+            with self.lock:
+                rows = []
+                for i,c in quotes.items():
+                    tick = self.ticks[i]
+                    field = 'callOI' if c.right=='C' else 'putOI'
+                    oi, received = interest.get(c.conId, (tick.get(field), tick.get(field+'At')))
+                    rows.append(dict(tick, strike=c.strike, right=c.right, id=c.conId, oi=oi, oiAt=received))
+                emit(**meta, window=window, stock=spot, contracts=rows, at=stamp())
+            if time.monotonic()-heartbeat>15:
+                self.reqCurrentTime()
+                heartbeat = time.monotonic()
+            self.wait(1)
+
+    def currentTime(self, clock):
+        emit(heartbeat=True)
+
+    def inputs(self):
+        for line in sys.stdin:
+            self.commands.put(json.loads(line))
+        self.disconnect()
+        self.commands.put(None)
+
+    def serve(self):
+        threading.Thread(target=self.run,daemon=True).start()
+        if not self.ready.wait(8):
+            return
+        threading.Thread(target=self.inputs,daemon=True).start()
+        emit(heartbeat=True)
+        while self.isConnected():
+            view = self.commands.get()
+            while not self.commands.empty():
+                view = self.commands.get()
+            if view is None:
+                return
+            self.lookup.clear()
+            self.params.clear()
+            self.details.clear()
+            self.errors.clear()
+            self.window(view)
+            self.stop_ticks(list(self.ticks))
+
+
+if __name__ == '__main__':
+    client = Window()
+    try:
+        client.connect('127.0.0.1', int(sys.argv[1]), clientId=int(sys.argv[2]))
+        if client.isConnected():
+            client.serve()
+    finally:
+        client.disconnect()
