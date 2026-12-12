@@ -1,16 +1,17 @@
+import {useLevelArchive} from './useLevelArchive';
 import {useEffect,useMemo,useState} from 'react';
 import {apiFetch} from './auth-client';
 import {parseWatchlist} from './data/market';
 import {tradeListings,executionMarkers,tradeUsesExtendedHours} from './data/journal-chart.mjs';
-import {replayDates,tradeLevelContext,reviewTrade} from './data/journal-review.mjs';
+import {reviewIdentity,replayDates,tradeLevelContext,reviewTrade} from './data/journal-review.mjs';
 
 function useDatedHistory(symbol,frame,dates,retry,enabled=true,extended=false){
-  const [response,setResponse]=useState(null),key=JSON.stringify([symbol,frame,dates?.from,dates?.to,extended]);
+  const [response,setResponse]=useState(null),key=JSON.stringify([symbol,frame,dates?.from,dates?.to,dates?.day,extended]);
   useEffect(()=>{
     if(!symbol||!dates||!enabled)return;
     const controller=new AbortController();let cancelled=false;
     setResponse({key,status:'loading'});
-    apiFetch(`/api/market/trade-history?${new URLSearchParams({symbol,interval:frame,from:dates.from,to:dates.to,...(extended&&{session:'extended'})})}`,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])})
+    apiFetch(`/api/market/trade-history?${new URLSearchParams({symbol,interval:frame,from:dates.from,to:dates.to,...(extended&&{session:'extended'}),...(!extended&&frame==='2m'&&{reviewDay:dates.day})})}`,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])})
       .then(async r=>{const data=await r.json();if(!r.ok)throw Error(data.message||'History unavailable.');if(!cancelled)setResponse({...data,key});})
       .catch(e=>{if(!cancelled)setResponse({key,status:'unavailable',message:e.name==='TimeoutError'?'The history request timed out. Try again.':e.message});});
     return()=>{cancelled=true;controller.abort();};
@@ -27,9 +28,11 @@ export function useJournalReplay(trade,workspace,chartVisible){
   const alternative=useDatedHistory(symbol,frame,dates,retry,chartVisible&&(frame!=='2m'||extended),extended);
   const regularFallback=extended&&frame==='2m'&&alternative.status==='unavailable'&&reviewHistory.candles?.length>0;
   const history=frame==='2m'&&(!extended||regularFallback)?reviewHistory:alternative;
-  const levels=useMemo(()=>trade?tradeLevelContext(trade,workspace):null,[trade?.entryAt,trade?.symbol,workspace.levelText,workspace.levelSourceDates,workspace.levelHistory]);
+  const archive=useLevelArchive(trade?.entryAt,workspace.levelText);
+  const levels=useMemo(()=>trade?tradeLevelContext(trade,workspace,archive):null,[trade?.entryAt,trade?.symbol,workspace.levelText,workspace.levelSourceDates,workspace.levelHistory,archive]);
   const review=useMemo(()=>trade?reviewTrade(trade,symbol?reviewHistory:{status:'unavailable'},levels):null,[trade,reviewHistory,levels,symbol]);
   const candles=useMemo(()=>(history.candles||[]).flatMap((c,i)=>c.sessionDate>=dates?.day&&c.sessionDate<=dates?.to?[{...c,indicators:Object.fromEntries(Object.entries(history.indicators?.series||{}).map(([name,values])=>[name,values[i]??null]))}]:[]),[history,dates]);
   const markers=useMemo(()=>trade?executionMarkers(trade,candles,history.observedThrough??0):[],[trade,candles,history.observedThrough]);
-  return {listings,choice,setChoice,symbol,dates,frame,setFrame,extended,setExtended,regularFallback,refresh:()=>setRetry(n=>n+1),history,reviewHistory,review,levels,candles,markers};
+  const evidence=trade&&reviewHistory.evidence?.find(row=>row.identity===reviewIdentity(trade,symbol));
+  return {evidence,listings,choice,setChoice,symbol,dates,frame,setFrame,extended,setExtended,regularFallback,refresh:()=>setRetry(n=>n+1),history,reviewHistory,review,levels,candles,markers};
 }

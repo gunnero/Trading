@@ -1,3 +1,4 @@
+import {reviewEvidence} from './review-evidence.mjs';
 import { defaultMarketService, marketDataMiddleware, withIbkrMarket } from './market-data.mjs';
 import {defaultCompanyService,companyMiddleware} from './company-data.mjs';
 import {createEarningsService,earningsMiddleware} from './earnings.mjs';
@@ -40,7 +41,7 @@ export function marketFeeds() {
     server.middlewares.use(ibkr.middleware);
     server.middlewares.use(journalDraftsMiddleware(dirname(store.filename)));
     const cfd=openTrading212Cfd(dirname(store.filename),{stockHistory:market.cfdStockHistory});
-    const assistant=createDeskAssistant({workspace:()=>store.read().data,feeds:service,earnings,market,company:defaultCompanyService(),
+    const assistant=createDeskAssistant({archive:store.archive,workspace:()=>store.read().data,feeds:service,earnings,market,company:defaultCompanyService(),
       filings:process.env.NODE_ENV==='test'?null:createDeskFilings(),monitorSetups:process.env.NODE_ENV!=='test',
       accounts:()=>portfolios.read().data.accounts,ibkrTrades:()=>ibkr.read().journal.trades,cfdRead:cfd.read,transfers:()=>nlb.store.read().data.rows,
       orderFlow:ibkrMarket.orderFlow,readPrimaryChart:ibkrMarket.waitForPrimaryChart,db:account.db});
@@ -57,7 +58,7 @@ export function marketFeeds() {
       readTrades:journal=>journal==='ibkr'?ibkr.optionTrades():(store.read().data.journal?.trades||[]),
     });
     server.middlewares.use(options.middleware);
-    server.middlewares.use(marketDataMiddleware(market,{readPrimaryChart:ibkrMarket.primaryChart}));
+    server.middlewares.use(marketDataMiddleware(market,{capture:reviewEvidence(account.db,store,()=>ibkr.read().journal.trades),readPrimaryChart:ibkrMarket.primaryChart}));
     server.middlewares.use(companyMiddleware(defaultCompanyService()));
     server.middlewares.use(earningsMiddleware(earnings));
     server.middlewares.use(feedMiddleware(service));

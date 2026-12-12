@@ -49,6 +49,7 @@ export function explainSetup(result) {
     ? `The break closed ${side} ${area}, and a separate candle confirmed the retest.`
     : `The break closed ${side} ${area}. A separate retest hasn’t confirmed.`;
   if (stage === 'invalidated') summary += ' The latest quote crossed the far side of the zone.';
+  else if (result.lostSide) summary += ' A later candle closed back at or inside the broken edge.';
   else if (expired) summary += retested ? ' The confirmation has aged out.' : ' The retest window has expired.';
   else if (stage === 'extended') summary += ' The latest quote is too far from the broken edge.';
   else if (stage === 'indicator-conflict') summary += ' EMA or VWAP alignment failed.';
@@ -83,7 +84,7 @@ export function explainSetup(result) {
         : `A later candle must touch ${zoneText(zone)} and close strictly ${side} ${price(evidence.edge)}.`, result.confirmedAt),
     alignment('ema', '9 / 21 EMA', `Latest EMA 9 ${price(readings.ema9)} · EMA 21 ${price(readings.ema21)}.`, 'EMA evidence is incomplete.', 0),
     alignment('vwap', 'Session VWAP', `Latest VWAP ${price(readings.vwap)}.`, 'Session VWAP evidence is incomplete.', 1),
-    rule('timing', 'Confirmation window', expired ? 'failed' : retested ? 'passed' : 'pending', retested
+    rule('timing', 'Confirmation window', expired ? 'failed' : retested ? 'passed' : 'pending', result.lostSide ? 'A later close lost the breakout side. A new break is required.' : retested
       ? `Confirmation was ${barCount(evidence.barsSinceConfirmation)} ago. It expires after ${barCount(CONFIRMATION_WINDOW)}.`
       : `${barCount(evidence.barsSinceBreak)} since the break. Retest window ${barCount(RETEST_WINDOW)}.`),
     rule('location', 'Quote and zone proximity', location, locationDetail),

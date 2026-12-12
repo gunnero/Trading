@@ -1,3 +1,5 @@
+import {compareStrategies,executionStats,strategyStats} from '../src/data/strategy-stats.mjs';
+import {journalCoach} from '../src/data/journal-coach.mjs';
 import {addDays, eventDay, marketDay, validDay, weekRange} from '../src/data/calendar.mjs';
 import {marketSession} from '../src/data/market-session.mjs';
 import {createDisplayTime} from '../src/data/display-time.mjs';
@@ -59,7 +61,8 @@ function identify(question, watchlist, sheet, journal) {
   const fullReview = matched.length>0 && (directTicker || /\b(?:full|complete|comprehensive) (?:stock |symbol )?(?:analysis|review|report)\b/.test(q) ||
     companyQuestion.test(q) && chartQuestion.test(q));
   let topic = 'general';
-  if (/\b(session review|review notes|session notes)\b/.test(q)) topic = 'reviews';
+  if (/\b(paper (trading|orders?|trades?|results?|performance|simulation)|skipped (setups?|signals?)|strategy (results|analytics|history|performance|coach)|setup (outcomes?|history|performance|stats|analytics)|coach me|my mistakes|early entries|rule adherence)\b/.test(q)) topic='strategy';
+  else if (/\b(session review|review notes|session notes)\b/.test(q)) topic = 'reviews';
   else if (tag || /\b(journal|my trades?|executions|fills|p&l|pnl|cfd|win rate)\b|\b(show|list|review|find)\b.*\btrades\b/.test(q)) topic = 'journal';
   else if (!fullReview && /\b(earnings|reporting|eps)\b/.test(q)) topic = 'earnings';
   else if (/\b(holdings?|portfolio|positions?|stocks? (i|we) own|cash balance)\b/.test(q)) topic = 'portfolio';
@@ -95,7 +98,7 @@ function scopeDay(day, q, {defaultWeek = false, includeElapsed = false} = {}) {
   return {from: day, to: day};
 }
 
-export function createDeskContext({workspace, feeds, earnings, market, company, filings, accounts = () => [], ibkrTrades = () => [], cfdRead, transfers, orderFlow, readPrimaryChart, lessons = () => [], now = Date.now}) {
+export function createDeskContext({workspace, strategy, feeds, earnings, market, company, filings, accounts = () => [], ibkrTrades = () => [], cfdRead, transfers, orderFlow, readPrimaryChart, lessons = () => [], now = Date.now}) {
   return async function context(question = '', {previous, lessonId, chartView} = {}) {
     const data = workspace();
     const at = now(), day = marketDay(at), display = createDisplayTime(data.displayTime);
@@ -114,7 +117,7 @@ export function createDeskContext({workspace, feeds, earnings, market, company, 
     const group = !question ? 'briefing' : topic;
     const all = group === 'briefing' || group === 'general';
     const holdings = /\b(holdings?|portfolio|positions?|stocks? (i|we) own)\b/.test(q);
-    const localOnly = ['journal', 'portfolio', 'transfers', 'plans', 'drawings', 'reviews'].includes(group) || holdings ||
+    const localOnly = ['strategy','journal', 'portfolio', 'transfers', 'plans', 'drawings', 'reviews'].includes(group) || holdings ||
       /\b(journal|p&l|password|credentials?|api key|broker token|cash balance|account balance|bank statements?|deposits?|withdrawals?)\b/.test(q) || !!(followUp && previous.localOnly);
     const directFrames = requestedChartFrames(intent.q);
     const currentChart = defaultDeskChart(data,chartView);
@@ -134,11 +137,38 @@ export function createDeskContext({workspace, feeds, earnings, market, company, 
       news: /\b(news|headlines?|catalysts?)\b/, sentiment: /\b(sentiment|fear|greed)\b/,
       quotes: /\b(prices?|quotes?|trading at|yields?)\b/, levels: /\b(levels?|zones?|supply|demand)\b/,
     };
-    const selected = id => all || group === id || (group !== 'journal' && group !== 'level-draft' && mentions[id]?.test(intent.q));
+    const selected = id => all || group === id || (group !== 'strategy' && group !== 'journal' && group !== 'level-draft' && mentions[id]?.test(intent.q));
     const work = [];
     const time = value => display.clockStamp(value) + ' ' + display.zoneLabel;
     const local = (id, title, route, rows, message, limited = false) => Promise.resolve(result(id, title, route,
       {status: 'ok', source: {name: 'Saved DESK records'}, message}, rows, {limited}));
+    if(group==='strategy'){
+      const {rows=[],truncated}=strategy?.read()||{};
+      const range=dateScope.test(q)?scopeDay(day,q,{includeElapsed:true}):null;
+      const matches=(symbol,day)=>(!symbols.length||symbols.includes(symbol))&&(!range||day>=range.from&&day<=range.to);
+      const paperOnly=/\bpaper\b/.test(q);
+      const scoped=rows.filter(row=>matches(row.symbol,row.day)&&(!paperOnly||row.paper)&&
+        (!q.includes('skipped')||row.decision==='skip'));
+      const stats=strategyStats(scoped);
+      const dimension=q.includes('event')||/\b(cpi|fomc)\b/.test(q)?'event':q.includes('indicator')?'checks':q.includes('decision')?'decision':'listing';
+      const groups=compareStrategies(scoped,dimension);
+      const details=groups.slice(0,10).map(item=>({title:item.name,detail:[
+        `${item.confirmed} confirmed of ${item.count} observations`,
+        item.mean===null?'No measured returns':`${item.mean.toFixed(3)}% mean directional move across ${item.measured} measured`,
+        item.simulated?`${item.simulated} paper fills · $${item.net.toFixed(2)} simulated net`:'No closed simulations',
+      ].join(' · ')}));
+      const overview=paperOnly?
+        `${stats.count} paper reservations · ${stats.simulated} closed · ${stats.net===null?'No measured net':'$'+stats.net.toFixed(2)+' simulated net'}. `:
+        `${stats.count} observations · ${stats.measured} measured over three subsequent bars. `;
+      work.push(local('strategy',paperOnly?'Paper trading':'Strategy history','journal/strategy',details,
+        `${overview}Underlying moves only. ${truncated?'Latest 1,000 records. ':''}Paper results exclude live executions.`,groups.length>10));
+      const trades=journal.filter(t=>t.exitAt&&matches(t.symbol,marketDay(t.entryAt)));
+      const coach=journalCoach(trades,{period:'all',now:at});
+      const records=executionStats(trades);
+      if(!paperOnly)work.push(local('coach','Journal coach','journal/coach',records.slice(0,10).map(row=>({
+        title:({trades:'Vanquish',ibkr:'IBKR',broker:'Trading 212',other:'Other'})[row.broker]+' · '+row.label,detail:`${row.count} closed · $${row.gross.toFixed(2)} gross · ${row.early} early or missed retest`,
+      })),coach.improvement?coach.improvement.action+' '+coach.improvement.reason+' Saved option entries only. Tags can overlap.':'No closed option entries in the saved workspace for this scope.',records.length>10));
+    }
     const inheritsDraft = draftRequest && !intent.symbols.length && !previous?.localOnly;
     const inheritedFrames = (followUp || inheritsDraft) && !isCurrentChart && ['symbol-review','chart','level-draft'].includes(previous?.topic)
       ? previous.chartFrames || [previous.chartFrame].filter(Boolean) : [];

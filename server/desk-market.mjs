@@ -28,7 +28,11 @@ export async function deskSetups({market, watchlist, sheet, symbols, interval = 
     lastRegularDay = Array.from({length: 10}, (_, i) => addDays(day, -i - 1)).find(date => tradingDay(date).kind === 'session');
   }
   const allowedDates = new Set([day, lastRegularDay]);
-  const candidates = eligible.filter(entry => allowedDates.has(matchingInstrument(entry, sheet).sourceDate));
+  const candidates = eligible.filter(entry => {
+    const instrument=matchingInstrument(entry,sheet);
+    return allowedDates.has(instrument.sourceDate) && instrument.zones.some(zone=>zone.type!=='G');
+  });
+  const patterns=[], histories=new Map();
   const results = [], deadline = Date.now() + 25_000;
   let next = 0;
   async function worker() {
@@ -37,17 +41,26 @@ export async function deskSetups({market, watchlist, sheet, symbols, interval = 
       const frame = interval === 'source' ? LEVEL_FRAMES[instrument.timeframe] : interval;
       let history;
       try { if (frame) history = await market.setupHistory(key, frame, instrument.sourceDate); } catch {}
-      results.push({...evaluateRetest(instrument, instrument.sourceDate, history || {status: 'unavailable', timeframe: frame}, at), entry});
+      if (history?.symbol!==key || history.timeframe!==frame || history.from!==instrument.sourceDate) history=null;
+      const result=evaluateRetest(instrument,instrument.sourceDate,history||{status:'unavailable',timeframe:frame},at,{
+        onPattern:pattern=>patterns.push({...pattern,entry}),
+      });
+      if(history?.status==='ok')histories.set(key,history);
+      results.push({...result,entry});
     }
   }
   await Promise.all([worker(), worker(), worker()]);
   const top = topRetest(results), ranked = results.toSorted(compareSetups);
-  const partial = results.length < candidates.length || results.some(item => ['unavailable', 'stale', 'insufficient', 'indicators-unavailable'].includes(item.stage));
+  const usable=results.filter(item=>!['unavailable','stale','insufficient','indicators-unavailable','dated','awaiting-session','awaiting-candle','no-levels'].includes(item.stage)&&Number.isFinite(item.through));
+  const partial=usable.length<candidates.length;
+  const coverage={day,eligible:candidates.length,checked:results.length,usable:usable.length,
+    unavailable:candidates.length-usable.length,excluded:eligible.length-candidates.length,
+    through:usable.length?Math.min(...usable.map(row=>row.through)):null};
   const message = [`${results.length} of ${candidates.length} listings with levels for ${day}${lastRegularDay && lastRegularDay !== day ? ` or the last regular session (${lastRegularDay})` : ''} checked with ${interval === 'source' ? 'their level timeframes' : interval + ' confirmation'}.`,
-    eligible.length > candidates.length ? `${eligible.length - candidates.length} had dated levels.` : '',
+    eligible.length > candidates.length ? `${eligible.length - candidates.length} had dated or gap-only levels.` : '',
     top ? `Highest-ranked match in the checked listings is ${top.entry.symbol} (${stageLabel(top.stage)}, ${top.sessionDate === day ? top.sessionDate : `last regular session ${top.sessionDate}`}).` : 'No listing passed the current Top / Hot criteria.',
     'Ranking uses closed candles, EMA and VWAP alignment, and price proximity.'].filter(Boolean).join(' ');
-  return {status: partial ? 'partial' : 'ok', message, confirmed:ranked.filter(item=>item.stage==='confirmed'), rows: ranked.slice(0, 10).map(item => ({
+  return {status: partial ? 'partial' : 'ok', message, coverage,histories,patterns,confirmed:patterns.filter(item=>item.stage==='confirmed').sort(compareSetups), rows: ranked.slice(0, 10).map(item => ({
     title: `${item.entry.symbol} · ${stageLabel(item.stage)}`,
     detail: [item.sessionDate && (item.sessionDate === day ? item.sessionDate : `Last regular session ${item.sessionDate}`), item.direction, item.zone && `${zoneName(item.zone.type)} ${item.zone.low}–${item.zone.high}`, item.timeframe, setupSource(item),
       item.breakAt && `Closed break ${item.breakClose} at ${time(item.breakAt * 1000)}`,

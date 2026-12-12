@@ -53,14 +53,25 @@ export function useDeskSetupAlerts() {
   return {feed,error,busy,change};
 }
 
-const states={scanning:'Checking saved levels…',ready:'Watching confirmed setups.',partial:'Scan coverage is incomplete.',
+const states={empty:'No current supply or demand levels.',scanning:'Checking saved levels…',ready:'Watching confirmed setups.',partial:'Scan coverage is incomplete.',
   closed:'Waiting for the regular U.S. session.',unavailable:'The scan is temporarily unavailable.',idle:'Waiting for the next check.'};
+
+export function MonitorStatus({feed}){
+  const {clockStamp,zoneLabel}=useDisplayTime();
+  const c=feed?.coverage;
+  return <div className="monitor-status">
+    <strong>{feed?.enabled?states[feed.scanState]:'Monitoring paused'}</strong>
+    {feed?.enabled&&c&&<span>{c.day} · {c.checked}/{c.eligible} eligible listings checked · {c.unavailable} unavailable
+      {c.through?' · Covered through '+clockStamp(c.through*1000)+' '+zoneLabel:''}</span>}
+    {feed?.enabled&&feed.lastScan&&<span>Last scan {clockStamp(feed.lastScan)} {zoneLabel}</span>}
+  </div>;
+}
 
 export function DeskSetupAlerts({alerts}) {
   const {feed,error,busy,change}=alerts;
   const {clockStamp,zoneLabel}=useDisplayTime();
   return <section className="desk-ai-card desk-setup-alerts" aria-label="DESK setup alerts">
-    <header><h2>Setup alerts</h2>{feed?.enabled&&<span className="desk-ai-muted">{states[feed.scanState]}</span>}</header>
+    <header><h2>Setup alerts</h2><a className="text-button" href="#journal/strategy">Strategy history</a></header>
     <p className="desk-ai-muted">DESK checks saved levels during the regular U.S. session and adds confirmed break-and-retest setups here. Monitoring can continue when this page is closed.</p>
     {error&&<p className="desk-ai-warning" role="alert">{error}</p>}
     {!feed&&!error&&<p className="desk-ai-muted" role="status">Loading setup alerts…</p>}
@@ -71,7 +82,7 @@ export function DeskSetupAlerts({alerts}) {
         {feed.unread>0&&<button type="button" className="button secondary" disabled={busy}
           onClick={()=>void change({action:'seen',through:feed.alerts[0]?.sequence})}>Mark alerts read</button>}
       </div>
-      {feed.enabled&&feed.lastScan&&<p className="desk-ai-muted">Last check {clockStamp(feed.lastScan)} {zoneLabel}</p>}
+      <MonitorStatus feed={feed}/>
       {feed.alerts.length ? <ul>{feed.alerts.map(item=><li key={item.id}>
         <strong>{item.symbol} · {item.direction} retest · {item.timeframe}{item.unread?' · New':''}</strong>
         <span>{clockStamp(item.confirmedAt)} {zoneLabel} · Zone {zoneText(item.zone)} · {item.source}</span>

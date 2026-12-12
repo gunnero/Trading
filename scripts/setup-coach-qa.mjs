@@ -1,15 +1,11 @@
-import {chromium, expect} from '@playwright/test';
-import {existsSync, mkdirSync} from 'node:fs';
+import {launchBrowser} from './qa-browser.mjs';
+import {expect} from '@playwright/test';
+import {mkdirSync} from 'node:fs';
 import {testRuntime} from './qa-runtime.mjs';
 import {authenticateTestPage, testFetch} from '../tests/fixtures/auth.mjs';
 import {mockMarket, NOW, fixtureQuote} from '../tests/fixtures/market.mjs';
 import {mockBriefing} from '../tests/fixtures/briefing.mjs';
 
-const chrome = '/home/gunner/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome';
-const libs = '/home/gunner/.cache/mediahub/browser-libs/root/usr/lib/x86_64-linux-gnu';
-const launch = {headless:true};
-if (existsSync(chrome)) launch.executablePath = chrome;
-if (existsSync(libs)) launch.env = {...process.env, LD_LIBRARY_PATH:libs};
 const day = '2026-10-23';
 const trade = (id, minute, fields = {}) => ({
   id, firm:'Vanquish', account:'QA Main', symbol:'QQQ', expiration:day, optionType:'CALL',
@@ -38,13 +34,13 @@ try {
   const saved = await testFetch(api, {method:'PUT', headers:{'Content-Type':'application/json','X-Opening-Bell-Client':'web'}, body:JSON.stringify({revision:current.revision, data:seed})});
   expect(saved.status).toBe(200);
 
-  browser = await chromium.launch(launch);
+  browser = await launchBrowser();
   const page = await browser.newPage({viewport:{width:1488, height:1000}});
   const errors = [], unexpected = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('request', request => {
     const url = new URL(request.url());
-    if (url.hostname === 'api.openai.com' || url.pathname.startsWith('/api/desk/') || url.pathname === '/api/workspace' && request.method() === 'PUT') unexpected.push(url.pathname);
+    if (url.hostname === 'api.openai.com' || (url.pathname.startsWith('/api/desk/') && !(url.pathname==='/api/desk/setup-alerts' && request.method()==='GET')) || url.pathname === '/api/workspace' && request.method() === 'PUT') unexpected.push(url.pathname);
   });
   await authenticateTestPage(page);
   await page.clock.install({time: NOW});

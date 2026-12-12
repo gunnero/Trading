@@ -1,4 +1,5 @@
-import {chromium,expect} from '@playwright/test';
+import {launchBrowser} from './qa-browser.mjs';
+import {expect} from '@playwright/test';
 import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {testRuntime} from './qa-runtime.mjs';
@@ -9,7 +10,7 @@ import {screenshotFixtures} from '../tests/fixtures/journal.mjs';
 const runtime=await testRuntime(),dir='docs/qa/journal';mkdirSync(dir,{recursive:true});
 const packet={format:'opening-bell-journal-v1',currency:'USD',label:'Vanquish · October 26, 2026 · reviewed fixture',trades:screenshotFixtures()},raw=JSON.stringify(packet);
 mkdirSync(join(runtime.directory,'journal-drafts'));writeFileSync(join(runtime.directory,'journal-drafts','reviewed-fixture.json'),raw);
-const browser=await chromium.launch({headless:true,executablePath:'/home/gunner/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome',env:{...process.env,LD_LIBRARY_PATH:'/home/gunner/.cache/mediahub/browser-libs/root/usr/lib/x86_64-linux-gnu'}});
+const browser=await launchBrowser();
 const checks=[],errors=[];const mark=s=>{checks.push(s);console.log('PASS '+s);};
 try{
  const page=await browser.newPage({viewport:{width:1488,height:1100}});page.on('pageerror',e=>errors.push(e.message));await mockMarket(page);await mockBriefing(page);await page.route('**/api/market/trade-history?*',r=>r.fulfill({json:{status:'unavailable',message:'History fixture handled in the dedicated chart suite.'}}));await page.clock.install({time:new Date('2026-10-26T17:30:00Z')});

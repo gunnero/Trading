@@ -1,3 +1,4 @@
+import {levelArchive} from './level-archive.mjs';
 import {RETEST_STAGES} from '../src/data/retests.mjs';
 import {validateGrid} from '../src/data/chart-grid.mjs';
 import {validateDisplayTime} from '../src/data/display-time.mjs';
@@ -94,18 +95,33 @@ export function openWorkspaceStore({directory=process.env.OPENING_BELL_DATA_DIR 
   db.exec('CREATE TABLE IF NOT EXISTS workspace (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, document TEXT NOT NULL, updated_at TEXT NOT NULL); PRAGMA user_version=1;');
   db.prepare('INSERT OR IGNORE INTO workspace (id,revision,document,updated_at) VALUES (1,0,?,?)').run(JSON.stringify(initialWorkspace()),new Date().toISOString());
   function read(){const row=db.prepare('SELECT revision,document,updated_at FROM workspace WHERE id=1').get();return {revision:row.revision,updatedAt:row.updated_at,data:JSON.parse(row.document)};}
+  const archive=levelArchive(db);
+  // Pre-upgrade sheets have no reliable import timestamp.
+  archive.record(read().data);
   function save(input,revision){
     if(!Number.isSafeInteger(revision)||revision<0)throw bad('A valid workspace revision is required.');
     const data=validateWorkspace(input),updatedAt=new Date().toISOString();
-    const result=db.prepare('UPDATE workspace SET revision=revision+1,document=?,updated_at=? WHERE id=1 AND revision=?').run(JSON.stringify(data),updatedAt,revision);
-    if(!result.changes)throw Object.assign(new Error('This workspace changed in another tab. Back up your edits, then load the saved version.'),{status:409});
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result=db.prepare('UPDATE workspace SET revision=revision+1,document=?,updated_at=? WHERE id=1 AND revision=?').run(JSON.stringify(data),updatedAt,revision);
+      if(!result.changes)throw Object.assign(new Error('This workspace changed in another tab. Back up your edits, then load the saved version.'),{status:409});
+      archive.record(data,updatedAt);
+      db.exec('COMMIT');
+    } catch(error) {db.exec('ROLLBACK');throw error;}
     return {revision:revision+1,updatedAt,data};
   }
-  return {read,save,close:()=>db.close(),filename};
+  return {read,save,archive,close:()=>db.close(),filename};
 }
 export function workspaceMiddleware(store) {
   return async (req,res,next)=>{
     const path=new URL(req.url,'http://localhost').pathname;
+    if(path==='/api/workspace/level-evidence'){
+      res.setHeader('Content-Type','application/json');
+      res.setHeader('Cache-Control','no-store');
+      const day=new URL(req.url,'http://localhost').searchParams.get('day');
+      if(req.method!=='GET'||!validDate(day)){res.statusCode=req.method==='GET'?400:405;res.end('{}');return;}
+      res.end(JSON.stringify(store.archive.history(day)));return;
+    }
     if(path!=='/api/workspace')return next();
     res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
     try {

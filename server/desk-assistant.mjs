@@ -205,9 +205,9 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
   videoAvailable = !!key && deskVideoAvailable(), decodeVideo = readDeskVideo, decodeVideoLink = readDeskVideoLink,
   monitorSetups = false, ...dependencies}) {
   const memory = createDeskMemory(db, now);
-  const context = createDeskContext({...dependencies, lessons: memory.lessons, now});
   const practice = createDeskPractice({db,market:dependencies.market,now});
-  const setupAlerts = createDeskAlerts({db,workspace:dependencies.workspace,market:dependencies.market,now,background:monitorSetups});
+  const setupAlerts = createDeskAlerts({db,workspace:dependencies.workspace,market:dependencies.market,feeds:dependencies.feeds,archive:dependencies.archive,now,background:monitorSetups});
+  const context=createDeskContext({...dependencies,lessons:memory.lessons,strategy:setupAlerts.strategy,now});
   const budget = key ? createDeskBudget(db) : null;
   const pendingChats = new Set();
   let busy = false, videoBusy = false, cache = null, retryAt = 0, retryMessage = '';
@@ -321,14 +321,14 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
 
   async function deskAssistant(req, res, next) {
     const url = new URL(req.url, 'http://localhost');
-    const path = url.pathname.match(/^\/api\/desk\/(status|briefing|ask|chats|chat|lessons|lesson|analyze-lesson|analyze-video|analyze-link|replay-checkpoints|setup-alerts)$/)?.[1];
+    const path = url.pathname.match(/^\/api\/desk\/(status|briefing|ask|chats|chat|lessons|lesson|analyze-lesson|analyze-video|analyze-link|replay-checkpoints|strategy|setup-alerts)$/)?.[1];
     if (!path) return next();
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     const send = (status, data) => { res.statusCode = status; res.end(JSON.stringify(data)); };
     const briefing = path === 'briefing';
     const allowed = ({status: ['GET'], briefing: ['GET', 'POST'], chats: ['GET'], chat: ['GET', 'DELETE'],
-      lessons: ['GET'], lesson: ['POST', 'DELETE'], 'replay-checkpoints':['GET','POST'], 'setup-alerts':['GET','POST']})[path] || ['POST'];
+      lessons: ['GET'], lesson: ['POST', 'DELETE'], 'replay-checkpoints':['GET','POST'], strategy:['GET','POST'], 'setup-alerts':['GET','POST']})[path] || ['POST'];
     if (!allowed.includes(req.method)) {
       res.setHeader('Allow', allowed.join(', '));
       return send(405, {message: `Use ${allowed.join(' or ')}.`});
@@ -354,6 +354,10 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
       if (path === 'analyze-video') return send(200, await analyzeVideo(()=>decodeVideo(req,signal),req.headers['x-desk-share'] === 'lesson',signal));
       const params = req.method === 'POST' ? await body(req, path === 'analyze-lesson' ? 110_000 : undefined) : {};
       if (!params || typeof params !== 'object' || Array.isArray(params) || (params.ai !== undefined && typeof params.ai !== 'boolean')) throw error(400, 'The request could not be read.');
+      if(path==='strategy'){
+        const data=req.method==='GET'?setupAlerts.strategy.read():setupAlerts.strategy.change(params);
+        return send(200,{...data,monitor:setupAlerts.read()});
+      }
       if (path==='setup-alerts') return send(200,req.method==='GET'?setupAlerts.read():setupAlerts.change(params));
       if (path==='replay-checkpoints') {
         const checkpoints=req.method==='GET'?practice.list(url.searchParams.get('listing')):await practice.record(params,signal);

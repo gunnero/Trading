@@ -723,7 +723,7 @@ export async function currentMarketChart(service,symbol,frame,{readPrimaryChart,
   return service.chart(symbol,frame,{withEvidence,...(window&&{window})});
 }
 
-export function marketDataMiddleware(service=defaultMarketService(),{readPrimaryChart}={}){
+export function marketDataMiddleware(service=defaultMarketService(),{readPrimaryChart,capture}={}){
   return async(req,res,next)=>{
     const url=new URL(req.url,'http://localhost');if(!url.pathname.startsWith('/api/market/'))return next();
     res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
@@ -750,7 +750,13 @@ export function marketDataMiddleware(service=defaultMarketService(),{readPrimary
       const session=url.searchParams.get('session');
       if(session!==null&&session!=='extended')return send(400,{message:'Choose regular or extended trade history.'});
       if(!validTradeHistory(symbol,frame,from,to))return send(400,{message:'Choose a U.S. stock/fund, 2m/5m/15m candles and a date range of at most 31 days.'});
-      return send(200,await service.tradeHistory(symbol,frame,from,to,session==='extended'));
+      const history=await service.tradeHistory(symbol,frame,from,to,session==='extended');
+      const day=url.searchParams.get('reviewDay');
+      if(capture&&frame==='2m'&&!session&&validDay(day)&&day>=from&&day<=to){
+        try{return send(200,{...history,evidence:capture(history,symbol,day)});}
+        catch{return send(200,{...history,evidenceUnavailable:true});}
+      }
+      return send(200,history);
     }
     if(url.pathname==='/api/market/level-history'){
       const symbol=url.searchParams.get('symbol'),frame=url.searchParams.get('interval'),from=url.searchParams.get('from');

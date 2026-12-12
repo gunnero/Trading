@@ -1,3 +1,4 @@
+import {reviewEvidence} from './review-evidence.mjs';
 import { createServer } from 'node:http';
 import { createReadStream, existsSync } from 'node:fs';
 import { stat, realpath } from 'node:fs/promises';
@@ -43,10 +44,10 @@ const options=createOptionHistory({
   db:account.db,massive,background:process.env.NODE_ENV!=='test',
   readTrades:journal=>journal==='ibkr'?ibkrJournal.optionTrades():(store.read().data.journal?.trades||[]),
 });
-const markets=marketDataMiddleware(market,{readPrimaryChart:ibkrMarket.primaryChart});
+const markets=marketDataMiddleware(market,{capture:reviewEvidence(account.db,store,()=>ibkrJournal.read().journal.trades),readPrimaryChart:ibkrMarket.primaryChart});
 const journalDrafts=journalDraftsMiddleware(dirname(store.filename));
 const trading212Cfd=openTrading212Cfd(dirname(store.filename),{stockHistory:market.cfdStockHistory});
-const assistant=createDeskAssistant({workspace:()=>store.read().data,feeds:feedService,earnings:earningsService,market,company:defaultCompanyService(),
+const assistant=createDeskAssistant({archive:store.archive,workspace:()=>store.read().data,feeds:feedService,earnings:earningsService,market,company:defaultCompanyService(),
   filings:process.env.NODE_ENV==='test'?null:createDeskFilings(),monitorSetups:process.env.NODE_ENV!=='test',
   accounts:()=>portfolios.read().data.accounts,ibkrTrades:()=>ibkrJournal.read().journal.trades,cfdRead:trading212Cfd.read,transfers:()=>nlb.store.read().data.rows,
   orderFlow:ibkrMarket.orderFlow,readPrimaryChart:ibkrMarket.waitForPrimaryChart,db:account.db});

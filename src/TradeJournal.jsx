@@ -1,3 +1,5 @@
+import {lazy} from 'react';
+const StrategyJournal=lazy(()=>import('./StrategyJournal'));
 import {brokerWorkspace,journalBroker} from './data/journal-brokers.mjs';
 import {journalTabs} from './data/journal-navigation.mjs';
 import IbkrJournal from './IbkrJournal';
@@ -184,6 +186,7 @@ export default function TradeJournal({workspace,tab='trades',tradeId:encodedId,o
       </button>)}
   </nav>;
   if(tab==='reports')return <JournalReports key={tradeId} workspace={workspace} nav={nav} onTab={onTab} initialBroker={tradeId}/>;
+  if(tab==='strategy')return <StrategyJournal workspace={workspace} nav={nav}/>;
   if(tab==='coach')return <JournalCoach workspace={workspace} nav={nav} onTab={onTab}/>;
   if(tab==='ibkr')return <IbkrJournal workspace={workspace} nav={nav} tradeId={tradeId} onClearTrade={onClearTrade}/>;
   if(tab==='other')return <JournalTrades workspace={other} title="Other imported trades" nav={nav} managed onClearTrade={onClearTrade}/>;
@@ -208,7 +211,7 @@ export default function TradeJournal({workspace,tab='trades',tradeId:encodedId,o
       <button className="button primary" title="Choose a setup on Overview" onClick={onNewPlan}><Plus size={17}/>New plan</button>}/>
     {nav}<SavedPlans workspace={workspace} onNewPlan={onNewPlan}/>
   </div>;
-  return <div className="journal-page jt-page review-page"><PageHeader title="Session review" description="Turn today’s trading into one useful lesson."/>
-    {nav}<SessionReview onNewPlan={onNewPlan} workspace={vanquish} selectedDay={reviewDay} onDay={onReviewDay} onJournal={()=>onTab('trades')} onTrade={id=>onTab(`trades/${encodeURIComponent(id)}`)}/>
+  return <div className="journal-page jt-page review-page"><PageHeader title="Session review" description="Vanquish entries and results · Daily notes cover all accounts."/>
+    {nav}<SessionReview onNewPlan={onNewPlan} workspace={workspace} trades={vanquish.data.journal.trades} selectedDay={reviewDay} onDay={onReviewDay} onJournal={()=>onTab('trades')} onTrade={id=>onTab(`trades/${encodeURIComponent(id)}`)}/>
   </div>;
 }

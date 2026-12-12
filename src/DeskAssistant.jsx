@@ -499,7 +499,7 @@ export function AskDeskPage({chartView, onReviewLevels, setupAlerts}) {
                 <div className="desk-chat-welcome-icon"><ChatCircleText size={28}/></div>
                 <h2>What are we looking at today?</h2>
                 <div className="desk-ai-suggestions" aria-label="Example questions">
-                  {suggestions.map(prompt => <button type="button" key={prompt} onClick={() => {setQuestion(prompt); input.current?.focus();}}>{prompt}</button>)}
+                  {[...suggestions,'Compare SPY and QQQ strategy performance','Coach me on my mistakes','Show my paper trades'].map(prompt => <button type="button" key={prompt} onClick={() => {setQuestion(prompt); input.current?.focus();}}>{prompt}</button>)}
                 </div>
               </div>}
               {chat?.turns.map(({question: prompt, data}, index) => <article className="desk-chat-turn" key={chat.id + '-' + index}>
@@ -526,7 +526,7 @@ export function AskDeskPage({chartView, onReviewLevels, setupAlerts}) {
                 </div>
                 <button className="button primary" type="submit" disabled={!question.trim() || !!pending || loading}><ArrowRight size={17}/> Ask</button>
               </div>
-              {useAi && capabilities.aiAvailable && <p className="desk-ai-muted">Shares your message, relevant chart and company data, the lesson used for the review, and recent OpenAI messages in this chat. Journal, holdings, plans, drawings and transfers use private lookup.</p>}
+              {useAi && capabilities.aiAvailable && <p className="desk-ai-muted">Shares your message, relevant chart and company data, the lesson used for the review, and recent OpenAI messages in this chat. Strategy history, journal, holdings, plans, drawings and transfers use private lookup.</p>}
             </form>
           </div>
         </>}

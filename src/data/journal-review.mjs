@@ -3,53 +3,37 @@ import {tradingDay} from './market-session.mjs';
 import {parseLevels} from './market.js';
 import {levelSnapshots} from './level-history.mjs';
 import {ema,sessionVwap} from './indicators.mjs';
-import {RETEST_WINDOW,CONFIRMATION_WINDOW} from './retests.mjs';
+import {zonePattern,RETEST_WINDOW,CONFIRMATION_WINDOW} from './retests.mjs';
 
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
 export const REVIEW_RULES=[['break','Closed 2m break'],['retest','Separate retest'],['ema','9 / 21 EMA alignment'],['vwap','Session VWAP'],['timing','Fresh confirmation'],['location','Close to the zone']];
 export const tradeDirection=trade=>(trade.optionType==='CALL')===(trade.position==='long')?'bullish':'bearish';
+export const reviewIdentity=(trade,listing)=>JSON.stringify([trade.id,listing,trade.entryAt,trade.optionType,trade.position,trade.strike,trade.expiration]);
 export function replayDates(trade){
   const day=marketDay(trade.entryAt),to=marketDay(trade.exitAt||trade.entryAt);
   // Leave room for EMA warm-up without exceeding the history API's 31-day limit.
   const warmup=[addDays(day,-7),addDays(to,-30)].sort().at(-1);
   return {day,to,from:warmup<=day?warmup:day};
 }
-export function tradeLevelContext(trade,workspace){
+export function tradeLevelContext(trade,workspace,archive){
   const day=marketDay(trade.entryAt);
   try{
-    const saved=levelSnapshots(workspace).find(sheet=>sheet.date===day);
+    const versions=archive?.day===day?archive.versions:[];
+    const known=versions.find(row=>row.saved&&Date.parse(row.saved)<=Date.parse(trade.entryAt));
+    if(!known&&archive?.truncated)return {status:'missing',day,message:'The original level version is outside the review window.'};
+    const saved=known||versions.at(-1)||levelSnapshots(workspace).find(sheet=>sheet.date===day);
     if(!saved)return {status:'missing',day,message:`No saved level sheet for ${day}. Zone checks need that day's levels.`};
     const instrument=parseLevels(saved.levelText,saved.levelSourceDates).instruments[trade.symbol];
     if(!instrument||instrument.futures)return {status:'missing',day,message:`No stock/ETF zones for ${trade.symbol} in the ${day} sheet.`};
     if(instrument.sourceDate!==day)return {status:'dated',day,instrument,message:`These zones were carried from ${instrument.sourceDate}; they cannot verify the ${day} entry.`};
-    return {status:'ok',day,instrument,message:`Saved ${day} sheet · ${instrument.timeframe} levels. Import time was not recorded; same-day corrections may differ from what you saw at entry.`};
+    const timing=known?'Saved before entry.':saved.saved?'Reconstructed from a later import.':'Import time was not recorded; same-day corrections may differ from what you saw at entry.';
+    return {status:'ok',day,instrument,version:saved.id??null,importedAt:saved.saved??null,knownAtEntry:!!known,
+      message:`Saved ${day} sheet · ${instrument.timeframe} levels. ${timing}`};
   }catch{return {status:'missing',day,message:'The saved level sheet is unavailable for this trade.'};}
 }
 function patternsFor(zones,bars,priorClose){
-  const patterns=[];
-  for(const zone of zones.filter(z=>z.type!=='G')){
-    let role=zone.type,active=null,previous=priorClose;
-    bars.forEach((bar,i)=>{
-      const [,close,low,high]=bar.ohlc,above=close>zone.high,below=close<zone.low;
-      const flip=role==='S'&&above?'bullish':role==='D'&&below?'bearish':null;
-      if(flip){
-        const crossed=flip==='bullish'?(previous??bar.ohlc[0])<=zone.high:(previous??bar.ohlc[0])>=zone.low;
-        role=flip==='bullish'?'D':'S';
-        active=crossed?{zone,direction:flip,stage:'waiting-retest',breakAt:bar.end,breakIndex:i,confirmedAt:null,confirmIndex:null}:null;
-      }else if(active){
-        const holds=active.direction==='bullish'?above:below,touches=low<=zone.high&&high>=zone.low;
-        if(active.confirmIndex!==null&&i-active.confirmIndex>=CONFIRMATION_WINDOW)active.stage='expired';
-        else if(active.confirmIndex===null&&i-active.breakIndex>RETEST_WINDOW)active.stage='expired';
-        else if(active.stage!=='expired'){
-          if(!holds){active.stage='retesting';active.confirmIndex=null;active.confirmedAt=null;}
-          else if(touches&&i>active.breakIndex){active.stage='confirmed';active.confirmIndex=i;active.confirmedAt=bar.end;}
-        }
-      }
-      previous=close;
-    });
-    if(active)patterns.push(active);
-  }
-  return patterns;
+  const rows=bars.map(({timestamp,end,ohlc:[open,close,low,high]})=>({timestamp,end,open,close,low,high}));
+  return zones.filter(z=>z.type!=='G').map(zone=>zonePattern(zone,rows,priorClose)).filter(Boolean);
 }
 const fmt=n=>finite(n)?n.toFixed(2):'unavailable';
 export function reviewTrade(trade,history,levels){
@@ -123,7 +107,7 @@ export function reviewTrade(trade,history,levels){
   set('break',true,`A candle closed ${bull?'above':'below'} the full ${fmt(pattern.zone.low)}–${fmt(pattern.zone.high)} zone.`);
   set('retest',!!pattern.confirmedAt,pattern.confirmedAt?'A separate later candle touched the zone and closed back on the breakout side.':pattern.stage==='expired'?`No valid retest within ${RETEST_WINDOW} candles of the break.`:'Entry came before a separate retest candle closed back on the breakout side.');
   const age=pattern.confirmIndex===null?null:bars.length-1-pattern.confirmIndex;
-  set('timing',pattern.stage==='confirmed'&&age<CONFIRMATION_WINDOW,age===null?'No closed retest was confirmed before entry.':`${age} completed candles since confirmation; it must be fewer than ${CONFIRMATION_WINDOW}.`);
+  set('timing',pattern.stage==='confirmed'&&age<CONFIRMATION_WINDOW,pattern.lostSide?'A later close lost the breakout side before entry.':age===null?'No closed retest was confirmed before entry.':`${age} completed candles since confirmation; it must be fewer than ${CONFIRMATION_WINDOW}.`);
   const edge=bull?pattern.zone.high:pattern.zone.low,width=Math.max(pattern.zone.high-pattern.zone.low,reference.close*.001),distance=Math.abs(reference.close-edge),correctSide=bull?reference.close>edge:reference.close<edge;
   result.distance={edge,width,points:distance};
   set('location',correctSide&&distance<=width,`Last closed underlying price was ${fmt(distance)} from the broken edge; limit ${fmt(width)}. ${correctSide?'On the breakout side.':'Back inside or beyond the zone.'} The exact underlying price at the option fill is unavailable.`);

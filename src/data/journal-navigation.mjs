@@ -8,6 +8,7 @@ export const journalTabs=[
   {id:'reports',label:'Reports'},
   {id:'plans',label:'Plans'},
   {id:'review',label:'Session review'},
+  {id:'strategy',label:'Strategy'},
   {id:'coach',label:'Journal Coach'},
 ];
 

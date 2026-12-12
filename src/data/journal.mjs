@@ -3,7 +3,7 @@ import {addDays} from './calendar.mjs';
 export const JOURNAL_ZONE='Europe/Skopje';
 export const MAX_JOURNAL_FEES=1_000_000;
 export const REVIEW_ITEMS=[['break','Closed 2m candle beyond the full zone'],['retest','Separate retest held the broken zone'],['ema','9 / 21 EMA aligned with the direction'],['vwap','Price on the correct side of session VWAP']];
-export const JOURNAL_TAGS=['Followed plan','Chased entry','Early entry','Early exit','Late exit','Oversized','News event'];
+export const JOURNAL_TAGS=['Followed plan','Discretionary','Chased entry','Early entry','Early exit','Late exit','Oversized','News event'];
 export const emptyJournal=()=>({version:1,trades:[]});
 const fail=message=>{throw new Error(message);};
 const text=(value,name,max,optional=false)=>typeof value==='string'&&value.length<=max&&(optional||value.trim())?value.trim():fail(`Invalid ${name}.`);

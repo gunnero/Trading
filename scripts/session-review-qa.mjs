@@ -1,4 +1,5 @@
-import {chromium,expect} from '@playwright/test';
+import {launchBrowser} from './qa-browser.mjs';
+import {expect} from '@playwright/test';
 import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
 import {testRuntime} from './qa-runtime.mjs';
 import {testFetch} from '../tests/fixtures/auth.mjs';
@@ -6,7 +7,7 @@ import {mockMarket} from '../tests/fixtures/market.mjs';
 import {mockBriefing} from '../tests/fixtures/briefing.mjs';
 import {reviewDay,reviewTrades,reviewHistory,reviewLevels,reviewPlan} from '../tests/fixtures/session-review.mjs';
 const runtime=await testRuntime(),dir='docs/qa/session-review';mkdirSync(dir,{recursive:true});
-const browser=await chromium.launch({headless:true,executablePath:'/home/gunner/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome',env:{...process.env,LD_LIBRARY_PATH:'/home/gunner/.cache/mediahub/browser-libs/root/usr/lib/x86_64-linux-gnu'}});
+const browser=await launchBrowser();
 const checks=[],errors=[];let page;const mark=s=>{checks.push(s);console.log('PASS '+s);};
 try{
  const read=async()=>await(await testFetch(runtime.url+'/api/workspace')).json(),first=await read();

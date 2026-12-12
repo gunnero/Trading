@@ -5,7 +5,35 @@ export const RETEST_STAGES=Object.freeze({'confirmed':'Retest confirmed','waitin
 export const stageLabel=stage=>RETEST_STAGES[stage]||'Waiting for data';
 export const setupSource=result=>result?.provider?`${result.provider}${result.liveFallback?' fallback':''}`:null;
 const candidateStages=['confirmed','retesting','waiting-retest'];
-export function evaluateRetest(instrument,sheetDate,data,now=Date.now(),{breakFrom}={}){
+// Shared by live checks, replay, event playbooks and journal grading. A second
+// touch does not extend the original window. Only a new break can rearm it.
+export function zonePattern(zone,bars,priorClose,breakFrom){
+    let role=zone.type,active=null,previous=priorClose;
+    for(let i=0;i<bars.length;i++){
+      const bar=bars[i],above=bar.close>zone.high,below=bar.close<zone.low;
+      const flip=role==='S'&&above?'bullish':role==='D'&&below?'bearish':null;
+      if(flip){
+        const crossed=flip==='bullish'?(previous??bar.open)<=zone.high:(previous??bar.open)>=zone.low;
+        role=flip==='bullish'?'D':'S';
+        const eligible=breakFrom===undefined||bar.timestamp>=breakFrom;
+        active=crossed&&eligible?{zone:{...zone},direction:flip,stage:'waiting-retest',breakAt:bar.end,breakClose:bar.close,breakIndex:i,confirmIndex:null}:null;
+      }else if(active){
+        const holds=active.direction==='bullish'?above:below,touches=bar.low<=zone.high&&bar.high>=zone.low;
+        if(active.confirmIndex!==null&&i-active.confirmIndex>=CONFIRMATION_WINDOW)active.stage='expired';
+        else if(active.confirmIndex===null&&i-active.breakIndex>RETEST_WINDOW)active.stage='expired';
+        else if(active.stage!=='expired'){
+          if(!holds){
+            active.stage=active.confirmIndex===null?'retesting':'expired';
+            if(active.confirmIndex!==null)active.lostSide=true;
+          }
+          else if(active.confirmIndex===null&&touches&&i>active.breakIndex){active.stage='confirmed';active.confirmIndex=i;active.confirmedAt=bar.end;active.confirmClose=bar.close;}
+        }
+      }
+      previous=bar.close;
+    }
+    return active;
+}
+export function evaluateRetest(instrument,sheetDate,data,now=Date.now(),{breakFrom,onPattern}={}){
   sheetDate=instrument?.sourceDate||sheetDate;
   const base={quote:data?.quote,timeframe:data?.timeframe,through:data?.through,fetchedAt:data?.fetchedAt,sessionDate:data?.quote?.sessionDate,levelDate:instrument?sheetDate:null,coverage:data?.coverage,provider:data?.provider||data?.quote?.provider,liveFallback:data?.liveFallback,dailyProvider:data?.dailyProvider};
   if(!instrument||instrument.futures||!instrument.zones.some(z=>z.type!=='G'))return {...base,stage:'no-levels'};
@@ -28,26 +56,7 @@ export function evaluateRetest(instrument,sheetDate,data,now=Date.now(),{breakFr
   base.barCount=bars.length;
   base.dailyStatus=data.dailyStatus;base.indicators=reference;
   for(const zone of instrument.zones.filter(z=>z.type!=='G')){
-    let role=zone.type,active=null,previous=prior?.close;
-    for(let i=0;i<bars.length;i++){
-      const bar=bars[i],above=bar.close>zone.high,below=bar.close<zone.low;
-      const flip=role==='S'&&above?'bullish':role==='D'&&below?'bearish':null;
-      if(flip){
-        const crossed=flip==='bullish'?(previous??bar.open)<=zone.high:(previous??bar.open)>=zone.low;
-        role=flip==='bullish'?'D':'S';
-        const eligible=breakFrom===undefined||bar.timestamp>=breakFrom;
-        active=crossed&&eligible?{zone:{...zone},direction:flip,stage:'waiting-retest',breakAt:bar.end,breakClose:bar.close,breakIndex:i,confirmIndex:null}:null;
-      }else if(active){
-        const holds=active.direction==='bullish'?above:below,touches=bar.low<=zone.high&&bar.high>=zone.low;
-        if(active.confirmIndex!==null&&i-active.confirmIndex>=CONFIRMATION_WINDOW)active.stage='expired';
-        else if(active.confirmIndex===null&&i-active.breakIndex>RETEST_WINDOW)active.stage='expired';
-        else if(active.stage!=='expired'){
-          if(!holds){active.stage='retesting';active.confirmIndex=null;active.confirmedAt=null;}
-          else if(touches&&i>active.breakIndex){active.stage='confirmed';active.confirmIndex=i;active.confirmedAt=bar.end;active.confirmClose=bar.close;}
-        }
-      }
-      previous=bar.close;
-    }
+    const active=zonePattern(zone,bars,prior?.close,breakFrom);
     if(active){
       const bull=active.direction==='bullish',edge=bull?zone.high:zone.low,price=data.quote.price;
       const width=Math.max(zone.high-zone.low,price*.001),distance=Math.abs(price-edge)/width;
@@ -78,7 +87,9 @@ export function evaluateRetest(instrument,sheetDate,data,now=Date.now(),{breakFr
         if(checks.some(c=>c.passed===null))active.stage='indicators-unavailable';
         else if(checks.some(c=>!c.passed))active.stage='indicator-conflict';
       }
-      patterns.push({...base,...active,distance,checks,evidence,invalidation:bull?zone.low:zone.high});
+      const pattern={...base,...active,distance,checks,evidence,invalidation:bull?zone.low:zone.high};
+      patterns.push(pattern);
+      onPattern?.(pattern);
     }
   }
   return patterns.sort(compareSetups)[0]||{...base,stage:'waiting-break'};

@@ -1,12 +1,13 @@
+import {launchBrowser} from './qa-browser.mjs';
 import {openWatchlist} from '../tests/fixtures/navigation.mjs';
-import {chromium,expect} from '@playwright/test';
+import {expect} from '@playwright/test';
 import {writeFileSync,mkdirSync} from 'node:fs';
 import {testRuntime} from './qa-runtime.mjs';
 import {mockMarket,indicatorFixture} from '../tests/fixtures/market.mjs';
 import {mockBriefing} from '../tests/fixtures/briefing.mjs';
 
 const dir='docs/qa/responsive-after';mkdirSync(dir,{recursive:true});
-const runtime=await testRuntime(),browser=await chromium.launch({headless:true,executablePath:'/home/gunner/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome',env:{...process.env,LD_LIBRARY_PATH:'/home/gunner/.cache/mediahub/browser-libs/root/usr/lib/x86_64-linux-gnu'}});
+const runtime=await testRuntime(),browser=await launchBrowser();
 const checks=[],errors=[],metrics=[];
 const mark=text=>{checks.push(text);console.log('PASS '+text);};
 async function setup(page){
@@ -92,7 +93,7 @@ try{
   await perf.goto(runtime.url+'/#overview');await expect(perf.locator('.chart-panel .price-chart')).toBeVisible();await expect(perf.locator('.scan-details')).toContainText('stocks have levels');
   await perf.goto(runtime.url+'/#news');await expect(perf.getByRole('heading',{name:'Technology earnings and the Fed lead the week ahead'})).toBeVisible();const cut=requests.length;
   await perf.clock.fastForward(70000);await perf.waitForTimeout(50);
-  expect(requests.slice(cut).filter(path=>/setup|chart|level-history|sentiment\/details|calendar|earnings/.test(path))).toEqual([]);
+  expect(requests.slice(cut).filter(path=>['/api/market/setup','/api/market/chart','/api/market/level-history','/api/sentiment/details','/api/calendar','/api/earnings'].includes(path))).toEqual([]);
   await perf.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});
   await perf.waitForTimeout(100);const hiddenCut=requests.length;await perf.clock.fastForward(11*60000);await perf.waitForTimeout(100);expect(requests.slice(hiddenCut).filter(path=>path!=='/api/transfers/summary')).toEqual([]);
   await perf.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:false});document.dispatchEvent(new Event('visibilitychange'));});await expect.poll(()=>requests.length).toBeGreaterThan(hiddenCut);

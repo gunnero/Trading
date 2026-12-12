@@ -1,13 +1,11 @@
+import {launchBrowser} from './qa-browser.mjs';
 import {openWatchlist} from '../tests/fixtures/navigation.mjs';
 import {testFetch as fetch} from '../tests/fixtures/auth.mjs';
 import {mockMarket} from '../tests/fixtures/market.mjs';
-import {chromium,expect} from '@playwright/test';
-import {readFileSync,writeFileSync,existsSync} from 'node:fs';
+import {expect} from '@playwright/test';
+import {readFileSync,writeFileSync} from 'node:fs';
 import {testRuntime} from './qa-runtime.mjs';
-const launch={headless:true};const executable='/home/gunner/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome',libs='/home/gunner/.cache/mediahub/browser-libs/root/usr/lib/x86_64-linux-gnu';
-if(process.env.OPENING_BELL_BROWSER)launch.executablePath=process.env.OPENING_BELL_BROWSER;else if(existsSync(executable))launch.executablePath=executable;
-if(existsSync(libs))launch.env={...process.env,LD_LIBRARY_PATH:[libs,process.env.LD_LIBRARY_PATH].filter(Boolean).join(':')};
-const runtime=await testRuntime(),browser=await chromium.launch(launch);
+const runtime=await testRuntime(),browser=await launchBrowser();
 let page=await browser.newPage({viewport:{width:1488,height:1058},reducedMotion:'reduce'});
 const checks=[],errors=[];const mark=s=>{checks.push(s);console.log('PASS '+s);};
 page.on('pageerror',e=>errors.push(e.message));

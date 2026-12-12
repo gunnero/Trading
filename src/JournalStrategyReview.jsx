@@ -1,4 +1,5 @@
 import {ArrowClockwise,ChartLineUp,CheckCircle,Clock,Info,MinusCircle,XCircle} from '@phosphor-icons/react';
+import {zoneText} from './data/market';
 import {useDisplayTime} from './DisplayTime';
 import './journal-strategy-review.css';
 
@@ -23,7 +24,7 @@ function evidenceGroups(checks){
 
 export default function JournalStrategyReview({trade,replay}){
   const {journalStamp,clockTime,zoneLabel}=useDisplayTime();
-  const {review,reviewHistory,levels}=replay;
+  const {review,reviewHistory,levels,evidence}=replay;
   if(!review)return null;
   const loading=Boolean(replay.symbol)&&reviewHistory.status==='loading';
   const groups=evidenceGroups(review.checks);
@@ -71,6 +72,12 @@ export default function JournalStrategyReview({trade,replay}){
         <span><Clock size={15}/>{review.through?'Last completed candle · '+stamp(review.through):'Entry-time candle sequence unavailable'}</span>
         {reviewHistory.status==='stale'&&<b>Cached history</b>}
       </footer>
+      {reviewHistory.evidenceUnavailable&&<p className="evidence-source">The entry evidence archive is unavailable.</p>}
+      {evidence&&<details className="evidence-method"><summary>First saved review · {evidence.rule}</summary>
+        <p>{evidence.listing} · {evidence.provider} · Stored {journalStamp(evidence.savedAt)} {zoneLabel}. Sheet version {evidence.version} · {evidence.known?'Saved before entry':'Reconstructed or import time unknown'}.</p>
+        <p>{evidence.zone&&zoneText(evidence.zone)} · Close {evidence.reference.close} at {stamp(evidence.through)}. EMA 9 / 21 · {evidence.reference.ema9?.toFixed(2)??'—'} / {evidence.reference.ema21?.toFixed(2)??'—'} · VWAP {evidence.reference.vwap?.toFixed(2)??'—'}.</p>
+        {evidence.checks.map(check=><p key={check.id}>{check.label} · {outcomes[outcomeOf(check)].label} · {check.detail}</p>)}
+      </details>}
       <details className="evidence-method"><summary>How these checks work</summary><p>Each rule uses the saved execution and the completed two-minute candles available before entry. Entry distance uses the underlying candle’s close. Unknown checks need more evidence. The counts describe setup adherence independently of P/L. Grading the exit would require a recorded stop and target.</p></details>
     </>}
   </section>;

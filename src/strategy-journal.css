@@ -1,0 +1,55 @@
+.strategy-journal {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:18px 0 40px;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.strategy-journal h2,.strategy-journal h3,.strategy-journal p {margin:0}
+.strategy-journal h2 {font-size:18px;font-weight:600;letter-spacing:-.35px}
+.strategy-journal h3 {font-size:14px}
+.strategy-journal p,.strategy-journal span {color:var(--muted)}
+.strategy-journal [role=alert] {color:var(--red)}
+.strategy-journal a,.strategy-journal [role=status] {color:var(--primary);font-weight:600}
+.strategy-journal a {display:block;width:fit-content}
+.strategy-box,.strategy-metrics {border:1px solid var(--border);background:var(--surface);border-radius:10px}
+.strategy-box {padding:18px 20px}
+.strategy-box>summary {font-size:15px;font-weight:600;cursor:pointer;line-height:1.6}
+.strategy-box>summary span {font-size:12px;font-weight:500;margin-left:10px;color:var(--primary)}
+.strategy-journal p {margin:9px 0;font-size:13px}
+.strategy-line,.strategy-filters {display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.strategy-line label {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.strategy-journal :is(input:not([type=checkbox]),select,textarea) {min-width:0;max-width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:6px;background:var(--panel);color:var(--text);font:inherit}
+.strategy-journal textarea {resize:vertical}
+.strategy-journal label {font-weight:500;color:var(--text)}
+.strategy-journal form,.strategy-journal form label {display:grid;gap:6px;min-width:0}
+.strategy-journal form {gap:14px;margin-top:14px}
+.strategy-journal form button {justify-self:start}
+.strategy-journal form .strategy-check {display:flex;gap:8px;align-items:center}
+.strategy-check input {width:16px;min-width:16px;accent-color:var(--primary)}
+.strategy-metrics,.strategy-fields {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.strategy-metrics {padding:18px 0}
+.strategy-metrics>div {padding:0 18px;border-left:1px solid var(--border)}
+.strategy-metrics>div:first-child {border:0}
+.strategy-metrics strong {display:block;font-size:clamp(18px,1.6vw,26px);font-weight:600;letter-spacing:-.45px}
+.strategy-group,.strategy-row>summary,.strategy-execution {padding:13px 0;border-top:1px solid var(--border);font-variant-numeric:tabular-nums}
+.strategy-group,.strategy-row>summary {display:grid;grid-template-columns:1.3fr 1.25fr 1.6fr 1fr 1.2fr;gap:10px;align-items:center}
+.strategy-row>summary {cursor:pointer;grid-template-columns:1fr 1.4fr 1.7fr .95fr .7fr;list-style:none}
+.strategy-row>summary:hover {background:var(--panel-hover)}
+.strategy-row>summary strong:before {content:'+';margin-right:7px;color:var(--primary)}
+.strategy-row[open]>summary strong:before {content:'−'}
+.strategy-group>:last-child,.strategy-row>summary>:last-child {text-align:right}
+.strategy-bar {position:relative;background:var(--bg);height:9px;border-radius:3px;overflow:hidden}
+.strategy-bar:after {content:'';position:absolute;left:50%;height:100%;border-left:1px solid var(--muted)}
+.strategy-bar i {position:absolute;height:100%}
+.strategy-detail {display:grid;grid-template-columns:1.25fr 1fr;gap:24px;padding:16px;background:var(--panel);border-radius:8px;margin-bottom:12px}
+.strategy-detail>div {min-width:0}
+@media(max-width:1050px){
+  .strategy-metrics,.strategy-fields {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .strategy-metrics>div {border:0}
+}
+@media(max-width:760px){
+  .strategy-box {padding:14px}
+  .strategy-detail {grid-template-columns:minmax(0,1fr);gap:0;padding:12px}
+  .strategy-group,.strategy-row>summary {grid-template-columns:1fr 1fr;gap:4px 10px}
+  .strategy-group>:last-child {text-align:left;grid-column:1/-1}
+  .strategy-row>summary>:last-child {text-align:left}
+  .strategy-filters {justify-content:flex-start;max-width:100%}
+  .strategy-metrics,.strategy-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .strategy-metrics>div {padding:0 12px}
+  .strategy-journal .button {white-space:normal}
+}

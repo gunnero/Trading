@@ -1,14 +1,12 @@
+import {launchBrowser} from './qa-browser.mjs';
 import assert from 'node:assert/strict';
-import {chromium, expect} from '@playwright/test';
-import {existsSync} from 'node:fs';
+import {expect} from '@playwright/test';
 import {testRuntime} from './qa-runtime.mjs';
 import {authenticateTestPage, testFetch} from '../tests/fixtures/auth.mjs';
 import {mockMarket} from '../tests/fixtures/market.mjs';
 import {mockBriefing} from '../tests/fixtures/briefing.mjs';
 
 const runtime = await testRuntime();
-const chrome = '/home/gunner/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome';
-const libs = '/home/gunner/.cache/mediahub/browser-libs/root/usr/lib/x86_64-linux-gnu';
 let browser;
 try {
   const root = runtime.url + '/api/desk/';
@@ -25,7 +23,7 @@ try {
   assert.equal(local.status, 200);
   assert.equal((await local.json()).sources[0].id, 'levels');
 
-  browser = await chromium.launch({headless: true, ...(existsSync(chrome) ? {executablePath: chrome} : {}), ...(existsSync(libs) ? {env: {...process.env, LD_LIBRARY_PATH: libs}} : {})});
+  browser = await launchBrowser();
   const page = await browser.newPage({viewport: {width: 1488, height: 1000}});
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));

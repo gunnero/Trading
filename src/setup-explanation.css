@@ -19,3 +19,12 @@
     .setup-explain-rule { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   }
 }
+.setup-overview {display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;border-block:1px solid var(--border);background:var(--panel)}
+.setup-at-glance {display:flex;align-items:baseline;gap:5px 12px;flex-wrap:wrap;padding:9px 14px;font-size:12px}
+.setup-at-glance span,.compact-zones,.monitor-status {color:var(--muted);font-size:12px;line-height:1.6}
+.setup-overview .setup-explain {border:0;min-width:0}
+.setup-overview .setup-explain[open] {flex-basis:100%}
+.compact-zones {padding:6px 10px}
+.compact-zones summary {color:var(--primary);cursor:pointer}
+.monitor-status {display:grid;gap:3px;overflow-wrap:anywhere}
+.monitor-status strong {font-size:14px;color:var(--text)}

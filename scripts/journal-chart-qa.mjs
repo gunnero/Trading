@@ -1,4 +1,5 @@
-import {chromium,expect} from '@playwright/test';
+import {launchBrowser} from './qa-browser.mjs';
+import {expect} from '@playwright/test';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {testRuntime} from './qa-runtime.mjs';
 import {testFetch} from '../tests/fixtures/auth.mjs';
@@ -8,7 +9,7 @@ import {fixture,screenshotFixtures} from '../tests/fixtures/journal.mjs';
 import {chartIndicators} from '../src/data/indicators.mjs';
 import {parseCandles,resolveSymbol} from '../server/market-data.mjs';
 const runtime=await testRuntime(),dir='docs/qa/journal-chart';mkdirSync(dir,{recursive:true});
-const browser=await chromium.launch({headless:true,executablePath:'/home/gunner/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome',env:{...process.env,LD_LIBRARY_PATH:'/home/gunner/.cache/mediahub/browser-libs/root/usr/lib/x86_64-linux-gnu'}});
+const browser=await launchBrowser();
 const checks=[],errors=[];const mark=s=>{checks.push(s);console.log('PASS '+s);};
 let mode='ok',optionMode='available';const requests=[];
 async function setup(page){
@@ -61,7 +62,7 @@ try{
  const saved=await testFetch(runtime.url+'/api/workspace',{method:'PUT',headers:{'Content-Type':'application/json','X-Opening-Bell-Client':'web'},body:JSON.stringify({revision:initial.revision,data:{...initial.data,levelText:'LVLS 2026-10-26\nAMD|4h|S 526-525',levelSourceDates:{AMD:'2026-10-26'},levelHistory:[],journal:{version:1,trades:[...screenshotFixtures(),fixture({id:'early',strike:510,entryAt:'2026-10-26T07:34:25Z',exitAt:'2026-10-26T07:46:26Z'}),fixture({id:'open',strike:520,position:'short',entryAt:'2026-10-26T15:19:54.789Z',entryPrice:2.3401,exitAt:null,exitPrice:null,reportedPnl:null}),fixture({id:'premarket',symbol:'QQQ',strike:720,entryAt:'2026-10-26T13:10:40Z',exitAt:'2026-10-26T14:05:30Z'})]}}})});expect(saved.ok).toBe(true);const before=await read();
  const page=await browser.newPage({viewport:{width:1488,height:1100}});await page.addInitScript(()=>localStorage.setItem('trading-desk.appearance','dark'));await setup(page);await page.goto(runtime.url+'/#journal');await expect(page.locator('.journal-trades tbody tr')).toHaveCount(6);expect(requests).toHaveLength(0);
  await page.getByRole('button',{name:'AMD 530 Call',exact:true}).click();const dialog=page.getByRole('dialog'),chart=dialog.locator('.journal-trade-canvas');await expect(chart.locator('canvas')).toBeVisible();await expect(dialog.getByRole('button',{name:'2m',exact:true})).toHaveAttribute('aria-pressed','true');
- await expect(chart).toHaveAttribute('aria-label',/entry at 2026-10-26 · 16:19:54 Skopje marked.*exit at 2026-10-26 · 16:22:42 Skopje marked/);await expect(dialog.locator('.review-metrics')).toContainText('$2.42');await expect(dialog.locator('.review-metrics')).toContainText('$2.96');expect(requests[0]).toEqual({symbol:'NASDAQ:AMD',interval:'2m',from:'2026-10-19',to:'2026-10-26'});
+ await expect(chart).toHaveAttribute('aria-label',/entry at 2026-10-26 · 16:19:54 Skopje marked.*exit at 2026-10-26 · 16:22:42 Skopje marked/);await expect(dialog.locator('.review-metrics')).toContainText('$2.42');await expect(dialog.locator('.review-metrics')).toContainText('$2.96');expect(requests[0]).toEqual({reviewDay:'2026-10-26',symbol:'NASDAQ:AMD',interval:'2m',from:'2026-10-19',to:'2026-10-26'});
  await expect(dialog.getByRole('heading',{name:'Trade review',exact:true})).toBeVisible();
  await expect(dialog.locator('.review-fills tbody tr')).toHaveCount(2);await expect(dialog.locator('.review-inspector [role=status]')).toHaveText('Saved');
  await dialog.getByRole('button',{name:'Option chart',exact:true}).click();

@@ -1,11 +1,12 @@
-import {chromium,expect} from '@playwright/test';
+import {launchBrowser} from './qa-browser.mjs';
+import {expect} from '@playwright/test';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {testRuntime} from './qa-runtime.mjs';
 import {testFetch} from '../tests/fixtures/auth.mjs';
 import {mockMarket} from '../tests/fixtures/market.mjs';
 import {mockBriefing} from '../tests/fixtures/briefing.mjs';
 const runtime=await testRuntime(),dir='docs/qa/portfolio-order-recovery';mkdirSync(dir,{recursive:true});
-const browser=await chromium.launch({headless:true,executablePath:'/home/gunner/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome',env:{...process.env,LD_LIBRARY_PATH:'/home/gunner/.cache/mediahub/browser-libs/root/usr/lib/x86_64-linux-gnu'}});
+const browser=await launchBrowser();
 const checks=[],errors=[],mark=s=>{checks.push(s);console.log('PASS '+s);};
 const read=async path=>(await testFetch(runtime.url+path)).json();
 const change=async(path,body)=>{const state=await read('/api/portfolio');const res=await testFetch(runtime.url+'/api/portfolio'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Opening-Bell-Client':'web'},body:JSON.stringify({...body,revision:state.revision})});expect(res.ok).toBe(true);return res.json();};

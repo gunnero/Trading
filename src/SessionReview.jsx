@@ -92,8 +92,8 @@ function ReviewTrades({day,summary,results,onTrade,onJournal}){
   </section>;
 }
 
-export default function SessionReview({workspace,selectedDay,onDay,onJournal,onTrade,onNewPlan}){
-  const now=useMinuteClock(),trades=workspace.data.journal?.trades||[],today=marketDay(now);
+export default function SessionReview({workspace,trades,selectedDay,onDay,onJournal,onTrade,onNewPlan}){
+  const now=useMinuteClock(),today=marketDay(now);
   const day=validDay(selectedDay)?selectedDay:defaultSessionDay(trades,now);
   const [account,setAccount]=useState(''),[noteError,setNoteError]=useState(null);
   const accounts=[...new Map(trades.map(t=>[sessionAccount(t),t])).values()];
