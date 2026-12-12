@@ -77,7 +77,18 @@ try{
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:axis.x+axis.width-25,y:axis.y+90,id:1}]});
   for(let dy=5;dy<=60;dy+=5)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:axis.x+axis.width-25,y:axis.y+90+dy,id:1}]});
   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await expect(chart).toHaveAttribute('data-price-scale','manual');
-  await panel.getByRole('button',{name:'Drawing tools',exact:true}).tap();await panel.getByRole('button',{name:'Horizontal level',exact:true}).tap();await chart.scrollIntoViewIfNeeded();const drawingBox=await chart.boundingBox();await mobile.touchscreen.tap(drawingBox.x+100,drawingBox.y+120);await expect(panel.locator('.drawing-shape')).toHaveCount(1);
+  // Finish the touch-axis gesture and scroll back to the toolbar before
+  // tapping. Chromium can consume a tap during scroll without firing click.
+  const drawings=panel.getByRole('button',{name:'Drawing tools',exact:true});
+  await expect(mobile.locator('.workspace-save-status')).toContainText('Workspace saved');
+  await drawings.evaluate(async button=>{
+    button.scrollIntoView({block:'center',behavior:'instant'});
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  });
+  await expect(drawings).toBeInViewport({ratio:1});
+  await drawings.tap();
+  await expect(drawings).toHaveAttribute('aria-expanded','true');
+  await panel.getByRole('button',{name:'Horizontal level',exact:true}).tap();await chart.scrollIntoViewIfNeeded();const drawingBox=await chart.boundingBox();await mobile.touchscreen.tap(drawingBox.x+100,drawingBox.y+120);await expect(panel.locator('.drawing-shape')).toHaveCount(1);
   await expect(mobile.locator('.workspace-save-status')).toContainText('Workspace saved');await mobile.reload();await expect(panel.locator('.drawing-shape')).toHaveCount(1);await expect(chart).toHaveAttribute('data-price-scale','manual');await panel.getByRole('button',{name:'Reset view',exact:true}).tap();await expect(chart).toHaveAttribute('data-price-scale','auto');await expect(panel.locator('.drawing-shape')).toHaveCount(1);
   await openWatchlist(mobile);await mobile.getByRole('textbox',{name:'Search watchlist'}).fill('NVDA');await mobile.locator('.listing-symbol').tap();const dialog=mobile.getByRole('dialog');await expect(dialog.locator('.price-chart')).toBeVisible();
   expect(await dialog.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(1);await dialog.evaluate(node=>{node.scrollTop=1000;});await expect(dialog.getByRole('button',{name:'Close dialog',exact:true})).toBeInViewport();await dialog.getByRole('button',{name:'Close dialog',exact:true}).tap();await expect(mobile.locator('.listing-symbol')).toBeFocused();
