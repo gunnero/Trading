@@ -77,20 +77,24 @@ export function createChainFeed({python,port,clientId,now=Date.now,launch=spawn}
       }
     });
   }
-  function read(view,claim=false){
+  function read(view,claim=false,background=false){
     const at=now(),clock=chainClock(at);
     const request={...view,expiry:compact(view.expiry),first:compact(clock.first),mode:clock.open?1:2};
     const key=JSON.stringify(request);
     if(!enabled||closed)return {status:'disabled',message:'Mac TWS is not configured on this server.'};
     if(child&&(at-lastBeat>45000||state?.status==='loading'&&at-changed>60000||state?.status==='ready'&&at-state.at>10000))stop(3000);
     if(!child&&at<retry)return {status:'offline',code,message:'Mac TWS disconnected. Retrying automatically.'};
-    if(child&&key!==selection&&!claim&&state?.symbol&&
+    // The passive wall sampler may rotate its own window only. The Options
+    // page always takes priority, even when it requests the same symbol.
+    if(child&&background&&!child.background)return {status:'other'};
+    if(child&&!child.background&&key!==selection&&!claim&&state?.symbol&&
         JSON.stringify(view)!==child.view)return {status:'other',message:'Another tab is viewing a different chain. Refresh to resume here.'};
     if(!child)start();
     clearTimeout(idle);
     idle=setTimeout(()=>stop(),35000);
     idle.unref();
-    if(selection!==key||claim&&state?.status!=='loading'){
+    if(selection!==key||child.background!==background||claim&&state?.status!=='loading'){
+      child.background=background;
       selection=key;
       child.view=JSON.stringify(view);
       changed=lastBeat=at;
@@ -102,7 +106,7 @@ export function createChainFeed({python,port,clientId,now=Date.now,launch=spawn}
   }
   function resolve(key){
     const at=now();
-    const row=state?.status==='ready'&&at-state.at<=10000&&at-lastBeat<=45000&&state.contracts.find(c=>c.key===key);
+    const row=!child?.background&&state?.status==='ready'&&at-state.at<=10000&&at-lastBeat<=45000&&state.contracts.find(c=>c.key===key);
     if(!row)throw fail(409,'The chain changed. Select the contract again.');
     return row;
   }

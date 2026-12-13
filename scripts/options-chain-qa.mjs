@@ -14,10 +14,11 @@ mkdirSync(dir,{recursive:true});
 let browser,auth;
 try{
   const api=runtime.url+'/api/options/';
-  for(const path of ['chain?symbol=SPY','history','paper'])expect((await fetch(api+path)).status).toBe(401);
+  for(const path of ['chain?symbol=SPY','history','paper','walls'])expect((await fetch(api+path)).status).toBe(401);
   expect((await testFetch(api+'paper',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'bad'},body:'{}'})).status).toBe(403);
   expect((await testFetch(api+'chain?symbol=AAPL')).status).toBe(400);
   expect((await (await testFetch(api+'chain?symbol=SPY')).json()).status).toBe('disabled');
+  expect((await (await testFetch(api+'walls')).json()).status).toBe('disabled');
   browser=await launchBrowser();
   const page=await browser.newPage({viewport:{width:1440,height:1040}});
   const errors=[],orders=[];

@@ -5,6 +5,7 @@ import {testRuntime} from './qa-runtime.mjs';
 import {testFetch} from '../tests/fixtures/auth.mjs';
 import {mockMarket,fixtureQuote} from '../tests/fixtures/market.mjs';
 import {mockBriefing} from '../tests/fixtures/briefing.mjs';
+import {pairedInterest} from '../src/data/option-walls.mjs';
 import {sampleChain} from '../tests/fixtures/chain.mjs';
 
 const dir='docs/qa/session-outlook';
@@ -19,6 +20,7 @@ try {
   page.on('request',r=>requests.push(r.url()));
   const read=async()=>await (await testFetch(runtime.url+'/api/workspace')).json();
   const before=await read();
+  await page.addInitScript(()=>localStorage.setItem('trading-desk.appearance','dark'));
   await mockMarket(page);
   await mockBriefing(page);
   const day='2026-12-14',at=Date.parse(day+'T14:34:10Z'),open=Date.parse(day+'T14:30:00Z')/1000;
@@ -49,7 +51,31 @@ try {
     return route.fulfill({json:{...quote(symbol),symbol,from:day,timeframe:'2m',bars,provider:'Yahoo Finance',
       through:open+240,coverage:{expected:2,received:2}}});
   });
-  await page.route('**/api/options/chain?*',route=>route.fulfill({json:sampleChain('SPY',day,at)}));
+  await page.route('**/api/market/chart?*',route=>{
+    const params=new URL(route.request().url()).searchParams;
+    const symbol=params.get('symbol'),timeframe=params.get('interval');
+    if(!['QQQ','SPY'].includes(symbol))return route.fallback();
+    const base=symbol==='SPY'?700:610;
+    const candles=Array.from({length:64},(_,i)=>{
+      const price=base-1+Math.sin(i/5)*2;
+      return {timestamp:open-(63-i)*14400,date:day,ohlc:[price,price+.45*Math.cos(i),price-.8,price+.7],volume:5000+i*15};
+    });
+    return route.fulfill({json:{...quote(symbol),symbol,timeframe,candles}});
+  });
+  function windows(symbol){
+    const dates=[day,'2026-12-15','2026-12-18'];
+    const base=symbol==='SPY'?700:610;
+    return {dates,windows:Object.fromEntries(dates.map((expiry,i)=>{
+      const chain=sampleChain(symbol,expiry,at,1,base);
+      chain.contracts.find(c=>c.right==='C'&&c.strike===base+i).oi=50000;
+      chain.contracts.find(c=>c.right==='P'&&c.strike===base-2-i).oi=42000;
+      const snapshot=pairedInterest(chain,symbol,at);
+      for(const wall of snapshot.walls)wall.since=open*1000;
+      return [expiry,snapshot];
+    }))};
+  }
+  const cache={SPY:windows('SPY'),QQQ:windows('QQQ')};
+  await page.route('**/api/options/walls',route=>route.fulfill({json:{status:'ready',cache}}));
   await page.route('**/api/market/ibkr-order-flow?*',route=>route.fulfill({json:{symbol:'SPY',status:'connected',
     quote:{status:'live',reading:{at,bid:700.29,ask:700.31}},
     tape:{status:'live',trades:[{size:50,price:700.3,at},{size:200,price:690,at:at-30000}]}}}));
@@ -61,7 +87,34 @@ try {
   expect(requests.some(url=>url.includes('/options/chain')||url.includes('ibkr-order-flow'))).toBe(false);
   await spy.locator('summary').press('Enter');
   await expect(spy).toContainText('9/9 paired strikes');
+  await expect(spy.locator('.wall-details')).toContainText('Supply 699.00–700.00');
+  await expect(spy.locator('.wall-item.wall-call')).toContainText('Bullish retest confirmed');
+  await expect(spy.locator('.wall-item.wall-call')).toContainText('Inside range');
+  await expect(spy.locator('.wall-item.wall-put')).toContainText('42,000 at strike');
   await expect(spy).toContainText('50 shares');
+  const chart=page.locator('.workspace-grid .price-chart');
+  await expect(chart).toHaveAttribute('data-wall-count','2');
+  const initial=await page.locator('.wall-bar select').getAttribute('aria-label');
+  const base=initial.startsWith('SPY')?700:610;
+  await expect(chart).toHaveAttribute('aria-label',new RegExp('Call wall '+base));
+  await page.locator('.wall-bar select').selectOption('weekly');
+  await expect(chart).toHaveAttribute('aria-label',new RegExp('Call wall '+(base+2)));
+  await page.locator('.wall-bar input').uncheck();
+  await expect(chart).toHaveAttribute('data-wall-count','0');
+  await page.locator('.wall-bar input').check();
+  await page.locator('.wall-bar select').selectOption('today');
+  await spy.locator('select').selectOption('next');
+  await expect(spy.locator('.wall-summary')).toContainText('701.00');
+  await expect(qqq.locator('.wall-summary')).toContainText('610.00');
+  await spy.locator('select').selectOption('today');
+  for(const width of [1440,390,320]){
+    await page.setViewportSize({width,height:960});
+    const panel=spy.locator('.wall-details');
+    expect(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+    if(width!==320)await panel.screenshot({path:dir+'/walls-'+width+'.png'});
+  }
+  await page.setViewportSize({width:1440,height:960});
+  await page.locator('.workspace-grid .chart-panel').screenshot({path:dir+'/walls-chart.png'});
   await expect(spy).not.toContainText('250 shares');
   expect(requests.some(url=>url.includes('select=1'))).toBe(false);
   await expect(qqq.locator('.move-details')).toHaveCount(0);
@@ -81,6 +134,10 @@ try {
   await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
   await expect(spy).toContainText('Waiting for latest close');
   await expect(spy).not.toContainText('retest confirmed');
+  await page.clock.setFixedTime(new Date(at+301000));
+  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await expect(chart).toHaveAttribute('data-wall-count','0');
+  await expect(spy.locator('.wall-summary')).toHaveCount(0);
   expect(await read()).toEqual(before);
   expect(errors).toEqual([]);
   console.log('PASS Overview bias, separate retest stages, stale expiry, optional context, saved interval independence and responsive layout');

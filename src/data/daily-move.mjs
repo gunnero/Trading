@@ -2,7 +2,7 @@ import {validDay,marketDay,addDays} from './calendar.mjs';
 
 import {marketSession,tradingDay} from './market-session.mjs';
 import {evaluateRetest,stageLabel} from './retests.mjs';
-import {chainClock} from './option-chain.mjs';
+export {pairedInterest} from './option-walls.mjs';
 import {locate} from './market.js';
 
 export const benchmarks = {
@@ -190,23 +190,28 @@ export function assessSession({symbol,session,quotes,data,instrument,levelDate,r
       'Price, both futures, the closed 2m EMAs and VWAP agree.'};
 }
 
-// Compare only strikes with both sides reported, within a single TWS window.
-export function pairedInterest(data,symbol,now) {
-  if (data.status!=='ready' || data.symbol!==symbol || !validDay(data.expiry) || data.expiry<chainClock(now).first ||
-      !Array.isArray(data.contracts) || !Array.isArray(data.window) ||
-      !(data.at<=now+1000 && data.at>=now-15000)) return null;
-  const rows=data.contracts.filter(c=>c.symbol===symbol && c.expiry===data.expiry && !c.issue &&
-    [1,2].includes(c.mode) && Number.isSafeInteger(c.oi) && c.oi>=0 && c.oiAt<=now+1000 && c.oiAt>=now-300000);
-  const result={count:0,calls:0,puts:0,oldest:now,frozen:false};
-  for (const strike of new Set(data.window)) {
-    const call=rows.find(r=>r.right==='C' && r.strike===strike);
-    const put=rows.find(r=>r.right==='P' && r.strike===strike);
-    if (!call || !put) continue;
-    result.count++;
-    result.calls+=call.oi;
-    result.puts+=put.oi;
-    result.oldest=Math.min(result.oldest,call.oiAt,put.oiAt);
-    result.frozen ||= call.mode===2 || put.mode===2;
-  }
-  return result.count ? result : null;
+// A wall can change as the chain rotates. Never credit a break on a candle
+// that began before this concentration was observed in the sampled window.
+export function wallContext(wall,{symbol,session,quotes,data,range,instrument,levelDate,roles,frozen,expiry}){
+  const {strike,side,since}=wall;
+  const day=session?.target.day;
+  if(expiry&&day&&expiry<day)return {matches:null,position:'Outside target session',entry:'Outside target session'};
+  const current=instrument?.symbol===symbol&&!instrument.futures&&day&&levelDate===day;
+  const levels=current&&(session.regular?(roles?.status==='ok'&&roles.instrument):instrument);
+  const matches=levels?.symbol===symbol?levels.zones.filter(z=>z.type!=='G'&&z.low<=strike&&strike<=z.high):null;
+  const position=!range?'Range pending':strike<range.low?'Below range':strike>range.high?'Above range':'Inside range';
+  const context={matches,position};
+  if(!session?.regular)return {...context,entry:session?'Awaiting open':'Schedule unknown'};
+  if(frozen)return {...context,entry:'Frozen chain'};
+  const {issue,latest}=closedSetup(data,symbol,session);
+  if(issue)return {...context,entry:issue};
+  const fund=quotes[symbol]?.quote;
+  if(quoteIssue(quotes[symbol],symbol)||!recent(fund,session,3)||fund.sessionType!=='regular'||
+    Date.parse(fund.observedAt)<latest.end*1000)return {...context,entry:'Waiting for price'};
+  if(!Number.isFinite(since)||since>latest.timestamp*1000)return {...context,entry:'Watching for break'};
+  const quote=Date.parse(fund.observedAt)>Date.parse(data.quote.observedAt)?fund:data.quote;
+  const zone={low:strike,high:strike,type:side==='call'?'S':'D'};
+  const setup=evaluateRetest({symbol,zones:[zone]},day,{...data,quote},session.now,{breakFrom:since/1000});
+  return {...context,setup,entry:setup.stage==='confirmed'?
+    (setup.direction==='bullish'?'Bullish':'Bearish')+' retest confirmed':stageLabel(setup.stage)};
 }

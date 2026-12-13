@@ -1,11 +1,11 @@
 import {ArrowsOutLineHorizontal, CaretDown} from '@phosphor-icons/react';
 import {useDisplayTime} from './DisplayTime';
-import {assessSession, benchmarks, moveSession, pairedInterest, sessionEstimate} from './data/daily-move.mjs';
+import {assessSession, benchmarks, moveSession, sessionEstimate} from './data/daily-move.mjs';
 import {formatPrice, zoneText} from './data/market.js';
 import {quoteChange, quoteDelay, quoteSourceLabel} from './data/quotes.mjs';
 import {useState} from 'react';
 import {useSetupData} from './useStockSetup';
-import {useOptions} from './useOptionChain';
+import {WallSummary,WallDetails} from './OptionWalls';
 import {useOrderFlow} from './IbkrOrderFlow';
 import './daily-move.css';
 
@@ -35,16 +35,6 @@ function QuoteSource({symbol, result}) {
     {Number.isFinite(q.price)?formatPrice(q.price):'—'} ({q.kind==='index'||Number.isFinite(q.changePercent)?quoteChange(q):'—'}) · {quoteSourceLabel(result)} · {quoteDelay(q)} · {quoteStamp(q)}</div>;
 }
 
-function Positioning({symbol}) {
-  const data=useOptions('chain?'+new URLSearchParams({symbol,expiry:'',center:0}),0,5000);
-  const {clockStamp,zoneLabel}=useDisplayTime();
-  const interest=pairedInterest(data,symbol,Date.now());
-  return <p><strong>IBKR open interest</strong> · {interest ? <>
-    {data.expiry} · {interest.count}/{data.window.length} paired strikes · {interest.calls.toLocaleString()} calls / {interest.puts.toLocaleString()} puts
-    {' · '}{interest.frozen?'Frozen · ':''}received from {clockStamp(interest.oldest)} {zoneLabel}
-  </> : data.status==='loading'?'Checking near-the-money strikes…':data.status==='other'?'Another chain is selected.':data.message||'No recent matched call and put readings.'}</p>;
-}
-
 function Tape({symbol}) {
   const feed=useOrderFlow(symbol), now=Date.now();
   const {clockTime,zoneLabel}=useDisplayTime();
@@ -56,7 +46,7 @@ function Tape({symbol}) {
     {' · '}{prints.length?`${prints.length} recent prints · ${prints.reduce((sum,t)=>sum+t.size,0).toLocaleString()} shares · last $${formatPrice(prints[0].price)} at ${clockTime(prints[0].at,true)} ${zoneLabel}`:'No fresh trades'}</p>;
 }
 
-function Evidence({symbol,session,quotes,assessment,data,levelDate,instrument}) {
+function Evidence({walls,range,symbol,session,quotes,assessment,data,levelDate,instrument,roles}) {
   const {index,underlying,url}=benchmarks[symbol];
   const {clockStamp,zoneLabel}=useDisplayTime();
   const {reason,latest,location,setup}=assessment;
@@ -82,22 +72,22 @@ function Evidence({symbol,session,quotes,assessment,data,levelDate,instrument}) 
       {sources.map(key=><QuoteSource key={key} symbol={key} result={quotes[key]}/>)}
       <a href={url} target="_blank" rel="noopener noreferrer">Cboe {index} overview ↗</a>
     </div>
+    <WallDetails view={walls} context={{symbol,session,quotes,data,range,levelDate,instrument,roles}}/>
     <div className="move-context">
       <strong>Additional context</strong>
       <p>Volatility changes, open interest and trade prints provide context only. None identifies which side initiated a trade.</p>
-      <Positioning symbol={symbol}/>
       {session?.regular || session?.pre ? <Tape symbol={symbol}/> : <p>Order flow resumes in pre-market.</p>}
     </div>
   </div>;
 }
 
-export function DailyMove({quotes,sheet,roles,scan,interval}) {
+export function DailyMove({walls,quotes,sheet,roles,scan,interval}) {
   const session=moveSession(Date.now());
-  return Object.keys(benchmarks).map(symbol=><MoveRow key={symbol} {...{symbol,quotes,sheet,session,interval}}
+  return Object.keys(benchmarks).map(symbol=><MoveRow key={symbol} walls={walls[symbol]} {...{symbol,quotes,sheet,session,interval}}
     roles={roles[symbol]} scanData={scan.primaryData?.[symbol]}/>);
 }
 
-function MoveRow({quotes,symbol,session,sheet,roles,scanData,interval}) {
+function MoveRow({walls,quotes,symbol,session,sheet,roles,scanData,interval}) {
   const [expanded,setExpanded]=useState(false);
   const {index}=benchmarks[symbol];
   const instrument=sheet.instruments[symbol]?.futures?null:sheet.instruments[symbol];
@@ -130,7 +120,8 @@ function MoveRow({quotes,symbol,session,sheet,roles,scanData,interval}) {
       <span className="move-signal"><span>Bias</span><strong className={bias==='Bullish'?'green':bias==='Bearish'?'red':bias==='Mixed'?'amber':''}>{bias}</strong></span>
       <span className="move-signal"><span>2m confirmation</span><strong>{entry}</strong></span>
       <CaretDown className="move-caret" size={16} aria-hidden="true"/>
+      <WallSummary view={walls}/>
     </summary>
-    {expanded && <Evidence {...{symbol,session,quotes,assessment,data,levelDate,instrument}}/>}
+    {expanded && <Evidence {...{walls,range,roles,symbol,session,quotes,assessment,data,levelDate,instrument}}/>}
   </details>;
 }

@@ -1,3 +1,4 @@
+import {createWallScan} from './option-walls.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {randomUUID} from 'node:crypto';
 import {createChainFeed,parseSelection,fail} from './chain-feed.mjs';
@@ -80,10 +81,11 @@ export function createOptionsChain({db,now=Date.now,
   // Chain chart browsing must never evict the journal's stored executions or candles.
   const cache=new DatabaseSync(':memory:');
   const history=createOptionHistory({db:cache,python,port,clientId:clientId+1,now,load,readTrades:()=>[]});
+  const walls=createWallScan(feed,now);
   const paper=createOptionPaper(db,feed,now);
   async function middleware(req,res,next){
     const {pathname,searchParams:params}=new URL(req.url,'http://localhost');
-    if(!['/api/options/chain','/api/options/history','/api/options/paper'].includes(pathname))return next();
+    if(!['/api/options/walls','/api/options/chain','/api/options/history','/api/options/paper'].includes(pathname))return next();
     res.setHeader('Cache-Control','no-store');
     res.setHeader('Content-Type','application/json');
     function send(code,data){res.statusCode=code;res.end(JSON.stringify(data));}
@@ -91,6 +93,7 @@ export function createOptionsChain({db,now=Date.now,
       if(pathname==='/api/options/paper'&&req.method==='POST')return send(200,paper.change(await body(req)));
       if(req.method!=='GET')throw fail(405,'Use GET.');
       if(pathname==='/api/options/paper')return send(200,paper.read());
+      if(pathname==='/api/options/walls')return send(200,walls.read());
       if(pathname==='/api/options/chain'){
         const view=parseSelection(params);
         return send(200,{...feed.read(view,params.get('select')==='1'),clock:chainClock(now()),serverTime:now()});
