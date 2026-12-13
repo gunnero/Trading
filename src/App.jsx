@@ -36,6 +36,7 @@ import {MarketContextChart} from './MarketContextChart';
 import EconomicCalendar from './EconomicCalendar';
 const NewsPage=React.lazy(()=>import('./NewsPage'));
 import {MarketGroups} from './MarketGroups';
+import {DailyMove} from './DailyMove';
 import {marketGroups,CONTEXT_INSTRUMENTS,CONTEXT_TITLES} from './data/market-context.mjs';
 import {LEVEL_FRAMES} from './data/zone-roles.mjs';
 import {useZoneRoles,ZoneRoleStatus} from './ZoneRoles';
@@ -162,10 +163,10 @@ function SessionDesk({workspace}) {
   const quoteDialog=['instrument','level-setup','macro-chart'].includes(dialog);
   const quotesActive=watchlistOpen||quoteDialog||!['options','insights','activity','portfolio','transfers','settings','journal','review','earnings','sentiment','levels','briefing','daily-briefing','ask'].includes(section);
   const quotes=useMarketQuotes(watchlist,watchlistOpen||section==='overview',[
-    marketKey,quoteDialog?selectedEntry?.id:null,dialog==='macro-chart'?macroSymbol:null,
+    section==='overview'?'VXN':null,marketKey,quoteDialog?selectedEntry?.id:null,dialog==='macro-chart'?macroSymbol:null,
     ...contextGroups.flatMap(group=>group.items.map(item=>item.key)),
     ...(sectorsOpen&&sectorBasis==='etfs'?SECTOR_ETF_KEYS:[]),
-  ],quotesActive,true,{view:sectorsOpen?'sectors':undefined});
+  ],quotesActive,true,{view:sectorsOpen?'sectors':section==='overview'?'overview':undefined});
   const preferLiveChart=timeframe==='2m'&&['SPY','QQQ'].includes(marketKey);
   const chart=useMarketChart(marketKey,timeframe,section==='overview'&&!gridActive,preferLiveChart?5000:60000,{view:preferLiveChart?'overview':undefined});
   const quoteResult=quotes[marketKey],quote=quoteResult?.quote;
@@ -249,7 +250,7 @@ function SessionDesk({workspace}) {
 
         {section === 'overview' && <>
           <PageHeader title="Overview" description="Market context, your levels and setups for the U.S. session." actions={<><button className="button secondary" onClick={()=>navigate('markets/session')}><CalendarBlank size={18}/>Daily briefing</button><button className="button primary" onClick={()=>navigate('levels')}><SlidersHorizontal size={18}/>Key levels</button></>}/>
-          <div className="page-market-context">{marketContext}</div>
+          <div className="page-market-context">{marketContext}<DailyMove quotes={quotes} sheet={sheet} roles={{SPY:spyRoles,QQQ:qqqRoles}} scan={scan} interval={setupInterval}/></div>
           {quote && instrument && !matchedDate && <div className="notice"><WarningCircle size={20}/><span>{awaitingSessionQuote(sourceDate,quote)?`Today's levels are ready. Waiting for today's ${symbol} price; the last regular-session quote is from ${formatDate(quote.sessionDate)}. No new level import is needed.`:<>{instrument.carriedForward?'Carried-forward levels':'Levels'} dated {formatDate(sourceDate)}; {symbol} quote session {formatDate(quote.sessionDate)}. The chart remains available; zone comparisons are paused until dates match.</>}</span></div>}
           <FocusTabs focus={focus} onFocus={setFocus} quotes={quotes} qqqRoles={qqqRoles} spyRoles={spyRoles} sheet={sheet} scan={scan} customEntry={customEntry}/>
           {['custom','hot'].includes(focus)&&<SetupControls focus={focus} watchlist={watchlist} customKey={customKey} onCustom={setCustom} interval={setupInterval} onInterval={setSetupInterval} scan={scan} sheetDate={sheet.date}/>}

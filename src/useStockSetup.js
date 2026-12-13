@@ -9,9 +9,14 @@ import {evaluateRetest} from './data/retests.mjs';
 export function useStockSetup(entry,sheet,interval,enabled=true,{breakFrom}={}){
   const symbol=quoteKey(entry),instrument=enabled?matchingInstrument(entry,sheet):null,frame=interval==='source'?LEVEL_FRAMES[instrument?.timeframe]:interval;
   const sourceDate=instrument?.sourceDate||sheet.date;
-  const key=JSON.stringify([symbol,instrument,sourceDate,frame]),[state,setState]=useState({key:null});
+  const data=useSetupData(symbol,frame,sourceDate,!!instrument);
+  return evaluateRetest(instrument,sourceDate,data,Date.now(),{breakFrom});
+}
+
+export function useSetupData(symbol,frame,sourceDate,enabled){
+  const key=enabled?JSON.stringify([symbol,sourceDate,frame]):null,[state,setState]=useState({key:null});
   useEffect(()=>{
-    if(!instrument||!frame)return;
+    if(!key||!frame)return;
     const controller=new AbortController();let busy=false;
     async function load(){
       if(busy||document.hidden)return;busy=true;let data;
@@ -25,5 +30,5 @@ export function useStockSetup(entry,sheet,interval,enabled=true,{breakFrom}={}){
     load();const timer=setInterval(load,60000);document.addEventListener('visibilitychange',load);
     return()=>{controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',load);};
   },[key]);
-  return evaluateRetest(instrument,sourceDate,state.key===key?state.data:{status:'loading',timeframe:frame},Date.now(),{breakFrom});
+  return key && state.key===key ? state.data : {status:'loading',timeframe:frame};
 }

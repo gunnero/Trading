@@ -1,0 +1,84 @@
+.app-shell .page-market-context .market-groups.market-ticker { margin-bottom: 0; }
+.daily-move {
+  container-type: inline-size;
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  font-variant-numeric: tabular-nums;
+}
+.daily-move:last-child { margin-bottom: 20px; }
+.daily-move summary {
+  display: grid;
+  grid-template-columns: 164px 140px minmax(0,1fr) 138px 70px 146px 18px;
+  align-items: center;
+  gap: 0 14px;
+  padding: 14px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 11px;
+  color: var(--muted);
+}
+.daily-move summary::-webkit-details-marker { display: none; }
+.daily-move summary:hover { background: var(--panel-hover); }
+.daily-move strong { color: var(--text); font-weight: 600; }
+.move-heading, .move-estimate, .move-reading { display: grid; gap: 3px; }
+.move-heading>span { font-size: 10px; }
+.move-heading strong, .move-reading strong { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+.move-heading svg, .move-caret { color: var(--primary); }
+.move-estimate strong { font-size: 17px; line-height: 1.2; color: var(--primary); }
+.move-estimate strong span { font-size: 13px; color: var(--text); margin-left: 5px; }
+.move-scale { display: grid; gap: 9px; margin: 0 12px; padding-top: 6px; }
+.move-track { position: relative; display: block; height: 6px; background: var(--selection); border-radius: 4px; }
+.move-track::before {
+  position: absolute; content: ''; left: 50%; top: -4px; width: 1px; height: 14px;
+  background: var(--muted); z-index: 1;
+}
+.move-fill, .move-marker { position: absolute; background: var(--primary); height: 100%; }
+.move-marker {
+  z-index: 2; top: 50%; transform: translate(-50%,-50%); width: 14px; height: 14px;
+  border: 2px solid var(--panel); border-radius: 50%; box-shadow: 0 0 0 1px var(--primary);
+}
+.move-labels { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.move-labels span { white-space: nowrap; }
+.move-labels>span:not(:nth-child(2)) { font-weight: 600; color: var(--text); }
+.move-reading { justify-items: start; }
+.move-caret { grid-column: -2; justify-self: end; }
+.daily-move[open] .move-caret { transform: rotate(180deg); }
+
+.move-details {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 14px 32px;
+  padding: 16px; border-top: 1px solid var(--border); background: var(--surface);
+  font-size: 12px; line-height: 1.6; color: var(--muted);
+}
+.move-details p, .move-details div>div { margin: 5px 0 0; }
+.move-details a { display: inline-block; margin-top: 6px; color: var(--primary); }
+.move-signal { display:grid; align-content:center; gap:3px; }
+.move-signal strong { font-size:12px; }
+.move-signal strong.green { color:var(--green); }
+.move-signal strong.red { color:var(--red); }
+.move-signal strong.amber { color:var(--amber); }
+.move-context { grid-column:1/-1; border-top:1px solid var(--border); padding-top:12px; }
+@container (max-width: 1080px) {
+  .daily-move summary { grid-template-columns: 1fr 140px 135px 68px 135px 16px; gap: 8px 12px; }
+  .move-scale,.move-issue { grid-column: 1 / -1; grid-row: 2; margin: 3px 0 0; }
+}
+@container (max-width: 760px) {
+  .daily-move summary { grid-template-columns: 1fr 1fr 1fr 16px; gap: 10px 6px; padding: 12px; }
+  .move-heading { grid-column: 1 / -2; display: flex; align-items: center; flex-wrap: wrap; gap: 3px 12px; }
+  .move-caret { grid-row: 1; }
+  .move-scale,.move-issue { grid-row: 3; }
+  .move-estimate { grid-column: 1/3; }
+  .move-reading { grid-column: 3 / -1; justify-items:end; }
+  .move-signal { grid-column:span 2; display:flex; flex-wrap:wrap; gap:2px 6px; align-items:baseline; }
+  .move-signal + .move-signal { justify-content:end; text-align:right; }
+  .move-details { grid-template-columns: 1fr; padding: 12px; }
+}
+@container (max-width: 455px) {
+  .daily-move summary { grid-template-columns: 1fr 18px 1fr 16px; }
+  .move-signal { display:grid; gap:3px; }
+}
+@container (max-width: 355px) {
+  .move-estimate strong { font-size: 15px; }
+  .move-estimate strong span, .move-reading strong { font-size: 11px; }
+  .move-labels { font-size: 10px; }
+}

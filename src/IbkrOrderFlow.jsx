@@ -13,7 +13,7 @@ const connectionText = {
 };
 const statusText = {live: 'Live', stale: 'Stale', waiting: 'Waiting', unavailable: 'Unavailable'};
 
-function useOrderFlow(symbol) {
+export function useOrderFlow(symbol) {
   const [feed, setFeed] = useState(null);
   useEffect(() => {
     const controller = new AbortController();

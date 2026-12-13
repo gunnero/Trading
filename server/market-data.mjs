@@ -15,7 +15,7 @@ export const FRAMES = {'2m':['2m','5d',120],'5m':['5m','5d',120],'15m':['15m','1
 const chartSymbols=['QQQ','SPY','NQ','ES','VIX','VIX1D','DXY','US10Y','US2Y',...EXTRA_FUTURES_CHART_KEYS];
 export const supportsChart=(symbol,frame)=>(chartSymbols.includes(symbol)||isEquityKey(symbol))&&Object.hasOwn(FRAMES,frame)&&(symbol!=='US2Y'||frame==='D');
 export const supportsSetup=(symbol,frame)=>isEquityKey(symbol)&&['2m','5m','15m','30m','1h','4h','D'].includes(frame);
-const aliases={NQ:['NQ=F','future',10],ES:['ES=F','future',10],VIX:['^VIX','index',15],VIX1D:['^VIX1D','index',null],DXY:['DX-Y.NYB','index',null],US10Y:['^TNX','yield',15],US2Y:['US2Y','treasury',null],'CME_MINI:NQ1!':['NQ=F','future',10],'CME_MINI:ES1!':['ES=F','future',10],'CME_MINI:RTY1!':['RTY=F','future',10],'NYMEX:CL1!':['CL=F','future',30],'COMEX:GC1!':['GC=F','future',30]};
+const aliases={NQ:['NQ=F','future',10],ES:['ES=F','future',10],VIX:['^VIX','index',15],VXN:['^VXN','index',null],VIX1D:['^VIX1D','index',null],DXY:['DX-Y.NYB','index',null],US10Y:['^TNX','yield',15],US2Y:['US2Y','treasury',null],'CME_MINI:NQ1!':['NQ=F','future',10],'CME_MINI:ES1!':['ES=F','future',10],'CME_MINI:RTY1!':['RTY=F','future',10],'NYMEX:CL1!':['CL=F','future',30],'COMEX:GC1!':['GC=F','future',30]};
 const usListingExchanges={NMS:'NASDAQ',NGM:'NASDAQ',NCM:'NASDAQ',NYQ:'NYSE',ASE:'AMEX',PCX:'NYSEARCA',BTS:'BATS',BATS:'BATS',CBOE:'CBOE'};
 export function resolveSymbol(key){
   if(Object.hasOwn(aliases,key)){const [symbol,kind,delayMinutes]=aliases[key];return {key,symbol,kind,delayMinutes};}
@@ -678,7 +678,7 @@ let sharedMarket;
 export const defaultMarketService=()=>sharedMarket??=createMarketService({cachePath:new URL('../.cache/market-data.json',import.meta.url).pathname});
 
 export function withCurrentQuotes(service,readLive,now=Date.now){
-  async function quotes(keys,{regularReference=false}={}){
+  async function quotes(keys,{regularReference=false,overview=false}={}){
     const live=readLive(keys);
     const missing=keys.filter(key=>!live[key]?.quote?.live);
     const fallback=await Promise.all(missing.map(key=>service.quote(key)));
@@ -690,7 +690,7 @@ export function withCurrentQuotes(service,readLive,now=Date.now){
       const item=current[key];
       if(item?.quote?.live){
         const quote=item.quote;
-        if(regularReference&&quote.kind==='equity'&&['pre','post'].includes(quote.sessionType)){
+        if((regularReference||overview&&['SPY','QQQ'].includes(key))&&quote.kind==='equity'&&['pre','post'].includes(quote.sessionType)){
           const fallback=yahoo.get(key)??await service.quote(key);
           const source=fallback.quote;
           const reference=source?.sessionType==='regular'?source:source?.regularReference;
@@ -732,7 +732,7 @@ export function marketDataMiddleware(service=defaultMarketService(),{readPrimary
     if(url.pathname==='/api/market/quotes'){
       const keys=[...new Set((url.searchParams.get('symbols')||'').split(','))];
       if(keys.length>8||keys.some(k=>!k||k.length>32||!/^[A-Z0-9:.!_-]+$/.test(k)))return send(400,{message:'Request 1–8 instrument identifiers.'});
-      const quotes=service.quotes?await service.quotes(keys,{regularReference:url.searchParams.get('view')==='sectors'}):Object.fromEntries(await Promise.all(keys.map(async key=>[key,await service.quote(key)])));
+      const quotes=service.quotes?await service.quotes(keys,{regularReference:url.searchParams.get('view')==='sectors',overview:url.searchParams.get('view')==='overview'}):Object.fromEntries(await Promise.all(keys.map(async key=>[key,await service.quote(key)])));
       return send(200,{quotes});
     }
     if(url.pathname==='/api/market/price-history'){

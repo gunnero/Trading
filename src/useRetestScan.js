@@ -19,7 +19,7 @@ export function useRetestScan(watchlist,sheet,interval,customKey,active=true){
     let cancelled=false,busy=false;const controller=new AbortController();
     async function refresh(){
       if(busy||document.hidden)return;busy=true;
-      const results=[],eligible=entries.filter(e=>matchingInstrument(e,sheet));
+      const primaryData={},results=[],eligible=entries.filter(e=>matchingInstrument(e,sheet));
       if(!cancelled)setState(s=>s.key===key?{...s,refreshing:true}:{key,status:'loading',results:[],progress:0,total:eligible.length});
       let index=0;
       async function worker(){
@@ -34,12 +34,16 @@ export function useRetestScan(watchlist,sheet,interval,customKey,active=true){
               if(data.symbol!==symbol||data.timeframe!==frame||data.from!==sourceDate)throw Error();
             }catch{data={status:'unavailable',timeframe:frame};}
           }
+          if (frame === '2m' && ['SPY','QQQ'].includes(symbol) && data) {
+            primaryData[symbol] = data;
+            if (!cancelled) setState(s=>s.key===key?{...s,primaryData:{...s.primaryData,[symbol]:data}}:s);
+          }
           results.push({...evaluateRetest(instrument,sourceDate,data),entry,key:symbol});
           if(!cancelled&&results.length%3===0)setState(s=>s.key===key?{...s,progress:results.filter(r=>r.stage!=='no-levels').length}:s);
         }
       }
       await Promise.all([worker(),worker(),worker()]);
-      if(!cancelled&&!document.hidden&&results.length===entries.length)setState({key,status:'ready',results,updatedAt:new Date().toISOString(),total:eligible.length,progress:eligible.length,refreshing:false});
+      if(!cancelled&&!document.hidden&&results.length===entries.length)setState({key,status:'ready',results,primaryData,updatedAt:new Date().toISOString(),total:eligible.length,progress:eligible.length,refreshing:false});
       busy=false;
     }
     const onVisibility=()=>{if(document.hidden)setState({key:null,status:'loading',results:[]});else refresh();};
