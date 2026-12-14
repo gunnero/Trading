@@ -2,7 +2,8 @@ import {lazy,Suspense,useEffect,useRef,useState} from 'react';
 import {ArrowClockwise,CaretLeft,CaretRight,Crosshair,BookmarkSimple,ChartLine} from '@phosphor-icons/react';
 import {PageHeader} from './PageHeader';
 import {useDisplayTime} from './DisplayTime';
-import {useStockSetup} from './useStockSetup';
+import {ZeroDay} from './ZeroDay';
+import {useStockSetupDetails} from './useStockSetup';
 import {SetupExplanation} from './SetupExplanation';
 import {Modal} from './DeskModal';
 import {useOptions,optionRequest} from './useOptionChain';
@@ -146,7 +147,7 @@ export default function OptionsChain({primary,sheet,interval}){
   const data=useOptions('chain?'+new URLSearchParams(view),refresh,2000,true);
   const ledger=useOptions('paper',bookRefresh,30000);
   const book={picks:[],positions:[],...ledger};
-  const setup=useStockSetup({id:symbol==='SPY'?'AMEX:SPY':'NASDAQ:QQQ',symbol,group:'FUND'},sheet,interval);
+  const {setup,instrument,sourceDate,frame,data:setupData}=useStockSetupDetails({id:symbol==='SPY'?'AMEX:SPY':'NASDAQ:QQQ',symbol,group:'FUND'},sheet,interval);
   const now=Math.max(time,data.serverTime||0),clock=data.clock||chainClock(now);
   const dates=data.dates||[],expiry=data.expiry||view.expiry;
   const spot=data.stock?.last,rows=data.contracts||[],strikes=data.strikes||[],window=data.window||[];
@@ -187,6 +188,8 @@ export default function OptionsChain({primary,sheet,interval}){
           <div className="oc-source"><i className={status==='Live'?'green':'amber'}/>IBKR TWS · {status}</div>
         </div>
         <SetupExplanation key={symbol} symbol={symbol} result={setup}/>
+        <ZeroDay symbol={symbol} chain={data} now={now} instrument={instrument} levelDate={sourceDate}
+          setupData={frame==='2m'?setupData:null} onInspect={c=>{scrollToLeg.current=true;select(c.key);}}/>
         <div className="oc-line oc-expiry">
           <div className="oc-actions">
             {[0,1].map(n=>{const day=addDays(clock.today,n);return <button key={day} disabled={!dates.includes(day)}

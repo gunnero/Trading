@@ -1,4 +1,5 @@
 import {ArrowsOutLineHorizontal, CaretDown} from '@phosphor-icons/react';
+import {zeroDayDirection} from './data/zero-day.mjs';
 import {useDisplayTime} from './DisplayTime';
 import {assessSession, benchmarks, moveSession, sessionEstimate} from './data/daily-move.mjs';
 import {formatPrice, zoneText} from './data/market.js';
@@ -50,6 +51,7 @@ function Evidence({walls,range,symbol,session,quotes,assessment,data,levelDate,i
   const {index,underlying,url}=benchmarks[symbol];
   const {clockStamp,zoneLabel}=useDisplayTime();
   const {reason,latest,location,setup}=assessment;
+  const watch=zeroDayDirection(session,assessment);
   const reference=quotes[symbol]?.quote?.regularReference;
   const current=instrument && levelDate===session?.target.day && instrument.zones.some(z=>z.type!=='G');
   const sources=[symbol,index,'ES','NQ',...(index==='VIX'?['VIX1D']:['VIX','VIX1D'])];
@@ -63,6 +65,7 @@ function Evidence({walls,range,symbol,session,quotes,assessment,data,levelDate,i
         {['ema9','ema21','vwap'].map((k,i)=><span key={k}> · {['EMA 9','EMA 21','VWAP'][i]} {Number.isFinite(latest.indicators?.[k])?formatPrice(latest.indicators[k]):'—'}</span>)}</p>}
       <p>{!current ? `No matching levels for this session.${instrument?' Last sheet '+levelDate+'.':''}` :
         location ? `${levelDate} · ${location.label} · supply ${zoneText(location.supply)} · demand ${zoneText(location.demand)}` : `Levels dated ${levelDate}. Waiting for price and current roles.`}</p>
+      <p><strong>0DTE · {watch.right?watch.label+' watch':'Wait'}</strong> · <a href={'#options/'+symbol}>Check {symbol} contracts</a></p>
       <p>Confirmation requires a break and a separate closed retest at a saved zone. Bias alone cannot confirm an entry.</p>
     </div>
     <div>

@@ -6,11 +6,15 @@ import {LEVEL_FRAMES} from './data/zone-roles.mjs';
 import {evaluateRetest} from './data/retests.mjs';
 
 // Shared by company details and the level library's independent setup dialog.
-export function useStockSetup(entry,sheet,interval,enabled=true,{breakFrom}={}){
+export function useStockSetup(...args){
+  return useStockSetupDetails(...args).setup;
+}
+
+export function useStockSetupDetails(entry,sheet,interval,enabled=true,{breakFrom}={}){
   const symbol=quoteKey(entry),instrument=enabled?matchingInstrument(entry,sheet):null,frame=interval==='source'?LEVEL_FRAMES[instrument?.timeframe]:interval;
   const sourceDate=instrument?.sourceDate||sheet.date;
   const data=useSetupData(symbol,frame,sourceDate,!!instrument);
-  return evaluateRetest(instrument,sourceDate,data,Date.now(),{breakFrom});
+  return {instrument,sourceDate,frame,data,setup:evaluateRetest(instrument,sourceDate,data,Date.now(),{breakFrom})};
 }
 
 export function useSetupData(symbol,frame,sourceDate,enabled){

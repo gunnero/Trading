@@ -96,3 +96,10 @@
   .oc-expiry .oc-date{padding:7px 5px}
   .oc-row span{letter-spacing:-.35px}
 }
+.oc-day { padding:12px 18px; border-block:1px solid var(--border); background:var(--panel); }
+.oc-day .oc-actions { gap:5px 14px; }
+.oc-day details { margin-top:6px; font-size:12px; color:var(--muted); }
+.oc-day summary { color:var(--primary); cursor:pointer; width:fit-content; }
+.oc-day details p { max-width:92ch; margin-top:6px; }
+.oc-day-prices { display:flex; flex-wrap:wrap; gap:8px 22px; margin:10px 0; color:var(--muted); font-size:12px; }
+.oc-day-prices strong { display:block; color:var(--text); font-size:14px; }

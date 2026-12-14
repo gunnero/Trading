@@ -26,7 +26,7 @@ try {
   const day='2026-12-14',at=Date.parse(day+'T14:34:10Z'),open=Date.parse(day+'T14:30:00Z')/1000;
   const observedAt=new Date(at).toISOString();
   await page.clock.setFixedTime(new Date(at));
-  let interval='2m';
+  let interval='2m',live=false;
   await page.route('**/api/workspace',route=>route.fulfill({json:{...before,data:{...before.data,
     levelText:'LVLS '+day+'\nSPY|30min|S 700-699\nQQQ|30min|S 610-609',
     preferences:{...before.data.preferences,setupInterval:interval}}}}));
@@ -35,7 +35,7 @@ try {
     if(!q.quote)return q;
     const price={SPY:700.3,QQQ:610.3,VXN:30,VIX:24}[key]??q.quote.price;
     return {...q,fetchedAt:observedAt,quote:{...q.quote,price,previousClose:price-1,changePercent:100/(price-1),
-      observedAt,sessionDate:day,sessionType:'regular',session:'Regular session'}};
+      observedAt,live:live&&['SPY','QQQ'].includes(key),sessionDate:day,sessionType:'regular',session:'Regular session'}};
   }
   await page.route('**/api/market/quotes?*',route=>{
     const keys=new URL(route.request().url()).searchParams.get('symbols').split(',');
@@ -138,6 +138,36 @@ try {
   await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
   await expect(chart).toHaveAttribute('data-wall-count','0');
   await expect(spy.locator('.wall-summary')).toHaveCount(0);
+  await page.clock.setFixedTime(new Date(at));
+  await page.setViewportSize({width:1366,height:960});
+  live=true;
+  const writes=[];
+  page.on('request',req=>{if(req.method()!=='GET'&&req.url().includes('/api/options/'))writes.push(req.url());});
+  await page.route('**/api/options/chain?*',route=>{
+    const params=new URL(route.request().url()).searchParams;
+    const symbol=params.get('symbol'),base=symbol==='SPY'?700:610;
+    const chain=sampleChain(symbol,params.get('expiry')||day,at,1,base);
+    chain.stock.last=base+.3;
+    return route.fulfill({json:chain});
+  });
+  await spy.locator('summary').click();
+  await spy.getByRole('link',{name:'Check SPY contracts'}).click();
+  const screen=page.getByRole('region',{name:'SPY 0DTE paper screen'});
+  await expect(screen).toContainText('SPY $700.00 Call');
+  await expect(screen).toContainText('Expiration breakeven');
+  await screen.screenshot({path:dir+'/day-review.png'});
+  await screen.getByRole('button',{name:'Inspect contract'}).click();
+  await expect(page.locator('.oc-detail h2')).toContainText('SPY 700 Call');
+  await page.setViewportSize({width:320,height:900});
+  await expect(screen).toBeVisible();
+  expect(await screen.evaluate(n=>n.scrollWidth<=n.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  await page.clock.setFixedTime(new Date(at+16000));
+  await expect(screen).toContainText('Wait');
+  await expect(screen.getByRole('button',{name:'Inspect contract'})).toHaveCount(0);
+  await page.clock.setFixedTime(new Date(at));
+  await page.locator('.oc-toolbar').getByText('QQQ',{exact:true}).click();
+  await expect(page.getByRole('region',{name:'QQQ 0DTE paper screen'})).toContainText('Wait');
+  expect(writes).toEqual([]);
   expect(await read()).toEqual(before);
   expect(errors).toEqual([]);
   console.log('PASS Overview bias, separate retest stages, stale expiry, optional context, saved interval independence and responsive layout');
