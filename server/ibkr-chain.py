@@ -32,7 +32,7 @@ def valid(value, low=0, high=1e7):
 
 def contract(symbol, kind):
     c = Contract()
-    c.symbol, c.currency, c.exchange, c.secType = symbol, 'USD', 'SMART', kind
+    c.symbol, c.currency, c.exchange, c.secType = symbol.replace('.', ' '), 'USD', 'SMART', kind
     return c
 
 
@@ -97,6 +97,11 @@ class Window(EWrapper, EClient):
                     row.clear()
                 row['mode'] = marketDataType
 
+    def tickGeneric(self, reqId, tickType, value):
+        with self.lock:
+            if tickType == 24 and reqId in self.ticks and valid(value, .000001, 10):
+                self.ticks[reqId].update(iv30=value, iv30At=stamp())
+
     def tickPrice(self, reqId, tickType, price, attrib):
         field = {1:'bid', 2:'ask', 4:'last', 9:'close'}.get(tickType)
         with self.lock:
@@ -135,7 +140,8 @@ class Window(EWrapper, EClient):
     def subscribe(self, c):
         i = self.request()
         self.ticks[i] = {}
-        self.reqMktData(i, c, '101' if c.secType == 'OPT' else '', False, False, [])
+        generic = '101' if c.secType == 'OPT' else '' if c.symbol in VENUES else '106'
+        self.reqMktData(i, c, generic, False, False, [])
         return i
 
     def resolve(self, c):
@@ -144,13 +150,13 @@ class Window(EWrapper, EClient):
         self.reqContractDetails(i, c)
         return i
 
-    def pick(self, i, symbol, key=None):
+    def pick(self, i, symbol, venues, key=None):
         choices = {}
         for c in self.details.get(i, []):
-            if c.symbol != symbol or c.currency != 'USD' or c.conId <= 0:
+            if c.symbol.replace(' ', '.') != symbol or c.currency != 'USD' or c.conId <= 0:
                 continue
             if key is None:
-                if c.secType != 'STK' or c.primaryExchange not in VENUES[symbol]:
+                if c.secType != 'STK' or c.primaryExchange not in venues:
                     continue
             elif (c.secType != 'OPT' or c.tradingClass != symbol or c.multiplier != '100'
                   or (c.lastTradeDateOrContractMonth[:8], c.strike, c.right) != key):
@@ -177,17 +183,23 @@ class Window(EWrapper, EClient):
         symbol, generation = view['symbol'], view['generation']
         mode = view['mode']
         self.reqMarketDataType(1)
-        listing = self.listings.get(symbol)
+        venue = view.get('venue')
+        venues = VENUES.get(symbol) or (['NASDAQ', 'ISLAND'] if venue == 'NASDAQ' else [venue])
+        if venues[0] not in ('ARCA', 'NASDAQ', 'NYSE', 'AMEX', 'BATS'):
+            emit(generation=generation, error='listing')
+            return
+        listing_key = (symbol, venues[0])
+        listing = self.listings.get(listing_key)
         if listing and time.monotonic() < listing[0]:
             _, stock, dates, strikes = listing
             params_id = None
         else:
             stk = contract(symbol, 'STK')
-            stk.primaryExchange = VENUES[symbol][0]
+            stk.primaryExchange = venues[0]
             stock_id = self.resolve(stk)
             if not self.wait(10, self.lookup[stock_id].is_set):
                 return
-            stock = self.pick(stock_id, symbol) if self.lookup[stock_id].is_set() else None
+            stock = self.pick(stock_id, symbol, venues) if self.lookup[stock_id].is_set() else None
             if not stock:
                 emit(generation=generation, error='listing', code=self.errors.get(stock_id))
                 return
@@ -203,7 +215,9 @@ class Window(EWrapper, EClient):
         if params_id is not None:
             dates, strikes = self.params.get((params_id, stock.conId, symbol), ([], []))
             if dates and strikes and self.lookup[params_id].is_set():
-                self.listings[symbol] = (time.monotonic()+300, stock, dates, strikes)
+                if len(self.listings) >= 64:
+                    self.listings.pop(next(iter(self.listings)))
+                self.listings[listing_key] = (time.monotonic()+300, stock, dates, strikes)
         dates = [d for d in dates if d >= view['first']]
         if not dates or not strikes:
             emit(generation=generation, error='definitions', code=self.errors.get(params_id))
@@ -239,7 +253,7 @@ class Window(EWrapper, EClient):
         for i,key in requests.items():
             if not self.lookup[i].is_set():
                 continue
-            c = self.pick(i, symbol, key)
+            c = self.pick(i, symbol, venues, key)
             if c:
                 options.append(c)
                 if len(self.cache)>=180:

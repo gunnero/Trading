@@ -133,7 +133,7 @@ test('order flow bounds and separates trade and quote streams by symbol', async 
   let now = open + 1000;
   const workers = [];
   const market = createIbkrMarketPreview({
-    python: '/fixture/python', port: 17496, bitstamp: null, now: () => now,
+    python: '/fixture/python', port: 17496, bitstamp: null, now: () => now, watchText:()=> 'NASDAQ:NVDA',
     launch(_python, args) {
       const child = new EventEmitter();
       child.stdout = new PassThrough();
@@ -191,6 +191,14 @@ test('order flow bounds and separates trade and quote streams by symbol', async 
     now += 20_000;
     assert.equal((await read('SPY')).status, 'connecting');
     assert.equal(workers.length, 3);
+    assert.equal((await request('NYSE:NVDA')).status,400);
+    assert.equal((await read('NASDAQ:NVDA')).status,'connecting');
+    assert.deepEqual(workers[3].args.slice(2),['17496','74','NVDA','NASDAQ']);
+    workers[3].child.send({event:'ready'});
+    workers[3].child.send({event:'ticks',trades:[[now,123,50,'ARCA']]});
+    assert.equal((await read('NASDAQ:NVDA')).tape.trades[0].price,123);
+    assert.equal((await read('QQQ')).status,'unavailable');
+    assert.deepEqual((await read('SPY')).tape.trades,[]);
   } finally { market.close(); }
 });
 

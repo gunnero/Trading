@@ -2,6 +2,7 @@ import {spawn} from 'node:child_process';
 import {isAbsolute} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
+import {liveListing} from './live-watchlist.mjs';
 import {validDay} from '../src/data/calendar.mjs';
 import {chainClock,positive} from '../src/data/option-chain.mjs';
 
@@ -11,23 +12,28 @@ const iso=d=>d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6);
 const messages={listing:'TWS could not verify the underlying listing.',definitions:'TWS did not return a standard SMART chain.',
   expiry:'That expiration is no longer listed.',spot:'Waiting for an underlying price.',contracts:'TWS did not resolve this expiration.'};
 export const fail=(status,message)=>Object.assign(Error(message),{status});
-export function parseSelection(params){
+export function parseSelection(params,listings){
   const symbol=params.get('symbol'),expiry=params.get('expiry')||'',center=Number(params.get('center')||0);
-  if(!['SPY','QQQ'].includes(symbol)||expiry&&!validDay(expiry)||!Number.isFinite(center)||center<0||center>=100000)
-    throw fail(400,'Choose SPY or QQQ, a valid date and strike.');
-  return {symbol,expiry,center};
+  if(!symbol||expiry&&!validDay(expiry)||!Number.isFinite(center)||center<0||center>=100000)
+    throw fail(400,'Choose a valid listing, date and strike.');
+  const listing=params.get('listing')||symbol;
+  if(['SPY','QQQ'].includes(symbol)&&listing===symbol)return {symbol,expiry,center};
+  const entry=listings?.get(listing),stock=entry&&liveListing(entry);
+  if(!entry||stock?.type!=='STK'||stock.symbol!==symbol||listing!==entry.id)
+    throw fail(400,'Choose an eligible saved US listing.');
+  return {symbol,listing,venue:stock.venue,expiry,center};
 }
-function normalize(msg,symbol){
+function normalize(msg,symbol,listing){
   const dates=msg.dates?.map(iso).filter(validDay)||[];
   const expiry=msg.expiry?iso(msg.expiry):null;
   const window=msg.window?.filter(positive)||[];
   if(window.length>9||msg.contracts?.length>18||msg.contracts&&!dates.includes(expiry))throw Error('Invalid window');
   const contracts=(msg.contracts||[]).map(({id,right,strike,...tick})=>{
     if(!Number.isSafeInteger(id)||id<=0||!['C','P'].includes(right)||!window.includes(strike))throw Error('Unexpected leg');
-    const key=createHash('sha256').update(JSON.stringify([symbol,expiry,right,strike,id])).digest('hex');
-    return {...tick,key,id,symbol,expiry,right,strike};
+    const key=createHash('sha256').update(JSON.stringify([listing||symbol,expiry,right,strike,id])).digest('hex');
+    return {...tick,key,id,symbol,...(listing&&{listing}),expiry,right,strike};
   });
-  return {symbol,expiry,dates,window,contracts,strikes:msg.strikes||[],stock:msg.stock,at:msg.at,
+  return {symbol,...(listing&&{listing}),expiry,dates,window,contracts,strikes:msg.strikes||[],stock:msg.stock,at:msg.at,
     status:msg.error?'unavailable':msg.loading?'loading':'ready',message:messages[msg.error],code:msg.code};
 }
 
@@ -70,7 +76,7 @@ export function createChainFeed({python,port,clientId,now=Date.now,launch=spawn}
           if(msg.fatal){code=msg.fatal;return end();}
           if(msg.heartbeat){lastBeat=now();continue;}
           if(msg.generation!==generation)continue;
-          state=normalize(msg,state.symbol);
+          state=normalize(msg,state.symbol,state.listing);
           if(state.status==='ready'&&!Number.isFinite(state.at))return end();
           if(state.status==='loading'||state.status==='unavailable')lastBeat=now();
         }catch{return end();}
@@ -78,7 +84,7 @@ export function createChainFeed({python,port,clientId,now=Date.now,launch=spawn}
     });
   }
   function read(view,claim=false,background=false){
-    const at=now(),clock=chainClock(at);
+    const at=now(),clock=chainClock(at,view.symbol);
     const request={...view,expiry:compact(view.expiry),first:compact(clock.first),mode:clock.open?1:2};
     const key=JSON.stringify(request);
     if(!enabled||closed)return {status:'disabled',message:'Mac TWS is not configured on this server.'};
@@ -98,7 +104,7 @@ export function createChainFeed({python,port,clientId,now=Date.now,launch=spawn}
       selection=key;
       child.view=JSON.stringify(view);
       changed=lastBeat=at;
-      state={symbol:view.symbol,status:'loading'};
+      state={symbol:view.symbol,listing:view.listing,status:'loading'};
       child.stdin.write(JSON.stringify({...request,generation:++generation})+'\n');
     }
     const {contracts=[],...rest}=state;

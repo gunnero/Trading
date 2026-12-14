@@ -1,0 +1,92 @@
+import {expect} from '@playwright/test';
+import {mkdirSync} from 'node:fs';
+import {launchBrowser} from './qa-browser.mjs';
+import {testRuntime} from './qa-runtime.mjs';
+import {testFetch} from '../tests/fixtures/auth.mjs';
+import {mockMarket,fixtureQuote} from '../tests/fixtures/market.mjs';
+import {mockBriefing} from '../tests/fixtures/briefing.mjs';
+import {pairedInterest} from '../src/data/option-walls.mjs';
+import {sampleChain,openAt} from '../tests/fixtures/chain.mjs';
+
+const runtime=await testRuntime(),dir='docs/qa/options';
+mkdirSync(dir,{recursive:true});
+let browser;
+try{
+  const api=runtime.url+'/api/options/',listing='NASDAQ:NVDA',expiry='2026-12-18';
+  expect((await fetch(api+'flow')).status).toBe(401);
+  expect((await testFetch(api+'flow',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'bad'},body:'{}'})).status).toBe(403);
+  expect((await (await testFetch(api+'flow')).json()).connected).toBe(false);
+  expect((await testFetch(api+'chain?symbol=NVDA&listing=NYSE:NVDA')).status).toBe(400);
+  const saved=await (await testFetch(runtime.url+'/api/workspace')).json();
+  if(saved.data.watchText.includes(listing))expect((await testFetch(api+'chain?symbol=NVDA&listing=NASDAQ:NVDA')).status).toBe(200);
+  browser=await launchBrowser();
+  const page=await browser.newPage({viewport:{width:1440,height:960},reducedMotion:'reduce'});
+  const errors=[],writes=[];
+  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
+  page.on('request',r=>{if(r.method()!=='GET'&&r.url().includes('/api/options/'))writes.push(r.url());});
+  await page.clock.setFixedTime(new Date(openAt));
+  await mockMarket(page);
+  await mockBriefing(page);
+  const stock=sampleChain('NVDA',expiry);
+  Object.assign(stock,{listing,dates:[expiry]});
+  Object.assign(stock.stock,{iv30:.32,iv30At:openAt});
+  for(const c of stock.contracts)Object.assign(c,{listing,volumeAt:openAt});
+  stock.contracts.find(c=>c.right==='C'&&c.strike===613).oi=50000;
+  const snapshot=pairedInterest(stock,'NVDA',openAt);
+  await page.route('**/api/workspace',route=>route.fulfill({json:{...saved,data:{...saved.data,
+    watchText:'NASDAQ:NVDA,NYSE:IBM,###CRYPTO,BITSTAMP:BTCUSD',
+    preferences:{...saved.data.preferences,focus:'custom',customSymbol:listing}}}}));
+  await page.route('**/api/market/quotes?*',route=>{
+    const keys=new URL(route.request().url()).searchParams.get('symbols').split(',');
+    const quotes=Object.fromEntries(keys.map(key=>[key,fixtureQuote(key)]));
+    if(quotes[listing])Object.assign(quotes[listing].quote,{price:611.13,previousClose:610,
+      live:true,sessionType:'regular',sessionDate:'2026-12-14',observedAt:new Date(openAt).toISOString()});
+    return route.fulfill({json:{quotes}});
+  });
+  await page.route('**/api/options/walls?*',route=>{
+    const params=new URL(route.request().url()).searchParams;
+    expect(params.get('listing')).toBe(listing);
+    return route.fulfill({json:{status:'ready',cache:{[listing]:{stock:stock.stock,windows:{[expiry]:snapshot},dates:[expiry]}}}});
+  });
+  await page.route('**/api/options/chain?*',route=>{
+    const p=new URL(route.request().url()).searchParams;
+    return route.fulfill({json:p.get('listing')===listing?stock:sampleChain(p.get('symbol'))});
+  });
+  await page.goto(runtime.url+'/#overview');
+  const outlook=page.locator('.daily-move').filter({hasText:'NVDA'});
+  await expect(outlook).toContainText('±2.00%');
+  await expect(outlook).toContainText('Call wall $613.00');
+  await page.getByRole('button',{name:'Order flow',exact:true}).click();
+  await expect(page.locator('.order-flow-symbols button[aria-pressed=true]')).toHaveText('NVDA');
+  await page.getByRole('button',{name:'Close order flow'}).click();
+  await outlook.locator('summary').click();
+  await outlook.getByRole('link',{name:'Check NVDA contracts'}).click();
+  const select=page.getByLabel('Watchlist options');
+  await expect(select).toHaveValue(listing);
+  await expect(select.locator('option')).toHaveCount(3);
+  await expect(page.locator('.oc-day')).toContainText('4 DTE · Paper review · '+expiry);
+  await expect(page.locator('.oc-day')).not.toContainText('0DTE');
+  await expect(page.getByRole('button',{name:'0DTE',exact:true})).toBeDisabled();
+  await expect(page.locator('.oc-flow')).toContainText('Trade feed disconnected');
+  await expect(page.locator('.oc-flow')).toContainText('NVDA 612 Call');
+  const r={key:listing,symbol:'NVDA',strike:612,expiry,right:'C',premium:52000,at:openAt,volume:1200,oi:400,size:200};
+  await page.route('**/api/options/flow',route=>route.fulfill({json:{status:'ready',connected:true,at:openAt,
+    day:'2026-12-14',rows:[r,{...r,at:openAt-5000}]}}));
+  await page.reload();
+  await expect(page.locator('.oc-flow')).toContainText('Calls $104,000');
+  await expect(page.locator('.oc-flow')).toContainText('×2 prints');
+  await page.locator('.oc-toolbar').getByText('SPY',{exact:true}).click();
+  await expect(page.locator('.oc-day')).toContainText('0DTE · Paper review');
+  await select.selectOption(listing);
+  await expect(page.getByText('Explain this setup',{exact:true})).toHaveCount(1);
+  await expect(page.locator('.oc-day')).toContainText('4 DTE');
+  for(const width of [1440,390,320]){
+    await page.setViewportSize({width,height:960});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+    await page.locator('.oc-flow').screenshot({path:dir+'/watch-flow-'+width+'.png'});
+    await page.locator('.oc-day').screenshot({path:dir+'/watch-screen-'+width+'.png'});
+  }
+  expect(errors).toEqual([]);
+  expect(writes).toEqual([]);
+  console.log('PASS custom stock outlook, stock IV, OI, dated review, ETF switching, activity, feed privacy and mobile layout');
+}finally{await browser?.close();await runtime.close();}

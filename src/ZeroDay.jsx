@@ -2,28 +2,39 @@ import {useDisplayTime} from './DisplayTime';
 import {useMarketQuotes} from './useMarketData';
 import {useZoneRoles} from './ZoneRoles';
 import {useSetupData} from './useStockSetup';
-import {moveSession} from './data/daily-move.mjs';
-import {screenZeroDay} from './data/zero-day.mjs';
+import {daysToExpiry,chainClock} from './data/option-chain.mjs';
+import {pairedInterest} from './data/option-walls.mjs';
+import {moveSession,sessionEstimate,benchmarks} from './data/daily-move.mjs';
+import {screenZeroDay,reviewExpiry} from './data/zero-day.mjs';
 import {formatPrice} from './data/market';
 
 const noWatchlist=[];
-export function ZeroDay({symbol,chain,now,instrument,levelDate,setupData,onInspect}){
+export function ZeroDay({symbol,marketKey,flow,chain,now,instrument,levelDate,setupData,onInspect}){
   const {journalStamp,zoneLabel}=useDisplayTime();
   const session=moveSession(now),day=session?.target.day;
-  const active=!!(session?.regular&&chain.status==='ready'&&chain.symbol===symbol&&chain.expiry===day);
-  const quotes=useMarketQuotes(noWatchlist,false,[symbol,'ES','NQ',symbol==='SPY'?'VIX':'VXN'],active,false,{view:'overview'});
-  const roles=useZoneRoles(instrument,levelDate,symbol,active);
-  const independent=useSetupData(symbol,'2m',day,active&&!!instrument&&levelDate===day&&!setupData);
-  const result=screenZeroDay({symbol,chain,now,quotes,instrument,roles,levelDate,data:setupData||independent});
+  const {nearest,eligible,sameDay,primary}=reviewExpiry(chain,symbol,marketKey,now);
+  const active=!!(session?.regular&&eligible),today=chainClock(now,symbol).today;
+  const quotes=useMarketQuotes(noWatchlist,false,[marketKey,'ES','NQ',benchmarks[symbol]?.index],!!nearest,false,{view:'overview'});
+  const {range,issue}=sessionEstimate(quotes,symbol,session,marketKey,chain.stock);
+  const oi=nearest&&!primary&&pairedInterest(chain,symbol,now);
+  const heading=sameDay?'0DTE':eligible?daysToExpiry(today,nearest)+' DTE':'Options';
+  const roles=useZoneRoles(instrument,levelDate,marketKey,active);
+  const independent=useSetupData(marketKey,'2m',day,active&&!!instrument&&levelDate===day&&!setupData);
+  const result=screenZeroDay({symbol,marketKey,chain,now,quotes,instrument,roles,levelDate,data:setupData||independent});
   const {leg,label,reason}=result;
-  return <section className="oc-day" aria-label={symbol+' 0DTE paper screen'}>
+  const prints=flow?.status==='ready'&&flow.day===day&&flow.at>=now-120000&&flow.rows.filter(r=>r.key===marketKey&&r.expiry===nearest);
+  const balance=prints&&prints.reduce((total,r)=>total+(r.right==='C'?1:-1)*r.premium,0);
+  return <section className="oc-day" aria-label={symbol+' '+heading+' paper screen'}>
     <div className="oc-line">
-      <div className="oc-actions"><strong>0DTE · Paper review</strong>
+      <div className="oc-actions"><strong>{heading} · Paper review{eligible&&' · '+nearest}</strong>
         <strong className={leg?(leg.right==='C'?'green':'red'):'amber'}>{leg?symbol+' $'+formatPrice(leg.strike)+' '+label:label}</strong>
         <small>{reason}</small>
       </div>
       {leg&&<button type="button" className="button secondary" onClick={()=>onInspect(leg)}>Inspect contract</button>}
     </div>
+    {nearest&&!primary&&<small>{nearest!==today?'No remaining same-day expiry · ':''}Nearest listed {nearest} · {range?'One session $'+formatPrice(range.low)+'–$'+formatPrice(range.high)+' · IBKR 30d IV '+formatPrice(chain.stock.iv30*100)+'%'+(chain.stock.mode===2?' frozen':''):issue}
+      {oi?.walls.map(w=><span key={w.side}> · {w.side} wall ${formatPrice(w.strike)}{oi.frozen?' frozen':''}</span>)}</small>}
+    {leg&&prints?.length>0&&<small>Unusual Whales · {nearest} · {balance===0?'Even premium':(balance>0?'Call':'Put')+' premium leads · '+((balance>0)===(leg.right==='C')?'same side as':'opposite side to')+' paper idea'} · context only</small>}
     {leg&&<>
       <div className="oc-day-prices">
         <span>Expires <strong>{leg.expiry}</strong></span>
@@ -33,13 +44,13 @@ export function ZeroDay({symbol,chain,now,instrument,levelDate,setupData,onInspe
         <span>Delta <strong>{leg.model.delta.toFixed(2)}</strong></span>
         <span>Spread <strong>{result.width.percent.toFixed(1)}%</strong></span>
       </div>
-      <small>Full premium at risk · before fees · IBKR · oldest quote, size or model input {journalStamp(result.asOf)} {zoneLabel} · {result.interest.count} paired strikes · {result.limit.name} ${formatPrice(result.limit.value)}
+      <small>Full premium at risk · before fees · IBKR · oldest quote, size or model input {journalStamp(result.asOf)} {zoneLabel} · {result.interest.count} paired strikes · Session {result.limit.name} ${formatPrice(result.limit.value)}
         {result.delayedContext?' · Some market context may be delayed.':''}</small>
     </>}
     <details><summary>Screening rules and risk</summary>
-      <p>Today’s New York expiry only. A confirmed 2m saved-zone retest must agree with the ETF, ES, NQ, EMA and VWAP. Screening stops 30 minutes before the regular close, including early closes.</p>
+      <p>SPY and QQQ use today’s New York expiry. Other listings use the nearest verified expiry. A confirmed 2m saved-zone retest must agree with the underlying, ES, NQ, EMA and VWAP. Screening stops 30 minutes before the regular close, including early closes.</p>
       <p>Checks the nearest strike and the adjacent strike on the in-the-money side. Requires live two-sided size, quotes and model data within 15 seconds, absolute delta 0.40–0.65 and spread up to 5% of midpoint. Prefers delta closest to 0.50, then a narrower spread.</p>
-      <p>Needs five paired strikes. Breakeven must fall before the nearest opposing zone, applicable open interest wall or expected range edge. Those levels are estimates. The full premium can be lost. Calculations exclude fees and slippage. Broker cutoffs may be earlier.</p>
+      <p>Needs five paired strikes. For same-day contracts, breakeven must fall before the nearest opposing zone, applicable open interest wall or expected range edge. For later expirations, those levels describe the session only. Expiration breakeven is shown separately. Those levels are estimates. The full premium can be lost. Calculations exclude fees and slippage. Broker cutoffs may be earlier.</p>
     </details>
   </section>;
 }

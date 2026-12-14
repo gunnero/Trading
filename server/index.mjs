@@ -45,7 +45,7 @@ const options=createOptionHistory({
   db:account.db,massive,background:process.env.NODE_ENV!=='test',
   readTrades:journal=>journal==='ibkr'?ibkrJournal.optionTrades():(store.read().data.journal?.trades||[]),
 });
-const optionChain=createOptionsChain({db:account.db});
+const optionChain=createOptionsChain({db:account.db,watchText:()=>store.read().data.watchText});
 const markets=marketDataMiddleware(market,{capture:reviewEvidence(account.db,store,()=>ibkrJournal.read().journal.trades),readPrimaryChart:ibkrMarket.primaryChart});
 const journalDrafts=journalDraftsMiddleware(dirname(store.filename));
 const trading212Cfd=openTrading212Cfd(dirname(store.filename),{stockHistory:market.cfdStockHistory});

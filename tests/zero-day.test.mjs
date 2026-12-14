@@ -98,3 +98,45 @@ test('A valid adjacent contract can replace a wide ATM quote, never a distant st
   input.chain.contracts.find(c=>c.strike===701&&c.right==='C').model.delta=-.50;
   assert.equal(screenZeroDay(input).label,'Wait');
 });
+
+function stockScenario(expiry,sign=1){
+  const x=scenario('NVDA',sign);
+  x.marketKey='NASDAQ:NVDA';
+  x.quotes[x.marketKey]=x.quotes.NVDA;
+  delete x.quotes.NVDA;
+  delete x.quotes.VXN;
+  x.data.symbol=x.marketKey;
+  Object.assign(x.chain,{listing:x.marketKey,dates:[expiry],expiry});
+  Object.assign(x.chain.stock,{iv30:.32,iv30At:now});
+  x.chain.contracts.forEach(c=>Object.assign(c,{listing:x.marketKey,expiry}));
+  return x;
+}
+
+test('Stock candidates follow the nearest listed expiration and never compare a Friday breakeven to Monday’s range',()=>{
+  for(const sign of [-1,1]){
+    const x=stockScenario('2026-12-18',sign);
+    x.chain.stock.iv30=.04;
+    const result=screenZeroDay(x);
+    assert.equal(result.label,sign>0?'Call':'Put',result.reason);
+    assert.equal(result.leg.expiry,'2026-12-18');
+    assert.equal(result.leg.listing,x.marketKey);
+    x.chain.dates.push(day);
+    assert.match(screenZeroDay(x).reason,/nearest/);
+    const today=stockScenario(day,sign);
+    assert.equal(screenZeroDay(today).leg.expiry,day);
+    today.chain.stock.iv30=.04;
+    assert.match(screenZeroDay(today).reason,/breakeven/);
+  }
+});
+
+test('Mismatched watchlist data, missing or old stock IV and missing contracts withhold the review',()=>{
+  for(const change of [
+    x=>x.chain.listing='NYSE:NVDA',x=>x.chain.contracts.forEach(c=>delete c.listing),
+    x=>x.quotes[x.marketKey].quote.providerSymbol='QQQ',x=>x.data.symbol='NYSE:NVDA',
+    x=>x.chain.dates=[],x=>x.chain.stock.iv30=null,x=>x.chain.stock.iv30At-=300001
+  ]){
+    const x=stockScenario('2026-12-18');
+    change(x);
+    assert.equal(screenZeroDay(x).label,'Wait',change.toString());
+  }
+});

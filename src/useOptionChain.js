@@ -28,7 +28,7 @@ export function useOptions(path,refresh,ms,claim=false){
       if(life.signal.aborted)return;
       set({key,data:next});
       busy=false;
-      const delay=path==='walls'?(next.poll===2000?2000:15000):
+      const delay=path.split('?')[0]==='walls'?(next.poll===2000?2000:15000):
         next.status==='loading'?1000:next.status==='offline'?6000:next.reason==='busy'?3000:ms;
       timer=setTimeout(load,delay);
     }

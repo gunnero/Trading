@@ -7,8 +7,8 @@ export const MIN_PAIRS=5;
 
 // Each slot must be listed by TWS. "Weekly" means the week's final exchange
 // session, including a Thursday before a Friday closure. Slots can coincide.
-export function wallExpiries(dates,now){
-  const {first,today}=chainClock(now);
+export function wallExpiries(dates,now,symbol='SPY'){
+  const {first,today}=chainClock(now,symbol);
   const listed=[...new Set(dates)].filter(d=>validDay(d)&&d>=first&&tradingDay(d).kind==='session').sort();
   const weekly=listed.find(d=>{
     const weekday=new Date(d+'T12:00Z').getUTCDay();
@@ -31,10 +31,10 @@ function peak(pairs,side){
 }
 
 export function pairedInterest(data,symbol,now){
-  if(data?.status!=='ready'||data.symbol!==symbol||!validDay(data.expiry)||data.expiry<chainClock(now).first||
+  if(data?.status!=='ready'||data.symbol!==symbol||!validDay(data.expiry)||data.expiry<chainClock(now,symbol).first||
      !Array.isArray(data.contracts)||!Array.isArray(data.window)||!data.window.every(positive)||
      !Number.isFinite(data.at)||data.at>now+1000||data.at<now-15000)return null;
-  const rows=data.contracts.filter(c=>c.symbol===symbol&&c.expiry===data.expiry&&!c.issue&&
+  const rows=data.contracts.filter(c=>c.symbol===symbol&&c.listing===data.listing&&c.expiry===data.expiry&&!c.issue&&
     [1,2].includes(c.mode)&&Number.isSafeInteger(c.oi)&&c.oi>=0&&Number.isFinite(c.oiAt)&&
     c.oiAt<=now+1000&&c.oiAt>=now-MAX_OI_AGE);
   const pairs=[],strikes=[...new Set(data.window)].sort((a,b)=>a-b);
@@ -51,11 +51,11 @@ export function pairedInterest(data,symbol,now){
     frozen ||= c.mode===2||p.mode===2;
   }
   if(!pairs.length)return null;
-  return {symbol,expiry:data.expiry,count:pairs.length,total:strikes.length,calls,puts,oldest,frozen,
+  return {symbol,...(data.listing&&{listing:data.listing}),expiry:data.expiry,count:pairs.length,total:strikes.length,calls,puts,oldest,frozen,
     low:strikes[0],high:strikes.at(-1),walls:['call','put'].map(side=>peak(pairs,side)).filter(Boolean)};
 }
 
 export function freshWindow(snapshot,symbol,expiry,now){
-  return snapshot?.symbol===symbol&&snapshot.expiry===expiry&&validDay(expiry)&&expiry>=chainClock(now).first&&
+  return snapshot?.symbol===symbol&&snapshot.expiry===expiry&&validDay(expiry)&&expiry>=chainClock(now,symbol).first&&
     Number.isFinite(snapshot.oldest)&&snapshot.oldest>=now-MAX_OI_AGE&&snapshot.oldest<=now+1000;
 }

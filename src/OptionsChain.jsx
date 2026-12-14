@@ -2,6 +2,8 @@ import {lazy,Suspense,useEffect,useRef,useState} from 'react';
 import {ArrowClockwise,CaretLeft,CaretRight,Crosshair,BookmarkSimple,ChartLine} from '@phosphor-icons/react';
 import {PageHeader} from './PageHeader';
 import {useDisplayTime} from './DisplayTime';
+import {optionListings,contractView} from './data/option-listings.mjs';
+import {OptionFlow} from './OptionFlow';
 import {ZeroDay} from './ZeroDay';
 import {useStockSetupDetails} from './useStockSetup';
 import {SetupExplanation} from './SetupExplanation';
@@ -90,7 +92,7 @@ function Selection({leg,spot,clock,now,setup,save,book,busy,review}){
   const fields=[['Bid × size',num(leg.bid)+' × '+num(leg.bidSize,0)],['Ask × size',num(leg.ask)+' × '+num(leg.askSize,0)],
     ['Mid',num(s?.mid,3)],['Spread',s?num(s.width)+' · '+num(s.percent,1)+'%':'—'],
     ['Volume',num(leg.volume,0)],['Open interest',num(leg.oi,0)],['Delta',num(g.delta,4)],['Gamma',num(g.gamma,4)],
-    ['Theta',num(g.theta,4)],['Vega',num(g.vega,4)],['Model IV',pct(g.iv)],['Model ETF',usd(g.underlying)]];
+    ['Theta',num(g.theta,4)],['Vega',num(g.vega,4)],['Model IV',pct(g.iv)],['Model underlying',usd(g.underlying)]];
   return <section className="oc-box oc-detail">
     <div className="oc-line oc-detail-title">
       <div><h2>{contractLabel(leg)} <span>· {date(leg.expiry)}</span></h2>
@@ -105,7 +107,7 @@ function Selection({leg,spot,clock,now,setup,save,book,busy,review}){
       <Suspense fallback={<p>Loading chart…</p>}><Premium leg={leg}/></Suspense>
       <div className="oc-stats">
         <dl>{fields.map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
-        <small>{alignment?alignment+' the confirmed '+setup.direction+' setup for '+setup.sessionDate+'.':'No confirmed underlying setup.'} The setup uses ETF candles. Model inputs can differ from the last ETF trade.</small>
+        <small>{alignment?alignment+' the confirmed '+setup.direction+' setup for '+setup.sessionDate+'.':'No confirmed underlying setup.'} The setup uses underlying candles. Model inputs can differ from the last underlying trade.</small>
         <small>IBKR · {zoneLabel} · Bid received {leg.bidAt?journalStamp(leg.bidAt):'—'} · Ask {leg.askAt?journalStamp(leg.askAt):'—'} · Model {g.at?clockStamp(g.at):'—'} · OI {leg.oiAt?clockStamp(leg.oiAt):'—'}</small>
         {!fillable(leg,'ask',1,clock,now)&&<small>Paper fills require live bid, ask and sufficient size received within 15 seconds during option hours.</small>}
         {positions.map(p=><button key={p.id} className="button secondary" disabled={busy||!Number.isInteger(book.revision)||!fillable(leg,'bid',p.entry.quantity,clock,now)} onClick={()=>review({leg,position:p})}>
@@ -115,7 +117,9 @@ function Selection({leg,spot,clock,now,setup,save,book,busy,review}){
   </section>;
 }
 
-function Book({book,load,save,busy,clock}){
+function Book({book,load,save,busy,now,listings}){
+  const expired=c=>c.expiry<chainClock(now,c.symbol).first;
+  const removed=c=>!listings.has(c.listing||c.symbol);
   const {journalStamp,zoneLabel}=useDisplayTime();
   return <section className="oc-box oc-book">
     <div className="oc-line"><h2>Paper options</h2><a href="#journal/strategy">Underlying strategy history ↗</a></div>
@@ -124,32 +128,36 @@ function Book({book,load,save,busy,clock}){
     <h3>Saved picks · {book.picks.length}</h3>
     {!book.picks.length&&<small>Select a call or put to save it for later.</small>}
     {book.picks.map(c=><div key={c.key} className="oc-line oc-record">
-      <button className="text-button" disabled={c.expiry<clock.first} onClick={()=>load(c)}>{contractLabel(c)} · {date(c.expiry)} {c.expiry<clock.first?'· Expired':''}</button>
+      <button className="text-button" disabled={expired(c)||removed(c)} onClick={()=>load(c)}>{contractLabel(c)} · {date(c.expiry)} {expired(c)?'· Expired':removed(c)?'· Removed from watchlist':''}</button>
       <button className="text-button" disabled={busy} onClick={()=>save({action:'remove',key:c.key})}>Remove</button></div>)}
     <h3>Simulation history · {book.positions.length}</h3>
     {!book.positions.length&&<small>No option simulations recorded.</small>}
     {book.positions.map(p=><div key={p.id} className="oc-line oc-record">
-      <div><button className="text-button" disabled={p.expiry<clock.first} onClick={()=>load(p)}>{contractLabel(p)} · {date(p.expiry)}</button>
+      <div><button className="text-button" disabled={expired(p)||removed(p)} onClick={()=>load(p)}>{contractLabel(p)} · {date(p.expiry)}</button>
         <small>{p.entry.quantity} × {usd(p.entry.price)} · {journalStamp(p.entry.at)}{p.exit?' → '+usd(p.exit.price)+' · '+journalStamp(p.exit.at):''} {zoneLabel} · Fees {usd((p.entry.fee+(p.exit?.fee||0))*p.entry.quantity)}</small></div>
-      <strong>{p.exit?'Net '+usd(p.net):p.expiry<clock.first?'Expired · no exit':'Open · select to close'}</strong>
+      <strong>{p.exit?'Net '+usd(p.net):expired(p)?'Expired · no exit':removed(p)?'Removed from watchlist':'Open · select to close'}</strong>
     </div>)}
   </section>;
 }
 
-export default function OptionsChain({primary,sheet,interval}){
-  const [view,setView]=useState({symbol:primary,expiry:'',center:0});
+export default function OptionsChain({primary,sheet,interval,watchlist}){
+  const listings=optionListings(watchlist);
+  const [view,setView]=useState(()=>listings.has(primary)?contractView(primary,listings.get(primary)):null);
+  const marketKey=view?.listing||view?.symbol,entry=listings.get(marketKey);
+  const [flowRefresh,reloadFlow]=useState(0);
+  const flow=useOptions('flow',flowRefresh,60000);
   const [mode,setMode]=useState('Quotes'),[selected,select]=useState(''),[refresh,reload]=useState(0);
   const [ticket,review]=useState(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
   const [bookRefresh,sync]=useState(0);
   const [time,tick]=useState(Date.now);
   const top=useRef(null),detail=useRef(null),scrollToLeg=useRef(false);
-  const {symbol}=view,{zoneLabel,journalStamp}=useDisplayTime();
-  const data=useOptions('chain?'+new URLSearchParams(view),refresh,2000,true);
+  const symbol=entry?.symbol,{zoneLabel,journalStamp}=useDisplayTime();
+  const data=useOptions(entry?'chain?'+new URLSearchParams(view):null,refresh,2000,true);
   const ledger=useOptions('paper',bookRefresh,30000);
   const book={picks:[],positions:[],...ledger};
-  const {setup,instrument,sourceDate,frame,data:setupData}=useStockSetupDetails({id:symbol==='SPY'?'AMEX:SPY':'NASDAQ:QQQ',symbol,group:'FUND'},sheet,interval);
-  const now=Math.max(time,data.serverTime||0),clock=data.clock||chainClock(now);
-  const dates=data.dates||[],expiry=data.expiry||view.expiry;
+  const {setup,instrument,sourceDate,frame,data:setupData}=useStockSetupDetails(entry||listings.get('SPY'),sheet,interval,!!entry);
+  const now=Math.max(time,data.serverTime||0),clock=data.clock||chainClock(now,symbol);
+  const dates=data.dates||[],expiry=data.expiry||view?.expiry||'';
   const spot=data.stock?.last,rows=data.contracts||[],strikes=data.strikes||[],window=data.window||[];
   const active=rows.find(c=>c.key===selected);
   const left=strikes.indexOf(window[0]),right=strikes.indexOf(window.at(-1));
@@ -160,8 +168,9 @@ export default function OptionsChain({primary,sheet,interval}){
   useEffect(()=>{
     if(active&&scrollToLeg.current){detail.current?.scrollIntoView({block:'nearest'});scrollToLeg.current=false;}
   },[active?.key,selected]);
-  function change(symbol,expiry='',center=0,key=''){
-    setView({symbol,expiry,center});select(key);scrollToLeg.current=!!key;
+  function change(id,expiry='',center=0,key=''){
+    if(!listings.has(id))return;
+    setView(contractView(id,listings.get(id),expiry,center));select(key);scrollToLeg.current=!!key;
     setError('');setNotice('');reload(n=>n+1);
   }
   async function save(input){
@@ -175,27 +184,31 @@ export default function OptionsChain({primary,sheet,interval}){
     finally{setBusy(false);}
   }
   return <div ref={top}>
-    <PageHeader title="Options Chain" description="SPY and QQQ · SMART · USD per share" actions={
+    <PageHeader title="Options Chain" description="Watchlist · SMART · USD per share" actions={
       <button className="button secondary" onClick={()=>reload(n=>n+1)}><ArrowClockwise size={16}/>Refresh</button>}/>
     <div className="oc">
       <section className="oc-box">
         <div className="oc-line oc-toolbar">
           <div className="oc-actions">
             <div className="oc-switch">{['SPY','QQQ'].map(t=><button key={t} aria-pressed={t===symbol} onClick={()=>change(t)}>{t}</button>)}</div>
+            <select aria-label="Watchlist options" value={entry&&view.listing||''} onChange={e=>change(e.target.value)}>
+              <option value="" disabled>Watchlist</option>
+              {[...listings].filter(([key])=>key.includes(':')).map(([key,e])=><option key={key} value={key}>{e.symbol} · {e.exchange}</option>)}
+            </select>
             <strong className="oc-spot">{usd(spot)}</strong>
-            <small>{data.stock?.mode===2?'Frozen ETF':data.stock?.mode>=3?'Delayed ETF':'ETF'} last{data.stock?.tradeTime?' · '+journalStamp(data.stock.tradeTime)+' '+zoneLabel:''}</small>
+            <small>{data.stock?.mode===2?'Frozen':data.stock?.mode>=3?'Delayed':'Underlying'} last{data.stock?.tradeTime?' · '+journalStamp(data.stock.tradeTime)+' '+zoneLabel:''}</small>
           </div>
           <div className="oc-source"><i className={status==='Live'?'green':'amber'}/>IBKR TWS · {status}</div>
         </div>
-        <SetupExplanation key={symbol} symbol={symbol} result={setup}/>
-        <ZeroDay symbol={symbol} chain={data} now={now} instrument={instrument} levelDate={sourceDate}
+        {entry?<><SetupExplanation key={marketKey} symbol={symbol} result={setup}/>
+        <ZeroDay key={'review-'+marketKey} marketKey={marketKey} flow={flow} symbol={symbol} chain={data} now={now} instrument={instrument} levelDate={sourceDate}
           setupData={frame==='2m'?setupData:null} onInspect={c=>{scrollToLeg.current=true;select(c.key);}}/>
         <div className="oc-line oc-expiry">
           <div className="oc-actions">
             {[0,1].map(n=>{const day=addDays(clock.today,n);return <button key={day} disabled={!dates.includes(day)}
               className="oc-date" aria-pressed={day===expiry} title={dates.includes(day)?date(day):'No listed expiration for '+date(day)}
-              onClick={()=>change(symbol,day)}>{n}DTE</button>;})}
-            <select aria-label="Expiration" value={expiry} disabled={!dates.length} onChange={e=>change(symbol,e.target.value)}>
+              onClick={()=>change(marketKey,day)}>{n}DTE</button>;})}
+            <select aria-label="Expiration" value={expiry} disabled={!dates.length} onChange={e=>change(marketKey,e.target.value)}>
               {!dates.includes(expiry)&&<option value={expiry}>{expiry?date(expiry):'Expiration'}</option>}
               {dates.map(d=><option key={d} value={d}>{date(d)} · {dte(clock.today,d)}</option>)}
             </select>
@@ -210,25 +223,29 @@ export default function OptionsChain({primary,sheet,interval}){
           <a href="#settings/connections">Connections</a>
         </div>}
         <div className="oc-line oc-foot">
-          <small><i/> In the money · ATM = nearest strike to ETF last · OI = open interest · IV = model IV</small>
+          <small><i/> In the money · ATM = nearest strike to underlying last · OI = open interest · IV = model IV</small>
           <div className="oc-actions">
-            <button aria-label="Lower strikes" disabled={left<=0} onClick={()=>change(symbol,expiry,strikes[Math.max(0,left-5)])}><CaretLeft/></button>
-            <button disabled={!positive(spot)} onClick={()=>change(symbol,expiry,closest(strikes,spot))}><Crosshair/>ATM</button>
-            <button aria-label="Higher strikes" disabled={right<0||right>=strikes.length-1} onClick={()=>change(symbol,expiry,strikes[Math.min(strikes.length-1,right+5)])}><CaretRight/></button>
-            <select aria-label="Center strike" value="" disabled={!strikes.length} onChange={e=>change(symbol,expiry,+e.target.value)}>
+            <button aria-label="Lower strikes" disabled={left<=0} onClick={()=>change(marketKey,expiry,strikes[Math.max(0,left-5)])}><CaretLeft/></button>
+            <button disabled={!positive(spot)} onClick={()=>change(marketKey,expiry,closest(strikes,spot))}><Crosshair/>ATM</button>
+            <button aria-label="Higher strikes" disabled={right<0||right>=strikes.length-1} onClick={()=>change(marketKey,expiry,strikes[Math.min(strikes.length-1,right+5)])}><CaretRight/></button>
+            <select aria-label="Center strike" value="" disabled={!strikes.length} onChange={e=>change(marketKey,expiry,+e.target.value)}>
               <option value="" disabled>Find strike</option>{strikes.map(s=><option key={s} value={s}>{s}</option>)}
             </select>
           </div>
         </div>
         {rows.length>0&&<small className="oc-note">{rows.length} verified contracts · {live} live · {status==='Frozen'?'Frozen quotes. ':''}
           {rows.length<window.length*2?'Partial window. Refresh to retry missing contracts. ':''}Select a call or put for details. Strikes vary by expiration. Width % uses the midpoint. DTE counts New York calendar days.</small>}
+        </>:<p>Select a current watchlist listing, SPY or QQQ to review its contracts.</p>}
       </section>
       {notice&&<p role="status">{notice}</p>}
       {error&&!ticket&&<p role="alert">{error}</p>}
       <div ref={detail}>{active?<Selection leg={active} spot={spot} clock={clock} now={now} setup={setup} book={book} busy={busy} save={save}
         review={value=>{setError('');review({...value,revision:book.revision});}}/>:
         selected&&data.status==='ready'?<p role="status">This contract could not be verified in the selected window.</p>:null}</div>
-      <Book book={book} save={save} busy={busy} clock={clock} load={c=>{change(c.symbol,c.expiry,c.strike,c.key);top.current.scrollIntoView();}}/>
+      <OptionFlow flow={flow} refresh={()=>reloadFlow(n=>n+1)} chain={data} now={now}
+        inspect={c=>{select(c.key);scrollToLeg.current=true;detail.current.scrollIntoView({block:'nearest'});}}
+        review={r=>{change(r.key,r.expiry,r.strike);top.current.scrollIntoView();}}/>
+      <Book book={book} save={save} busy={busy} now={now} listings={listings} load={c=>{change(c.listing||c.symbol,c.expiry,c.strike,c.key);top.current.scrollIntoView();}}/>
     </div>
     {ticket&&<Ticket {...ticket} error={error} save={save} busy={busy} cancel={()=>review(null)}/>}
   </div>;

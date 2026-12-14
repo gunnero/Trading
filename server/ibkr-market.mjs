@@ -105,7 +105,7 @@ export function createIbkrMarketPreview({
   launch=spawn,now=Date.now,
 }={}){
   const enabled=typeof python==='string'&&isAbsolute(python)&&/^[0-9]+$/.test(port)&&Number(port)>=1024&&Number(port)<=65535&&/^[0-9]+$/.test(clientId)&&Number(clientId)>0&&Number(clientId)<=2_147_483_647;
-  const orderFlow=createIbkrOrderFlow({enabled,python,port,clientId,launch,now});
+  const orderFlow=createIbkrOrderFlow({enabled,python,port,clientId,launch,now,watchText});
   const state=createIbkrPreviewState(now);
   const watch=createLiveWatchlistState(now);
   const setups=createIbkrSetupRequests(now);

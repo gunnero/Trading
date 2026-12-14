@@ -103,3 +103,10 @@
 .oc-day details p { max-width:92ch; margin-top:6px; }
 .oc-day-prices { display:flex; flex-wrap:wrap; gap:8px 22px; margin:10px 0; color:var(--muted); font-size:12px; }
 .oc-day-prices strong { display:block; color:var(--text); font-size:14px; }
+.oc-flow { padding:clamp(12px,2vw,18px); display:grid; gap:14px; grid-template-columns:minmax(0,1fr); }
+.oc-flow>div+div { border-top:1px solid var(--border); padding-top:12px; }
+.oc-flow summary { color:var(--primary); cursor:pointer; }
+.oc-flow input { min-width:0; max-width:100%; color:var(--text); padding:8px; background:var(--panel); border:1px solid var(--border); border-radius:6px; }
+.oc-flow small,.oc-day>small { display:block; margin:5px 0; }
+.oc-prints { max-height:345px; overflow:auto; margin-top:10px; }
+.oc-prints>.oc-line { padding:8px 0; border-top:1px solid var(--border); }

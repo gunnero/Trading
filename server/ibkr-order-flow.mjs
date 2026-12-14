@@ -1,3 +1,6 @@
+import {liveListing} from './live-watchlist.mjs';
+import {readWatchlist} from '../src/data/watchlist.mjs';
+import {optionListings} from '../src/data/option-listings.mjs';
 import {fileURLToPath} from 'node:url';
 
 const symbols = ['SPY', 'QQQ'];
@@ -49,11 +52,24 @@ function feedStatus(issue, at, now) {
   return now - at <= freshFor ? 'live' : 'stale';
 }
 
-export function createIbkrOrderFlow({enabled, python, port, clientId, launch, now}) {
-  const workers = new Map(symbols.map((symbol, index) => [symbol, {
-    id: Number(clientId) + 2 + index, worker: null, stopping: false, connected: false,
-    retryAt: 0, code: null, reading: createReading(),
-  }]));
+export function createIbkrOrderFlow({enabled, python, port, clientId, launch, now, watchText=()=>''}) {
+  // Reuse the same two read-only TWS clients for the chart and expanded outlook.
+  const workers = symbols.map((symbol, index) => ({
+    symbol, lastRead: -Infinity, id: Number(clientId) + 2 + index, worker: null,
+    stopping: false, connected: false, code: null, reading: createReading(),
+  }));
+  const retries = new Map();
+  let lastText, listings;
+  function resolve(key) {
+    if(symbols.includes(key))return {symbol:key};
+    const text=watchText();
+    if(text!==lastText){
+      listings=optionListings(readWatchlist(text));
+      lastText=text;
+    }
+    const entry=listings.get(key);
+    return entry&&liveListing(entry);
+  }
   let closed = false;
   let sequence = 0;
 
@@ -65,8 +81,8 @@ export function createIbkrOrderFlow({enabled, python, port, clientId, launch, no
     feed.worker.kill();
   }
 
-  function start(feed, symbol) {
-    const worker = launch(python, ['-I', script, String(port), String(feed.id), symbol], {
+  function start(feed, listing) {
+    const worker = launch(python, ['-I', script, String(port), String(feed.id), listing.symbol, ...(listing.venue?[listing.venue]:[])], {
       stdio: ['ignore', 'pipe', 'ignore'], env: {PATH: '/usr/bin:/bin', LANG: 'C.UTF-8'},
     });
     feed.worker = worker;
@@ -79,7 +95,7 @@ export function createIbkrOrderFlow({enabled, python, port, clientId, launch, no
       feed.worker = null;
       feed.connected = feed.stopping = false;
       feed.reading = createReading();
-      feed.retryAt = now() + retryAfter;
+      retries.set(feed.symbol,now()+retryAfter);
     }
     worker.once('error', finish);
     worker.once('close', finish);
@@ -117,12 +133,25 @@ export function createIbkrOrderFlow({enabled, python, port, clientId, launch, no
   }
 
   function read(symbol) {
-    const feed = workers.get(symbol);
+    const listing=resolve(symbol);
+    if(!listing)return null;
     const clock = now();
+    for(const [key,until] of retries)if(until<=clock)retries.delete(key);
+    let feed=workers.find(w=>w.symbol===symbol);
+    if(!feed){
+      feed=workers.find(w=>!w.worker)||workers.find(w=>clock-w.lastRead>3000);
+      if(feed?.worker)stop(feed);
+      if(!feed||feed.worker)return {symbol,status:'unavailable'};
+      clearTimeout(feed.idle);
+      feed.symbol=symbol;
+      feed.code=null;
+      feed.reading=createReading();
+    }
+    feed.lastRead=clock;
     const available = enabled && feed.id <= 2_147_483_647 && !closed;
     if (available) {
       if (feed.connected && clock - feed.lastHeartbeat >= 45_000) stop(feed);
-      if (!feed.worker && clock >= feed.retryAt) start(feed, symbol);
+      if (!feed.worker && !retries.has(symbol)) start(feed, listing);
       clearTimeout(feed.idle);
       feed.idle = setTimeout(() => stop(feed), idleAfter);
       feed.idle.unref();
@@ -146,12 +175,13 @@ export function createIbkrOrderFlow({enabled, python, port, clientId, launch, no
     }
     const symbol = url.searchParams.get('symbol');
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    if (!workers.has(symbol)) {
+    const result=read(symbol);
+    if (!result) {
       res.writeHead(400);
-      res.end(JSON.stringify({message: 'Choose SPY or QQQ.'}));
+      res.end(JSON.stringify({message: 'Choose SPY, QQQ or a saved U.S. listing.'}));
       return;
     }
-    res.end(JSON.stringify(read(symbol)));
+    res.end(JSON.stringify(result));
   }
 
   function close() {

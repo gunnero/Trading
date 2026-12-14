@@ -1,0 +1,112 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createOptionFlow,normalizeTrades} from '../server/option-flow.mjs';
+import {parseSelection} from '../server/chain-feed.mjs';
+import {createWallScan} from '../server/option-walls.mjs';
+import {activeContracts,totals} from '../src/data/option-flow.mjs';
+import {chainClock} from '../src/data/option-chain.mjs';
+import {optionListings} from '../src/data/option-listings.mjs';
+import {parseWatchlist} from '../src/data/market.js';
+import {sampleChain,openAt} from './fixtures/chain.mjs';
+
+const listing='NASDAQ:NVDA',symbol='NVDA',expiry='2026-12-18';
+const listings=optionListings(parseWatchlist('NASDAQ:NVDA,###FUND,AMEX:IWM,###DEPOSITARY RECEIPT,NYSE:TSM,###CRYPTO,BITSTAMP:BTCUSD,###FUTURES,CME_MINI:ES1!'));
+const view=parseSelection(new URLSearchParams({symbol,listing}),listings);
+
+test('Watchlist eligibility requires exact listing and venue, and respects the regular and early close',()=>{
+  assert.deepEqual([...listings.keys()],['SPY','QQQ',listing,'AMEX:IWM','NYSE:TSM']);
+  assert.equal(view.venue,'NASDAQ');
+  assert.equal(parseSelection(new URLSearchParams({symbol:'IWM',listing:'AMEX:IWM'}),listings).venue,'ARCA');
+  for(const input of [{symbol},{symbol:'AMD',listing},{symbol,listing:'NYSE:NVDA'},{symbol:'BTCUSD',listing:'BITSTAMP:BTCUSD'}])
+    assert.throws(()=>parseSelection(new URLSearchParams(input),listings),{status:400});
+  for(const t of ['2026-12-14T21:01Z','2026-12-24T18:01Z']){
+    assert.equal(chainClock(Date.parse(t),symbol).open,false);
+    assert.equal(chainClock(Date.parse(t),'QQQ').open,true);
+  }
+});
+
+function stockChain(){
+  const chain=sampleChain(symbol,expiry);
+  chain.contracts.forEach(c=>Object.assign(c,{listing,volumeAt:openAt}));
+  Object.assign(chain.stock,{iv30:.27,iv30At:openAt});
+  return {...chain,listing,dates:[expiry]};
+}
+
+test('Selected stock joins the bounded ETF wall rotation and is evicted on removal',()=>{
+  const calls=[];
+  const scan=createWallScan({read:(request,claim,background)=>{
+    assert.equal(claim,false);
+    assert.equal(background,true);
+    calls.push(request.symbol);
+    return request.listing?stockChain():sampleChain(request.symbol,request.expiry||undefined);
+  }},()=>openAt);
+  const entry=scan.read(view).cache[listing];
+  assert.equal(entry.stock.iv30,.27);
+  assert.equal(entry.windows[expiry].count,9);
+  scan.read(view);
+  scan.read(view);
+  assert.deepEqual(calls,['NVDA','SPY','QQQ']);
+  assert.equal(scan.read().cache[listing],undefined);
+});
+
+test('Local activity requires recent live OTM volume and OI and never implies individual premium',()=>{
+  const chain=stockChain();
+  const rows=activeContracts(chain,openAt);
+  assert.equal(rows.length,9);
+  assert.ok(rows.every(c=>!c.premium));
+  rows[0].volumeAt-=300001;
+  rows[1].mode=2;
+  rows[2].volume=rows[2].oi;
+  rows[3].issue=123;
+  assert.equal(activeContracts(chain,openAt).length,5);
+  chain.stock.tradeTime-=16000;
+  assert.deepEqual(activeContracts(chain,openAt),[]);
+});
+
+const trade={id:'a',underlying_symbol:symbol,option_type:'call',strike:'620',expiry,
+  executed_at:new Date(openAt).toISOString(),tags:['ask_side'],canceled:false,volume:500,open_interest:210,
+  premium:'45000',size:300,underlying_price:'611.50'};
+test('Trade filters reject ambiguous, stale, multi-leg or incomplete prints and count unique repeats by expiry and side',()=>{
+  const invalid=[{tags:['bid_side']},{tags:['ask_side','multi_leg_trade']},{tags:['ask_side','index']},
+    {canceled:true},{is_agg:true},{is_multi_leg:true},{strike:'610'},{volume:210},{open_interest:null},
+    {premium:'44999.99'},{underlying_symbol:'SPX'},{executed_at:new Date(openAt+5000).toISOString()},{expiry:'2026-12-10'}];
+  const {rows}=normalizeTrades([trade,trade,{...trade,id:'b'},{...trade,id:'c',option_type:'put',strike:'600'},
+    {...trade,id:'d',expiry:'2027-01-15'},...invalid.map((r,i)=>({...trade,id:'bad'+i,...r}))],new Map([[symbol,listing]]),openAt);
+  const {premium,count}=totals(rows);
+  assert.equal(rows.length,4);
+  assert.deepEqual(premium,{C:135000,P:45000});
+  assert.deepEqual(rows.map(count),[2,2,1,1]);
+});
+
+test('Optional trade connection is private, deduplicates requests, clears changes, and backs off on throttling',async()=>{
+  const token='only-a-test-value';
+  let at=openAt,status=200,calls=0;
+  const feed=createOptionFlow({now:()=>at,request:async(url,init)=>{
+    calls++;
+    assert.equal(init.redirect,'error');
+    assert.equal(init.headers.Authorization,'Bearer '+token);
+    assert.ok(!url.includes(token));
+    const q=new URL(url).searchParams;
+    assert.equal(q.get('tags[]'),'ask_side');
+    assert.equal(q.get('is_multi_leg'),'false');
+    assert.equal(q.get('min_premium'),'45000');
+    assert.ok(!q.get('ticker_symbol').includes('BTCUSD'));
+    return Response.json({data:[trade]},{status});
+  }});
+  assert.equal((await feed.read(listings)).connected,false);
+  assert.equal(calls,0);
+  assert.throws(()=>feed.configure({token:'\ninvalid'}),{status:400});
+  feed.configure({token});
+  const [r]=await Promise.all([feed.read(listings),feed.read(listings)]);
+  assert.equal(r.rows[0].key,listing);
+  assert.ok(!JSON.stringify(r).includes(token));
+  assert.equal(calls,1);
+  assert.equal((await feed.read(optionListings())).rows,undefined);
+  at+=60000;status=429;
+  assert.equal((await feed.read(listings)).status,'unavailable');
+  at+=60000;
+  await feed.read(listings);
+  assert.equal(calls,2);
+  feed.close();
+  assert.equal((await feed.read(listings)).connected,false);
+});

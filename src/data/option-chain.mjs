@@ -1,10 +1,12 @@
 import {marketDay,addDays} from './calendar.mjs';
 import {tradingDay} from './market-session.mjs';
 
-export function chainClock(now){
+export function chainClock(now,symbol='SPY'){
   const today=marketDay(now),day=tradingDay(today);
-  const session=day.kind==='session',open=session&&now>=Date.parse(day.open)&&now<Date.parse(day.optionsClose);
-  return {today,open,first:session&&now>=Date.parse(day.optionsClose)?addDays(today,1):today};
+  // Apply the regular stock close to watchlist options, including early closes.
+  const cutoff=Date.parse(['SPY','QQQ'].includes(symbol)?day.optionsClose:day.close);
+  const session=day.kind==='session',open=session&&now>=Date.parse(day.open)&&now<cutoff;
+  return {today,open,first:session&&now>=cutoff?addDays(today,1):today};
 }
 export const daysToExpiry=(today,expiry)=>Math.round((Date.parse(expiry)-Date.parse(today))/86400000);
 export const contractLabel=c=>c.symbol+' '+c.strike+' '+(c.right==='C'?'Call':'Put');

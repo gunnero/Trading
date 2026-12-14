@@ -1,8 +1,8 @@
 import {ArrowsOutLineHorizontal, CaretDown} from '@phosphor-icons/react';
 import {zeroDayDirection} from './data/zero-day.mjs';
 import {useDisplayTime} from './DisplayTime';
-import {assessSession, benchmarks, moveSession, sessionEstimate} from './data/daily-move.mjs';
-import {formatPrice, zoneText} from './data/market.js';
+import {assessSession, benchmarks, moveSession, sessionEstimate, stockIV} from './data/daily-move.mjs';
+import {formatPrice, zoneText, matchingInstrument} from './data/market.js';
 import {quoteChange, quoteDelay, quoteSourceLabel} from './data/quotes.mjs';
 import {useState} from 'react';
 import {useSetupData} from './useStockSetup';
@@ -47,14 +47,15 @@ function Tape({symbol}) {
     {' · '}{prints.length?`${prints.length} recent prints · ${prints.reduce((sum,t)=>sum+t.size,0).toLocaleString()} shares · last $${formatPrice(prints[0].price)} at ${clockTime(prints[0].at,true)} ${zoneLabel}`:'No fresh trades'}</p>;
 }
 
-function Evidence({walls,range,symbol,session,quotes,assessment,data,levelDate,instrument,roles}) {
-  const {index,underlying,url}=benchmarks[symbol];
+function Evidence({walls,range,marketKey,symbol,session,quotes,assessment,data,levelDate,instrument,roles}) {
+  const {index,underlying,url}=benchmarks[symbol]||{index:'30d IV',underlying:symbol};
+  const iv=!url&&stockIV(walls.stock,session);
   const {clockStamp,zoneLabel}=useDisplayTime();
   const {reason,latest,location,setup}=assessment;
   const watch=zeroDayDirection(session,assessment);
-  const reference=quotes[symbol]?.quote?.regularReference;
+  const reference=quotes[marketKey]?.quote?.regularReference;
   const current=instrument && levelDate===session?.target.day && instrument.zones.some(z=>z.type!=='G');
-  const sources=[symbol,index,'ES','NQ',...(index==='VIX'?['VIX1D']:['VIX','VIX1D'])];
+  const sources=[marketKey,...(url?[index]:[]),'ES','NQ',...(index==='VIX'?['VIX1D']:['VIX','VIX1D'])];
   return <div className="move-details">
     <div>
       <strong>Directional bias</strong>
@@ -65,7 +66,7 @@ function Evidence({walls,range,symbol,session,quotes,assessment,data,levelDate,i
         {['ema9','ema21','vwap'].map((k,i)=><span key={k}> · {['EMA 9','EMA 21','VWAP'][i]} {Number.isFinite(latest.indicators?.[k])?formatPrice(latest.indicators[k]):'—'}</span>)}</p>}
       <p>{!current ? `No matching levels for this session.${instrument?' Last sheet '+levelDate+'.':''}` :
         location ? `${levelDate} · ${location.label} · supply ${zoneText(location.supply)} · demand ${zoneText(location.demand)}` : `Levels dated ${levelDate}. Waiting for price and current roles.`}</p>
-      <p><strong>0DTE · {watch.right?watch.label+' watch':'Wait'}</strong> · <a href={'#options/'+symbol}>Check {symbol} contracts</a></p>
+      <p><strong>{walls.slots.today?'0DTE':'Options'} · {watch.right?watch.label+' watch':'Wait'}</strong> · <a href={'#options/'+marketKey}>Check {symbol} contracts</a></p>
       <p>Confirmation requires a break and a separate closed retest at a saved zone. Bias alone cannot confirm an entry.</p>
     </div>
     <div>
@@ -73,37 +74,41 @@ function Evidence({walls,range,symbol,session,quotes,assessment,data,levelDate,i
       <p>{index} ÷ 16 approximates one trading day of volatility from 30-day {underlying} options. The range uses {symbol}’s prior regular close and updates with {index}. Price can move beyond either end.</p>
       {reference && <p>Regular reference · {reference.provider} · {reference.sessionDate} · ${formatPrice(reference.price)}</p>}
       {sources.map(key=><QuoteSource key={key} symbol={key} result={quotes[key]}/>)}
-      <a href={url} target="_blank" rel="noopener noreferrer">Cboe {index} overview ↗</a>
+      {url?<a href={url} target="_blank" rel="noopener noreferrer">Cboe {index} overview ↗</a>:
+        <p>IBKR 30-day implied volatility · {iv?formatPrice(iv.price)+'% · '+(iv.live?'Live':'Frozen')+' · received '+clockStamp(iv.received)+' '+zoneLabel:'Unavailable'}</p>}
     </div>
-    <WallDetails view={walls} context={{symbol,session,quotes,data,range,levelDate,instrument,roles}}/>
+    <WallDetails view={walls} context={{symbol,marketKey,session,quotes,data,range,levelDate,instrument,roles}}/>
     <div className="move-context">
       <strong>Additional context</strong>
       <p>Volatility changes, open interest and trade prints provide context only. None identifies which side initiated a trade.</p>
-      {session?.regular || session?.pre ? <Tape symbol={symbol}/> : <p>Order flow resumes in pre-market.</p>}
+      <a href={'#options/'+marketKey}>Review unusual options activity</a>
+      {session?.regular || session?.pre ? <Tape symbol={marketKey}/> : <p>Order flow resumes in pre-market.</p>}
     </div>
   </div>;
 }
 
-export function DailyMove({walls,quotes,sheet,roles,scan,interval}) {
+export function DailyMove({walls,quotes,sheet,roles,scan,interval,extra,stockRoles}) {
   const session=moveSession(Date.now());
-  return Object.keys(benchmarks).map(symbol=><MoveRow key={symbol} walls={walls[symbol]} {...{symbol,quotes,sheet,session,interval}}
-    roles={roles[symbol]} scanData={scan.primaryData?.[symbol]}/>);
+  return <>{Object.keys(benchmarks).map(symbol=><MoveRow key={symbol} walls={walls[symbol]} {...{symbol,quotes,sheet,session,interval}}
+    roles={roles[symbol]} scanData={scan.primaryData?.[symbol]}/>)}
+    {extra&&<MoveRow key={extra.id} extra={extra} symbol={extra.symbol} roles={stockRoles} walls={walls[extra.id]} {...{quotes,sheet,session,interval}}/>}</>;
 }
 
-function MoveRow({walls,quotes,symbol,session,sheet,roles,scanData,interval}) {
+function MoveRow({extra,walls,quotes,symbol,session,sheet,roles,scanData,interval}) {
   const [expanded,setExpanded]=useState(false);
-  const {index}=benchmarks[symbol];
-  const instrument=sheet.instruments[symbol]?.futures?null:sheet.instruments[symbol];
+  const marketKey=extra?.id||symbol;
+  const {index}=benchmarks[symbol]||{index:'30d IV'};
+  const instrument=extra?matchingInstrument(extra,sheet):sheet.instruments[symbol]?.futures?null:sheet.instruments[symbol];
   const levelDate=instrument?.sourceDate||sheet.date, day=session?.target.day;
-  const shared=interval==='2m' && instrument && levelDate===day;
-  const independent=useSetupData(symbol,'2m',day,session?.regular && !shared);
+  const shared=!extra && interval==='2m' && instrument && levelDate===day;
+  const independent=useSetupData(marketKey,'2m',day,session?.regular && !shared);
   const data=shared?scanData:independent;
-  const assessment=assessSession({symbol,session,quotes,data,instrument,levelDate,roles});
+  const assessment=assessSession({symbol,marketKey,session,quotes,data,instrument,levelDate,roles});
   const {bias,entry}=assessment;
-  const {percent,range,issue}=sessionEstimate(quotes,symbol,session);
-  const volatility=quotes[index]?.quote, fund=quotes[symbol]?.quote;
+  const {percent,range,issue}=sessionEstimate(quotes,symbol,session,marketKey,walls.stock);
+  const volatility=extra?stockIV(walls.stock,session):quotes[index]?.quote, fund=quotes[marketKey]?.quote;
   const phase=session?.pre?'Pre-market':session?.regular?'Regular session':'Next session';
-  const delay=volatility?.live?'live':volatility?.delayMinutes?`${volatility.delayMinutes}m delay`:'delayed';
+  const delay=volatility?.live?'live':extra?'frozen':volatility?.delayMinutes?`${volatility.delayMinutes}m delay`:'delayed';
   return <details className="daily-move" name="session-outlook" onToggle={e=>setExpanded(e.currentTarget.open)}>
     <summary>
       <span className="move-heading">
@@ -125,6 +130,6 @@ function MoveRow({walls,quotes,symbol,session,sheet,roles,scanData,interval}) {
       <CaretDown className="move-caret" size={16} aria-hidden="true"/>
       <WallSummary view={walls}/>
     </summary>
-    {expanded && <Evidence {...{walls,range,roles,symbol,session,quotes,assessment,data,levelDate,instrument}}/>}
+    {expanded && <Evidence {...{walls,range,roles,symbol,marketKey,session,quotes,assessment,data,levelDate,instrument}}/>}
   </details>;
 }

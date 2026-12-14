@@ -58,7 +58,7 @@ export function marketFeeds() {
       db:account.db,massive,
       readTrades:journal=>journal==='ibkr'?ibkr.optionTrades():(store.read().data.journal?.trades||[]),
     });
-    const optionChain=createOptionsChain({db:account.db});
+    const optionChain=createOptionsChain({db:account.db,watchText:()=>store.read().data.watchText});
     server.middlewares.use(optionChain.middleware);
     server.httpServer?.once('close',optionChain.close);
     server.middlewares.use(options.middleware);

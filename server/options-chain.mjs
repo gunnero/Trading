@@ -1,3 +1,6 @@
+import {createOptionFlow} from './option-flow.mjs';
+import {parseWatchlist} from '../src/data/market.js';
+import {optionListings} from '../src/data/option-listings.mjs';
 import {createWallScan} from './option-walls.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {randomUUID} from 'node:crypto';
@@ -8,8 +11,8 @@ import {tradingDay} from '../src/data/market-session.mjs';
 import {chainClock,fillable} from '../src/data/option-chain.mjs';
 
 const money=value=>Math.round(value*100)/100;
-const identity=({key,symbol,right,expiry,strike})=>({key,symbol,right,expiry,strike});
-const expired=(row,now)=>row.expiry<chainClock(now).first;
+const identity=({key,symbol,listing,right,expiry,strike})=>({key,symbol,...(listing&&{listing}),right,expiry,strike});
+const expired=(row,now)=>row.expiry<chainClock(now,row.symbol).first;
 
 export function createOptionPaper(db,feed,now){
   db.exec(`CREATE TABLE IF NOT EXISTS option_paper (
@@ -40,7 +43,7 @@ export function createOptionPaper(db,feed,now){
         !Number.isFinite(fee)||fee<0||fee>100||money(fee)!==fee)throw fail(400,'Review the simulation quantity and fee.');
       const row=feed.resolve(key);
       const buy=action==='buy',side=buy?'ask':'bid';
-      if(expired(row,at)||!fillable(row,side,quantity,chainClock(at),at)||price!==row[side])throw fail(409,'Quote changed or insufficient fresh size. Review the current quote.');
+      if(expired(row,at)||!fillable(row,side,quantity,chainClock(at,row.symbol),at)||price!==row[side])throw fail(409,'Quote changed or insufficient fresh size. Review the current quote.');
       const fill={at,price,fee,quantity,bid:row.bid,ask:row.ask,bidAt:row.bidAt,askAt:row.askAt,
         size:row[side+'Size'],sizeAt:row[side+'SizeAt'],model:row.model};
       if(buy){
@@ -70,10 +73,10 @@ async function body(req){
     const input=JSON.parse(Buffer.concat(parts).toString('utf8'));
     if(input&&typeof input==='object'&&!Array.isArray(input))return input;
   }catch{}
-  throw fail(400,'Invalid paper request.');
+  throw fail(400,'Invalid options request.');
 }
 
-export function createOptionsChain({db,now=Date.now,
+export function createOptionsChain({db,now=Date.now,watchText=()=>'',
   python=process.env.NODE_ENV==='test'?undefined:process.env.OPENING_BELL_IBKR_MARKET_PYTHON,
   port=process.env.OPENING_BELL_IBKR_MARKET_PORT||'4001',
   clientId=Number(process.env.OPENING_BELL_IBKR_MARKET_CLIENT_ID||71)+4,
@@ -81,24 +84,35 @@ export function createOptionsChain({db,now=Date.now,
   // Chain chart browsing must never evict the journal's stored executions or candles.
   const cache=new DatabaseSync(':memory:');
   const history=createOptionHistory({db:cache,python,port,clientId:clientId+1,now,load,readTrades:()=>[]});
-  const walls=createWallScan(feed,now);
-  const paper=createOptionPaper(db,feed,now);
+  const walls=createWallScan(feed,now),flow=createOptionFlow({now});
+  const listings=()=>optionListings(parseWatchlist(watchText(),{allowEmpty:true}));
+  const allowed={resolve(key){
+    const row=feed.resolve(key);
+    if(row.listing&&listings().get(row.listing)?.symbol!==row.symbol)throw fail(409,'This listing is no longer on your watchlist.');
+    return row;
+  }};
+  const paper=createOptionPaper(db,allowed,now);
   async function middleware(req,res,next){
     const {pathname,searchParams:params}=new URL(req.url,'http://localhost');
-    if(!['/api/options/walls','/api/options/chain','/api/options/history','/api/options/paper'].includes(pathname))return next();
+    if(!['/api/options/flow','/api/options/walls','/api/options/chain','/api/options/history','/api/options/paper'].includes(pathname))return next();
     res.setHeader('Cache-Control','no-store');
     res.setHeader('Content-Type','application/json');
     function send(code,data){res.statusCode=code;res.end(JSON.stringify(data));}
     try{
+      if(pathname==='/api/options/flow'&&req.method==='POST')return send(200,flow.configure(await body(req)));
       if(pathname==='/api/options/paper'&&req.method==='POST')return send(200,paper.change(await body(req)));
       if(req.method!=='GET')throw fail(405,'Use GET.');
+      if(pathname==='/api/options/flow')return send(200,await flow.read(listings()));
       if(pathname==='/api/options/paper')return send(200,paper.read());
-      if(pathname==='/api/options/walls')return send(200,walls.read());
-      if(pathname==='/api/options/chain'){
-        const view=parseSelection(params);
-        return send(200,{...feed.read(view,params.get('select')==='1'),clock:chainClock(now()),serverTime:now()});
+      if(pathname==='/api/options/walls'){
+        const selected=params.has('listing')?parseSelection(params,listings()):null;
+        return send(200,walls.read(selected));
       }
-      const row=feed.resolve(params.get('key')),frame=params.get('frame');
+      if(pathname==='/api/options/chain'){
+        const view=parseSelection(params,params.has('listing')?listings():null);
+        return send(200,{...feed.read(view,params.get('select')==='1'),clock:chainClock(now(),view.symbol),serverTime:now()});
+      }
+      const row=allowed.resolve(params.get('key')),frame=params.get('frame');
       if(!['1m','2m','5m','15m'].includes(frame))throw fail(400,'Invalid interval.');
       const today=marketDay(now());
       const session=Array.from({length:10},(_,i)=>tradingDay(addDays(today,-i)))
@@ -109,5 +123,5 @@ export function createOptionsChain({db,now=Date.now,
       return send(200,{...data,key:row.key,frame,day:session.day});
     }catch(error){send(error.status||500,{message:error.status?error.message:'Options service unavailable.'});}
   }
-  return {middleware,close(){feed.close();history.close();cache.close();}};
+  return {middleware,close(){flow.close();feed.close();history.close();cache.close();}};
 }

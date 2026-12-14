@@ -1,7 +1,8 @@
-"""Read-only TWS Time & Sales and best bid/ask for one verified ETF."""
+"""Read-only TWS Time & Sales and best bid/ask for one verified U.S. listing."""
 
 import json
 import math
+import re
 import sys
 import time
 from collections import deque
@@ -49,16 +50,16 @@ class OrderFlowClient(EWrapper, EClient):
         self.started = True
         emit("ready")
         contract = Contract()
-        contract.symbol = self.symbol
+        contract.symbol = self.symbol.replace(".", " ")
         contract.secType = "STK"
         contract.currency = "USD"
         contract.exchange = "SMART"
-        contract.primaryExchange = "ARCA" if self.symbol == "SPY" else "NASDAQ"
+        contract.primaryExchange = "NASDAQ" if "NASDAQ" in LISTINGS[self.symbol] else next(iter(LISTINGS[self.symbol]))
         self.reqContractDetails(LISTING, contract)
 
     def contractDetails(self, req_id, details):
         contract = details.contract
-        if (req_id == LISTING and contract.symbol == self.symbol and contract.secType == "STK"
+        if (req_id == LISTING and contract.symbol.replace(" ", ".") == self.symbol and contract.secType == "STK"
                 and contract.currency == "USD" and contract.conId > 0
                 and contract.primaryExchange in LISTINGS[self.symbol]):
             self.matches[contract.conId] = contract
@@ -123,7 +124,10 @@ class OrderFlowClient(EWrapper, EClient):
 if __name__ == "__main__":
     symbol = sys.argv[3]
     if symbol not in LISTINGS:
-        sys.exit(2)
+        venue = sys.argv[4] if len(sys.argv) == 5 else None
+        if venue not in {"NASDAQ", "NYSE", "ARCA", "BATS", "AMEX"} or not re.fullmatch(r"[A-Z][A-Z0-9.]{0,9}", symbol):
+            sys.exit(2)
+        LISTINGS[symbol] = {"NASDAQ", "ISLAND"} if venue == "NASDAQ" else {venue}
     client = OrderFlowClient(symbol)
     client.connect("127.0.0.1", int(sys.argv[1]), clientId=int(sys.argv[2]))
     try:

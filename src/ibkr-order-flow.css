@@ -23,7 +23,7 @@
 .order-flow-header, .order-flow-subhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .order-flow-header p, .order-flow-notice, .order-flow-quote-time { color: var(--muted); font-size: 12px; }
 .order-flow-header .icon-button { min-width: 32px; min-height: 32px; }
-.order-flow-symbols { width: max-content; }
+.order-flow-symbols { width: max-content; max-width:100%; flex-wrap:wrap; }
 .order-flow-symbols button { min-height: 32px; min-width: 58px; }
 .order-flow-subhead h4 { font-size: 13px; font-weight: 600; margin: 0; }
 .order-flow-quote { padding-block: 10px; border-block: 1px solid var(--border); }

@@ -47,6 +47,9 @@ class Fixture(worker['Window']):
         assert len(self.active) <= 19
         self.marketDataType(i, self.mode)
         if c.secType == 'STK':
+            assert generic == ('106' if c.symbol == 'NVDA' else '')
+            if generic:
+                self.tickGeneric(i, 24, .34)
             self.tickPrice(i, 4, 701.08, None)
             return
         assert generic == '101' and c.multiplier == '100'
@@ -89,3 +92,12 @@ for generation, mode in enumerate([2, 1]):
         assert row['askSizeAt'] and row['bidAt'] and row['bid'] == 1.12
     client.stop_ticks(list(client.ticks))
     assert not client.active
+
+with contextlib.redirect_stdout(io.StringIO()) as captured:
+    client.window(dict(symbol='NVDA', venue='NASDAQ', generation=3, mode=1,
+                       expiry='', center=0, first='20261212'))
+snapshot = json.loads(captured.getvalue().splitlines()[-1])
+assert snapshot['stock']['iv30'] == .34 and snapshot['stock']['iv30At']
+assert client.listings['NVDA', 'NASDAQ'][1].primaryExchange == 'NASDAQ'
+assert len(snapshot['contracts']) == 15
+client.stop_ticks(list(client.ticks))

@@ -87,8 +87,32 @@ function closing(q, session) {
     at <= session.now+1000;
 }
 
-export function sessionEstimate(quotes,symbol,session) {
+export function stockIV(stock,session){
+  const now=session?.now;
+  if(!session||!positive(stock?.iv30)||stock.issue||!Number.isFinite(stock.iv30At)||
+     !(stock.iv30At>=now-300000&&stock.iv30At<=now+1000)||
+     !(stock.mode===1||(!session.regular&&stock.mode===2)))return null;
+  return {price:stock.iv30*100,live:stock.mode===1,received:stock.iv30At};
+}
+
+export function sessionEstimate(quotes,symbol,session,marketKey=symbol,stock) {
   if (!session) return {issue:'Schedule unavailable.'};
+  if(!Object.hasOwn(benchmarks,symbol)){
+    const iv=stockIV(stock,session);
+    if(!iv)return {issue:'Waiting for '+symbol+' 30-day implied volatility from IBKR.'};
+    const estimate={percent:iv.price/16};
+    const issue=quoteIssue(quotes[marketKey],symbol);
+    if(issue)return {...estimate,issue};
+    const q=quotes[marketKey].quote;
+    if(session.regular){
+      if(q.sessionType!=='regular'||!recent(q,session,3)||Date.parse(q.observedAt)<Date.parse(session.target.open)||!positive(q.previousClose))
+        return {...estimate,issue:'Waiting for a current price and prior close.'};
+      return project(estimate,q.previousClose,q.price);
+    }
+    const reference=q.sessionType==='regular'?q:q.regularReference;
+    if(!closing(reference,session))return {...estimate,issue:'Waiting for the '+symbol+' regular close.'};
+    return project(estimate,reference.price,session.pre&&q.sessionType==='pre'&&recent(q,session,10)?q.price:null);
+  }
   const {index} = benchmarks[symbol], volatility = quotes[index]?.quote, fund = quotes[symbol]?.quote;
   const issue = quoteIssue(quotes[index],index);
   if (issue) return {issue};
@@ -120,13 +144,13 @@ function futureSign(result,key,session) {
 }
 
 // Recheck the source window on every update, even if a poll is still pending.
-function closedSetup(data,symbol,session) {
+function closedSetup(data,symbol,session,marketKey) {
   const open=Date.parse(session.target.open)/1000;
   const count=Math.floor((session.now/1000-open)/120), through=open+120*count;
   if (!count) return {issue:'Waiting for first close'};
   if (!data || data.status==='loading') return {issue:'Checking candles'};
   if (data.status!=='ok') return {issue:stageLabel(['insufficient','stale'].includes(data.status)?data.status:'unavailable')};
-  if (data.from!==session.target.day || data.symbol!==symbol || data.timeframe!=='2m' ||
+  if (data.from!==session.target.day || data.symbol!==marketKey || data.timeframe!=='2m' ||
       data.quote?.providerSymbol!==symbol || data.quote.sessionType!=='regular' ||
       data.quote.sessionDate!==session.target.day || !positive(data.quote.price) ||
       !(Date.parse(data.quote.observedAt)>=through*1000 && Date.parse(data.quote.observedAt)<=session.now+1000) ||
@@ -141,15 +165,15 @@ function closedSetup(data,symbol,session) {
   return {latest:bars.at(-1)};
 }
 
-export function assessSession({symbol,session,quotes,data,instrument,levelDate,roles}) {
+export function assessSession({symbol,marketKey=symbol,session,quotes,data,instrument,levelDate,roles}) {
   const waiting={bias:'Pending',entry:'Market closed',reason:'Waiting for the next U.S. pre-market.'};
   if (!session) return {...waiting,entry:'Schedule unknown',reason:'No verified U.S. session schedule.'};
   if (!session.regular && !session.pre) return waiting;
-  const fund=quotes[symbol]?.quote, day=session.target.day;
-  const usable=!quoteIssue(quotes[symbol],symbol) && recent(fund,session,session.pre?10:3) &&
+  const fund=quotes[marketKey]?.quote, day=session.target.day;
+  const usable=!quoteIssue(quotes[marketKey],symbol) && recent(fund,session,session.pre?10:3) &&
     fund.sessionType===(session.pre?'pre':'regular') &&
     Date.parse(fund.observedAt)>=Date.parse(session.pre?session.target.pre:session.target.open);
-  const checked = session.regular ? closedSetup(data,symbol,session) : {};
+  const checked = session.regular ? closedSetup(data,symbol,session,marketKey) : {};
   const currentLevels=instrument?.symbol===symbol && !instrument.futures && levelDate===day && instrument.zones.some(z=>z.type!=='G');
   const location=currentLevels && usable && (session.pre || roles?.status==='ok') ?
     locate(fund.price,session.pre?instrument:roles.instrument) : null;
@@ -192,7 +216,7 @@ export function assessSession({symbol,session,quotes,data,instrument,levelDate,r
 
 // A wall can change as the chain rotates. Never credit a break on a candle
 // that began before this concentration was observed in the sampled window.
-export function wallContext(wall,{symbol,session,quotes,data,range,instrument,levelDate,roles,frozen,expiry}){
+export function wallContext(wall,{symbol,marketKey=symbol,session,quotes,data,range,instrument,levelDate,roles,frozen,expiry}){
   const {strike,side,since}=wall;
   const day=session?.target.day;
   if(expiry&&day&&expiry<day)return {matches:null,position:'Outside target session',entry:'Outside target session'};
@@ -203,10 +227,10 @@ export function wallContext(wall,{symbol,session,quotes,data,range,instrument,le
   const context={matches,position};
   if(!session?.regular)return {...context,entry:session?'Awaiting open':'Schedule unknown'};
   if(frozen)return {...context,entry:'Frozen chain'};
-  const {issue,latest}=closedSetup(data,symbol,session);
+  const {issue,latest}=closedSetup(data,symbol,session,marketKey);
   if(issue)return {...context,entry:issue};
-  const fund=quotes[symbol]?.quote;
-  if(quoteIssue(quotes[symbol],symbol)||!recent(fund,session,3)||fund.sessionType!=='regular'||
+  const fund=quotes[marketKey]?.quote;
+  if(quoteIssue(quotes[marketKey],symbol)||!recent(fund,session,3)||fund.sessionType!=='regular'||
     Date.parse(fund.observedAt)<latest.end*1000)return {...context,entry:'Waiting for price'};
   if(!Number.isFinite(since)||since>latest.timestamp*1000)return {...context,entry:'Watching for break'};
   const quote=Date.parse(fund.observedAt)>Date.parse(data.quote.observedAt)?fund:data.quote;

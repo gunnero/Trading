@@ -11,28 +11,29 @@ const short=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZon
 const dateLabel=day=>short.format(Date.parse(day));
 const name=side=>side==='call'?'Call wall':'Put wall';
 
-export function useOptionWalls(active){
-  const data=useOptions(active?'walls':null,0,15000);
+export function useOptionWalls(active,extra){
+  const path=extra?'walls?'+new URLSearchParams({symbol:extra.symbol,listing:extra.id}):'walls';
+  const data=useOptions(active?path:null,0,15000);
   const [selected,select]=useState({});
   const [hidden,hide]=useState({});
   const now=Date.now();
   const target=active&&moveSession(now)?.target.day;
-  function view(symbol){
-    const entry=data.cache?.[symbol];
-    const slots=wallExpiries(entry?.dates||[],now);
-    const slot=slots[selected[symbol]]?selected[symbol]:slots.today&&slots.today===target?'today':slots.next?'next':slots.today?'today':'weekly';
+  function view(symbol,key=symbol){
+    const entry=data.cache?.[key];
+    const slots=wallExpiries(entry?.dates||[],now,symbol);
+    const slot=slots[selected[key]]?selected[key]:slots.today&&slots.today===target?'today':slots.next?'next':slots.today?'today':'weekly';
     const expiry=slots[slot];
     const cached=entry?.windows?.[expiry];
-    const snapshot=freshWindow(cached,symbol,expiry,now)?cached:null;
+    const snapshot=freshWindow(cached,symbol,expiry,now)&&(cached.listing||cached.symbol)===key?cached:null;
     const error=data.message||entry?.errors?.listing||entry?.errors?.[expiry];
     const message=error||(cached&&!snapshot?'Open interest expired. Waiting for a new reading.':
       entry?.dates.length&&!expiry?'No eligible expiration.':'Checking IBKR open interest…');
-    return {symbol,slots,slot,expiry,snapshot,message,error,hidden:hidden[symbol],
-      lines:hidden[symbol]?[]:snapshot?.walls||[],
-      choose:value=>select(prev=>({...prev,[symbol]:value})),
-      toggle:()=>hide(prev=>({...prev,[symbol]:!prev[symbol]}))};
+    return {symbol,key,stock:entry?.stock,slots,slot,expiry,snapshot,message,error,hidden:hidden[key],
+      lines:hidden[key]?[]:snapshot?.walls||[],
+      choose:value=>select(prev=>({...prev,[key]:value})),
+      toggle:()=>hide(prev=>({...prev,[key]:!prev[key]}))};
   }
-  return active?{SPY:view('SPY'),QQQ:view('QQQ')}:{};
+  return active?{SPY:view('SPY'),QQQ:view('QQQ'),...(extra&&{[extra.id]:view(extra.symbol,extra.id)})}:{};
 }
 
 function Expiration({view}){

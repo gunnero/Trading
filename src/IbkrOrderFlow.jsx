@@ -101,7 +101,7 @@ function TradeTape({tape, clockTime, clockStamp}) {
   </section>;
 }
 
-export function IbkrOrderFlow({symbol, onSymbol, onClose}) {
+export function IbkrOrderFlow({symbol, extra, onSymbol, onClose}) {
   const heading = useRef(null);
   const feed = useOrderFlow(symbol);
   const {clockTime, clockDate, zoneLabel} = useDisplayTime();
@@ -114,8 +114,8 @@ export function IbkrOrderFlow({symbol, onSymbol, onClose}) {
       <button type="button" className="icon-button" aria-label="Close order flow" onClick={onClose}><X size={18}/></button>
     </header>
     <div className="segmented order-flow-symbols" role="group" aria-label="Order flow symbol">
-      {['SPY', 'QQQ'].map(item => <button type="button" key={item} aria-pressed={symbol === item} className={symbol === item ? 'selected' : ''}
-        onClick={() => onSymbol(item)}>{item}</button>)}
+      {['SPY', 'QQQ',extra?.id].filter(Boolean).map(item => <button type="button" key={item} aria-pressed={symbol === item} className={symbol === item ? 'selected' : ''}
+        onClick={() => onSymbol(item)}>{item.split(':').at(-1)}</button>)}
     </div>
     {feed?.status === 'connected' ? <>
       <QuoteCard quote={feed.quote} clockStamp={clockStamp}/>
