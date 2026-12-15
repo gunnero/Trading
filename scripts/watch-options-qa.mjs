@@ -31,6 +31,8 @@ try{
   Object.assign(stock,{listing,dates:[expiry]});
   Object.assign(stock.stock,{iv30:.32,iv30At:openAt});
   for(const c of stock.contracts)Object.assign(c,{listing,volumeAt:openAt});
+  Object.assign(stock.contracts.find(c=>c.right==='P'&&c.strike===608),{volume:120013,oi:10830});
+  Object.assign(stock.contracts.find(c=>c.right==='C'&&c.strike===612),{volume:63920,oi:1598});
   stock.contracts.find(c=>c.right==='C'&&c.strike===613).oi=50000;
   const snapshot=pairedInterest(stock,'NVDA',openAt);
   await page.route('**/api/workspace',route=>route.fulfill({json:{...saved,data:{...saved.data,
@@ -68,7 +70,27 @@ try{
   await expect(page.locator('.oc-day')).not.toContainText('0DTE');
   await expect(page.getByRole('button',{name:'0DTE',exact:true})).toBeDisabled();
   await expect(page.locator('.oc-flow')).toContainText('Trade feed disconnected');
-  await expect(page.locator('.oc-flow')).toContainText('NVDA 612 Call');
+  const panel=page.locator('.oc-flow');
+  const calls=panel.getByRole('group',{name:'Calls'}).getByRole('button');
+  const puts=panel.getByRole('group',{name:'Puts'}).getByRole('button');
+  await expect(calls).toHaveCount(3);
+  await expect(puts).toHaveCount(5);
+  await expect(calls.first()).toHaveAccessibleName('Inspect NVDA 612 Call, volume 63,920, open interest 1,598');
+  await expect(puts.first()).toHaveAccessibleName('Inspect NVDA 608 Put, volume 120,013, open interest 10,830');
+  await page.getByRole('switch',{name:'Dark mode'}).click();
+  for(const width of [1440,820,390,320]){
+    await page.setViewportSize({width,height:1050});
+    expect(await panel.locator('.oc-activity-row').evaluateAll(rows=>rows.every(r=>r.scrollWidth<=r.clientWidth))).toBe(true);
+    await panel.screenshot({path:dir+'/activity-'+width+'.png'});
+  }
+  await panel.getByText('Connect Unusual Whales',{exact:true}).click();
+  await expect(panel.getByLabel('Unusual Whales API token')).toBeVisible();
+  await calls.first().press('Enter');
+  await expect(page.locator('.oc-detail-title h2')).toContainText('NVDA 612 Call');
+  await puts.first().click();
+  await expect(page.locator('.oc-detail-title h2')).toContainText('NVDA 608 Put');
+  await page.setViewportSize({width:1440,height:960});
+  await page.getByRole('switch',{name:'Dark mode'}).click();
   const r={key:listing,symbol:'NVDA',strike:612,expiry,right:'C',premium:52000,at:openAt,volume:1200,oi:400,size:200};
   await page.route('**/api/options/flow',route=>route.fulfill({json:{status:'ready',connected:true,at:openAt,
     day:'2026-12-14',rows:[r,{...r,at:openAt-5000}]}}));
