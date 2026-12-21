@@ -45,6 +45,17 @@ try{
   await page.keyboard.press('Escape');
   await expect(page.locator('.fill-review')).toHaveCount(0);
   await page.getByRole('button',{name:'Overview',exact:true}).click();
+  expect((await fetch(runtime.url+'/api/options/plan-checks?day=2026-12-14')).status).toBe(401);
+  await page.getByRole('button',{name:'Day recap',exact:true}).click();
+  const recap=page.getByRole('dialog',{name:'End-of-day recap'});
+  const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(at);
+  await recap.getByLabel('Recap date').fill(day);
+  await recap.getByRole('button',{name:'Scorecard'}).click();
+  await expect(recap).toContainText('1 with one plan');
+  await expect(recap).toContainText('0 / 1 checks met');
+  await expect(recap).toContainText('$2.34 vs $2.3');
+  await page.keyboard.press('Escape');
+  console.log('PASS account scorecard reviews a single pre-entry plan without exposing private comparisons');
   await page.getByRole('button',{name:'Search Trading Desk'}).click();
   const search=page.getByRole('combobox',{name:'Search the desk'});
   await search.fill('Replay QQQ 530');

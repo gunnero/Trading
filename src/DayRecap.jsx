@@ -1,3 +1,4 @@
+import {Scorecard} from './Scorecard';
 import {WeeklyReport} from './WeeklyReport';
 import DailyRisk from './DailyRisk';
 import PersonalHeatmap from './PersonalHeatmap';
@@ -62,9 +63,9 @@ export default function DayRecap({risk,trades,onClose,navigate}){
         <span>{during?'In progress · Opened '+clockTime(opened,true):'Recorded observations'} · {zoneLabel}</span>
       </div>
       <div className="dr-nav" role="group" aria-label="Recap views">
-        {['Summary','Performance heatmap','Daily risk','Weekly report'].map(v=><button key={v} className={'button '+(view===v?'primary':'secondary')} aria-pressed={view===v} onClick={()=>setView(v)}>{v}</button>)}
+        {['Summary','Performance heatmap','Daily risk','Scorecard','Weekly report'].map(v=><button key={v} className={'button '+(view===v?'primary':'secondary')} aria-pressed={view===v} onClick={()=>setView(v)}>{v}</button>)}
       </div>
-      {view==='Weekly report'?<WeeklyReport day={day} trades={trades} ibkr={ibkr}/>:view==='Daily risk'?<DailyRisk groups={groups} ibkr={ibkr}/>:view==='Performance heatmap'?<PersonalHeatmap day={day} trades={trades} ibkr={ibkr}/>:<>
+      {view==='Scorecard'?<Scorecard key={day} day={day} workspace={trades||[]} ibkr={ibkr}/>:view==='Weekly report'?<WeeklyReport day={day} trades={trades} ibkr={ibkr}/>:view==='Daily risk'?<DailyRisk groups={groups} ibkr={ibkr}/>:view==='Performance heatmap'?<PersonalHeatmap day={day} trades={trades} ibkr={ibkr}/>:<>
       <section>
         <div className="dr-line"><h3>Journal results</h3><button className="text-button" onClick={()=>navigate('journal/review/'+day)}>Session review</button></div>
         <p>USD options closed on this date. Results stay separate by source and account.</p>

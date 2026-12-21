@@ -21,12 +21,19 @@ export function contractPlans({store,resolve,now}){
     store.save([{id:randomUUID(),key,conId,symbol,listing,expiry,strike,right,created,...terms,note:input.note.trim()},...plans]);
     return list();
   }
-  function candidates(trade){
+  function candidates(trade,saved=store.read()){
     if(trade.multiplier!==100||!trade.conId)return [];
-    return store.read().filter(p=>String(p.conId)===String(trade.conId)&&
+    return saved.filter(p=>String(p.conId)===String(trade.conId)&&
       p.symbol===trade.symbol&&p.expiry===trade.expiration&&p.strike===trade.strike&&
       (p.right==='C'?'CALL':'PUT')===trade.optionType&&p.side===trade.position&&
       p.created<Date.parse(trade.entryAt)).map(({conId,...p})=>p);
   }
-  return {list,change,candidates};
+  function checks(trades){
+    const saved=store.read();
+    return trades.map(trade=>{
+      const found=candidates(trade,saved);
+      return {id:trade.id,matches:found.length,...(found.length===1&&{entry:found[0].entry,stop:found[0].stop})};
+    });
+  }
+  return {list,change,candidates,checks};
 }
