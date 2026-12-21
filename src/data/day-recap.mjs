@@ -77,3 +77,40 @@ export function dailyRisk(stats,limits){
     closeLimit:closes===null?null:stats.closed>=closes
   };
 }
+
+export function ruleLimits(value){
+  const count=(n,max)=>Number.isInteger(n)&&n>=1&&n<=max?n:null;
+  return {...riskLimits(value),entries:count(value?.entries,100000),
+    streak:count(value?.streak,100000),cooldown:count(value?.cooldown,1440)};
+}
+
+// Count an opening execution only once across FIFO allocations. Aggregate
+// simultaneous exits before comparing net results to avoid arbitrary ordering.
+export function ruleGroups(day,workspace,synced){
+  const entered=t=>!!t.entryAt&&marketDay(t.entryAt)===day;
+  const closed=t=>!!t.exitAt&&marketDay(t.exitAt)===day;
+  return journalAccounts(workspace,synced,t=>entered(t)||closed(t)).map(({trades,...group})=>{
+    const stats=journalStats(trades.filter(closed));
+    const entries=new Set(trades.filter(entered).map(t=>t.entryExecutionId||t.id||t)).size;
+    let streak=0,lastLossAt=null,previous=0;
+    for(const point of stats.exits){
+      if(point.cumulativeNet===null){streak=null;lastLossAt=null;break;}
+      if(point.cumulativeNet<previous){
+        streak++;lastLossAt=Date.parse(point.at);
+      }else streak=0;
+      previous=point.cumulativeNet;
+    }
+    return {...group,stats:{...stats,entries,streak,lastLossAt}};
+  });
+}
+
+export function reminders(stats,limits,now){
+  const {entries,streak,cooldown}=ruleLimits(limits);
+  const last=stats.lastLossAt;
+  const until=cooldown&&Number.isFinite(last)&&last<=now?last+cooldown*60000:0;
+  return {
+    entryLimit:!!entries&&stats.entries>=entries,
+    streakLimit:!!streak&&stats.streak>=streak,
+    minutes:until>now&&marketDay(last)===marketDay(now)?Math.ceil((until-now)/60000):0
+  };
+}

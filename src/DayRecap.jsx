@@ -10,7 +10,7 @@ import {tradingDay} from './data/market-session.mjs';
 import {contractLabel} from './data/option-chain.mjs';
 import {observedActivity} from './data/activity-records.mjs';
 import {money} from './data/journal.mjs';
-import {recapDate,recapResults} from './data/day-recap.mjs';
+import {recapDate,recapResults,ruleGroups} from './data/day-recap.mjs';
 import './day-recap.css';
 
 function useRecords(path,valid){
@@ -47,7 +47,7 @@ export default function DayRecap({risk,trades,onClose,navigate}){
   const [day,select]=useState(()=>risk?marketDay(opened):recapDate(opened));
   const strategy=useRecords('/api/desk/strategy',strategyData);
   const ibkr=useRecords('/api/journal/ibkr',journalData);
-  const groups=useMemo(()=>recapResults(day,trades||[],ibkr?.journal?.trades||[]),[day,trades,ibkr]);
+  const groups=useMemo(()=>(view==='Daily risk'?ruleGroups:recapResults)(day,trades||[],ibkr?.journal?.trades||[]),[day,trades,ibkr,view]);
   const rows=(strategy?.rows||[]).filter(r=>r.day===day);
   const setups=rows.filter(r=>r.qualified).sort((a,b)=>b.confirmedAt-a.confirmedAt);
   const coverage=strategy?.coverage?.find(c=>c.day===day);

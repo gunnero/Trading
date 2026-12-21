@@ -53,3 +53,24 @@ test('Daily risk preserves a prior loss breach after recovery, ignores invalid l
   assert.deepEqual(dailyRisk(recapResults(day,[{...t,fees:null}],[])[0].stats,limits),
     {low:null,hit:null,distance:null,closeLimit:false});
 });
+
+import {ruleGroups,ruleLimits,reminders} from '../src/data/day-recap.mjs';
+test('Personal rules separate accounts, count distinct entries, and aggregate simultaneous exits',()=>{
+  const base={firm:'Firm',account:'A',entryAt:new Date(openAt-60000).toISOString(),entryPrice:2,quantity:1,
+    multiplier:100,fees:0,exitAt:new Date(openAt).toISOString(),exitPrice:1,position:'long',entryExecutionId:'a'};
+  const rows=[base,{...base,exitPrice:2.5},{...base,entryExecutionId:'b',exitAt:new Date(openAt+60000).toISOString()},
+    {...base,entryExecutionId:'c',exitAt:null},{...base,account:'B',fees:null}];
+  const groups=ruleGroups(day,rows,[{...base,exitAt:null}]);
+  const [a,b,sync]=groups.map(g=>g.stats);
+  assert.equal(a.entries,3);
+  assert.equal(a.streak,2);
+  assert.equal(sync.entries,1);
+  assert.equal(sync.closed,0);
+  const limits={entries:3,streak:2,cooldown:10};
+  assert.deepEqual(reminders(a,limits,openAt+120000),{entryLimit:true,streakLimit:true,minutes:9});
+  assert.equal(reminders(a,limits,openAt+660000).minutes,0);
+  assert.equal(b.streak,null);
+  assert.equal(reminders(b,limits,openAt+120000).minutes,0);
+  assert.equal(reminders(a,{cooldown:1440},openAt+15*3600000).minutes,0);
+  assert.equal(ruleLimits({cooldown:-1}).cooldown,null);
+});

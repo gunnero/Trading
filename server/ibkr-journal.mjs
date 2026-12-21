@@ -1,5 +1,5 @@
 import {marketDay} from '../src/data/calendar.mjs';
-import {recapResults} from '../src/data/day-recap.mjs';
+import {ruleGroups} from '../src/data/day-recap.mjs';
 import {FLEX_BASE,FLEX_MAX_BYTES,flexXml,flexError,parseFlexReport,mergeFills,matchFills,correctFlexTimezone} from './ibkr-flex.mjs';
 import {validateTrade} from '../src/data/journal.mjs';
 
@@ -189,9 +189,9 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
       if(path==='/api/journal/ibkr/day'){
         if(req.method!=='GET')throw fail(405,'Method not supported.');
         const day=marketDay(now()),{journal,lastSuccess,state,configured}=read();
-        const groups=recapResults(day,[],journal.trades).map(({source,account,firm,stats})=>{
-          const {net,gross,closed,exits}=stats;
-          return {source,account,firm,stats:{net,gross,closed,exits:exits.map(({cumulativeNet})=>({cumulativeNet}))}};
+        const groups=ruleGroups(day,[],journal.trades).map(({source,account,firm,stats})=>{
+          const {net,gross,closed,exits,entries,streak,lastLossAt}=stats;
+          return {source,account,firm,stats:{net,gross,closed,entries,streak,lastLossAt,exits:exits.map(({cumulativeNet})=>({cumulativeNet}))}};
         });
         res.end(JSON.stringify({day,groups,lastSuccess,state,configured}));
         return;

@@ -35,7 +35,7 @@ try{
   },value);
   await page.route('**/api/journal/ibkr/day',route=>route.fulfill({json:{
     configured:true,day:'2026-12-14',lastSuccess:at,state:'ok',
-    groups:[{account:'Example',source:'IBKR sync',stats:{closed:1,net:-42,gross:-40,exits:[{cumulativeNet:-42}]}}]
+    groups:[{account:'Example',source:'IBKR sync',stats:{entries:2,streak:1,lastLossAt:at-60000,closed:1,net:-42,gross:-40,exits:[{cumulativeNet:-42}]}}]
   }}));
   await page.route('**/api/calendar?*',route=>route.fulfill({json:{status:'ok',source:{name:'Schedule fixture'},data:{events:[
     {impact:'High',title:'Cancelled',date:new Date(openAt+2000).toISOString(),status:'cancelled'},
@@ -96,9 +96,15 @@ try{
   await expect(risk).toContainText('-$42.00');
   await risk.click();
   await page.getByLabel('Daily loss limit').fill('40');
+  await page.getByLabel('Maximum entries').fill('2');
+  await page.getByLabel('Consecutive losses').fill('1');
+  await page.getByLabel('Cooldown after loss (min)').fill('10');
   await button('Save limits').click();
   await button('Close dialog').click();
   await expect(risk).toContainText('Loss limit reached');
+  await expect(risk).toContainText('Max entries reached');
+  await expect(risk).toContainText('Loss streak reached');
+  await expect(risk).toContainText('Cooldown · 9m');
   console.log('PASS sidebar risk and immediate saved limit warning');
   const countdown=page.locator('.oc-event');
   await expect(countdown).toContainText('First release');
