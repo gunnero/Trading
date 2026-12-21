@@ -115,6 +115,9 @@ try{
   await page.setViewportSize({width:1440,height:900});
   await button('QQQ').click();
   await expect(button(/^QQQ 612 Call/)).toBeVisible();
+  await expect(page.locator('.oc-detail-title')).toContainText('QQQ 612 Call');
+  await expect(button('Split view')).toHaveAttribute('aria-pressed','true');
+  await button('Split view').click();
   console.log('PASS split chart follows chain symbol and stacks on phone');
   await button(/^QQQ 612 Call/).click();
   const spreads=page.locator('.oc-spread-history');
@@ -182,6 +185,23 @@ try{
   expect(await palette.evaluate(n=>n.scrollWidth-n.clientWidth)).toBeLessThanOrEqual(1);
   await palette.getByRole('option',{name:/SPY options/}).click();
   await expect(button(/^SPY 702 Call/)).toBeVisible();
+  await button('Greeks').click();
+  await button(/^SPY 702 Put/).click();
+  await page.locator('.oc-filters summary').click();
+  await page.getByLabel('Min volume',{exact:true}).fill('100');
+  await button('QQQ').click();
+  await expect(page.locator('.oc-detail-title')).toContainText('QQQ 613 Put');
+  await expect(button('Quotes')).toHaveAttribute('aria-pressed','true');
+  await page.reload();
+  await expect(page.locator('.oc-detail-title')).toContainText('QQQ 613 Put');
+  await button('SPY').click();
+  await expect(page.locator('.oc-detail-title')).toContainText('SPY 702 Put');
+  await expect(button('Greeks')).toHaveAttribute('aria-pressed','true');
+  await page.locator('.oc-filters summary').click();
+  await expect(page.getByLabel('Min volume',{exact:true})).toHaveValue('100');
+  await button('Clear filters').click();
+  await page.setViewportSize({width:1440,height:900});
+  console.log('PASS independent SPY and QQQ selections, split, mode and filters across reload');
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);
 }finally{await browser.close();await runtime.close();}

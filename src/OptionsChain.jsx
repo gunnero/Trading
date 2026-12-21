@@ -178,11 +178,24 @@ function Book({book,load,save,busy,now,listings}){
   </section>;
 }
 
+const primaryKeys=['SPY','QQQ'];
+function tickerState(id){
+  if(!primaryKeys.includes(id))return;
+  const saved=readView(optionKey+'.'+id);
+  return saved?.marketKey===id?saved:null;
+}
+
 export default function OptionsChain({actions,pending,calendar,onCalendar,primary,alertButton,recapButton,focusButton,explicit,sheet,interval,watchlist}){
   const listings=useMemo(()=>optionListings(watchlist),[watchlist]);
   const [requested]=useState(()=>pending.current?.marketKey===explicit?pending.current:null);
   useEffect(()=>{pending.current=null;},[pending]);
-  const [restored]=useState(()=>restoreChain(requested||readView(optionKey),listings,explicit,Date.now()));
+  const [initial]=useState(()=>{
+    const last=readView(optionKey);
+    const saved=tickerState(explicit||last?.marketKey)||last;
+    return requested?{...(saved?.marketKey===explicit?saved:{}),...requested}:saved;
+  });
+  const [restored]=useState(()=>restoreChain(initial,listings,explicit,Date.now()));
+  const restoring=useRef(restored?.view);
   const [premiumFrame,setPremiumFrame]=useState(restored?.frame||'2m');
   const [view,setView]=useState(()=>restored?.view||(listings.has(primary)?contractView(primary,listings.get(primary)):null));
   const marketKey=view?.listing||view?.symbol,entry=listings.get(marketKey);
@@ -202,8 +215,8 @@ export default function OptionsChain({actions,pending,calendar,onCalendar,primar
   const dates=data.dates||[],expiry=data.expiry||view?.expiry||'';
   const spot=data.stock?.last,rows=data.contracts||[],strikes=data.strikes||[],window=data.window||[];
   const splitKey='trading-desk.split.v1';
-  const [split,setSplit]=useState(()=>readView(splitKey)===true);
-  const [filters,setFilters]=useState({});
+  const [split,setSplit]=useState(()=>restored&&typeof initial.split==='boolean'?initial.split:readView(splitKey)===true);
+  const [filters,setFilters]=useState(()=>Object.fromEntries(primaryKeys.map(id=>[id,validFilters(tickerState(id)?.filters)||{}])));
   const criteria=filters[marketKey]||{};
   const parsed=validFilters(criteria);
   const matches=Object.keys(criteria).length?(parsed?filterContracts(rows,parsed,clock,now):[]):null;
@@ -212,11 +225,13 @@ export default function OptionsChain({actions,pending,calendar,onCalendar,primar
   const center=window[Math.floor(window.length/2)]||view?.center||0;
   useEffect(()=>{
     if(data.status==='ready'&&entry&&expiry){
-      writeView(optionKey,{marketKey,expiry,center,mode,frame:premiumFrame,selected});
+      const snapshot={marketKey,expiry,center,mode,frame:premiumFrame,selected,split};
+      writeView(optionKey,snapshot);
+      if(primaryKeys.includes(marketKey)&&parsed)writeView(optionKey+'.'+marketKey,{...snapshot,filters:parsed});
     }
-  },[data.status,!!entry,marketKey,expiry,center,mode,premiumFrame,selected]);
+  },[data.status,!!entry,marketKey,expiry,center,mode,premiumFrame,selected,filters,split]);
   useEffect(()=>{
-    if(entry&&view===restored?.view&&view?.expiry&&data.status==='unavailable'&&dates.length&&!dates.includes(view.expiry)){
+    if(entry&&view===restoring.current&&view?.expiry&&data.status==='unavailable'&&dates.length&&!dates.includes(view.expiry)){
       setView(contractView(marketKey,entry));
       select('');
       setNotice('Saved expiration is no longer listed. Showing the nearest available date.');
@@ -240,7 +255,19 @@ export default function OptionsChain({actions,pending,calendar,onCalendar,primar
   function change(id,expiry='',center=0,key=''){
     if(!listings.has(id))return;
     if(explicit&&id!==explicit)history.replaceState(history.state,'','#options');
-    setView(contractView(id,listings.get(id),expiry,center));select(key);scrollToLeg.current=!!key;
+    if(id===marketKey&&!expiry&&!center&&!key)return;
+    const saved=tickerState(id);
+    const previous=restoreChain(saved,listings,id,Date.now());
+    if(id!==marketKey){
+      setPremiumFrame(previous?.frame||'2m');
+      setMode(previous?.mode||'Quotes');
+      if(typeof saved?.split==='boolean')setSplit(saved.split);
+    }
+    // A pin, explicit expiry or strike request takes precedence over remembered navigation.
+    const resume=previous&&!expiry&&!center&&!key;
+    restoring.current=resume?previous.view:null;
+    setView(resume?previous.view:contractView(id,listings.get(id),expiry,center));
+    select(resume?previous.selected:key);scrollToLeg.current=!!key;
     setError('');setNotice('');reload(n=>n+1);
   }
   useImperativeHandle(actions,()=>({contracts:rows,open(target){
