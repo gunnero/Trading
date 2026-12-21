@@ -46,7 +46,7 @@ const options=createOptionHistory({
   db:account.db,massive,background:process.env.NODE_ENV!=='test',
   readTrades:journal=>journal==='ibkr'?ibkrJournal.optionTrades():(store.read().data.journal?.trades||[]),
 });
-const optionChain=createOptionsChain({db:account.db,watchText:()=>store.read().data.watchText});
+const optionChain=createOptionsChain({db:account.db,readTrades:()=>ibkrJournal.optionTrades(),watchText:()=>store.read().data.watchText});
 const brokerTrades=()=>ibkrJournal.read().journal.trades;
 const capture=reviewEvidence(account.db,store,brokerTrades);
 const snapshots=process.env.NODE_ENV!=='test'&&entryMonitor({store,brokerTrades,market,capture});

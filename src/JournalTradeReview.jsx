@@ -1,3 +1,4 @@
+import {ExecutionReview} from './ExecutionReview';
 import {EntrySnapshot} from './EntrySnapshot';
 import {lazy,Suspense,useRef} from 'react';
 import {ArrowClockwise,CaretDown,CheckCircle,ChartLine,NotePencil} from '@phosphor-icons/react';
@@ -77,6 +78,7 @@ export default function JournalTradeReview({trade,replay,form,edit,view,onView,o
       <div className="review-table-scroll"><table><thead><tr><th>Event</th><th>Local time ({zoneLabel})</th><th>Saved premium (USD/share)</th><th>Contracts</th><th>Source</th></tr></thead>
       <tbody>{fills.map(fill=><tr key={fill.event}><td><b className={'review-event '+fillSide(trade.position,fill.event.toLowerCase())}>{fill.event}</b><small>{fill.action}</small></td><td><time dateTime={fill.at}>{journalStamp(fill.at)}</time></td><td>{optionPremium(fill.price)}</td><td>{trade.quantity}</td><td>{trade.sourceLabel||source}{fill.order&&<small>Order {fill.order}</small>}</td></tr>)}</tbody></table></div>
     </section>
+    {journal==="ibkr"&&<ExecutionReview key={trade.id+trade.entryAt+trade.exitAt} trade={trade}/>}
     <div className="review-record-foot"><ChartLine size={15}/>{details?<span>{trade.firm} · {trade.account}</span>:<span>{replay.history.status==='stale'?'Cached · ':''}{replay.history.provider||'Yahoo Finance'} · {trade.symbol} · {replay.frame} · {replay.extended&&!replay.regularFallback?'Includes available extended hours':'U.S. regular session'}</span>}<span>{trade.exitAt?'Held '+duration(result.seconds):'Position open'}</span><span>Fees {money(trade.fees)}</span><span>Net P/L {money(result.net)}</span>{result.r!=null&&<span>Gross R {result.r.toFixed(2)}R</span>}
       {!details&&replay.history.fetchedAt&&<span>Fetched {journalStamp(replay.history.fetchedAt)} {zoneLabel}</span>}
       {!details&&<button type="button" className="text-button" onClick={replay.refresh} disabled={!replay.symbol||replay.history.status==='loading'}><ArrowClockwise size={14}/>Refresh history</button>}

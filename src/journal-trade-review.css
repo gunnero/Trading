@@ -180,3 +180,7 @@
 .entry-capture summary { cursor:pointer; font-weight:550; color:var(--primary); }
 .entry-capture svg { display:block; width:100%; max-width:780px; margin:12px auto; }
 .entry-capture p,.entry-capture small { color:var(--muted); margin:6px 0; }
+.trade-review .fill-review { padding:14px; border:1px solid var(--border); border-radius:10px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.fill-review>div { display:grid; gap:4px; margin:10px 0; }
+.fill-review p,.fill-review small { color:var(--muted); line-height:1.5; }
+.fill-review h3 { font-size:16px; margin:0 0 8px; }

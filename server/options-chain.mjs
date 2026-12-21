@@ -1,3 +1,4 @@
+import {executionReview} from './execution-review.mjs';
 import {createOptionFlow} from './option-flow.mjs';
 import {parseWatchlist} from '../src/data/market.js';
 import {optionListings} from '../src/data/option-listings.mjs';
@@ -76,7 +77,7 @@ async function body(req){
   throw fail(400,'Invalid options request.');
 }
 
-export function createOptionsChain({db,now=Date.now,watchText=()=>'',
+export function createOptionsChain({db,now=Date.now,readTrades=null,watchText=()=>'',
   python=process.env.NODE_ENV==='test'?undefined:process.env.OPENING_BELL_IBKR_MARKET_PYTHON,
   port=process.env.OPENING_BELL_IBKR_MARKET_PORT||'4001',
   clientId=Number(process.env.OPENING_BELL_IBKR_MARKET_CLIENT_ID||71)+4,
@@ -91,10 +92,12 @@ export function createOptionsChain({db,now=Date.now,watchText=()=>'',
     if(row.listing&&listings().get(row.listing)?.symbol!==row.symbol)throw fail(409,'This listing is no longer on your watchlist.');
     return row;
   }};
+  const evidence=readTrades&&executionReview(process.env.NODE_ENV==='test'&&process.env.OPENING_BELL_DATA_DIR?
+    process.env.OPENING_BELL_DATA_DIR+'/execution-cache':new URL('../.cache/execution-review/',import.meta.url).pathname,now);
   const paper=createOptionPaper(db,allowed,now);
   async function middleware(req,res,next){
     const {pathname,searchParams:params}=new URL(req.url,'http://localhost');
-    if(!['/api/options/flow','/api/options/walls','/api/options/chain','/api/options/history','/api/options/paper'].includes(pathname))return next();
+    if(!['/api/options/execution-review','/api/options/flow','/api/options/walls','/api/options/chain','/api/options/history','/api/options/paper'].includes(pathname))return next();
     res.setHeader('Cache-Control','no-store');
     res.setHeader('Content-Type','application/json');
     function send(code,data){res.statusCode=code;res.end(JSON.stringify(data));}
@@ -102,6 +105,11 @@ export function createOptionsChain({db,now=Date.now,watchText=()=>'',
       if(pathname==='/api/options/flow'&&req.method==='POST')return send(200,flow.configure(await body(req)));
       if(pathname==='/api/options/paper'&&req.method==='POST')return send(200,paper.change(await body(req)));
       if(req.method!=='GET')throw fail(405,'Use GET.');
+      if(pathname==='/api/options/execution-review'){
+        const trade=readTrades?.().find(t=>t.id===params.get('trade'));
+        if(!trade)throw fail(404,'Journal trade unavailable.');
+        return send(200,evidence.review(trade));
+      }
       if(pathname==='/api/options/flow')return send(200,await flow.read(listings()));
       if(pathname==='/api/options/paper')return send(200,paper.read());
       if(pathname==='/api/options/walls'){
@@ -110,7 +118,9 @@ export function createOptionsChain({db,now=Date.now,watchText=()=>'',
       }
       if(pathname==='/api/options/chain'){
         const view=parseSelection(params,params.has('listing')?listings():null);
-        return send(200,{...feed.read(view,params.get('select')==='1'),clock:chainClock(now(),view.symbol),serverTime:now()});
+        const data={...feed.read(view,params.get('select')==='1'),clock:chainClock(now(),view.symbol),serverTime:now()};
+        try{evidence?.capture(data,key=>feed.resolve(key));}catch{/* Cache failure must never block quotes. */}
+        return send(200,data);
       }
       const row=allowed.resolve(params.get('key')),frame=params.get('frame');
       if(!['1m','2m','5m','15m'].includes(frame))throw fail(400,'Invalid interval.');
@@ -123,5 +133,5 @@ export function createOptionsChain({db,now=Date.now,watchText=()=>'',
       return send(200,{...data,key:row.key,frame,day:session.day});
     }catch(error){send(error.status||500,{message:error.status?error.message:'Options service unavailable.'});}
   }
-  return {middleware,close(){flow.close();feed.close();history.close();cache.close();}};
+  return {middleware,close(){evidence?.close();flow.close();feed.close();history.close();cache.close();}};
 }
