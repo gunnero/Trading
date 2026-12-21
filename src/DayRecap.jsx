@@ -1,3 +1,4 @@
+import PersonalHeatmap from './PersonalHeatmap';
 import {useEffect,useMemo,useState} from 'react';
 import {Modal} from './DeskModal';
 import {useDisplayTime} from './DisplayTime';
@@ -39,6 +40,7 @@ function Records({rows,render}){
 
 export default function DayRecap({trades,onClose,navigate}){
   const {clockTime,zoneLabel,journalStamp}=useDisplayTime();
+  const [view,setView]=useState('Summary');
   const [opened]=useState(Date.now);
   const [day,select]=useState(()=>recapDate(opened));
   const strategy=useRecords('/api/desk/strategy',strategyData);
@@ -57,6 +59,10 @@ export default function DayRecap({trades,onClose,navigate}){
           onChange={e=>{if(validDay(e.target.value)&&e.target.value<=marketDay(Date.now()))select(e.target.value);}}/></label>
         <span>{during?'In progress · Opened '+clockTime(opened,true):'Recorded observations'} · {zoneLabel}</span>
       </div>
+      <div className="dr-nav" role="group" aria-label="Recap views">
+        {['Summary','Performance heatmap'].map(v=><button key={v} className={'button '+(view===v?'primary':'secondary')} aria-pressed={view===v} onClick={()=>setView(v)}>{v}</button>)}
+      </div>
+      {view==='Performance heatmap'?<PersonalHeatmap day={day} trades={trades} ibkr={ibkr}/>:<>
       <section>
         <div className="dr-line"><h3>Journal results</h3><button className="text-button" onClick={()=>navigate('journal/review/'+day)}>Session review</button></div>
         <p>USD options closed on this date. Results stay separate by source and account.</p>
@@ -68,9 +74,6 @@ export default function DayRecap({trades,onClose,navigate}){
           </div>;
         })}
         {!groups.length&&ibkr!==null&&<p>No closed trades found in available records.</p>}
-        <small>{ibkr===null?'Loading IBKR journal…':!ibkr?'IBKR journal unavailable.':ibkr.lastSuccess?
-          'IBKR last sync '+journalStamp(ibkr.lastSuccess)+' '+zoneLabel:'No IBKR sync time recorded.'}</small>
-        {ibkr?.message&&<small className="amber">{ibkr.message}</small>}
       </section>
       <section>
         <div className="dr-line"><h3>Break and retest</h3><button className="text-button" onClick={()=>navigate('journal/strategy')}>Strategy history</button></div>
@@ -93,6 +96,12 @@ export default function DayRecap({trades,onClose,navigate}){
         </div>}/>:<p>{activity?'No matches recorded here for this date.':'Browser history unavailable.'}</p>}
         <small>This browser only · Up to 60 contracts per day for the latest 20 recorded sessions. Coverage is partial.</small>
       </section>
+      </>}
+      <footer>
+        <small>{ibkr===null?'Loading IBKR journal…':!ibkr?'IBKR journal unavailable.':ibkr.lastSuccess?
+          'IBKR last sync '+journalStamp(ibkr.lastSuccess)+' '+zoneLabel:'No IBKR sync time recorded.'}</small>
+        {ibkr?.message&&<small className="amber">{ibkr.message}</small>}
+      </footer>
     </div>
   </Modal>;
 }

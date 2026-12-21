@@ -124,6 +124,10 @@ try{
   await expect(recap).toContainText('1 confirmed');
   await expect(recap).toContainText('$49.00');
   await expect(recap).toContainText('14,462 volume');
+  await recap.getByRole('button',{name:'Performance heatmap'}).click();
+  await expect(recap.locator('.dr-map td[data-tone=gain]')).toContainText('$49.00');
+  expect(await recap.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(1);
+  await recap.getByRole('button',{name:'Summary'}).click();
   await recap.getByLabel('Recap date').fill('2026-12-11');
   await expect(recap).toContainText('No matches recorded');
   await expect(recap).not.toContainText('$49.00');
@@ -139,6 +143,10 @@ try{
   await expect(page.locator('.page-market-context')).toBeVisible();
   await button('Day recap').click();
   await expect(recap).toContainText('14,462 volume');
+  await recap.getByRole('button',{name:'Performance heatmap'}).click();
+  await expect(recap.locator('.dr-map td[data-tone=gain]')).toContainText('$49.00');
+  expect(await recap.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(1);
+  await recap.getByRole('button',{name:'Summary'}).click();
   await expect(recap).toContainText('$49.00');
   expect(await recap.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(1);
   await recap.getByRole('button',{name:'Close dialog'}).click();

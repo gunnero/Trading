@@ -30,3 +30,15 @@ test('Activity stores only aggregate fields and never adds repeated or lower vol
   assert.equal(activityLeaders([],day,Array.from({length:65},(_,i)=>({...leg,key:String(i)})),openAt).length,60);
   assert.equal(observedActivity(day),null);
 });
+
+import {performanceMap} from '../src/data/day-recap.mjs';
+test('Entry hours follow display time, exits follow New York and all cells use the same fee basis',()=>{
+  const t={entryAt:'2026-12-14T23:10Z',exitAt:'2026-12-15T00:30Z',fees:1,quantity:1,multiplier:100,entryPrice:2,exitPrice:2.5,tags:['Opening']};
+  const trades=[t,{...t,entryAt:'2026-12-14T15:00Z',exitPrice:1,fees:null,tags:[]},{...t,exitAt:null},{...t,exitAt:'2026-12-15T05:30Z'}];
+  const map=performanceMap(trades,day,30,'Europe/Skopje');
+  assert.equal(map.total,-50);
+  assert.deepEqual(map.cells.get('Tue00'),{result:50,count:1});
+  assert.equal(map.cells.get('Mon16').result,-100);
+  assert.equal(performanceMap(trades,day,0,'America/New_York','tag:Opening').cells.get('Mon18').result,49);
+  assert.equal(performanceMap(trades,day,0,'UTC','checks').count,0);
+});
