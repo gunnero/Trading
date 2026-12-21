@@ -1,3 +1,5 @@
+import {exitCheckpoints} from './data/exit-analysis.mjs';
+import {optionPremium} from './data/journal.mjs';
 import {lazy,Suspense,useEffect,useMemo,useState} from 'react';
 import {ArrowClockwise} from '@phosphor-icons/react';
 import {apiFetch} from './auth-client';
@@ -27,6 +29,7 @@ export default function JournalOptionChart({trade,journal}){
   const history=state?.key===key?state:null,candles=history?.candles;
   const loading=!history||history.retry!==retry;
   const markers=useMemo(()=>candles?.length?executionMarkers(trade,candles,history.observedThrough):[],[candles,history?.observedThrough,trade]);
+  const points=exitCheckpoints(trade,frame==='1m'?history:null);
   const contract=`${trade.symbol} ${trade.strike} ${trade.optionType==='CALL'?'Call':'Put'}`;
   const provider=history?.provider||'IBKR';
   return <section aria-label="Option premium chart">
@@ -38,6 +41,22 @@ export default function JournalOptionChart({trade,journal}){
     {candles?.length?<Suspense fallback={<div className="journal-chart-empty">Loading option chart…</div>}>
       <Canvas key={key} option trade={trade} candles={candles} markers={markers} timeframe={frame} observedThrough={history.observedThrough} journal={journal} provider={provider}/>
     </Suspense>:<JournalOptionFills trade={trade}/>}
+    {points.length>0&&<section className="exit-checkpoints" aria-label="After exit">
+      <div className="journal-execution-heading">
+        <h3>After exit · {optionPremium(trade.exitPrice)}</h3>
+        {frame!=='1m'&&<button className="text-button" onClick={()=>setFrame('1m')}>Analyze exit · 1m chart</button>}
+      </div>
+      {frame==='1m'&&<>
+        <div className="exit-values">{points.map(p=><div key={p.minutes}>
+          <strong>+{p.minutes} min</strong>
+          <small>{journalStamp(p.end*1000)} {zoneLabel}</small>
+          {p.close===undefined?<span>{loading?'Loading…':'—'}</span>:
+            <span>{optionPremium(p.close)} · {p.change>0?'+':''}{p.change.toFixed(2)}%</span>}
+        </div>)}</div>
+        <small>Premium change from the recorded exit. First scheduled minute close at or after each mark.
+          Dashes mean no completed bar was available. Historical trades may differ from available bid and ask prices.</small>
+      </>}
+    </section>}
     <div className="review-option-status">
       <span role="status">{loading?'Loading option history…':history.message||
         `${history.status==='archived'?'Saved ':''}${provider} history · Fetched ${journalStamp(history.fetchedAt)} ${zoneLabel}`}</span>
