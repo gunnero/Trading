@@ -1,3 +1,4 @@
+import {DeskScreenshot} from './DeskScreenshot';
 import {Changes,useChanges} from './DeskChanges';
 import {contractSource} from './data/desk-contract.mjs';
 import {ChartPicker,QuickReviews,SessionContext} from './AskSession';
@@ -370,6 +371,7 @@ function ChatReply({data, id, onReviewLevels, setupChart}) {
   return <div className="desk-chat-reply">
     <div className="desk-chat-byline"><span><Sparkle size={16}/></span><strong>DESK</strong>
       <small>{data.localOnly ? 'Private lookup' : answer ? 'OpenAI · DESK sources' : 'DESK sources'}</small></div>
+    {data.screenshotReviewed&&<small>Screenshot reviewed · image not saved</small>}
     {answer && <p className="desk-ai-model-text">{answer.text}</p>}
     {data.aiError && <p className="desk-ai-warning">{data.aiError}</p>}
     {setup&&<SetupSummary setup={setup}/>}
@@ -395,6 +397,7 @@ function ChatReply({data, id, onReviewLevels, setupChart}) {
 
 export function AskDeskPage({sheet,pins,visible=true,floating,selectedLeg,contractDraft,chartView, onReviewLevels, setupAlerts,setupInterval,historyHost,openClock,setupChart}) {
   const changes=useChanges(sheet,pins,visible);
+  const [image,setImage]=useState(null);
   const [attachment,attach]=useState(contractDraft);
   const [initial]=useState(chartView);
   const [view,changeView]=useState(()=>contractDraft?{key:contractDraft.listing||contractDraft.symbol,frame:contractDraft.frame}:({key:chartView?.key||'QQQ',frame:setupInterval==='source'?chartView?.frame||'2m':setupInterval||'2m'}));
@@ -408,6 +411,7 @@ export function AskDeskPage({sheet,pins,visible=true,floating,selectedLeg,contra
   function switchTab(next){
     selectTab(next);
     setShowChats(false);
+    setImage(null);
   }
   const [capabilities, setCapabilities] = useState({aiAvailable: false, videoAvailable: false});
   const [chats, setChats] = useState([]);
@@ -495,7 +499,7 @@ export function AskDeskPage({sheet,pins,visible=true,floating,selectedLeg,contra
   async function ask(event) {
     event.preventDefault();
     const prompt = (session?sessionText:question).trim();
-    if (!prompt || active.current || loading) return;
+    if (!prompt || active.current || loading || (image&&(!image.share||!useAi||!capabilities.aiAvailable))) return;
     if(session){
       switchTab('Chats');
       setChat(null);
@@ -507,7 +511,8 @@ export function AskDeskPage({sheet,pins,visible=true,floating,selectedLeg,contra
     await chatAction(async signal => {
       try {
         const lessonId = lessons.some(lesson => lesson.id === selected) ? selected : null;
-        const {chat: next} = await request('ask', {chatId: session?null:chat?.id || null, question: prompt, contract:session?undefined:attachment||undefined, ai: capabilities.aiAvailable && useAi, lessonId, chartView:view}, signal);
+        const {chat: next} = await request('ask', {chatId: session?null:chat?.id || null, question: prompt, ...(image&&{screenshot:image.url,shareImage:image.share}), contract:session?undefined:attachment||undefined, ai: capabilities.aiAvailable && useAi, lessonId, chartView:view}, signal);
+        setImage(null);
         changes.remember(next.id,snapshot);
         attach(null);
         setChat(next);
@@ -543,11 +548,12 @@ export function AskDeskPage({sheet,pins,visible=true,floating,selectedLeg,contra
         changeView({key:snapshot.listing||snapshot.symbol,frame:snapshot.frame});
         if(!text.trim())fill('Review '+contractSource(snapshot).title+' with my current chart and break and retest setup.');
       }}>{attachment?'Update snapshot':'Attach selected contract'}</button>} view={view} change={next=>{if(next.key!==view.key)attach(null);changeView(next);}} initial={contractDraft?{key:contractDraft.listing||contractDraft.symbol}:floating?initial:chartView}/>
-      <button aria-label="Ask" className="button primary" type="submit" disabled={!text.trim() || busy}><ArrowRight/>{session&&'Ask'}</button>
+      <button aria-label="Ask" className="button primary" type="submit" disabled={!text.trim() || busy || !!image&&(!image.share||!useAi)}><ArrowRight/>{session&&'Ask'}</button>
     </div>
     <div className="desk-chat-options">
       {!session&&<Changes changes={changes} id={chat?.id}/>}
       {!session&&<span>{useAi&&capabilities.aiAvailable?'OpenAI · DESK sources':'DESK source mode'}</span>}
+      {capabilities.aiAvailable&&!session&&<DeskScreenshot value={image} set={setImage} disabled={busy}/>}
       {capabilities.aiAvailable&&<label className="desk-ai-checkbox"><input type="checkbox" checked={useAi} onChange={e=>setUseAi(e.target.checked)}/>
         <Sparkle size={15}/> Use OpenAI</label>}
       {!!lessons.length&&<label className="desk-chat-lesson">Apply lesson <select value={selected} onChange={e=>setSelected(e.target.value)}>

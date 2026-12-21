@@ -52,6 +52,17 @@ try{
   await expect(page.getByRole('dialog')).toContainText('Since');
   await expect(page.getByRole('dialog')).toContainText('SPY');
   await button('Compare from now').click();
+  await page.route('**/api/desk/status',r=>r.fulfill({json:{aiAvailable:true}}));
+  await page.reload();
+  await field.fill('Review this chart');
+  await page.getByLabel('Chart screenshot').setInputFiles({name:'example.png',mimeType:'image/png',buffer:await page.screenshot()});
+  await expect(page.getByAltText('Screenshot preview')).toBeVisible();
+  await expect(button('Ask')).toBeDisabled();
+  await page.getByLabel('Use OpenAI').check();
+  await expect(button('Ask')).toBeDisabled();
+  await page.getByLabel('Share this screenshot',{exact:false}).check();
+  await expect(button('Ask')).toBeEnabled();
+  await button('Remove screenshot').click();
   assertSafe();
   function assertSafe(){expect(errors).toEqual([]);expect(orders).toEqual([]);}
   console.log('PASS contract snapshot and local sources');

@@ -215,6 +215,16 @@ test('conversation scope, private history, video lessons and candle-anchored dra
     assert.doesNotMatch(JSON.stringify(upstream), /private-journal-token|private-account|private-journal-note/);
     assert.equal((await get('chat?id=' + chat.id)).chat.turns.length, 5);
     assert.equal((await get('chats')).chats[0].id, chat.id);
+    const imageRequest={chatId:null,question:'Read my QQQ chart',ai:true,screenshot:'data:image/jpeg;base64,/9j/ANk='};
+    const calls=upstream.length;
+    assert.match((await post('ask',imageRequest)).message,/confirm sharing/);
+    imageRequest.shareImage=true;
+    assert.match((await post('ask',{...imageRequest,question:'Show my QQQ journal trades'})).message,/stay local/);
+    assert.equal(upstream.length,calls);
+    const analysis=await post('ask',imageRequest);
+    assert.equal(analysis.chat.turns[0].data.screenshotReviewed,true);
+    assert.equal(upstream.at(-1).input[0].content[1].type,'input_image');
+    assert.doesNotMatch(JSON.stringify(await get('chat?id='+analysis.chat.id)),/data:image/);
   } finally {
     await new Promise(resolve => server.close(resolve));
     db.close();
