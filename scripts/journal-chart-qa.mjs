@@ -76,12 +76,17 @@ try{
  await expect(afterExit).toContainText('$2.58');
  await expect(afterExit).toContainText('$2.78');
  await expect(option.getByRole('img',{name:/AMD 1m option premium/})).toBeVisible();
+ const held=option.getByRole('region',{name:'While held'});
+ await expect(held).toContainText('Best · $2.96');
+ await expect(held).toContainText('Worst · $2.38');
+ await expect(held).toContainText('Partial coverage · 2 full minutes');
  await page.screenshot({path:dir+'/option-premium-chart.png'});
  optionMode='expired';
  await option.getByRole('button',{name:'Refresh option history'}).click();
  await expect(dialog.getByRole('region',{name:'Exact option executions'})).toContainText('Your option fills');
  await expect(option).toContainText('IBKR cannot retrieve expired option history.');
  await expect(option.getByRole('img',{name:/option premium candlesticks/})).toHaveCount(0);
+ await expect(held).toContainText('No complete one-minute candles');
  await expect(afterExit.locator('.exit-values span')).toHaveText(['—','—','—']);
  optionMode='archive';
  await option.getByRole('button',{name:'2m',exact:true}).click();

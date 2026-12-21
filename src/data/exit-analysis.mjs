@@ -17,3 +17,36 @@ export function exitCheckpoints(trade,history){
     return {minutes,end,close,change:100*(close-price)/price};
   });
 }
+
+// The fill prices are observations. Extremes from a candle straddling either
+// fill could be outside the holding period, so exclude the entire candle.
+export function excursions(trade,history){
+  const from=Date.parse(trade.entryAt)/1000,to=Date.parse(trade.exitAt)/1000;
+  const {entryPrice,exitPrice,position,quantity,multiplier}=trade;
+  if(!(from<to)||![entryPrice,quantity,multiplier].every(n=>Number.isFinite(n)&&n>0)||
+    !Number.isFinite(exitPrice)||exitPrice<0||!['long','short'].includes(position))return null;
+  const sign=position==='short'?-1:1;
+  function point(price,source,at){
+    const move=(price-entryPrice)*sign;
+    return {price,source,at,amount:move*quantity*multiplier,percent:100*move/entryPrice};
+  }
+  let best=point(entryPrice,'Entry',from),worst=best;
+  function observe(p){
+    if(p.amount>best.amount)best=p;
+    if(p.amount<worst.amount)worst=p;
+  }
+  const minutes=new Set();
+  for(const bar of history?.candles||[]){
+    const {timestamp,end,date,ohlc}=bar;
+    if(timestamp%60!==0||end!==timestamp+60||timestamp<from||end>to||bar.partial||
+      !(end<=Math.min(history.observedThrough??0,bar.observedThrough??Infinity))||
+      date!==marketDay(timestamp*1000)||minutes.has(timestamp)||!ohlc||
+      ![ohlc[2],ohlc[3]].every(p=>Number.isFinite(p)&&p>0)||ohlc[2]>ohlc[3])continue;
+    minutes.add(timestamp);
+    observe(point(ohlc[2],'Minute low',timestamp));
+    observe(point(ohlc[3],'Minute high',timestamp));
+  }
+  if(!minutes.size)return null;
+  observe(point(exitPrice,'Exit',to));
+  return {best,worst,minutes:minutes.size,partial:minutes.size*60<to-from};
+}

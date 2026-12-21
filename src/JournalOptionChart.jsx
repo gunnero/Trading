@@ -1,4 +1,4 @@
-import {exitCheckpoints} from './data/exit-analysis.mjs';
+import {excursions,exitCheckpoints} from './data/exit-analysis.mjs';
 import {optionPremium} from './data/journal.mjs';
 import {lazy,Suspense,useEffect,useMemo,useState} from 'react';
 import {ArrowClockwise} from '@phosphor-icons/react';
@@ -29,6 +29,7 @@ export default function JournalOptionChart({trade,journal}){
   const history=state?.key===key?state:null,candles=history?.candles;
   const loading=!history||history.retry!==retry;
   const markers=useMemo(()=>candles?.length?executionMarkers(trade,candles,history.observedThrough):[],[candles,history?.observedThrough,trade]);
+  const moves=frame==='1m'&&!loading?excursions(trade,history):null;
   const points=exitCheckpoints(trade,frame==='1m'?history:null);
   const contract=`${trade.symbol} ${trade.strike} ${trade.optionType==='CALL'?'Call':'Put'}`;
   const provider=history?.provider||'IBKR';
@@ -41,6 +42,18 @@ export default function JournalOptionChart({trade,journal}){
     {candles?.length?<Suspense fallback={<div className="journal-chart-empty">Loading option chart…</div>}>
       <Canvas key={key} option trade={trade} candles={candles} markers={markers} timeframe={frame} observedThrough={history.observedThrough} journal={journal} provider={provider}/>
     </Suspense>:<JournalOptionFills trade={trade}/>}
+    {points.length>0&&frame==='1m'&&<section className="exit-checkpoints" aria-label="While held">
+      <h3>While held · {trade.quantity} × {trade.multiplier}</h3>
+      {moves?<>
+        <div className="exit-values">{[['Best',moves.best],['Worst',moves.worst]].map(([label,p])=><div key={label}>
+          <strong>{label} · {optionPremium(p.price)}</strong>
+          <small>{p.source} · {journalStamp(p.at*1000)} {zoneLabel}</small>
+          <span className={p.amount>0?'green':p.amount<0?'red':''}>{p.amount.toFixed(2)} USD · {p.percent.toFixed(2)}%</span>
+        </div>)}</div>
+        <small>{moves.partial?'Partial coverage · ':''}{moves.minutes} full minutes plus entry and exit fills.
+          Gross change vs entry premium, before fees. Incomplete minutes and gaps can hide extremes. Historical prices may not have been executable.</small>
+      </>:<small>{loading?'Loading…':'No complete one-minute candles within the holding period.'}</small>}
+    </section>}
     {points.length>0&&<section className="exit-checkpoints" aria-label="After exit">
       <div className="journal-execution-heading">
         <h3>After exit · {optionPremium(trade.exitPrice)}</h3>
