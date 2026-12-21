@@ -1,0 +1,11 @@
+.sidebar .desk-search-button { display:flex; align-items:center; gap:8px; color:var(--muted); border-radius:6px; border:1px solid var(--border); margin:0 14px 10px; padding:8px 10px; font-size:13px; }
+.desk-search-button kbd { margin-left:auto; font-family:inherit; }
+.sidebar .desk-search-button:hover { background:var(--panel-hover); }
+.desk-search-body { padding:0 clamp(12px,3vw,24px) 18px; display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
+.desk-search-body input { font-size:16px; min-width:0; color:var(--text); background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:12px; }
+.desk-search-body small { display:block; color:var(--muted); font-size:12px; }
+#desk-results { overflow-y:auto; max-height:48dvh; overscroll-behavior:contain; }
+#desk-results button { display:flex; width:100%; align-items:center; justify-content:space-between; padding:10px 12px; border-radius:7px; gap:8px; text-align:left; overflow-wrap:anywhere; }
+#desk-results button:hover { background:var(--panel-hover); }
+#desk-results button[aria-selected=true] { background:var(--selection); box-shadow:inset 3px 0 var(--primary); }
+#desk-results b { color:var(--primary); font-size:12px; }

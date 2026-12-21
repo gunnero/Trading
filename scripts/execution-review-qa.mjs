@@ -33,6 +33,15 @@ try{
   await page.goto(runtime.url+'/#journal/ibkr');
   await page.locator('.journal-trades tbody tr').filter({hasText:'QQQ'}).getByRole('button',{name:'Replay',exact:true}).click({timeout:10000});
   await expect(page.locator('.fill-review')).toContainText('$3.00 worse than midpoint');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.fill-review')).toHaveCount(0);
+  await page.getByRole('button',{name:'Overview',exact:true}).click();
+  await page.getByRole('button',{name:'Search Trading Desk'}).click();
+  const search=page.getByRole('combobox',{name:'Search the desk'});
+  await search.fill('Replay QQQ 530');
+  await expect(page.getByRole('option',{name:/QQQ 530 Call/})).toBeVisible();
+  await search.press('Enter');
+  await expect(page.locator('.fill-review')).toContainText('$3.00 worse than midpoint');
   await page.setViewportSize({width:360,height:820});
   expect(await page.locator('.fill-review').evaluate(n=>n.scrollWidth-n.clientWidth)).toBeLessThanOrEqual(1);
   expect(errors).toEqual([]);

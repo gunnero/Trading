@@ -12,7 +12,7 @@ import {ChainKeys} from './ChainKeys';
 import {FeedWarning,WarningSound} from './FeedWarning';
 import {usePins,PinBar,PinButton} from './OptionPins';
 import {AwayActivity} from './AwayActivity';
-import {lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react';
+import {lazy,Suspense,useEffect,useImperativeHandle,useMemo,useRef,useState} from 'react';
 import {ArrowClockwise,CaretLeft,CaretRight,Crosshair,BookmarkSimple,ChartLine} from '@phosphor-icons/react';
 import {PageHeader} from './PageHeader';
 import {useDisplayTime} from './DisplayTime';
@@ -178,9 +178,11 @@ function Book({book,load,save,busy,now,listings}){
   </section>;
 }
 
-export default function OptionsChain({calendar,onCalendar,primary,alertButton,recapButton,focusButton,explicit,sheet,interval,watchlist}){
+export default function OptionsChain({actions,pending,calendar,onCalendar,primary,alertButton,recapButton,focusButton,explicit,sheet,interval,watchlist}){
   const listings=useMemo(()=>optionListings(watchlist),[watchlist]);
-  const [restored]=useState(()=>restoreChain(readView(optionKey),listings,explicit,Date.now()));
+  const [requested]=useState(()=>pending.current?.marketKey===explicit?pending.current:null);
+  useEffect(()=>{pending.current=null;},[pending]);
+  const [restored]=useState(()=>restoreChain(requested||readView(optionKey),listings,explicit,Date.now()));
   const [premiumFrame,setPremiumFrame]=useState(restored?.frame||'2m');
   const [view,setView]=useState(()=>restored?.view||(listings.has(primary)?contractView(primary,listings.get(primary)):null));
   const marketKey=view?.listing||view?.symbol,entry=listings.get(marketKey);
@@ -190,7 +192,7 @@ export default function OptionsChain({calendar,onCalendar,primary,alertButton,re
   const [ticket,review]=useState(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
   const [bookRefresh,sync]=useState(0);
   const [time,tick]=useState(Date.now);
-  const top=useRef(null),detail=useRef(null),scrollToLeg=useRef(false);
+  const top=useRef(null),detail=useRef(null),scrollToLeg=useRef(!!requested);
   const symbol=entry?.symbol,{zoneLabel,journalStamp,clockTime,displayDay}=useDisplayTime();
   const data=useOptions(entry?'chain?'+new URLSearchParams(view):null,refresh,2000,true);
   const ledger=useOptions('paper',bookRefresh,30000);
@@ -241,6 +243,12 @@ export default function OptionsChain({calendar,onCalendar,primary,alertButton,re
     setView(contractView(id,listings.get(id),expiry,center));select(key);scrollToLeg.current=!!key;
     setError('');setNotice('');reload(n=>n+1);
   }
+  useImperativeHandle(actions,()=>({contracts:rows,open(target){
+    if(rows.some(c=>c.key===target.selected)){
+      select(target.selected);
+      detail.current?.scrollIntoView({block:'center'});
+    }else change(target.marketKey,target.expiry,target.center,target.selected);
+  }}));
   async function save(input){
     if(busy)return false;
     setBusy(true);setError('');setNotice('');

@@ -189,7 +189,7 @@ export default function TradeJournal({workspace,tab='trades',tradeId:encodedId,o
   if(tab==='strategy')return <StrategyJournal workspace={workspace} nav={nav}/>;
   if(tab==='coach')return <JournalCoach workspace={workspace} nav={nav} onTab={onTab}/>;
   if(tab==='ibkr')return <IbkrJournal workspace={workspace} nav={nav} tradeId={tradeId} onClearTrade={onClearTrade}/>;
-  if(tab==='other')return <JournalTrades workspace={other} title="Other imported trades" nav={nav} managed onClearTrade={onClearTrade}/>;
+  if(tab==='other')return <JournalTrades workspace={other} tradeId={tradeId} title="Other imported trades" nav={nav} managed onClearTrade={onClearTrade}/>;
   if(tab==='broker'){
     const cfd=tradeId==='cfd',broker=brokerWorkspace(workspace,'broker');
     return <div className="journal-page jt-page bj-page">
@@ -201,7 +201,7 @@ export default function TradeJournal({workspace,tab='trades',tradeId:encodedId,o
       </nav>
       {cfd?<Trading212CfdJournal/>:<>
         <PortfolioJournal/>
-        {broker.data.journal.trades.length>0&&<JournalTrades workspace={broker} title="Trading 212 option imports" managed onClearTrade={onClearTrade}/>}
+        {broker.data.journal.trades.length>0&&<JournalTrades workspace={broker} tradeId={tradeId} title="Trading 212 option imports" managed onClearTrade={onClearTrade}/>}
       </>}
     </div>;
   }

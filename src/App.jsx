@@ -1,3 +1,4 @@
+import {CommandPalette,usePaletteKey} from './CommandPalette';
 import {SidebarRisk} from './SidebarRisk';
 import {DashboardLayout,LayoutEditor,useDashboardLayout} from './DashboardLayout';
 import {useLevelAlerts,LevelAlerts} from './LevelAlerts';
@@ -135,6 +136,8 @@ function SessionDesk({workspace}) {
   const setPlans=change=>workspace.update(current=>({...current,plans:typeof change==='function'?change(current.plans):change}));
   const setManual=manualSentiment=>workspace.update({manualSentiment});
   const [dialog, setDialog] = useState(null);
+  const chainActions=useRef(null),pendingContract=useRef(null);
+  usePaletteKey(setDialog);
   const levelAlerts=useLevelAlerts();
   const dashboard=useDashboardLayout();
   const recapButton=<button className="button secondary" onClick={()=>setDialog('day-recap')}>Day recap</button>;
@@ -235,9 +238,20 @@ function SessionDesk({workspace}) {
     return () => window.removeEventListener('hashchange', syncSection);
   }, []);
   const navigate = destination => { const next=canonicalRoute(destination);
-    if(next!==currentRoute()&&!window.dispatchEvent(new Event('desk:before-navigation',{cancelable:true})))return;
+    if(next!==currentRoute()&&!window.dispatchEvent(new Event('desk:before-navigation',{cancelable:true})))return false;
     window.location.hash = next; setRoute(next); setMenuOpen(false); window.scrollTo(0, 0); };
   const inspect = entry => { setSelectedEntry(entry); setDialog('instrument'); };
+  function chooseCommand(item){
+    setDialog(null);
+    if(item.contract){
+      if(chainActions.current)chainActions.current.open(item.contract);
+      else if(navigate('options/'+item.contract.marketKey)!==false)pendingContract.current=item.contract;
+    }else if(item.kind==='Chain'&&chainActions.current)chainActions.current.open({marketKey:item.route.slice(8)});
+    else if(item.route)navigate(item.route);
+    else if(item.dialog)setDialog(item.dialog);
+    else if(item.macro){setLevelView(null);setMacroSymbol(item.macro);setDialog('macro-chart');}
+    else if(item.entry)inspect(item.entry);
+  }
   const openLevelSetup=entry=>{setSelectedEntry(entry);setDialog('level-setup');};
   const openLevel=(item,selectedSheet,historical)=>{
     setLevelView({sheet:selectedSheet,historical});
@@ -256,6 +270,8 @@ function SessionDesk({workspace}) {
     <aside ref={sidebarRef} id="desk-navigation" role={menuOpen?'dialog':undefined} aria-modal={menuOpen||undefined} aria-label="Navigation" className={`sidebar ${menuOpen ? 'is-open' : ''}`}>
       <button className="icon-button drawer-close" aria-label="Close navigation menu" onClick={()=>setMenuOpen(false)}><X size={22}/></button><div className="desk-brand"><ChartBar size={30} weight="fill"/><span>Trading Desk</span></div><MarketClock onOpen={()=>{setMenuOpen(false);setDialog('market-hours');}}/>
       <IbkrIndicator onOpen={()=>navigate('settings/connections')}/>
+      <button className="desk-search-button" aria-label="Search Trading Desk" aria-keyshortcuts="Meta+K Control+K"
+        onClick={()=>{setMenuOpen(false);setDialog('commands');}}><MagnifyingGlass size={16}/>Search<kbd>⌘ K</kbd></button>
       <nav aria-label="Main navigation">{sections.filter(item=>!['settings','sentiment'].includes(item.id)).map(({ id, title, icon: Icon }) => {
         const active = group === id && section !== 'news';
         return <React.Fragment key={id}>
@@ -323,7 +339,7 @@ function SessionDesk({workspace}) {
           }}</DashboardLayout>
         </>}
         {section === 'briefing' && <EconomicCalendar briefing={briefing}/>}
-        {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain key={route} calendar={briefing.calendar} onCalendar={()=>{briefing.setCalendarPeriod('upcoming');navigate('briefing');}} alertButton={levelAlerts.button} recapButton={recapButton} focusButton={focusButton} watchlist={watchlist} explicit={route.slice(8)} primary={route.slice(8)||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}
+        {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain key={route} actions={chainActions} pending={pendingContract} calendar={briefing.calendar} onCalendar={()=>{briefing.setCalendarPeriod('upcoming');navigate('briefing');}} alertButton={levelAlerts.button} recapButton={recapButton} focusButton={focusButton} watchlist={watchlist} explicit={route.slice(8)} primary={route.slice(8)||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}
         {section === 'daily-briefing' && <DailyBriefing sheet={sheet} archives={workspace.data.levelHistory} primarySymbol={primarySymbol}/>}
         {section === 'ask' && <AskDeskPage chartView={marketKey?{key:marketKey,frame:timeframe}:lastOverviewChart.current} setupAlerts={setupAlerts} onReviewLevels={text=>{setDraftLevels(text);setDialog('import');}}/>}
         {section === 'portfolio' && <React.Suspense fallback={<p role="status">Loading portfolios…</p>}><PortfolioManager onUseCustom={openCustomListing} route={route} onNavigate={navigate} sheet={sheet} watchlist={watchlist} setupInterval={setupInterval}/></React.Suspense>}
@@ -331,7 +347,7 @@ function SessionDesk({workspace}) {
         {section === 'activity' && <React.Suspense fallback={<p role="status">Loading activity…</p>}><PortfolioActivity notifications={notifications} watchlist={watchlist}/></React.Suspense>}
         {section === 'sentiment' && <React.Suspense fallback={<p role="status">Loading sentiment…</p>}><SentimentPage briefing={briefing} onSettings={()=>navigate('settings/connections/cnn')}/></React.Suspense>}
         {section === 'earnings' && <React.Suspense fallback={<p role="status">Loading earnings…</p>}><EarningsPage watchlist={watchlist} sheet={sheet} now={briefing.now} onInspect={inspect} onLevels={item=>openLevel(item,sheet,false)} onBoard={()=>navigate('levels')}/></React.Suspense>}
-        {section === 'journal' && <React.Suspense fallback={<p role="status">Loading trade journal…</p>}><TradeJournal workspace={workspace} tab={journalRouteTab(route,workspace.data)} tradeId={route.split('/')[1]==='review'?undefined:route.split('/')[2]} reviewDay={route.split('/')[2]} onReviewDay={day=>navigate(`journal/review/${day}`)} onTab={tab=>navigate(`journal/${tab}`)} onClearTrade={()=>navigate(route.split('/')[1]==='ibkr'?'journal/ibkr':'journal/trades')} onNewPlan={()=>navigate('overview')} onReview={day=>navigate(day?`review/${day}`:'review')}/></React.Suspense>}
+        {section === 'journal' && <React.Suspense fallback={<p role="status">Loading trade journal…</p>}><TradeJournal workspace={workspace} tab={journalRouteTab(route,workspace.data)} tradeId={route.split('/')[1]==='review'?undefined:route.split('/')[2]} reviewDay={route.split('/')[2]} onReviewDay={day=>navigate(`journal/review/${day}`)} onTab={tab=>navigate(`journal/${tab}`)} onClearTrade={()=>navigate('journal/'+journalRouteTab(route,workspace.data))} onNewPlan={()=>navigate('overview')} onReview={day=>navigate(day?`review/${day}`:'review')}/></React.Suspense>}
         {section === 'settings' && <SettingsPage briefing={briefing} connectionSettingsOpen={route==='settings/connections/cnn'} onConnectionSettings={open=>navigate(open?'settings/connections/cnn':'settings/connections')} transfersContent={<React.Suspense fallback={<p role="status">Loading transfers…</p>}><TransfersPage/></React.Suspense>} category={category} watchlistContent={<SettingsWatchlist watchlist={watchlist} sheet={currentSheet} quotes={quotes} onInspect={inspect} onImport={() => setDialog('watch-import')} onAdd={()=>setDialog('watch-add')} onRemove={removeSymbol} removedEntry={removedEntry} onUndoRemove={undoRemove} onDismissRemove={()=>setRemovedEntry(null)}/>} workspace={workspace}/>}
         {section === 'news' && <React.Suspense fallback={<p role="status">Loading headlines…</p>}><NewsPage watchlist={watchlist} marketFeed={briefing.news} quotes={quotes} onOpenMarket={symbol=>{setLevelView(null);setMacroSymbol(symbol);setDialog('macro-chart');}}/></React.Suspense>}
         {section === 'levels' && <LevelsView workspace={workspace.data} watchlist={watchlist} onImport={() => setDialog('import')} onSelect={openLevel} onBack={()=>navigate('overview')}/ >}
@@ -346,6 +362,8 @@ function SessionDesk({workspace}) {
         <footer className="app-footer"><span>TRADING DESK <span className="footer-separator">/</span> EARLY ACCESS</span><span>IBKR · Yahoo Finance · Bitstamp · U.S. Treasury</span></footer>
       </main></PageNavigation.Provider>
     </div>
+      {dialog==='commands'&&<CommandPalette sections={sections} watchlist={watchlist} trades={workspace.data.journal?.trades}
+        chain={chainActions} onChoose={chooseCommand} onClose={()=>setDialog(null)}/>}
       {dialog === 'grid-chart' && selectedEntry && <Modal title={`${selectedEntry.symbol} chart`} subtitle={`${selectedEntry.exchange} · full chart and saved drawing tools`} onClose={()=>setDialog(null)} wide className="market-chart-modal"><GridDetail entry={selectedEntry} sheet={sheet} interval={gridConfig.interval} setup={scan.byKey[quoteKey(selectedEntry)]}/></Modal>}
       {dialog === 'macro-chart' && <Modal title={CONTEXT_TITLES[macroSymbol]||macroSymbol} onClose={()=>setDialog(null)} wide className={`market-chart-modal context-market-modal${macroSymbol==='US2Y'?' treasury-chart-modal':''}`}><MarketContextChart symbol={macroSymbol} quotes={quotes} sheet={viewedSheet} historical={!!levelView?.historical} onSelect={setMacroSymbol}/></Modal>}
     {dialog === 'level-setup' && selectedEntry && <Modal title={`${selectedEntry.symbol} ${levelView?.historical?'historical levels':'setup'}`} subtitle={levelView?.historical?`Saved list · ${formatDate(viewedSheet.date)}`:"Your levels, chart and break & retest checks"} onClose={()=>setDialog(null)} wide className="level-setup-modal"><LevelSetup key={selectedEntry.id} entry={selectedEntry} sheet={viewedSheet} historical={!!levelView?.historical} result={listingQuote(selectedEntry,quotes)} initialInterval={setupInterval} onPlan={snapshot=>{setPlanSnapshot(snapshot);setDialog('plan');}}/></Modal>}
