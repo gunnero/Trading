@@ -331,7 +331,7 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
     res.setHeader('Cache-Control', 'no-store');
     const send = (status, data) => { res.statusCode = status; res.end(JSON.stringify(data)); };
     const briefing = path === 'briefing';
-    const allowed = ({status: ['GET'], briefing: ['GET', 'POST'], chats: ['GET'], chat: ['GET', 'DELETE'],
+    const allowed = ({status: ['GET'], briefing: ['GET', 'POST'], chats: ['GET'], chat: ['GET', 'POST', 'DELETE'],
       lessons: ['GET'], lesson: ['POST', 'DELETE'], 'replay-checkpoints':['GET','POST'], strategy:['GET','POST'], 'setup-alerts':['GET','POST']})[path] || ['POST'];
     if (!allowed.includes(req.method)) {
       res.setHeader('Allow', allowed.join(', '));
@@ -346,7 +346,8 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
       if (path === 'chats') return send(200, {chats: memory.list()});
       if (path === 'chat') {
         if (req.method === 'GET') return send(200, {chat: memory.get(id)});
-        memory.deleteChat(id);
+        if(req.method==='POST')memory.manage(await body(req)||{});
+        else memory.deleteChat(id);
         return send(200, {chats: memory.list()});
       }
       if (path === 'lessons') return send(200, {lessons: memory.lessons()});
@@ -427,7 +428,7 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
         if (signal.aborted) return;
         if (!persist) return send(200, data);
         const chat = memory.append(current, {question, data, lessonId: lesson?.id || null, shared: shared && !!data.answer});
-        return send(200, {chat});
+        return send(200, {chat,chats:memory.list()});
       } finally { if (persist) pendingChats.delete(lock); }
     } catch (err) {
       if (!signal.aborted) return send(err.status || 503, {message: err.status ? err.message : 'DESK could not complete this request. Try again shortly.'});

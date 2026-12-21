@@ -63,6 +63,19 @@ try{
   await page.getByLabel('Share this screenshot',{exact:false}).check();
   await expect(button('Ask')).toBeEnabled();
   await button('Remove screenshot').click();
+  await button('Manage chats').click();
+  await button('Rename').first().click();
+  await page.getByLabel('Chat title',{exact:true}).fill('Pinned example');
+  await button('Save title').click();
+  await page.getByLabel('Search chat titles').fill('pinned example');
+  await button('Pin').click();
+  await expect(button('Unpin')).toBeVisible();
+  await button('Archive').click();
+  await page.getByLabel('Show archived chats').check();
+  await button('Restore').click();
+  await expect(button('Restore')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.rail-history')).toContainText('Pinned · Pinned example');
   assertSafe();
   function assertSafe(){expect(errors).toEqual([]);expect(orders).toEqual([]);}
   console.log('PASS contract snapshot and local sources');

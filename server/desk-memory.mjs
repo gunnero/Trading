@@ -1,3 +1,4 @@
+import {deskRecord} from './desk-record.mjs';
 import {randomUUID} from 'node:crypto';
 
 export const deskError = (status, message) => Object.assign(new Error(message), {status});
@@ -26,6 +27,8 @@ export function createDeskMemory(db, now) {
   const listLessons = db.prepare('SELECT id,updated_at AS updatedAt,lesson FROM desk_lessons ORDER BY updated_at DESC, rowid DESC');
   const putLesson = db.prepare('INSERT INTO desk_lessons VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at,lesson=excluded.lesson');
   const removeLesson = db.prepare('DELETE FROM desk_lessons WHERE id=?');
+  const flags=deskRecord(db,'chat-flags',{});
+  const rename=db.prepare('UPDATE desk_conversations SET title=? WHERE id=?');
   const stamp = () => new Date(now()).toISOString();
   const get = id => {
     const item = typeof id === 'string' && idPattern.test(id) ? read.get(id) : null;
@@ -33,7 +36,16 @@ export function createDeskMemory(db, now) {
     return {...item, turns: JSON.parse(item.turns)};
   };
   return {
-    list: () => conversations.all(), get,
+    list: () => conversations.all().map(c=>({...c,...flags.read()[c.id]})), get,
+    manage({id,action,value}={}){
+      get(id);
+      if(action==='rename'&&typeof value==='string'&&value.trim()&&value.length<=100){
+        rename.run(value.trim(),id);
+      }else if(['pin','archive'].includes(action)&&typeof value==='boolean'){
+        const records=flags.read();
+        flags.save({...records,[id]:{...records[id],[action==='pin'?'pinned':'archived']:value}});
+      }else throw deskError(400,'Enter a title or choose a valid chat action.');
+    },
     append(current, turn) {
       const updatedAt = stamp();
       if (!current) {
@@ -49,7 +61,13 @@ export function createDeskMemory(db, now) {
       }
       return {...current, updatedAt, turns};
     },
-    deleteChat(id) { remove.run(get(id).id); },
+    deleteChat(id) {
+      const current=get(id);
+      const records={...flags.read()};
+      delete records[id];
+      flags.save(records);
+      remove.run(current.id);
+    },
     lessons() { return listLessons.all().map(({id, updatedAt, lesson}) => ({id, updatedAt, ...JSON.parse(lesson)})); },
     saveLesson(value) {
       const lesson = lessonFields(value);

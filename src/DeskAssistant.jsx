@@ -1,3 +1,4 @@
+import {ChatManager} from './ChatManager';
 import {DeskScreenshot} from './DeskScreenshot';
 import {Changes,useChanges} from './DeskChanges';
 import {contractSource} from './data/desk-contract.mjs';
@@ -434,8 +435,9 @@ export function AskDeskPage({sheet,pins,visible=true,floating,selectedLeg,contra
     request('lessons', null, signal).then(data => setLessons(data.lessons)).catch(() => {});
     request('chats', null, signal).then(async ({chats: list}) => {
       setChats(list);
-      if (!contractDraft && list.length) {
-        const {chat: latest} = await request('chat?id=' + encodeURIComponent(list[0].id), null, signal);
+      const latestChat=list.find(c=>!c.archived);
+      if (!contractDraft && latestChat) {
+        const {chat: latest} = await request('chat?id=' + encodeURIComponent(latestChat.id), null, signal);
         setChat(latest);
         setSelected(latest.turns.at(-1)?.lessonId || '');
       }
@@ -511,12 +513,12 @@ export function AskDeskPage({sheet,pins,visible=true,floating,selectedLeg,contra
     await chatAction(async signal => {
       try {
         const lessonId = lessons.some(lesson => lesson.id === selected) ? selected : null;
-        const {chat: next} = await request('ask', {chatId: session?null:chat?.id || null, question: prompt, ...(image&&{screenshot:image.url,shareImage:image.share}), contract:session?undefined:attachment||undefined, ai: capabilities.aiAvailable && useAi, lessonId, chartView:view}, signal);
+        const {chat: next,chats:updated} = await request('ask', {chatId: session?null:chat?.id || null, question: prompt, ...(image&&{screenshot:image.url,shareImage:image.share}), contract:session?undefined:attachment||undefined, ai: capabilities.aiAvailable && useAi, lessonId, chartView:view}, signal);
         setImage(null);
         changes.remember(next.id,snapshot);
         attach(null);
         setChat(next);
-        setChats(items => [next, ...items.filter(item => item.id !== next.id)].map(({id, title, updatedAt}) => ({id, title, updatedAt})));
+        setChats(items => updated||[next, ...items.filter(item => item.id !== next.id)].map(({id, title, updatedAt}) => ({id, title, updatedAt})));
       } catch (err) {
         if (!signal.aborted) setQuestion(current => current || prompt);
         throw err;
@@ -562,12 +564,20 @@ export function AskDeskPage({sheet,pins,visible=true,floating,selectedLeg,contra
     </div>
     {useAi&&capabilities.aiAvailable&&<p className="desk-ai-muted">Shares your message, any attached contract snapshot, relevant chart and company data, the lesson used for the review, and recent OpenAI messages in this chat. Strategy history, journal, holdings, plans, drawings and transfers use private lookup.</p>}
   </form>;
+  const recentChats=chats.filter(c=>!c.archived).sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned));
   const recent=<aside className="desk-chat-history" aria-label="Chat history">
-    <h2>Recent chats<button type="button" aria-label="Start a new chat" onClick={newChat} disabled={busy}><Plus/></button></h2>
+    <h2>Recent chats<ChatManager chats={chats} busy={busy} openChat={openChat} update={async params=>{
+      setLoading(true);
+      try{
+        const result=await request('chat',params);
+        setChats(result.chats);
+        if(params.action==='archive'&&params.value&&params.id===chat?.id)newChat();
+      }finally{setLoading(false);}
+    }}/><button type="button" aria-label="Start a new chat" onClick={newChat} disabled={busy}><Plus/></button></h2>
     <div className="desk-chat-list" data-expanded="true">
-      {!chats.length && !loading && <p className="desk-ai-muted">Your conversations will appear here.</p>}
-      {chats.map(item => <div key={item.id} className="desk-chat-history-row">
-        <button type="button" disabled={loading || !!pending} aria-current={item.id === chat?.id ? 'true' : undefined} title={item.title} onClick={() => openChat(item.id)}><ChatCircle/><span>{item.title}</span></button>
+      {!recentChats.length && !loading && <p className="desk-ai-muted">Your conversations will appear here.</p>}
+      {recentChats.map(item => <div key={item.id} className="desk-chat-history-row">
+        <button type="button" disabled={loading || !!pending} aria-current={item.id === chat?.id ? 'true' : undefined} title={item.title} onClick={() => openChat(item.id)}><ChatCircle weight={item.pinned?'fill':'regular'}/><span>{item.pinned?'Pinned · ':''}{item.title}</span></button>
         <button type="button" disabled={loading || !!pending} aria-label={'Delete chat ' + item.title} onClick={() => {
           if (!window.confirm('Delete this conversation?')) return;
           setLoading(true);
