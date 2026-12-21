@@ -1,3 +1,4 @@
+import {contractSource} from '../src/data/desk-contract.mjs';
 import {rangeAlerts} from './range-alerts.mjs';
 import {deskRecord} from './desk-record.mjs';
 import {readFileSync, statSync} from 'node:fs';
@@ -393,6 +394,11 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
         const previous = current?.turns || [];
         const previousFocus = previous.at(-1)?.data.focus;
         const evidence = await context(question, {previous: previousFocus, lessonId: lesson?.id, chartView: briefing ? null : params.chartView});
+        if(!briefing&&params.contract){
+          const source=contractSource(params.contract);
+          if(!source)throw error(400,'Invalid contract snapshot. Select the contract again.');
+          evidence.sources.unshift(source);
+        }
         const {draftReferences, chartSnapshots, chartAccess, financials, activeLesson, ...visible} = evidence;
         const data = {...visible, aiAvailable: !!key};
         if (!evidence.localOnly && evidence.topic === 'symbol-review') {

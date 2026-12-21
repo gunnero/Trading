@@ -1,3 +1,4 @@
+import {contractSource} from './data/desk-contract.mjs';
 import {ChartPicker,QuickReviews,SessionContext} from './AskSession';
 import {useMarketClock} from './MarketClock';
 import {createPortal} from 'react-dom';
@@ -391,8 +392,9 @@ function ChatReply({data, id, onReviewLevels, setupChart}) {
   </div>;
 }
 
-export function AskDeskPage({chartView, onReviewLevels, setupAlerts,setupInterval,historyHost,openClock,setupChart}) {
-  const [view,changeView]=useState(()=>({key:chartView?.key||'QQQ',frame:setupInterval==='source'?chartView?.frame||'2m':setupInterval||'2m'}));
+export function AskDeskPage({contractDraft,chartView, onReviewLevels, setupAlerts,setupInterval,historyHost,openClock,setupChart}) {
+  const [attachment,attach]=useState(contractDraft);
+  const [view,changeView]=useState(()=>contractDraft?{key:contractDraft.listing||contractDraft.symbol,frame:contractDraft.frame}:({key:chartView?.key||'QQQ',frame:setupInterval==='source'?chartView?.frame||'2m':setupInterval||'2m'}));
   const [tab,selectTab]=useState('Chats');
   const [sessionText,setSessionText]=useState('');
   const session=tab==='Session';
@@ -409,7 +411,7 @@ export function AskDeskPage({chartView, onReviewLevels, setupAlerts,setupInterva
   const [chat, setChat] = useState(null);
   const [lessons, setLessons] = useState([]);
   const [selected, setSelected] = useState('');
-  const [question, setQuestion] = useState('');
+  const [question, setQuestion] = useState(()=>contractDraft?'Review '+contractSource(contractDraft).title+' against the '+contractDraft.symbol+' break and retest setup and my current chart on '+contractDraft.frame+'. What is missing?':'');
   const [pending, setPending] = useState('');
   const [useAi, setUseAi] = useState(false);
   const [showChats, setShowChats] = useState(false);
@@ -425,7 +427,7 @@ export function AskDeskPage({chartView, onReviewLevels, setupAlerts,setupInterva
     request('lessons', null, signal).then(data => setLessons(data.lessons)).catch(() => {});
     request('chats', null, signal).then(async ({chats: list}) => {
       setChats(list);
-      if (list.length) {
+      if (!contractDraft && list.length) {
         const {chat: latest} = await request('chat?id=' + encodeURIComponent(list[0].id), null, signal);
         setChat(latest);
         setSelected(latest.turns.at(-1)?.lessonId || '');
@@ -468,6 +470,7 @@ export function AskDeskPage({chartView, onReviewLevels, setupAlerts,setupInterva
     void chatAction(async signal => {
       const {chat: next} = await request('chat?id=' + encodeURIComponent(id), null, signal);
       switchTab('Chats');
+      attach(null);
       setChat(next);
       setQuestion('');
       setSelected(next.turns.at(-1)?.lessonId || '');
@@ -477,6 +480,7 @@ export function AskDeskPage({chartView, onReviewLevels, setupAlerts,setupInterva
 
   function newChat() {
     switchTab('Chats');
+    attach(null);
     setChat(null);
     setQuestion('');
     setSelected('');
@@ -499,7 +503,8 @@ export function AskDeskPage({chartView, onReviewLevels, setupAlerts,setupInterva
     await chatAction(async signal => {
       try {
         const lessonId = lessons.some(lesson => lesson.id === selected) ? selected : null;
-        const {chat: next} = await request('ask', {chatId: session?null:chat?.id || null, question: prompt, ai: capabilities.aiAvailable && useAi, lessonId, chartView:view}, signal);
+        const {chat: next} = await request('ask', {chatId: session?null:chat?.id || null, question: prompt, contract:session?undefined:attachment||undefined, ai: capabilities.aiAvailable && useAi, lessonId, chartView:view}, signal);
+        attach(null);
         setChat(next);
         setChats(items => [next, ...items.filter(item => item.id !== next.id)].map(({id, title, updatedAt}) => ({id, title, updatedAt})));
       } catch (err) {
@@ -516,13 +521,18 @@ export function AskDeskPage({chartView, onReviewLevels, setupAlerts,setupInterva
     input.current?.focus();
   }
   const composer=<form className={session?'ask-box':'desk-ai-composer desk-ai-card desk-chat-composer'} onSubmit={ask}>
+    {!session&&attachment&&<details className="ask-contract">
+      <summary>{contractSource(attachment).title} · Snapshot · {clockTime(attachment.at,true)} {zoneLabel}</summary>
+      {contractSource(attachment).rows.map(r=><p key={r.title}>{r.title} · {r.detail}</p>)}
+      <button type="button" className="text-button" onClick={()=>attach(null)}>Remove snapshot</button>
+    </details>}
     <label className="sr-only" htmlFor="desk-question">Message Ask DESK</label>
     {session&&<Sparkle className="ask-spark" aria-hidden="true"/>}
     <textarea id="desk-question" ref={input} rows={2} maxLength={600} value={text} onChange={e=>session?setSessionText(e.target.value):setQuestion(e.target.value)}
       onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form.requestSubmit();}}}
       placeholder={session?'Ask about '+view.key.split(':').at(-1)+' or your playbook…':chat?'Ask a follow-up…':'Enter a ticker like TSLA, or ask a question…'} required/>
     <div className="ask-actions">
-      <ChartPicker view={view} change={changeView} initial={chartView}/>
+      <ChartPicker view={view} change={next=>{if(next.key!==view.key)attach(null);changeView(next);}} initial={contractDraft?{key:contractDraft.listing||contractDraft.symbol}:chartView}/>
       <button aria-label="Ask" className="button primary" type="submit" disabled={!text.trim() || busy}><ArrowRight/>{session&&'Ask'}</button>
     </div>
     <div className="desk-chat-options">
@@ -533,7 +543,7 @@ export function AskDeskPage({chartView, onReviewLevels, setupAlerts,setupInterva
         <option value="">Auto for reviews and levels</option>{lessons.map(l=><option key={l.id} value={l.id}>{l.title}</option>)}
       </select></label>}
     </div>
-    {useAi&&capabilities.aiAvailable&&<p className="desk-ai-muted">Shares your message, relevant chart and company data, the lesson used for the review, and recent OpenAI messages in this chat. Strategy history, journal, holdings, plans, drawings and transfers use private lookup.</p>}
+    {useAi&&capabilities.aiAvailable&&<p className="desk-ai-muted">Shares your message, any attached contract snapshot, relevant chart and company data, the lesson used for the review, and recent OpenAI messages in this chat. Strategy history, journal, holdings, plans, drawings and transfers use private lookup.</p>}
   </form>;
   const recent=<aside className="desk-chat-history" aria-label="Chat history">
     <h2>Recent chats<button type="button" aria-label="Start a new chat" onClick={newChat} disabled={busy}><Plus/></button></h2>

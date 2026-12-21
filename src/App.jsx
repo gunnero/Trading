@@ -139,6 +139,8 @@ function SessionDesk({workspace}) {
   const setPlans=change=>workspace.update(current=>({...current,plans:typeof change==='function'?change(current.plans):change}));
   const setManual=manualSentiment=>workspace.update({manualSentiment});
   const [dialog, setDialog] = useState(null);
+  const [contractDraft,setContractDraft]=useState(null);
+  useEffect(()=>{if(section!=='ask')setContractDraft(null);},[section]);
   const chainActions=useRef(null),pendingContract=useRef(null);
   usePaletteKey(setDialog);
   const levelAlerts=useLevelAlerts();
@@ -373,9 +375,9 @@ function SessionDesk({workspace}) {
           }}</DashboardLayout>
         </>}
         {section === 'briefing' && <EconomicCalendar briefing={briefing}/>}
-        {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain setupAlerts={setupAlerts} key={route} actions={chainActions} pending={pendingContract} calendar={briefing.calendar} onCalendar={()=>{briefing.setCalendarPeriod('upcoming');navigate('briefing');}} alertButton={levelAlerts.button} recapButton={recapButton} focusButton={focusButton} watchlist={watchlist} explicit={route.slice(8)} primary={route.slice(8)||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}
+        {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain askContract={snapshot=>{if(navigate('ask')!==false)setContractDraft(snapshot);}} setupAlerts={setupAlerts} key={route} actions={chainActions} pending={pendingContract} calendar={briefing.calendar} onCalendar={()=>{briefing.setCalendarPeriod('upcoming');navigate('briefing');}} alertButton={levelAlerts.button} recapButton={recapButton} focusButton={focusButton} watchlist={watchlist} explicit={route.slice(8)} primary={route.slice(8)||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}
         {section === 'daily-briefing' && <DailyBriefing sheet={sheet} archives={workspace.data.levelHistory} primarySymbol={primarySymbol}/>}
-        {section === 'ask' && <AskDeskPage setupChart={setupChart} historyHost={desktop?chatHistoryHost:null} openClock={()=>setDialog('market-hours')}
+        {section === 'ask' && <AskDeskPage contractDraft={contractDraft} setupChart={setupChart} historyHost={desktop?chatHistoryHost:null} openClock={()=>setDialog('market-hours')}
           setupInterval={setupInterval} chartView={marketKey?{key:marketKey,frame:timeframe}:lastOverviewChart.current} setupAlerts={setupAlerts} onReviewLevels={text=>{setDraftLevels(text);setDialog('import');}}/>}
         {section === 'portfolio' && <React.Suspense fallback={<p role="status">Loading portfolios…</p>}><PortfolioManager onUseCustom={openCustomListing} route={route} onNavigate={navigate} sheet={sheet} watchlist={watchlist} setupInterval={setupInterval}/></React.Suspense>}
         {section === 'insights' && <React.Suspense fallback={<p role="status">Loading insights…</p>}><PortfolioInsights watchlist={watchlist} tab={['alerts','reports','monitor','allocation','performance','calendar','annual'].includes(route.split('/')[2])?route.split('/')[2]:'exposure'} onTab={tab=>navigate(`insights/${tab}`)} onJournal={()=>navigate('journal/broker')}/></React.Suspense>}

@@ -1,3 +1,4 @@
+import {contractSnapshot} from './data/desk-contract.mjs';
 import {apiFetch} from './auth-client';
 import {premiumMoves} from './data/premium-moves.mjs';
 import {TradingPanels,useTradingLayout} from './TradingLayout';
@@ -188,7 +189,7 @@ function ContractMonitor({leg,clock,now,onOpen}){
   </aside>;
 }
 
-function Selection({onHistory,leg,stock,pinning,frame,setFrame,spot,clock,now,setup,save,book,busy,review}){
+function Selection({askContract,onHistory,leg,stock,pinning,frame,setFrame,spot,clock,now,setup,save,book,busy,review}){
   const {clockStamp,journalStamp,zoneLabel}=useDisplayTime();
   const saved=book.picks.some(p=>p.key===leg.key);
   const g=leg.model||{},s=spread(leg),state=quoteState(leg,clock,now);
@@ -204,6 +205,7 @@ function Selection({onHistory,leg,stock,pinning,frame,setFrame,spot,clock,now,se
       <div><h2>{contractLabel(leg)} <span>· {date(leg.expiry)}</span></h2>
         <small>{moneyness(leg,spot)} · {state}{leg.issue?' · IBKR '+leg.issue:''} · Last {usd(leg.last)} {leg.tradeTime?'at '+journalStamp(leg.tradeTime)+' '+zoneLabel:''}</small></div>
       <div className="oc-actions">
+        <button className="button secondary" onClick={()=>askContract(contractSnapshot(leg,frame,now))}>Ask about this contract</button>
         <ProfitCalculator key={leg.key} leg={leg} stock={stock} clock={clock} now={now}/>
         <PositionSize key={"size"+leg.key} leg={leg} clock={clock} now={now}/>
         <CreateContractPlan key={"plan"+leg.key} leg={leg} clock={clock} now={now}/>
@@ -265,7 +267,7 @@ function tickerState(id){
   return saved?.marketKey===id?saved:null;
 }
 
-export default function OptionsChain({setupAlerts,actions,pending,calendar,onCalendar,primary,alertButton,recapButton,focusButton,explicit,sheet,interval,watchlist}){
+export default function OptionsChain({askContract,setupAlerts,actions,pending,calendar,onCalendar,primary,alertButton,recapButton,focusButton,explicit,sheet,interval,watchlist}){
   const listings=useMemo(()=>optionListings(watchlist),[watchlist]);
   const [requested]=useState(()=>pending.current?.marketKey===explicit?pending.current:null);
   useEffect(()=>{pending.current=null;},[pending]);
@@ -487,7 +489,7 @@ export default function OptionsChain({setupAlerts,actions,pending,calendar,onCal
         {rows.length>0&&<small className="oc-note">{data.cached?'Cached snapshot':rows.length+' verified contracts · '+live+' live'} · {status==='Frozen'?'Frozen quotes. ':''}
           {rows.length<window.length*2?'Partial window. Refresh to retry missing contracts. ':''}Select a call or put for details. Strikes vary by expiration. Width % uses the midpoint. DTE counts New York calendar days.</small>}
         </div></div>
-        </>,details:<div ref={detail}>{active?<Selection onHistory={setPremium} leg={active} stock={data.stock} pinning={pinning} frame={premiumFrame} setFrame={setPremiumFrame} spot={spot} clock={clock} now={now} setup={setup} book={book} busy={busy||data.cached} save={save}
+        </>,details:<div ref={detail}>{active?<Selection askContract={askContract} onHistory={setPremium} leg={active} stock={data.stock} pinning={pinning} frame={premiumFrame} setFrame={setPremiumFrame} spot={spot} clock={clock} now={now} setup={setup} book={book} busy={busy||data.cached} save={save}
         review={value=>{setError('');review({...value,revision:book.revision});}}/>:
         selected&&data.status==='ready'?<p role="status">This contract could not be verified in the selected window.</p>:null}</div>}}
         </TradingPanels>:<p>Select a current watchlist listing, SPY or QQQ to review its contracts.</p>}

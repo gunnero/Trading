@@ -120,3 +120,5 @@
   .ask-summary li{font-size:13px;gap:6px}
   .ask-evidence>.text-button{float:none;margin-bottom:8px}
 }
+.ask-contract{grid-column:1/-1;font-size:13px;overflow:auto;max-height:130px;overflow-wrap:anywhere}
+.ask-contract summary{color:var(--primary);cursor:pointer}
