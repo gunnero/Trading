@@ -323,7 +323,7 @@ function SessionDesk({workspace}) {
           }}</DashboardLayout>
         </>}
         {section === 'briefing' && <EconomicCalendar briefing={briefing}/>}
-        {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain key={route} alertButton={levelAlerts.button} recapButton={recapButton} focusButton={focusButton} watchlist={watchlist} explicit={route.slice(8)} primary={route.slice(8)||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}
+        {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain key={route} calendar={briefing.calendar} onCalendar={()=>{briefing.setCalendarPeriod('upcoming');navigate('briefing');}} alertButton={levelAlerts.button} recapButton={recapButton} focusButton={focusButton} watchlist={watchlist} explicit={route.slice(8)} primary={route.slice(8)||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}
         {section === 'daily-briefing' && <DailyBriefing sheet={sheet} archives={workspace.data.levelHistory} primarySymbol={primarySymbol}/>}
         {section === 'ask' && <AskDeskPage chartView={marketKey?{key:marketKey,frame:timeframe}:lastOverviewChart.current} setupAlerts={setupAlerts} onReviewLevels={text=>{setDraftLevels(text);setDialog('import');}}/>}
         {section === 'portfolio' && <React.Suspense fallback={<p role="status">Loading portfolios…</p>}><PortfolioManager onUseCustom={openCustomListing} route={route} onNavigate={navigate} sheet={sheet} watchlist={watchlist} setupInterval={setupInterval}/></React.Suspense>}

@@ -36,6 +36,11 @@ try{
     configured:true,day:'2026-12-14',lastSuccess:at,state:'ok',
     groups:[{account:'Example',source:'IBKR sync',stats:{closed:1,net:-42,gross:-40,exits:[{cumulativeNet:-42}]}}]
   }}));
+  await page.route('**/api/calendar?*',route=>route.fulfill({json:{status:'ok',source:{name:'Schedule fixture'},data:{events:[
+    {impact:'High',title:'Cancelled',date:new Date(openAt+2000).toISOString(),status:'cancelled'},
+    {impact:'High',title:'First release',date:new Date(openAt+60000).toISOString(),status:'estimated'},
+    {impact:'High',title:'Second release',date:new Date(openAt+120000).toISOString()}
+  ]}}}));
   await page.goto(runtime.url+'/#options/QQQ');
   await expect(button(/^QQQ 612 Call/)).toBeVisible();
   await page.locator('.oc-filters summary').click();
@@ -85,6 +90,14 @@ try{
   await button('Close dialog').click();
   await expect(risk).toContainText('Loss limit reached');
   console.log('PASS sidebar risk and immediate saved limit warning');
+  const countdown=page.locator('.oc-event');
+  await expect(countdown).toContainText('First release');
+  await expect(countdown).toContainText('Estimated');
+  await expect(countdown).toContainText('In 1m 0s');
+  at+=61000;
+  await page.clock.setFixedTime(new Date(at));
+  await expect(countdown).toContainText('Second release');
+  console.log('PASS release countdown ignores cancelled events and advances automatically');
   // More workflow checks
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);

@@ -17,7 +17,7 @@ export function useBriefing({manual,setManual,section='overview',connectionsOpen
   const news=useFeed(MARKET_NEWS,section==='overview'||section==='news'||connectionsOpen);
   const now=useMinuteClock();
   const range=periodRange('upcoming',marketDay(now));
-  const calendar=useFeed(`/api/calendar?${new URLSearchParams(range)}`,section==='overview'||section==='briefing'||connectionsOpen);
+  const calendar=useFeed(`/api/calendar?${new URLSearchParams(range)}`,section==='overview'||section==='options'||section==='briefing'||connectionsOpen);
   const [calendarPeriod,setCalendarPeriod]=useState('week');
   const earnings=useFeed(`/api/earnings?${new URLSearchParams(range)}`,section==='overview');
   return {sentiment,calendar,news,manual,setManual,now,calendarPeriod,setCalendarPeriod,earnings};

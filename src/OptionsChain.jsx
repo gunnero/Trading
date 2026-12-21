@@ -1,3 +1,4 @@
+import {ChainCountdown} from './ChainCountdown';
 import {ContractAlerts} from './ContractAlerts';
 import {PositionSize} from './PositionSize';
 import {ContractFilters} from './ContractFilters';
@@ -174,7 +175,7 @@ function Book({book,load,save,busy,now,listings}){
   </section>;
 }
 
-export default function OptionsChain({primary,alertButton,recapButton,focusButton,explicit,sheet,interval,watchlist}){
+export default function OptionsChain({calendar,onCalendar,primary,alertButton,recapButton,focusButton,explicit,sheet,interval,watchlist}){
   const listings=useMemo(()=>optionListings(watchlist),[watchlist]);
   const [restored]=useState(()=>restoreChain(readView(optionKey),listings,explicit,Date.now()));
   const [premiumFrame,setPremiumFrame]=useState(restored?.frame||'2m');
@@ -249,6 +250,7 @@ export default function OptionsChain({primary,alertButton,recapButton,focusButto
     <PageHeader title="Options Chain" titleAccessory={focusButton} description="Watchlist · SMART · USD per share" actions={
       <div className="oc-actions"><ChainKeys root={top} chain={data} marketKey={marketKey} change={change}/><WarningSound/>{alertButton}{recapButton}<button className="button secondary" onClick={()=>reload(n=>n+1)}><ArrowClockwise size={16}/>Refresh</button></div>}/>
     <div className="oc">
+      <ChainCountdown calendar={calendar} now={time} onOpen={onCalendar}/>
       <FeedWarning key={JSON.stringify(view)} source="options" live={clock.open&&live>0}
         loss={chainClock(now,symbol).open&&data.status!=='other'&&(data.status!=='loading'||data.cached)&&status}/>
       <PinBar {...pinning} rows={rows} clock={clock} now={now} open={p=>{

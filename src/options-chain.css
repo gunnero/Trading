@@ -270,3 +270,11 @@
 .oc-alert-form { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
 .oc-alert-form select { color:var(--text); background:var(--panel); border:1px solid var(--border); border-radius:6px; padding:9px; }
 .oc-threshold.oc-volume-alert { top:12px; bottom:auto; z-index:65; }
+.oc .oc-event { display:flex; align-items:center; gap:5px 14px; flex-wrap:wrap; padding:9px 15px; background:var(--surface); border:1px solid var(--border); border-radius:9px; text-align:left; }
+.oc-event span { display:flex; align-items:center; gap:6px; font-weight:600; }
+.oc-event b { margin-left:auto; }
+.oc .oc-event:hover { border-color:var(--primary); }
+@media(max-width:600px) {
+  .oc-event strong,.oc-event small { flex-basis:100%; order:1; }
+  .oc-event>svg { display:none; }
+}
