@@ -422,3 +422,31 @@ button.feed-sound { display:inline-flex; align-items:center; gap:6px; font-size:
 .level-notices p { color:var(--muted); margin:4px 0 0; font-size:13px; }
 .level-notices button { padding:8px; }
 @media(max-width:950px){ .level-notices { left:12px; } }
+
+.app-shell[data-section=options] .page-header-actions,
+.app-shell[data-section=overview] .page-header-actions { max-width:67%; }
+.app-shell[data-section=options] .page-header-actions .oc-actions { justify-content:flex-end; gap:8px 14px; }
+.app-shell[data-compact] header.page-header { min-height:0; padding-block:9px; margin-bottom:8px; }
+.app-shell[data-compact] .page-header h1 { font-size:22px; }
+.app-shell[data-compact] .page-header-description { margin-top:0; }
+.app-shell[data-compact] .oc { gap:8px; margin-top:6px; }
+.app-shell[data-compact] :is(.oc-toolbar,.oc-expiry,.oc-day,.oc-foot,.oc-detail-title,.oc-flow,.oc-comparison) { padding:7px 12px; }
+.app-shell[data-compact] .oc-liquidity-key { padding:5px 12px; }
+.app-shell[data-compact] .oc-group span,.app-shell[data-compact] .oc-row>b { padding:4px 0; }
+.app-shell[data-compact] .page-market-context .market-ticker { margin-bottom:8px; }
+.app-shell[data-compact] .page-market-context .market-groups.macro-strip { padding-bottom:8px; margin-bottom:8px; }
+.app-shell[data-compact] :is(.workspace-grid,.overview-support,.page-market-context) { gap:8px; margin-block:8px; }
+@media(min-width:951px) and (pointer:fine) {
+  .app-shell[data-compact] .oc-pair button { min-height:29px; }
+  .app-shell[data-compact] .oc-pair strong { padding-block:2px; }
+  .app-shell[data-compact] .oc-atm strong { flex-direction:row; gap:4px; }
+  .app-shell[data-compact] .oc-activity-row { min-height:31px; }
+  .app-shell[data-compact] .oc-toolbar .oc-switch button { padding-block:4px; }
+  .app-shell[data-compact] .oc-spot { font-size:20px; }
+}
+@media(max-width:950px){
+  .app-shell:is([data-section=options],[data-section=overview]) header.page-header { flex-wrap:wrap; gap:10px; }
+  .app-shell:is([data-section=options],[data-section=overview]) .page-header-actions { max-width:100%; justify-content:flex-start; }
+  .app-shell[data-section=options] .page-header-actions .oc-actions { justify-content:flex-start; }
+  .app-shell[data-compact] .oc-pair button { min-height:44px; }
+}

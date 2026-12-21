@@ -76,6 +76,18 @@ try{
   await expect(page.locator('.level-notices [role=status]')).toHaveCount(0);
   await button('Level alerts').click();
   console.log('PASS proximity for a live IBKR quote near current demand, dismissal and opt-out');
+  const matrix=page.locator('.oc-table');
+  const height=(await matrix.boundingBox()).height;
+  await button('Compact mode').click();
+  expect((await matrix.boundingBox()).height).toBeLessThan(height*.85);
+  await page.reload();
+  await expect(button('Compact mode')).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('.oc-pair')).toHaveCount(9);
+  await page.setViewportSize({width:360,height:800});
+  expect((await page.locator('.oc-pair button').first().boundingBox()).height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+  await button('Compact mode').click();
+  console.log('PASS compact density, saved preference and phone touch targets');
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);
 }finally{await browser.close();await runtime.close();}

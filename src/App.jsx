@@ -1,6 +1,6 @@
 import {useLevelAlerts,LevelAlerts} from './LevelAlerts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {startPage,useDeskScroll} from './useDeskView';
+import {startPage,useDeskScroll,readView,writeView} from './useDeskView';
 import {usePortfolioNotifications,PortfolioNotice} from './PortfolioNotifications';
 const DayRecap=React.lazy(()=>import('./DayRecap'));
 const OptionsChain=React.lazy(()=>import('./OptionsChain'));
@@ -8,7 +8,7 @@ const PortfolioInsights=React.lazy(()=>import('./PortfolioInsights'));
 const PortfolioActivity=React.lazy(()=>import('./PortfolioActivity'));
 import TransfersNet from './TransfersNet';
 import {PageHeader,PageNavigation} from './PageHeader';
-import {ChatCircleText,Table,ArrowsOut,ArrowsIn} from '@phosphor-icons/react';
+import {ChatCircleText,Table,ArrowsOut,ArrowsIn,Rows} from '@phosphor-icons/react';
 import {AskDeskPage,DailyBriefing} from './DeskAssistant';
 import {useDeskSetupAlerts} from './DeskSetupAlerts';
 import {canonicalRoute,routeView,routeGroup,marketTabs,portfolioTabs} from './data/navigation.mjs';
@@ -94,11 +94,14 @@ function SessionDesk({workspace}) {
     window.addEventListener('keydown',exit);
     return ()=>window.removeEventListener('keydown',exit);
   },[focused]);
-  const focusButton=<button className="icon-button desk-focus-button" aria-pressed={focused}
+  const densityKey='trading-desk.compact.v1';
+  const [compact,setCompact]=useState(()=>readView(densityKey)===true);
+  const focusButton=<><button className="icon-button desk-focus-button" aria-pressed={focused}
     title={focused?'Exit focus mode (Esc)':'Focus mode'} aria-label={focused?'Exit focus mode':'Focus mode'}
     onClick={()=>setFocused(!focused)}>
     {focused?<ArrowsIn size={20}/>:<ArrowsOut size={20}/>}
-  </button>;
+  </button><button className="icon-button desk-focus-button" title="Compact mode" aria-label="Compact mode" aria-pressed={compact}
+    onClick={()=>{writeView(densityKey,!compact);setCompact(!compact);}}><Rows size={20}/></button></>;
   const [conflictDismissed,setConflictDismissed]=useState(false);
   useEffect(()=>{if(workspace.status!=='conflict')setConflictDismissed(false);},[workspace.status]);
   const saveNeedsAttention=workspace.status==='error'||workspace.status==='conflict';
@@ -246,7 +249,7 @@ function SessionDesk({workspace}) {
     if(group==='funds'||!macro.some(([key])=>key===item.key)){inspect(item.entry);return;}
     setMacroSymbol(item.key);setDialog('macro-chart');
   }}/>;
-  return <IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}><div className="app-shell" data-section={section} data-focus={focused||undefined}>
+  return <IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}><div className="app-shell" data-section={section} data-focus={focused||undefined} data-compact={compact&&['options','overview'].includes(section)||undefined}>
     <aside ref={sidebarRef} id="desk-navigation" role={menuOpen?'dialog':undefined} aria-modal={menuOpen||undefined} aria-label="Navigation" className={`sidebar ${menuOpen ? 'is-open' : ''}`}>
       <button className="icon-button drawer-close" aria-label="Close navigation menu" onClick={()=>setMenuOpen(false)}><X size={22}/></button><div className="desk-brand"><ChartBar size={30} weight="fill"/><span>Trading Desk</span></div><MarketClock onOpen={()=>{setMenuOpen(false);setDialog('market-hours');}}/>
       <IbkrIndicator onOpen={()=>navigate('settings/connections')}/>
