@@ -35,3 +35,20 @@ test('inbox orders recorded hits and separates timed releases without marking an
   assert.equal(rows.upcoming.length,1);
   assert.equal(alert.unread,true);
 });
+
+import {scenarioGrid} from '../src/data/option-scenarios.mjs';
+test('scenario matrix keeps premium changes independent of position P/L and respects expiry',()=>{
+  const args={spot:100,strike:100,right:'P',hours:6,iv:20,rate:0,yieldPct:0,entry:1,contracts:2,fees:3,side:'short'};
+  const input={move:1,points:5,elapsed:0};
+  const grid=scenarioGrid(args,input);
+  assert.deepEqual(grid.vols,[15,20,25]);
+  assert.equal(grid.rows[2].cells[1].change,0);
+  assert.ok(grid.rows[2].cells[2].change>0);
+  assert.ok(scenarioGrid(args,{...input,elapsed:3}).rows[2].cells[1].change<0);
+  const expiry=scenarioGrid(args,{...input,elapsed:6});
+  assert.equal(expiry.rows[4].cells.length,1);
+  assert.equal(expiry.rows[4].cells[0].value,2);
+  assert.equal(expiry.rows[4].cells[0].pnl,-203);
+  for(const patch of [{points:20},{move:50},{elapsed:-1},{elapsed:6.1}])
+    assert.equal(scenarioGrid(args,{...input,...patch}),null);
+});

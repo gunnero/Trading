@@ -11,7 +11,7 @@ try{
   const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
   const errors=[],orders=[];
   page.on('pageerror',e=>errors.push(e.message));
-  page.on('request',req=>{if(req.method()!=='GET'&&/options|trading212/.test(req.url()))orders.push(req.url());});
+  page.on('request',req=>{if(req.method()!=='GET'&&new URL(req.url()).pathname!=='/api/options/pins'&&/options|trading212/.test(req.url()))orders.push(req.url());});
   let at=openAt,volume=0,offline=false,move=0;
   await page.clock.setFixedTime(new Date(at));
   await mockMarket(page);await mockBriefing(page);
@@ -62,7 +62,7 @@ try{
   await button('4 contracts').click();
   await expect(dialog.locator('select')).toHaveCount(4);
   const fourth=dialog.getByLabel('Contract 4');
-  await fourth.selectOption({label:'QQQ 615 Put'});
+  await fourth.selectOption({label:'QQQ 615 Put · 2026-12-14'});
   await expect(fourth).toHaveValue(/615-P$/);
   await page.setViewportSize({width:360,height:800});
   expect(await dialog.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(1);

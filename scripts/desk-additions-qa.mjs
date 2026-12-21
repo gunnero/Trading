@@ -29,6 +29,18 @@ try{
   const button=name=>page.getByRole('button',{name,exact:typeof name==='string'});
   await page.goto(runtime.url+'/#options/QQQ');
   await button(/^QQQ 612 Call/).click();
+  await button('P/L calculator').click();
+  await button('Scenario simulator').click();
+  const grid=page.getByRole('table',{name:'Contract scenarios'});
+  await expect(grid.locator('tbody td')).toHaveCount(15);
+  await button('Change').click();
+  await expect(grid.locator('.oc-base td').nth(1)).toHaveText('$0.00');
+  await page.getByLabel('Hours elapsed').fill('6');
+  await expect(grid).toBeHidden();
+  await button('Jump to expiry').click();
+  await button('Net P/L').click();
+  await expect(grid.locator('.oc-base td')).toHaveText('-$439.00');
+  await button('Close dialog').click();
   await button('Floating Ask DESK').click();
   const panel=page.getByLabel('Floating conversation');
   await button('Attach selected contract').click();

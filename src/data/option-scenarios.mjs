@@ -22,3 +22,22 @@ export function scenario({strike,right,spot,hours,iv,entry,contracts,fees,rate,y
   const pnl=(side==='long'?1:-1)*(value-entry)*contracts*100-fees;
   return Number.isFinite(pnl)?{value,pnl}:null;
 }
+
+// Compare premiums with the initial theoretical value, and position P/L with the user's entry.
+export function scenarioGrid(args,{move,points,elapsed}){
+  const base=scenario(args);
+  if(!base||![move,points,elapsed].every(Number.isFinite)||move<=0||move>=50||
+    elapsed<0||elapsed>args.hours)return null;
+  const hours=args.hours-elapsed;
+  if(hours>0&&(points<=0||args.iv-points<=0||args.iv+points>1000))return null;
+  const vols=hours?[args.iv-points,args.iv,args.iv+points]:[null];
+  const rows=[2,1,0,-1,-2].map(n=>{
+    const spot=args.spot*(1+n*move/100);
+    const cells=vols.map(iv=>{
+      const result=scenario({...args,spot,iv,hours});
+      return result&&{...result,change:result.value-base.value};
+    });
+    return {spot,cells};
+  });
+  return {hours,vols,rows};
+}
