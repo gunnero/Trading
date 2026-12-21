@@ -1,3 +1,4 @@
+import {usePins,PinBar,PinButton} from './OptionPins';
 import {AwayActivity} from './AwayActivity';
 import {lazy,Suspense,useEffect,useRef,useState} from 'react';
 import {ArrowClockwise,CaretLeft,CaretRight,Crosshair,BookmarkSimple,ChartLine} from '@phosphor-icons/react';
@@ -87,7 +88,7 @@ function Ticket({leg,position,save,busy,cancel,error}){
   </Modal>;
 }
 
-function Selection({leg,frame,setFrame,spot,clock,now,setup,save,book,busy,review}){
+function Selection({leg,pinning,frame,setFrame,spot,clock,now,setup,save,book,busy,review}){
   const {clockStamp,journalStamp,zoneLabel}=useDisplayTime();
   const saved=book.picks.some(p=>p.key===leg.key);
   const g=leg.model||{},s=spread(leg),state=quoteState(leg,clock,now);
@@ -102,6 +103,7 @@ function Selection({leg,frame,setFrame,spot,clock,now,setup,save,book,busy,revie
       <div><h2>{contractLabel(leg)} <span>· {date(leg.expiry)}</span></h2>
         <small>{moneyness(leg,spot)} · {state}{leg.issue?' · IBKR '+leg.issue:''} · Last {usd(leg.last)} {leg.tradeTime?'at '+journalStamp(leg.tradeTime)+' '+zoneLabel:''}</small></div>
       <div className="oc-actions">
+        <PinButton {...pinning} leg={leg}/>
         <button className="button secondary" disabled={busy||!Number.isInteger(book.revision)} onClick={()=>save({action:saved?'remove':'save',key:leg.key})}>
           <BookmarkSimple size={17} weight={saved?'fill':'regular'}/>{saved?'Remove pick':'Save pick'}</button>
         <button className="button primary" disabled={busy||!Number.isInteger(book.revision)||!fillable(leg,'ask',1,clock,now)} onClick={()=>review({leg})}>Paper buy</button>
@@ -165,6 +167,7 @@ export default function OptionsChain({primary,explicit,sheet,interval,watchlist}
   const now=Math.max(time,data.serverTime||0),clock=data.clock||chainClock(now,symbol);
   const dates=data.dates||[],expiry=data.expiry||view?.expiry||'';
   const spot=data.stock?.last,rows=data.contracts||[],strikes=data.strikes||[],window=data.window||[];
+  const pinning=usePins(watchlist,now);
   const active=rows.find(c=>c.key===selected);
   const center=window[Math.floor(window.length/2)]||view?.center||0;
   useEffect(()=>{
@@ -213,6 +216,10 @@ export default function OptionsChain({primary,explicit,sheet,interval,watchlist}
     <PageHeader title="Options Chain" description="Watchlist · SMART · USD per share" actions={
       <button className="button secondary" onClick={()=>reload(n=>n+1)}><ArrowClockwise size={16}/>Refresh</button>}/>
     <div className="oc">
+      <PinBar {...pinning} rows={rows} clock={clock} now={now} open={p=>{
+        if(rows.some(row=>row.key===p.key)){select(p.key);detail.current.scrollIntoView({block:'center'});}
+        else change(p.marketKey,p.expiry,p.strike,p.key);
+      }}/>
       <AwayActivity key={JSON.stringify(view)} chain={data} status={status}/>
       <section className="oc-box">
         <div className="oc-line oc-toolbar">
@@ -267,7 +274,7 @@ export default function OptionsChain({primary,explicit,sheet,interval,watchlist}
       </section>
       {notice&&<p role="status">{notice}</p>}
       {error&&!ticket&&<p role="alert">{error}</p>}
-      <div ref={detail}>{active?<Selection leg={active} frame={premiumFrame} setFrame={setPremiumFrame} spot={spot} clock={clock} now={now} setup={setup} book={book} busy={busy||data.cached} save={save}
+      <div ref={detail}>{active?<Selection leg={active} pinning={pinning} frame={premiumFrame} setFrame={setPremiumFrame} spot={spot} clock={clock} now={now} setup={setup} book={book} busy={busy||data.cached} save={save}
         review={value=>{setError('');review({...value,revision:book.revision});}}/>:
         selected&&data.status==='ready'?<p role="status">This contract could not be verified in the selected window.</p>:null}</div>
       <OptionFlow flow={flow} refresh={()=>reloadFlow(n=>n+1)} chain={data} now={now}

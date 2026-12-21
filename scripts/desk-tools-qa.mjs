@@ -40,6 +40,20 @@ try{
   await button('Dismiss activity summary').click();
   await expect(page.locator('.oc-away')).toHaveCount(0);
   console.log('PASS comparable return summary after three minutes away');
+  await button(/^QQQ 612 Call/).click();
+  await button('Pin contract').click();
+  const pins=page.locator('.oc-pins');
+  await expect(pins).toContainText('Bid');
+  await button('Higher strikes').click();
+  await expect(pins).toContainText('Outside window');
+  await page.reload();
+  await expect(pins).toContainText('QQQ 612 Call');
+  await button(/^View pinned QQQ 612 Call/).click();
+  await expect(page.locator('.oc-detail-title')).toContainText('QQQ 612 Call');
+  await expect(pins).toContainText('Ask');
+  await button(/^Unpin QQQ 612 Call/).click();
+  await expect(pins).toHaveCount(0);
+  console.log('PASS pins survive navigation and reload without carrying old quotes');
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);
 }finally{await browser.close();await runtime.close();}
