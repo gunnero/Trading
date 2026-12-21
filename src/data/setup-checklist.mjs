@@ -65,3 +65,17 @@ export function levelDistances(roles,stock,now,prior){
   });
   return {items,at,price};
 }
+
+export function pairMove(quotes,now,threshold){
+  const day=marketDay(now),session=tradingDay(day);
+  if(!(now>=Date.parse(session.open)&&now<Date.parse(session.close)))return {reason:'Outside regular session'};
+  const [q,s]=['QQQ','SPY'].map(k=>quotes[k]?.status==='ok'?quotes[k].quote:null);
+  const fresh=r=>r?.live&&r.provider==='IBKR'&&r.sessionType==='regular'&&r.sessionDate===day&&
+    Number.isFinite(r.changePercent)&&r.previousClose>0&&Date.parse(r.observedAt)>=now-30000&&Date.parse(r.observedAt)<=now+1000;
+  if(!fresh(q)||!fresh(s))return {reason:'Waiting for both live IBKR quotes and previous closes'};
+  const times=[q,s].map(r=>Date.parse(r.observedAt));
+  if(Math.abs(times[1]-times[0])>10000)return {reason:'Quotes over 10 seconds apart'};
+  const diff=q.changePercent-s.changePercent;
+  return {qqq:q.changePercent,spy:s.changePercent,gap:Math.abs(diff),leader:diff===0?null:diff>0?'QQQ':'SPY',
+    opposite:q.changePercent*s.changePercent<0,wide:Math.abs(diff)>=threshold-1e-10,at:Math.min(...times)};
+}

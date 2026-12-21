@@ -71,6 +71,10 @@ try{
   const checklist=page.getByRole('region',{name:'QQQ live setup checklist'});
   await expect(checklist.locator('.live-count')).toContainText('02:00');
   await expect(page.getByRole('region',{name:'Nearest supply and demand'})).toContainText('comparison paused');
+  await expect(page.locator('.pair-move')).toContainText('Waiting for both');
+  await page.locator('.pair-move summary').click();
+  await page.getByLabel('Highlight gap').fill('0.45');
+  await page.locator('.pair-move summary').click();
   await expect(checklist).toContainText('612 Call');
   await expect(checklist).toContainText('Thin size');
   await expect(checklist).toContainText('2,012');

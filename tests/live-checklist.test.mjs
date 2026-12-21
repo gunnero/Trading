@@ -40,3 +40,16 @@ test('Closest active zone edges, inside and moving away use fresh same-session p
   assert.ok(levelDistances(roles,tick,openAt+31000).reason);
   assert.ok(levelDistances({...roles,status:'stale'},tick,openAt).reason);
 });
+
+import {pairMove} from '../src/data/setup-checklist.mjs';
+test('Divergence separates opposite moves from size and refuses stale or mismatched data',()=>{
+  const reading=(n,age=0)=>({status:'ok',quote:{provider:'IBKR',sessionType:'regular',sessionDate:data.clock.today,
+    observedAt:new Date(openAt-age).toISOString(),changePercent:n,live:true,previousClose:100}});
+  const compare=(q,s)=>pairMove({QQQ:q,SPY:s},openAt,.3);
+  assert.equal(compare(reading(.1),reading(-.1)).opposite,true);
+  assert.equal(compare(reading(.1),reading(-.1)).wide,false);
+  assert.equal(compare(reading(-.4),reading(-.1)).leader,'SPY');
+  assert.equal(compare(reading(-.4),reading(-.1)).wide,true);
+  assert.ok(compare(reading(.4,11000),reading(.5)).reason);
+  assert.ok(compare(reading(.4),{...reading(-.5),status:'stale'}).reason);
+});

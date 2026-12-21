@@ -1,3 +1,4 @@
+import {PairMove} from "./PairMove";
 import {useDisplayTime} from './DisplayTime';
 import {useMarketQuotes} from './useMarketData';
 import {useSetupData} from './useStockSetup';
@@ -13,7 +14,7 @@ export function ZeroDay({roles,symbol,marketKey,flow,chain,now,instrument,levelD
   const session=moveSession(now),day=session?.target.day;
   const {nearest,eligible,sameDay,primary}=reviewExpiry(chain,symbol,marketKey,now);
   const active=!!(session?.regular&&eligible),today=chainClock(now,symbol).today;
-  const quotes=useMarketQuotes(noWatchlist,false,[marketKey,'ES','NQ',benchmarks[symbol]?.index],!!nearest,false,{view:'overview'});
+  const quotes=useMarketQuotes(noWatchlist,false,[marketKey,'SPY','QQQ','ES','NQ',benchmarks[symbol]?.index],!!marketKey,false,{view:'overview'});
   const {range,issue}=sessionEstimate(quotes,symbol,session,marketKey,chain.stock);
   const oi=nearest&&!primary&&pairedInterest(chain,symbol,now);
   const heading=sameDay?'0DTE':eligible?daysToExpiry(today,nearest)+' DTE':'Options';
@@ -22,7 +23,7 @@ export function ZeroDay({roles,symbol,marketKey,flow,chain,now,instrument,levelD
   const {leg,label,reason}=result;
   const prints=flow?.status==='ready'&&flow.day===day&&flow.at>=now-120000&&flow.rows.filter(r=>r.key===marketKey&&r.expiry===nearest);
   const balance=prints&&prints.reduce((total,r)=>total+(r.right==='C'?1:-1)*r.premium,0);
-  return <section className="oc-day" aria-label={symbol+' '+heading+' paper screen'}>
+  return <><PairMove quotes={quotes} now={now}/><section className="oc-day" aria-label={symbol+' '+heading+' paper screen'}>
     <div className="oc-line">
       <div className="oc-actions"><strong>{heading} · Paper review{eligible&&' · '+nearest}</strong>
         <strong className={leg?(leg.right==='C'?'green':'red'):'amber'}>{leg?symbol+' $'+formatPrice(leg.strike)+' '+label:label}</strong>
@@ -50,5 +51,5 @@ export function ZeroDay({roles,symbol,marketKey,flow,chain,now,instrument,levelD
       <p>Checks the nearest strike and the adjacent strike on the in-the-money side. Requires live two-sided size, quotes and model data within 15 seconds, absolute delta 0.40–0.65 and spread up to 5% of midpoint. Prefers delta closest to 0.50, then a narrower spread.</p>
       <p>Needs five paired strikes. For same-day contracts, breakeven must fall before the nearest opposing zone, applicable open interest wall or expected range edge. For later expirations, those levels describe the session only. Expiration breakeven is shown separately. Those levels are estimates. The full premium can be lost. Calculations exclude fees and slippage. Broker cutoffs may be earlier.</p>
     </details>
-  </section>;
+  </section></>;
 }
