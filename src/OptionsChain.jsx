@@ -2,7 +2,8 @@ import {lazy,Suspense,useEffect,useRef,useState} from 'react';
 import {ArrowClockwise,CaretLeft,CaretRight,Crosshair,BookmarkSimple,ChartLine} from '@phosphor-icons/react';
 import {PageHeader} from './PageHeader';
 import {useDisplayTime} from './DisplayTime';
-import {optionListings,contractView} from './data/option-listings.mjs';
+import {optionKey,readView,writeView} from './useDeskView';
+import {optionListings,contractView,restoreChain} from './data/option-listings.mjs';
 import {OptionFlow} from './OptionFlow';
 import {ZeroDay} from './ZeroDay';
 import {useStockSetupDetails} from './useStockSetup';
@@ -83,7 +84,7 @@ function Ticket({leg,position,save,busy,cancel,error}){
   </Modal>;
 }
 
-function Selection({leg,spot,clock,now,setup,save,book,busy,review}){
+function Selection({leg,frame,setFrame,spot,clock,now,setup,save,book,busy,review}){
   const {clockStamp,journalStamp,zoneLabel}=useDisplayTime();
   const saved=book.picks.some(p=>p.key===leg.key);
   const g=leg.model||{},s=spread(leg),state=quoteState(leg,clock,now);
@@ -104,7 +105,7 @@ function Selection({leg,spot,clock,now,setup,save,book,busy,review}){
       </div>
     </div>
     <div className="oc-split">
-      <Suspense fallback={<p>Loading chart…</p>}><Premium leg={leg}/></Suspense>
+      <Suspense fallback={<p>Loading chart…</p>}><Premium leg={leg} frame={frame} setFrame={setFrame}/></Suspense>
       <div className="oc-stats">
         <dl>{fields.map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
         <small>{alignment?alignment+' the confirmed '+setup.direction+' setup for '+setup.sessionDate+'.':'No confirmed underlying setup.'} The setup uses underlying candles. Model inputs can differ from the last underlying trade.</small>
@@ -140,13 +141,15 @@ function Book({book,load,save,busy,now,listings}){
   </section>;
 }
 
-export default function OptionsChain({primary,sheet,interval,watchlist}){
+export default function OptionsChain({primary,explicit,sheet,interval,watchlist}){
   const listings=optionListings(watchlist);
-  const [view,setView]=useState(()=>listings.has(primary)?contractView(primary,listings.get(primary)):null);
+  const [restored]=useState(()=>restoreChain(readView(optionKey),listings,explicit,Date.now()));
+  const [premiumFrame,setPremiumFrame]=useState(restored?.frame||'2m');
+  const [view,setView]=useState(()=>restored?.view||(listings.has(primary)?contractView(primary,listings.get(primary)):null));
   const marketKey=view?.listing||view?.symbol,entry=listings.get(marketKey);
   const [flowRefresh,reloadFlow]=useState(0);
   const flow=useOptions('flow',flowRefresh,60000);
-  const [mode,setMode]=useState('Quotes'),[selected,select]=useState(''),[refresh,reload]=useState(0);
+  const [mode,setMode]=useState(restored?.mode||'Quotes'),[selected,select]=useState(restored?.selected||''),[refresh,reload]=useState(0);
   const [ticket,review]=useState(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
   const [bookRefresh,sync]=useState(0);
   const [time,tick]=useState(Date.now);
@@ -160,6 +163,19 @@ export default function OptionsChain({primary,sheet,interval,watchlist}){
   const dates=data.dates||[],expiry=data.expiry||view?.expiry||'';
   const spot=data.stock?.last,rows=data.contracts||[],strikes=data.strikes||[],window=data.window||[];
   const active=rows.find(c=>c.key===selected);
+  const center=window[Math.floor(window.length/2)]||view?.center||0;
+  useEffect(()=>{
+    if(data.status==='ready'&&entry&&expiry){
+      writeView(optionKey,{marketKey,expiry,center,mode,frame:premiumFrame,selected});
+    }
+  },[data.status,!!entry,marketKey,expiry,center,mode,premiumFrame,selected]);
+  useEffect(()=>{
+    if(entry&&view===restored?.view&&view?.expiry&&data.status==='unavailable'&&dates.length&&!dates.includes(view.expiry)){
+      setView(contractView(marketKey,entry));
+      select('');
+      setNotice('Saved expiration is no longer listed. Showing the nearest available date.');
+    }
+  },[data.status,view,restored,dates,marketKey,entry]);
   const left=strikes.indexOf(window[0]),right=strikes.indexOf(window.at(-1));
   const states=new Set(rows.map(row=>quoteState(row,clock,now)));
   const lastQuote=Math.max(0,...rows.flatMap(row=>[row.askAt||0,row.bidAt||0]));
@@ -176,6 +192,7 @@ export default function OptionsChain({primary,sheet,interval,watchlist}){
   },[active?.key,selected]);
   function change(id,expiry='',center=0,key=''){
     if(!listings.has(id))return;
+    if(explicit&&id!==explicit)history.replaceState(history.state,'','#options');
     setView(contractView(id,listings.get(id),expiry,center));select(key);scrollToLeg.current=!!key;
     setError('');setNotice('');reload(n=>n+1);
   }
@@ -246,7 +263,7 @@ export default function OptionsChain({primary,sheet,interval,watchlist}){
       </section>
       {notice&&<p role="status">{notice}</p>}
       {error&&!ticket&&<p role="alert">{error}</p>}
-      <div ref={detail}>{active?<Selection leg={active} spot={spot} clock={clock} now={now} setup={setup} book={book} busy={busy||data.cached} save={save}
+      <div ref={detail}>{active?<Selection leg={active} frame={premiumFrame} setFrame={setPremiumFrame} spot={spot} clock={clock} now={now} setup={setup} book={book} busy={busy||data.cached} save={save}
         review={value=>{setError('');review({...value,revision:book.revision});}}/>:
         selected&&data.status==='ready'?<p role="status">This contract could not be verified in the selected window.</p>:null}</div>
       <OptionFlow flow={flow} refresh={()=>reloadFlow(n=>n+1)} chain={data} now={now}

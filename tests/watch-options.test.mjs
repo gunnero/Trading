@@ -5,7 +5,7 @@ import {parseSelection} from '../server/chain-feed.mjs';
 import {createWallScan} from '../server/option-walls.mjs';
 import {activeContracts,totals} from '../src/data/option-flow.mjs';
 import {chainClock} from '../src/data/option-chain.mjs';
-import {optionListings} from '../src/data/option-listings.mjs';
+import {optionListings,restoreChain} from '../src/data/option-listings.mjs';
 import {parseWatchlist} from '../src/data/market.js';
 import {sampleChain,openAt} from './fixtures/chain.mjs';
 
@@ -23,6 +23,19 @@ test('Watchlist eligibility requires exact listing and venue, and respects the r
     assert.equal(chainClock(Date.parse(t),symbol).open,false);
     assert.equal(chainClock(Date.parse(t),'QQQ').open,true);
   }
+});
+
+test('Restore only current display preferences for an eligible listing and honor direct links',()=>{
+  const saved={marketKey:listing,expiry,center:611,mode:'Greeks',frame:'5m',selected:'contract',ticket:{quantity:1}};
+  assert.deepEqual(restoreChain(saved,listings,'',openAt),{
+    view:{symbol,listing,expiry,center:611},mode:'Greeks',frame:'5m',selected:'contract'
+  });
+  assert.equal(restoreChain(saved,listings,'QQQ',openAt),null);
+  assert.equal(restoreChain(saved,optionListings(),'',openAt),null);
+  assert.equal(restoreChain(null,listings,'',openAt),null);
+  assert.deepEqual(restoreChain({...saved,mode:'bad',frame:'bad'},listings,listing,Date.parse('2026-12-18T21:01Z')),{
+    view:{symbol,listing,expiry:'',center:0},mode:'Quotes',frame:'2m',selected:''
+  });
 });
 
 function stockChain(){

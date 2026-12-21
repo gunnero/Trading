@@ -108,6 +108,18 @@ try{
   expect(await original.evaluate(node=>node.isConnected)).toBe(true);
   expect(claims).toBe(initialClaims);
   console.log('PASS tab switch and IBKR reconnect retain the chain, selection, premium interval, picks and scroll without reclaiming the feed');
+  await button('Greeks').click();
+  const returnY=await page.locator('.oc-detail').evaluate(node=>{node.scrollIntoView();return scrollY;});
+  expect(returnY).toBeGreaterThan(0);
+  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('trading-desk.position.v1')).y)).toBe(returnY);
+  await page.evaluate(()=>history.replaceState(null,'','/'));
+  await page.reload();
+  await expect(page.locator('.oc-detail')).toContainText('SPY 702 Call');
+  await expect(page.locator('.oc-head')).toContainText('Gamma');
+  await expect(page.locator('.oc-canvas')).toHaveAttribute('aria-label',/5m premium/);
+  await expect.poll(()=>page.evaluate(()=>scrollY)).toBe(returnY);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  console.log('PASS reopening the root restores the verified contract, mode, chart interval and scroll');
   await button('Paper buy').click();
   await page.getByLabel('Fee per contract',{exact:false}).fill('0.65');
   await button('Confirm paper entry').click();

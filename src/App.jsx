@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {startPage,useDeskScroll} from './useDeskView';
 import {usePortfolioNotifications,PortfolioNotice} from './PortfolioNotifications';
 const OptionsChain=React.lazy(()=>import('./OptionsChain'));
 const PortfolioInsights=React.lazy(()=>import('./PortfolioInsights'));
@@ -77,8 +78,9 @@ export function App() {
 }
 function SessionDesk({workspace}) {
   const {quoteStamp,zoneLabel,settings:displayTime}=useDisplayTime();
-  const [route, setRoute] = useState(currentRoute);
+  const [route, setRoute] = useState(()=>startPage()||currentRoute());
   const section=routeView(route),group=routeGroup(route),category=settingsCategory(route),watchlistOpen=section==='settings'&&category==='watchlist';
+  useDeskScroll(section);
   const [conflictDismissed,setConflictDismissed]=useState(false);
   useEffect(()=>{if(workspace.status!=='conflict')setConflictDismissed(false);},[workspace.status]);
   const saveNeedsAttention=workspace.status==='error'||workspace.status==='conflict';
@@ -196,7 +198,8 @@ function SessionDesk({workspace}) {
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 5000); return () => clearTimeout(timer); }, [toast]);
   useEffect(() => {
     const canonicalize=()=>{const next=currentRoute();if(window.location.hash.slice(1)!==next)window.history.replaceState(window.history.state,'','#'+next);};
-    canonicalize();
+    if(!window.location.hash)window.history.replaceState(window.history.state,'','#'+route);
+    else canonicalize();
     const syncSection = event => {
       if(!window.dispatchEvent(new Event('desk:before-navigation',{cancelable:true}))){
         window.history.pushState(window.history.state,'',event.oldURL);return;
@@ -284,7 +287,7 @@ function SessionDesk({workspace}) {
           <WatchlistActivity watchlist={watchlist} sheet={currentSheet} quotes={quotes} now={briefing.now} view={watchlistView} onView={setWatchlistView} sectorBasis={sectorBasis} onSectorBasis={setSectorBasis} onInspect={inspect} onViewAll={() => navigate('settings/watchlist')}/>
         </>}
         {section === 'briefing' && <EconomicCalendar briefing={briefing}/>}
-        {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain key={route} watchlist={watchlist} primary={route.slice(8)||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}
+        {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain key={route} watchlist={watchlist} explicit={route.slice(8)} primary={route.slice(8)||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}
         {section === 'daily-briefing' && <DailyBriefing sheet={sheet} archives={workspace.data.levelHistory} primarySymbol={primarySymbol}/>}
         {section === 'ask' && <AskDeskPage chartView={marketKey?{key:marketKey,frame:timeframe}:lastOverviewChart.current} setupAlerts={setupAlerts} onReviewLevels={text=>{setDraftLevels(text);setDialog('import');}}/>}
         {section === 'portfolio' && <React.Suspense fallback={<p role="status">Loading portfolios…</p>}><PortfolioManager onUseCustom={openCustomListing} route={route} onNavigate={navigate} sheet={sheet} watchlist={watchlist} setupInterval={setupInterval}/></React.Suspense>}
