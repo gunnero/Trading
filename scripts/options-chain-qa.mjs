@@ -30,10 +30,13 @@ try{
   const button=name=>page.getByRole('button',{name,exact:typeof name==='string'});
   await page.goto(runtime.url+'/#options');
   await expect(page.getByText('Mac TWS is not configured on this server.')).toBeVisible();
-  let chain,mode=1;
+  let chain,mode=1,reconnecting=false,claims=0,spot;
   await page.route('**/api/options/chain?*',route=>{
     const p=new URL(route.request().url()).searchParams;
+    if(p.has('select'))claims++;
+    if(reconnecting)return route.fulfill({json:{symbol:chain.symbol,clock:chain.clock,status:'loading',contracts:[]}});
     chain=sampleChain(p.get('symbol'),p.get('expiry')||undefined,openAt,mode,+p.get('center'));
+    if(spot)chain.stock.last=spot;
     return route.fulfill({json:chain});
   });
   await page.route('**/api/options/history?*',route=>{
@@ -73,6 +76,38 @@ try{
   await expect(page.locator('.oc-canvas')).toHaveAttribute('aria-label',/5m premium/);
   await button('Save pick').click();
   await expect(button('Remove pick')).toBeEnabled();
+  const visibility=hidden=>page.evaluate(value=>{
+    Object.defineProperty(document,'hidden',{configurable:true,value});
+    document.dispatchEvent(new Event('visibilitychange'));
+  },hidden);
+  const original=await page.locator('.oc-detail').elementHandle();
+  const canvas=await page.locator('.oc-canvas canvas').first().elementHandle();
+  const initialClaims=claims;
+  const scroll=await page.locator('.oc-detail').evaluate(node=>{node.scrollIntoView();return scrollY;});
+  for(let i=0;i<3;i++){
+    await visibility(true);
+    spot=702.21+i*.01;
+    await visibility(false);
+    await expect(page.locator('.oc-spot')).toHaveText('$'+spot.toFixed(2));
+    expect(await canvas.evaluate(node=>node.isConnected)).toBe(true);
+  }
+  spot=null;
+  await visibility(true);
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  expect(await original.evaluate(node=>node.isConnected)).toBe(true);
+  reconnecting=true;
+  await visibility(false);
+  await expect(page.locator('.oc-source')).toContainText('Reconnecting');
+  await expect(page.locator('.oc-pair')).toHaveCount(9);
+  await expect(button('Paper buy')).toBeDisabled();
+  await expect(page.locator('.oc-canvas')).toHaveAttribute('aria-label',/5m premium/);
+  await expect(button('Remove pick')).toBeVisible();
+  expect(await page.evaluate(()=>scrollY)).toBe(scroll);
+  reconnecting=false;
+  await expect(button('Paper buy')).toBeEnabled();
+  expect(await original.evaluate(node=>node.isConnected)).toBe(true);
+  expect(claims).toBe(initialClaims);
+  console.log('PASS tab switch and IBKR reconnect retain the chain, selection, premium interval, picks and scroll without reclaiming the feed');
   await button('Paper buy').click();
   await page.getByLabel('Fee per contract',{exact:false}).fill('0.65');
   await button('Confirm paper entry').click();

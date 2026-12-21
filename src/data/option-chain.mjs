@@ -27,6 +27,7 @@ export function moneyness(c,spot){
 }
 export function quoteState(row,clock,now){
   if(!row)return 'Unavailable';
+  if(row.cached)return 'Cached';
   if(row.issue)return 'Restricted';
   if(row.mode===3||row.mode===4)return 'Delayed';
   if(row.mode===2)return 'Frozen';

@@ -41,7 +41,11 @@ export function useOrderFlow(symbol) {
     }
     function onVisibility() {
       clearTimeout(timer);
-      if (document.hidden) setFeed(null);
+      if (document.hidden) {
+        const markStale = part => part.status === 'live' ? {...part, status:'stale'} : part;
+        setFeed(last => last?.status === 'connected' ?
+          {...last, quote:markStale(last.quote), tape:markStale(last.tape)} : last);
+      }
       else refresh();
     }
     refresh();

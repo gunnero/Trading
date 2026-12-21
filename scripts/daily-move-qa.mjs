@@ -94,6 +94,17 @@ try {
   await expect(spy).toContainText('50 shares');
   const chart=page.locator('.workspace-grid .price-chart');
   await expect(chart).toHaveAttribute('data-wall-count','2');
+  await expect(page.locator('.scan-details')).toContainText('stocks have levels');
+  const visibility=hidden=>page.evaluate(value=>{
+    Object.defineProperty(document,'hidden',{configurable:true,value});
+    document.dispatchEvent(new Event('visibilitychange'));
+  },hidden);
+  await visibility(true);
+  await expect(spy).toContainText('No fresh trades');
+  await expect(page.locator('.scan-details')).toContainText('stocks have levels');
+  await expect(chart).toHaveAttribute('data-wall-count','2');
+  await visibility(false);
+  await expect(spy).toContainText('50 shares');
   const initial=await page.locator('.wall-bar select').getAttribute('aria-label');
   const base=initial.startsWith('SPY')?700:610;
   await expect(chart).toHaveAttribute('aria-label',new RegExp('Call wall '+base));

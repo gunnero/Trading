@@ -46,9 +46,8 @@ export function useRetestScan(watchlist,sheet,interval,customKey,active=true){
       if(!cancelled&&!document.hidden&&results.length===entries.length)setState({key,status:'ready',results,primaryData,updatedAt:new Date().toISOString(),total:eligible.length,progress:eligible.length,refreshing:false});
       busy=false;
     }
-    const onVisibility=()=>{if(document.hidden)setState({key:null,status:'loading',results:[]});else refresh();};
-    refresh();const timer=setInterval(refresh,60000);document.addEventListener('visibilitychange',onVisibility);
-    return()=>{cancelled=true;controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',onVisibility);};
+    refresh();const timer=setInterval(refresh,60000);document.addEventListener('visibilitychange',refresh);
+    return()=>{cancelled=true;controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
   },[key,active]);
   const current=state.key===key?state:{status:'loading',results:[]},stocks=current.results.filter(r=>stockEntry(r.entry));
   return {...current,top:topRetest(stocks),stocks,byKey:Object.fromEntries(current.results.map(r=>[r.key,r])),eligible:stocks.filter(r=>r.stage!=='no-levels').length};

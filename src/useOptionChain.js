@@ -15,7 +15,7 @@ export function useOptions(path,refresh,ms,claim=false){
   useEffect(()=>{
     if(!path){set({});return;}
     const life=new AbortController();
-    let busy=false,first=true,timer;
+    let busy=false,first=true,timer,due=0;
     async function load(){
       if(document.hidden||busy||life.signal.aborted)return;
       busy=true;
@@ -26,14 +26,31 @@ export function useOptions(path,refresh,ms,claim=false){
         first=false;
       }catch(error){next={status:'error',message:error.message};}
       if(life.signal.aborted)return;
-      set({key,data:next});
       busy=false;
+      if(document.hidden)return;
+      set(previous=>{
+        const last=previous.data;
+        // TWS releases an idle window after 35 seconds. Keep its rows mounted
+        // during reconnect, but never reuse them for another selection or day.
+        if(claim&&next.status==='loading'&&previous.key===key&&last?.contracts?.length&&
+           last.symbol===next.symbol&&last.listing===next.listing&&last.clock?.today&&last.clock.today===next.clock?.today&&
+           (!next.expiry||next.expiry===last.expiry)){
+          if(last.cached)return previous;
+          return {key,data:{...last,status:'loading',cached:true,contracts:last.contracts.map(row=>({...row,cached:true}))}};
+        }
+        return {key,data:next};
+      });
       const delay=path.split('?')[0]==='walls'?(next.poll===2000?2000:15000):
         next.status==='loading'?1000:next.status==='offline'?6000:next.reason==='busy'?3000:ms;
+      due=Date.now()+delay;
       timer=setTimeout(load,delay);
     }
     function change(){
-      if(document.hidden){clearTimeout(timer);set({});}
+      clearTimeout(timer);
+      if(document.hidden||busy)return;
+      // A short switch shouldn't redraw an unchanged premium chart.
+      const remaining=due-Date.now();
+      if(path.startsWith('history?')&&remaining>0)timer=setTimeout(load,remaining);
       else void load();
     }
     load();

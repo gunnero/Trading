@@ -162,9 +162,14 @@ export default function OptionsChain({primary,sheet,interval,watchlist}){
   const active=rows.find(c=>c.key===selected);
   const left=strikes.indexOf(window[0]),right=strikes.indexOf(window.at(-1));
   const states=new Set(rows.map(row=>quoteState(row,clock,now)));
-  const status=data.status==='loading'?'Connecting':!rows.length?'Unavailable':states.size===1?[...states][0]:'Mixed coverage';
+  const status=data.cached?'Reconnecting · Cached':data.status==='loading'?'Connecting':!rows.length?'Unavailable':states.size===1?[...states][0]:'Mixed coverage';
   const live=rows.filter(c=>quoteState(c,clock,now)==='Live').length;
-  useEffect(()=>{const timer=setInterval(()=>tick(Date.now()),1000);return()=>clearInterval(timer);},[]);
+  useEffect(()=>{
+    const update=()=>{if(!document.hidden)tick(Date.now());};
+    const timer=setInterval(update,1000);
+    document.addEventListener('visibilitychange',update);
+    return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',update);};
+  },[]);
   useEffect(()=>{
     if(active&&scrollToLeg.current){detail.current?.scrollIntoView({block:'nearest'});scrollToLeg.current=false;}
   },[active?.key,selected]);
@@ -216,7 +221,7 @@ export default function OptionsChain({primary,sheet,interval,watchlist}){
           <div className="oc-switch">{Object.keys(columns).map(tab=><button key={tab} aria-pressed={mode===tab} onClick={()=>setMode(tab)}>{tab}</button>)}</div>
         </div>
         {window.length>0&&<Matrix data={data} mode={mode} selected={selected} pick={c=>{scrollToLeg.current=true;select(c.key);}} clock={clock} now={now}/>}
-        {data.status!=='ready'&&<div className="oc-empty" role="status"><ChartLine size={28}/>
+        {data.status!=='ready'&&!data.cached&&<div className="oc-empty" role="status"><ChartLine size={28}/>
           <strong>{data.message||'Verifying '+symbol+' contracts with IBKR…'}</strong>
           {data.code&&<span>IBKR {data.code}</span>}
           <small>{data.status==='loading'?'Fetching the selected expiration, open interest and quotes.':data.status==='other'?'Use Refresh to switch the active window.':'Check Trader Workstation and the DESK connection, then refresh.'}</small>
@@ -233,13 +238,13 @@ export default function OptionsChain({primary,sheet,interval,watchlist}){
             </select>
           </div>
         </div>
-        {rows.length>0&&<small className="oc-note">{rows.length} verified contracts · {live} live · {status==='Frozen'?'Frozen quotes. ':''}
+        {rows.length>0&&<small className="oc-note">{data.cached?'Cached snapshot':rows.length+' verified contracts · '+live+' live'} · {status==='Frozen'?'Frozen quotes. ':''}
           {rows.length<window.length*2?'Partial window. Refresh to retry missing contracts. ':''}Select a call or put for details. Strikes vary by expiration. Width % uses the midpoint. DTE counts New York calendar days.</small>}
         </>:<p>Select a current watchlist listing, SPY or QQQ to review its contracts.</p>}
       </section>
       {notice&&<p role="status">{notice}</p>}
       {error&&!ticket&&<p role="alert">{error}</p>}
-      <div ref={detail}>{active?<Selection leg={active} spot={spot} clock={clock} now={now} setup={setup} book={book} busy={busy} save={save}
+      <div ref={detail}>{active?<Selection leg={active} spot={spot} clock={clock} now={now} setup={setup} book={book} busy={busy||data.cached} save={save}
         review={value=>{setError('');review({...value,revision:book.revision});}}/>:
         selected&&data.status==='ready'?<p role="status">This contract could not be verified in the selected window.</p>:null}</div>
       <OptionFlow flow={flow} refresh={()=>reloadFlow(n=>n+1)} chain={data} now={now}
@@ -247,6 +252,6 @@ export default function OptionsChain({primary,sheet,interval,watchlist}){
         review={r=>{change(r.key,r.expiry,r.strike);top.current.scrollIntoView();}}/>
       <Book book={book} save={save} busy={busy} now={now} listings={listings} load={c=>{change(c.listing||c.symbol,c.expiry,c.strike,c.key);top.current.scrollIntoView();}}/>
     </div>
-    {ticket&&<Ticket {...ticket} error={error} save={save} busy={busy} cancel={()=>review(null)}/>}
+    {ticket&&<Ticket {...ticket} error={error} save={save} busy={busy||data.cached} cancel={()=>review(null)}/>}
   </div>;
 }
