@@ -1,28 +1,32 @@
+import {optionListings} from './data/option-listings.mjs';
 import {useState} from 'react';
 import {useOptions} from './useOptionChain';
 import {useDisplayTime} from './DisplayTime';
 import {Modal} from './DeskModal';
 import {readView} from './useDeskView';
-import {inboxRows} from './data/desk-inbox.mjs';
+import {inboxRows,alertTarget} from './data/desk-inbox.mjs';
 import {useFeed,useMinuteClock} from './Feeds';
 import {periodRange,marketDay} from './data/calendar.mjs';
 
-export function DeskInbox({setup,portfolio,onClose,navigate}){
+export function DeskInbox({setup,portfolio,onClose,navigate,watchlist,openContract}){
   const {clockStamp,zoneLabel}=useDisplayTime();
   const now=useMinuteClock(),[selected,select]=useState('All');
   const calendar=useFeed('/api/calendar?'+new URLSearchParams(periodRange('upcoming',marketDay(now))));
   const contracts=useOptions('alerts',0,5000);
   const {recent,upcoming}=inboxRows({setup:setup.feed,portfolio:portfolio.feed,contracts,
     local:readView('trading-desk.contract-history.v1'),events:calendar.data?.events,now});
+  const listings=optionListings(watchlist);
   function group(title,list){
     const rows=list.filter(r=>selected==='All'||r.kind===selected);
     return <section>
       <h3>{title} · {rows.length}</h3>
       {!rows.length&&<p>No matching items in the available feeds.</p>}
-      {rows.map((r,i)=><button key={i} onClick={()=>{onClose();navigate(r.route);}}>
+      {rows.map((r,i)=>{
+        const target=r.alert&&alertTarget(r.alert,listings,now);
+        return <button key={i} disabled={!!target?.reason} onClick={()=>{onClose();if(target)openContract(target);else navigate(r.route);}}>
         <small>{r.kind} · {clockStamp(r.at)} {zoneLabel}</small>
-        <strong>{r.title}</strong><span>{r.detail}</span>
-      </button>)}
+        <strong>{r.title}</strong><span>{r.detail}{target&&' · '+(target.reason||'Open contract')}</span>
+      </button>})}
     </section>;
   }
   return <Modal title="Notification center" subtitle="Opening a source keeps its original alert controls." onClose={onClose}>

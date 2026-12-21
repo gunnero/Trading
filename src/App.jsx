@@ -416,7 +416,7 @@ function SessionDesk({workspace}) {
         <footer className="app-footer"><span>TRADING DESK <span className="footer-separator">/</span> EARLY ACCESS</span><span>IBKR · Yahoo Finance · Bitstamp · U.S. Treasury</span></footer>
       </main></PageNavigation.Provider>
     </div>
-      {dialog==='inbox'&&<DeskInbox setup={setupAlerts} portfolio={notifications} onClose={()=>setDialog(null)} navigate={route=>{
+      {dialog==='inbox'&&<DeskInbox watchlist={watchlist} openContract={contract=>chooseCommand({contract})} setup={setupAlerts} portfolio={notifications} onClose={()=>setDialog(null)} navigate={route=>{
         if(route==='markets/calendar')briefing.setCalendarPeriod('upcoming');
         navigate(route);
       }}/>}

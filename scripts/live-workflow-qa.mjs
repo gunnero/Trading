@@ -81,6 +81,12 @@ try{
   await page.getByLabel('Search chat titles and messages').fill('what about now');
   await button(/Message 2 · What about now/).click();
   await expect(page.locator('.desk-chat-turn').nth(1)).toContainText('What about now?');
+  await page.evaluate(at=>localStorage.setItem('trading-desk.contract-history.v1',JSON.stringify([{
+    id:'test',key:'SPY-2026-12-14-704-P',symbol:'SPY',expiry:'2026-12-14',label:'SPY 704 Put · 2026-12-14',field:'bid',hit:{at,value:2}
+  }])),at);
+  await button('Notification center').click();
+  await button(/SPY 704 Put/).click();
+  await expect(page.locator('.oc-detail-title')).toContainText('SPY 704 Put');
   assertSafe();
   function assertSafe(){expect(errors).toEqual([]);expect(orders).toEqual([]);}
   console.log('PASS live workflow');

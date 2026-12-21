@@ -330,6 +330,12 @@ export default function OptionsChain({desk,askContract,setupAlerts,actions,pendi
       pendingSelection.current=null;inspect(active.key);
     }
   },[active?.key,data.status]);
+  useEffect(()=>{
+    if(!pendingSelection.current||data.status!=='ready'||active||selected!==pendingSelection.current)return;
+    setNotice('This exact contract could not be verified. No substitute was selected.');
+    pendingSelection.current=null;
+    select('');
+  },[data.status,active,selected]);
   const center=window[Math.floor(window.length/2)]||view?.center||0;
   useEffect(()=>{
     if(data.status==='ready'&&entry&&expiry){
@@ -448,7 +454,7 @@ export default function OptionsChain({desk,askContract,setupAlerts,actions,pendi
             </select>
           </div>
           <button className="oc-date" aria-pressed={split} onClick={()=>{writeView(splitKey,!split);setSplit(!split);}}>Split view</button>
-          <ContractAlerts remote={remote} reload={reloadAlerts} active={active} rows={rows} clock={clock} now={now}/>
+          <ContractAlerts listings={listings} onOpen={target=>actions.current.open(target)} remote={remote} reload={reloadAlerts} active={active} rows={rows} clock={clock} now={now}/>
           <ContractComparison askContract={askContract} frame={premiumFrame} extra={pinning.extra} key={JSON.stringify(view)} rows={rows} selected={selected} pins={pinning.pins} clock={clock} now={now} spot={spot}/>
           <ColumnEditor fields={custom} apply={next=>{
             writeView(customKey,next);setCustom(next);setMode('Custom');

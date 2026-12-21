@@ -1,3 +1,4 @@
+import {alertTarget} from './data/desk-inbox.mjs';
 import {useEffect,useState} from 'react';
 import {optionRequest} from './useOptionChain';
 import {useDisplayTime} from './DisplayTime';
@@ -19,7 +20,7 @@ function saved(){
 }
 const describe=a=>a.label+' · '+fields[a.field]+(a.above?' ≥ ':' ≤ ')+a.target;
 
-export function ContractAlerts({remote,reload,active,rows,clock,now}){
+export function ContractAlerts({listings,onOpen,remote,reload,active,rows,clock,now}){
   const [alerts,set]=useState(saved),[show,open]=useState(false),[newHits,notify]=useState([]);
   const [past,showPast]=useState(false),[local,remember]=useState(localHistory);
   const [warning,warn]=useState(false);
@@ -61,7 +62,7 @@ export function ContractAlerts({remote,reload,active,rows,clock,now}){
     if(!hits.length)return;
     const events=hits.map(a=>{
       const leg=row(a);
-      return {...a,symbol:leg.symbol,expiry:leg.expiry,hit:{at:now,bid:leg.bid,ask:leg.ask,
+      return {...a,symbol:leg.symbol,expiry:leg.expiry,strike:leg.strike,right:leg.right,hit:{at:now,bid:leg.bid,ask:leg.ask,
         value:a.field==='spread'?spread(leg).percent:leg[a.field]}};
     });
     const records=[...events,...localHistory().filter(a=>!events.some(e=>e.id===a.id))].slice(0,100);
@@ -94,6 +95,10 @@ export function ContractAlerts({remote,reload,active,rows,clock,now}){
     showPast(false);
   }
   const pending=newHits.filter(h=>alerts.some(a=>a.id===h.id&&a.hit));
+  function jump(a){
+    const target=alertTarget(a,listings,now);
+    return target.reason?<small>{target.reason}</small>:<button type="button" className="text-button" onClick={()=>{open(false);onOpen(target);}}>Open contract</button>;
+  }
   const total=alerts.length+background.length;
   return <>
     <button className="oc-date" onClick={()=>{showPast(false);open(true);}}>Contract alerts{total?' · '+total:''}</button>
@@ -109,7 +114,7 @@ export function ContractAlerts({remote,reload,active,rows,clock,now}){
           <small>Latest 100 triggers per source. A gap in monitoring cannot confirm a missed price crossing.</small>
           {!history.length&&<p>No recorded triggers yet.</p>}
           {history.map(a=><article key={a.id}>
-            <strong>{describe(a)}</strong>
+            <strong>{describe(a)}</strong> {jump(a)}
             <small>{journalStamp(a.hit.at)} {zoneLabel} · {a.remote?'Background':'Browser'}
               {unseen.some(item=>item.id===a.id)&&' · Unread'}</small>
             <div className="oc-line">
@@ -152,8 +157,8 @@ export function ContractAlerts({remote,reload,active,rows,clock,now}){
         const ids=background.filter(a=>a.hit).map(a=>a.id);
         dismiss(ids);writeView('trading-desk.alerts-seen.v1',ids);
       }}>Dismiss</button></div>
-      {unseen.map(a=><p key={a.id}>{describe(a)} · Background · {journalStamp(a.hit.at)} {zoneLabel}</p>)}
-      {pending.map(a=><p key={a.id}>{describe(a)}</p>)}
+      {unseen.map(a=><p key={a.id}>{describe(a)} · Background · {journalStamp(a.hit.at)} {zoneLabel} {jump(a)}</p>)}
+      {pending.map(a=><p key={a.id}>{describe(a)} {jump(a)}</p>)}
     </aside>}
   </>;
 }

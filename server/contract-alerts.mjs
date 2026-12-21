@@ -113,6 +113,7 @@ export function contractAlerts({store,resolve,source,now,pins,findPlan}){
       if(rules.length>=12||rules.some(r=>!r.hit&&r.key===plan.key&&r.field===field&&r.above===above&&r.target===target))
         throw fail(409,'Already watching or alert limit reached.');
       rules=[...rules,{id:randomUUID(),planId:plan.id,level,key:plan.key,conId:plan.conId,symbol:plan.symbol,expiry:plan.expiry,
+        listing:plan.listing,strike:plan.strike,right:plan.right,
         label:contractLabel(plan)+' · '+plan.expiry+' · '+plan.side+' '+level,field,above,target,created:at}];
     }else if(input.action==='remove'){
       rules=rules.filter(a=>a.id!==input.id);
@@ -137,6 +138,7 @@ export function contractAlerts({store,resolve,source,now,pins,findPlan}){
       if(rules.some(a=>!a.hit&&a.key===key&&a.field===field&&a.target===target&&a.above===above))
         throw fail(409,'This alert is already set.');
       rules=[...rules,{id:randomUUID(),key,conId:leg.id,symbol:leg.symbol,expiry:leg.expiry,
+        listing:leg.listing,strike:leg.strike,right:leg.right,
         label:contractLabel(leg)+' · '+leg.expiry,field,above,target,created:at}];
     }else throw fail(400,'Unknown alert action.');
     store.save({rules,history:history(book)});tick();return read();

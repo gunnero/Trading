@@ -36,3 +36,14 @@ test('message search handles answers, contract details and dates without returni
     assert.throws(()=>memory.search(''));
   }finally{db.close();}
 });
+
+import {alertTarget} from '../src/data/desk-inbox.mjs';
+import {optionListings} from '../src/data/option-listings.mjs';
+test('legacy alerts require an unexpired verified target and matching listing',()=>{
+  const a={symbol:'QQQ',key:'exact',expiry:'2026-12-14',label:'QQQ 612 Call · 2026-12-14 · long entry'};
+  const items=optionListings();
+  assert.deepEqual(alertTarget(a,items,openAt),{selected:'exact',center:612,marketKey:'QQQ',expiry:a.expiry});
+  assert.equal(alertTarget(a,items,openAt+86400000).reason,'Expired');
+  assert.ok(alertTarget({...a,listing:'SPY'},items,openAt).reason);
+  assert.ok(alertTarget({...a,label:'SPY 612 Call · 2026-12-14'},items,openAt).reason);
+});
