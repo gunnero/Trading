@@ -1,3 +1,5 @@
+import {alertSource,contractAlerts} from './contract-alerts.mjs';
+import {deskRecord} from './desk-record.mjs';
 import {executionReview} from './execution-review.mjs';
 import {createOptionFlow} from './option-flow.mjs';
 import {parseWatchlist} from '../src/data/market.js';
@@ -94,14 +96,21 @@ export function createOptionsChain({db,now=Date.now,readTrades=null,watchText=()
   }};
   const evidence=readTrades&&executionReview(process.env.NODE_ENV==='test'&&process.env.OPENING_BELL_DATA_DIR?
     process.env.OPENING_BELL_DATA_DIR+'/execution-cache':new URL('../.cache/execution-review/',import.meta.url).pathname,now);
+  const alerts=contractAlerts({store:deskRecord(db,'contract-alerts',{rules:[]}),now,resolve:key=>allowed.resolve(key),
+    source:alertSource({python,port,clientId:clientId+2,now})});
   const paper=createOptionPaper(db,allowed,now);
   async function middleware(req,res,next){
     const {pathname,searchParams:params}=new URL(req.url,'http://localhost');
-    if(!['/api/options/execution-review','/api/options/flow','/api/options/walls','/api/options/chain','/api/options/history','/api/options/paper'].includes(pathname))return next();
+    if(!['/api/options/alerts','/api/options/execution-review','/api/options/flow','/api/options/walls','/api/options/chain','/api/options/history','/api/options/paper'].includes(pathname))return next();
     res.setHeader('Cache-Control','no-store');
     res.setHeader('Content-Type','application/json');
     function send(code,data){res.statusCode=code;res.end(JSON.stringify(data));}
     try{
+      if(pathname==='/api/options/alerts'){
+        if(req.method==='POST')return send(200,alerts.change(await body(req)));
+        if(req.method==='GET')return send(200,alerts.read());
+        throw fail(405,'Use GET or POST.');
+      }
       if(pathname==='/api/options/flow'&&req.method==='POST')return send(200,flow.configure(await body(req)));
       if(pathname==='/api/options/paper'&&req.method==='POST')return send(200,paper.change(await body(req)));
       if(req.method!=='GET')throw fail(405,'Use GET.');
@@ -133,5 +142,5 @@ export function createOptionsChain({db,now=Date.now,readTrades=null,watchText=()
       return send(200,{...data,key:row.key,frame,day:session.day});
     }catch(error){send(error.status||500,{message:error.status?error.message:'Options service unavailable.'});}
   }
-  return {middleware,close(){evidence?.close();flow.close();feed.close();history.close();cache.close();}};
+  return {middleware,close(){alerts.close();evidence?.close();flow.close();feed.close();history.close();cache.close();}};
 }

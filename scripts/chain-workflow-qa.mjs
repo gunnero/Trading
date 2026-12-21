@@ -10,7 +10,7 @@ try{
   const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
   const errors=[],orders=[];
   page.on('pageerror',e=>errors.push(e.message));
-  page.on('request',req=>{if(req.method()!=='GET'&&/options|trading212/.test(req.url()))orders.push(req.url());});
+  page.on('request',req=>{if(req.method()!=='GET'&&!req.url().endsWith('/api/options/alerts')&&/options|trading212/.test(req.url()))orders.push(req.url());});
   let at=openAt,volume=0,offline=false,move=0;
   await page.clock.setFixedTime(new Date(at));
   await mockMarket(page);await mockBriefing(page);
@@ -41,6 +41,15 @@ try{
     {impact:'High',title:'First release',date:new Date(openAt+60000).toISOString(),status:'estimated'},
     {impact:'High',title:'Second release',date:new Date(openAt+120000).toISOString()}
   ]}}}));
+  expect((await fetch(runtime.url+'/api/options/alerts')).status).toBe(401);
+  let background=[];
+  await page.route('**/api/options/alerts',route=>{
+    if(route.request().method()==='POST'){
+      const action=route.request().postDataJSON();
+      background=action.action==='add'?[{...action,id:'test',label:'SPY 702 Put',state:'Watching'}]:[];
+    }
+    return route.fulfill({json:{rules:background,enabled:true}});
+  });
   await page.goto(runtime.url+'/#options/QQQ');
   await expect(button(/^QQQ 612 Call/)).toBeVisible();
   await page.locator('.oc-filters summary').click();
@@ -217,6 +226,23 @@ try{
   await button('Jump to contract details').click();
   await page.setViewportSize({width:1440,height:900});
   console.log('PASS sticky quote monitor at desktop and phone widths');
+  await button('Contract alerts').click();
+  await page.getByLabel('Watch in background').check();
+  await page.getByLabel('Threshold').fill('5');
+  await button('Add alert').click();
+  await expect(page.getByRole('dialog')).toContainText('Background · Watching');
+  await button('Close dialog').click();
+  await hide(true);
+  background[0].hit={at,value:5.1};
+  background[0].state='Triggered';
+  await hide(false);
+  await expect(page.locator('.oc-threshold')).toContainText('SPY 702 Put');
+  await page.locator('.oc-threshold button').click();
+  await button('Contract alerts · 1').click();
+  await button('Remove background alert').click();
+  await expect(button('Remove background alert')).toHaveCount(0);
+  await button('Close dialog').click();
+  console.log('PASS background contract monitoring opt-in and trigger on return');
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);
 }finally{await browser.close();await runtime.close();}

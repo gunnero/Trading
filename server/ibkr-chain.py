@@ -305,6 +305,28 @@ class Window(EWrapper, EClient):
                 heartbeat = time.monotonic()
             self.wait(1)
 
+    def alerts(self, view):
+        # Only verified conIds passed by the read-only server alert service.
+        self.reqMarketDataType(1)
+        ids = {}
+        for con_id in view['alerts'][:12]:
+            c = Contract()
+            c.conId, c.exchange = con_id, 'SMART'
+            i = self.request()
+            ids[i] = con_id
+            self.ticks[i] = {}
+            self.reqMktData(i, c, '', False, False, [])
+            if not self.wait(.06):
+                return
+        heartbeat = time.monotonic()
+        while self.isConnected() and self.commands.empty():
+            with self.lock:
+                emit(selection=view['selection'], quotes={cid:self.ticks[i] for i,cid in ids.items()})
+            if time.monotonic()-heartbeat>15:
+                self.reqCurrentTime()
+                heartbeat = time.monotonic()
+            self.wait(.5)
+
     def currentTime(self, clock):
         emit(heartbeat=True)
 
@@ -330,7 +352,10 @@ class Window(EWrapper, EClient):
             self.params.clear()
             self.details.clear()
             self.errors.clear()
-            self.window(view)
+            if "alerts" in view:
+                self.alerts(view)
+            else:
+                self.window(view)
             self.stop_ticks(list(self.ticks))
 
 

@@ -1,0 +1,55 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {PassThrough} from 'node:stream';
+import {EventEmitter} from 'node:events';
+import {alertSource,contractAlerts} from '../server/contract-alerts.mjs';
+import {deskRecord} from '../server/desk-record.mjs';
+import {openAt,sampleChain} from './fixtures/chain.mjs';
+
+test('Independent alerts follow verified IDs across restarts and only fire once on fresh live quotes',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'desk-alerts-'));
+  const db=new DatabaseSync(join(dir,'test.db'));
+  let at=openAt,ids=[],ticks={};
+  const row={...sampleChain().contracts[8],id:5544};
+  const source={enabled:true,read:list=>{ids=list;return ticks;},close(){}};
+  const make=()=>contractAlerts({store:deskRecord(db,'alerts',{rules:[]}),now:()=>at,source,
+    resolve:key=>{assert.equal(key,row.key);return row;}});
+  let alerts=make();
+  t.after(()=>{alerts.close();db.close();rmSync(dir,{recursive:true});});
+  const input={action:'add',key:row.key,field:'bid',above:true,target:4,conId:99};
+  assert.throws(()=>alerts.change({...input,target:-1}));
+  const [a]=alerts.change(input).rules;
+  assert.deepEqual(ids,[5544]);
+  assert.throws(()=>alerts.change(input));
+  alerts.close();alerts=make();
+  for(const patch of [{mode:3},{mode:2},{issue:101},{askAt:at-16000},{cached:true},{bid:9}]){
+    ticks={5544:{...row,...patch}};alerts.tick();
+    assert.equal(alerts.read().rules[0].hit,undefined);
+  }
+  ticks={5544:row};alerts.tick();at+=5000;alerts.tick();
+  assert.deepEqual(ids,[]);
+  assert.equal(alerts.read().rules[0].hit.at,openAt);
+  assert.equal(alerts.read().rules[0].hit.value,row.bid);
+  assert.equal(alerts.change({action:'remove',id:a.id}).rules.length,0);
+  alerts.change({...input,field:'ask',target:99});at+=86400000;alerts.tick();
+  assert.equal(alerts.read().rules[0].state,'Expired');
+  assert.deepEqual(ids,[]);
+});
+
+test('Dedicated quote worker drops superseded requests and stops when no rules are active',()=>{
+  const child=Object.assign(new EventEmitter(),{stdout:new PassThrough(),stdin:new PassThrough(),kill(){this.stopped=true;}});
+  const feed=alertSource({python:'/example',port:4001,clientId:77,now:()=>openAt,launch:()=>child});
+  feed.read([55]);
+  assert.deepEqual(JSON.parse(child.stdin.read()).alerts,[55]);
+  const quote={55:{bid:2}};
+  child.stdout.write(JSON.stringify({selection:'55',quotes:quote})+'\n');
+  assert.deepEqual(feed.read([55]),quote);
+  assert.deepEqual(feed.read([66]),{});
+  child.stdout.write(JSON.stringify({selection:'55',quotes:quote})+'\n');
+  assert.deepEqual(feed.read([66]),{});
+  feed.read([]);assert.equal(child.stopped,true);feed.close();
+});
