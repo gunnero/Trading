@@ -334,3 +334,6 @@
 .oc-chart-grid:is([data-position=above],[data-position=below]) { grid-template-columns:minmax(0,1fr); }
 @media(max-width:1119px){.oc-chart-grid[data-position=right] { grid-template-columns:minmax(0,1fr); }}
 .oc-expiry .oc-switch { max-width:100%; flex-wrap:wrap; }
+.oc-linked { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; padding:8px 12px; background:var(--panel); }
+.oc-linked span { color:var(--muted); }
+.oc-linked input { width:100%; min-width:0; padding:0; accent-color:var(--primary); }

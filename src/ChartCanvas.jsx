@@ -32,7 +32,7 @@ function useChart(option,onZoom) {
   useEffect(()=>{instance.current?.setOption(option,{replaceMerge:['series']});if(option.tooltip?.showContent===false)instance.current?.dispatchAction({type:'hideTip'});},[option]);
   return {ref,chart:ready};
 }
-export function PriceChart({ opening=[], walls=[], symbol, drawingKey=symbol, instrument, timeframe, candles, price, percent = false, indicators, referenceLine, orderLines=[], source='Yahoo Finance' }) {
+export function PriceChart({ onCandle, opening=[], walls=[], symbol, drawingKey=symbol, instrument, timeframe, candles, price, percent = false, indicators, referenceLine, orderLines=[], source='Yahoo Finance' }) {
   const [compact,setCompact]=useState(()=>window.matchMedia('(max-width: 540px)').matches);
   useEffect(()=>{
     const mobile=window.matchMedia('(max-width: 540px)');
@@ -150,6 +150,18 @@ export function PriceChart({ opening=[], walls=[], symbol, drawingKey=symbol, in
     ]
   };
   const {ref,chart:instance} = useChart(option,navigation.setView);
+  useEffect(()=>{
+    if(!instance||!onCandle)return;
+    const renderer=instance.getZr();
+    const point=event=>{
+      if(!instance.containPixel({gridIndex:0},[event.offsetX,event.offsetY]))return;
+      const index=Math.round(instance.convertFromPixel({xAxisIndex:0},event.offsetX));
+      onCandle(candles[index]?.timestamp??null);
+    };
+    renderer.on('mousemove',point);
+    renderer.on('click',point);
+    return ()=>{renderer.off('mousemove',point);renderer.off('click',point);};
+  },[instance,onCandle,candles]);
   return <>{referenceValues.length>0&&(referenceLine.value<min||referenceLine.value>max)&&<p className="pm-chart-range-note">Average paid is outside your saved price range. <button className="text-button" onClick={()=>settings.set({priceRange:null})}>Fit average price</button></p>}{orderValues.some(value=>value<min||value>max)&&<p className="pm-chart-range-note">Some limit orders are outside your saved price range. <button className="text-button" onClick={()=>settings.set({priceRange:null})}>Fit limit orders</button></p>}{config.panel==='indicators'&&<IndicatorControls indicators={indicators} enabled={enabled} setEnabled={setEnabled} fit={fitIndicators} setFit={setFitIndicators} formatValue={formatValue}/>} {config.panel==='navigation'&&<ChartNavigation navigation={navigation} count={visibleData.length} priceScale={priceScale} onReset={settings.reset} compact/>}<TouchChart scope={scope} panel={config.panel}><DrawingChart scope={`${drawingKey}|${timeframe}`} symbol={symbol} timeframe={timeframe} times={data.map(row=>row.timestamp)} instance={instance} formatValue={formatValue}><div ref={ref} className="price-chart" role="img" tabIndex={0} {...priceScale.handlers} {...priceScale.attributes} onKeyDown={event=>{if(event.key==='Home'||event.key==='0'){event.preventDefault();settings.reset();}else if(!priceScale.onKeyDown(event))navigation.onKeyDown(event);}} data-view-start={navigation.view.start.toFixed(2)} data-view-end={navigation.view.end.toFixed(2)} data-opening-lines={rangeLines.length} data-wall-count={wallLines.length} data-limit-order-count={orderReferences.length} data-visible-limit-order-count={orderValues.filter(value=>value>=min&&value<=max).length} aria-label={`${symbol} ${source} ${timeframe} candlestick chart. ${data.length} actual candles.${wallLines.length?' '+wallLines.map(l=>l.name).join(', ')+'.':''}${Number.isFinite(price)?` Latest price ${price}${percent?' percent':''}.`:''}${referenceValues.length?` Average paid reference ${referenceLine.value} ${referenceLine.currency}.`:''}${orderReferences.length?` Limit orders: ${orderReferences.map(limitOrderDescription).join('; ')}. Read-only price references; crowded labels are detailed in the order list.`:''}${instrument?` ${visibleZones.length} of ${instrument.zones.length} imported reference levels in view.`:''} Indicators: ${plotted.map(item=>item.name).join(', ')||'unavailable or hidden'}. Drag the price axis to scale; double-click it to restore auto. Use plus/minus to zoom time, Shift plus/minus to scale price, arrows to pan, Home to reset.`} /></DrawingChart></TouchChart>
     {compact&&visibleZones.length>0&&<details className="compact-zones"><summary>Visible zones · {visibleZones.length}</summary>
       {visibleZones.map(z=><div key={z.type+':'+z.low+':'+z.high}>{z.type} · {zoneName(z.type)} {zoneText(z)}</div>)}

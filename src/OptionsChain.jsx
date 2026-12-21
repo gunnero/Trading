@@ -187,7 +187,7 @@ function ContractMonitor({leg,clock,now,onOpen}){
   </aside>;
 }
 
-function Selection({leg,stock,pinning,frame,setFrame,spot,clock,now,setup,save,book,busy,review}){
+function Selection({onHistory,leg,stock,pinning,frame,setFrame,spot,clock,now,setup,save,book,busy,review}){
   const {clockStamp,journalStamp,zoneLabel}=useDisplayTime();
   const saved=book.picks.some(p=>p.key===leg.key);
   const g=leg.model||{},s=spread(leg),state=quoteState(leg,clock,now);
@@ -220,7 +220,7 @@ function Selection({leg,stock,pinning,frame,setFrame,spot,clock,now,setup,save,b
       </>}
     </div>
     <div className="oc-split">
-      <Suspense fallback={<p>Loading chart…</p>}><Premium leg={leg} frame={frame} setFrame={setFrame}/></Suspense>
+      <Suspense fallback={<p>Loading chart…</p>}><Premium onHistory={onHistory} leg={leg} frame={frame} setFrame={setFrame}/></Suspense>
       <div className="oc-stats">
         <SpreadHistory key={leg.key} leg={leg} clock={clock} now={now}/>
         <dl>{fields.map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
@@ -275,6 +275,7 @@ export default function OptionsChain({setupAlerts,actions,pending,calendar,onCal
   });
   const [restored]=useState(()=>restoreChain(initial,listings,explicit,Date.now()));
   const restoring=useRef(restored?.view);
+  const [premium,setPremium]=useState(null);
   const [premiumFrame,setPremiumFrame]=useState(restored?.frame||'2m');
   const [view,setView]=useState(()=>restored?.view||(listings.has(primary)?contractView(primary,listings.get(primary)):null));
   const marketKey=view?.listing||view?.symbol,entry=listings.get(marketKey);
@@ -439,7 +440,7 @@ export default function OptionsChain({setupAlerts,actions,pending,calendar,onCal
           <div className="oc-switch">{[...Object.keys(columns),'Custom'].map(tab=><button key={tab} aria-pressed={mode===tab} onClick={()=>setMode(tab)}>{tab}</button>)}</div>
         </div>
         <div className={split?'oc-chart-grid':undefined} data-position={split?layout.position:undefined}>
-        {split&&<ChainChart intraday={intraday} key={marketKey} marketKey={marketKey} entry={entry} roles={roles}/>}
+        {split&&<ChainChart active={active} premium={premium?.frame===premiumFrame?premium:null} intraday={intraday} key={marketKey} marketKey={marketKey} entry={entry} roles={roles}/>}
         <div className="oc-strikes">
         {(mode==='Moves'||mode==='Custom'&&custom.some(k=>['1m','5m','15m'].includes(k)))&&
           <small className="oc-note">Bid/ask midpoint change over 1, 5 and 15 minutes · Observed while open · Dashes indicate a missing baseline or stale quote.</small>}
@@ -472,7 +473,7 @@ export default function OptionsChain({setupAlerts,actions,pending,calendar,onCal
         {rows.length>0&&<small className="oc-note">{data.cached?'Cached snapshot':rows.length+' verified contracts · '+live+' live'} · {status==='Frozen'?'Frozen quotes. ':''}
           {rows.length<window.length*2?'Partial window. Refresh to retry missing contracts. ':''}Select a call or put for details. Strikes vary by expiration. Width % uses the midpoint. DTE counts New York calendar days.</small>}
         </div></div>
-        </>,details:<div ref={detail}>{active?<Selection leg={active} stock={data.stock} pinning={pinning} frame={premiumFrame} setFrame={setPremiumFrame} spot={spot} clock={clock} now={now} setup={setup} book={book} busy={busy||data.cached} save={save}
+        </>,details:<div ref={detail}>{active?<Selection onHistory={setPremium} leg={active} stock={data.stock} pinning={pinning} frame={premiumFrame} setFrame={setPremiumFrame} spot={spot} clock={clock} now={now} setup={setup} book={book} busy={busy||data.cached} save={save}
         review={value=>{setError('');review({...value,revision:book.revision});}}/>:
         selected&&data.status==='ready'?<p role="status">This contract could not be verified in the selected window.</p>:null}</div>}}
         </TradingPanels>:<p>Select a current watchlist listing, SPY or QQQ to review its contracts.</p>}

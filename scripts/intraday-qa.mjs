@@ -90,6 +90,24 @@ try{
   await expect(comparison.locator('tbody').getByText('Live',{exact:true})).toHaveCount(2);
   await button('Close dialog').click();
   console.log('PASS verified pinned expiry and selected next-day contract side by side');
+  await page.route('**/api/options/history?*',route=>{
+    const params=new URL(route.request().url()).searchParams;
+    const frame=params.get('frame'),end=openAt/1000;
+    return route.fulfill({json:{status:'ok',key:params.get('key'),frame,day:'2026-12-14',observedThrough:end,
+      fetchedAt:new Date(openAt).toISOString(),candles:[{timestamp:end-parseInt(frame)*60,end,ohlc:[2,2.25,1,3],date:'2026-12-14',volume:20}]}});
+  });
+  await button('Split view').click();
+  await chart.getByRole('button',{name:'5m',exact:true}).click();
+  await page.locator('.oc-history').getByRole('button',{name:'5m',exact:true}).click();
+  await expect(chart.locator('.price-chart')).toHaveAttribute('aria-label',/5m candlestick/);
+  const slider=chart.getByLabel('Linked contract candle');
+  await slider.press('Home');
+  await expect(chart.locator('.oc-linked')).toContainText('No matching premium close');
+  await slider.press('End');
+  await expect(chart.locator('.oc-linked')).toContainText('Premium $2.25');
+  await chart.locator('.price-chart').hover({position:{x:155,y:100}});
+  await expect(chart.locator('.oc-linked')).toContainText('No matching premium close');
+  console.log('PASS linked cursor via keyboard and pointer, exact close and missing history');
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);
 }finally{await browser.close();await runtime.close();}

@@ -10,9 +10,10 @@ import {contractLabel} from './data/option-chain.mjs';
 
 echarts.use([BarChart,CandlestickChart,GridComponent,TooltipComponent,DataZoomComponent,CanvasRenderer]);
 
-export default function OptionPremium({leg,frame,setFrame}){
+export default function OptionPremium({leg,frame,setFrame,onHistory}){
   const [refresh,reload]=useState(0);
   const data=useOptions('history?'+new URLSearchParams({key:leg.key,frame}),refresh,60000);
+  useEffect(()=>{onHistory?.(data.candles?data:null);},[data.candles,data.key,data.frame,data.observedThrough,data.status,onHistory]);
   const bars=data.key===leg.key&&data.frame===frame?data.candles:null;
   const node=useRef(null),palette=useChartPalette(),{clockTime,zoneLabel,clockStamp}=useDisplayTime();
   const zoom=useRef(null),scope=leg.key+'|'+frame+'|'+data.day;
