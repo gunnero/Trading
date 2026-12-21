@@ -108,7 +108,7 @@ export function createOptionsChain({db,now=Date.now,readTrades=null,watchText=()
   const paper=createOptionPaper(db,allowed,now);
   async function middleware(req,res,next){
     const {pathname,searchParams:params}=new URL(req.url,'http://localhost');
-    if(!['/api/desk/decisions','/api/options/pins','/api/options/plan-checks','/api/options/plans','/api/options/alerts','/api/options/execution-review','/api/options/flow','/api/options/walls','/api/options/chain','/api/options/history','/api/options/paper'].includes(pathname))return next();
+    if(!['/api/options/strategy-spreads','/api/desk/decisions','/api/options/pins','/api/options/plan-checks','/api/options/plans','/api/options/alerts','/api/options/execution-review','/api/options/flow','/api/options/walls','/api/options/chain','/api/options/history','/api/options/paper'].includes(pathname))return next();
     res.setHeader('Cache-Control','no-store');
     res.setHeader('Content-Type','application/json');
     function send(code,data){res.statusCode=code;res.end(JSON.stringify(data));}
@@ -151,6 +151,13 @@ export function createOptionsChain({db,now=Date.now,readTrades=null,watchText=()
       if(pathname==='/api/options/flow'&&req.method==='POST')return send(200,flow.configure(await body(req)));
       if(pathname==='/api/options/paper'&&req.method==='POST')return send(200,paper.change(await body(req)));
       if(req.method!=='GET')throw fail(405,'Use GET.');
+      if(pathname==='/api/options/strategy-spreads'){
+        const day=params.get('day');
+        if(!validDay(day))throw fail(400,'Choose a session date.');
+        if(!readTrades)throw fail(503,'Journal unavailable.');
+        const trades=readTrades().filter(t=>t.exitAt&&marketDay(t.exitAt)<=day);
+        return send(200,{day,...await evidence.entrySpreads(trades)});
+      }
       if(pathname==='/api/options/plan-checks'){
         const day=params.get('day');
         if(!validDay(day))throw fail(400,'Choose a session date.');

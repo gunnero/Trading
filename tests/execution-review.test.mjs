@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {executionReview} from '../server/execution-review.mjs';
 import {openAt,sampleChain} from './fixtures/chain.mjs';
 
-test('Only exact pre-fill quotes qualify, even across a bucket boundary and cache reopen',t=>{
+test('Only exact pre-fill quotes qualify, even across a bucket boundary and cache reopen',async t=>{
   const root=mkdtempSync(join(tmpdir(),'desk-quotes-'));
   let time=openAt-1000;
   const service=executionReview(root,()=>time);
@@ -21,6 +21,11 @@ test('Only exact pre-fill quotes qualify, even across a bucket boundary and cach
   time=openAt+1000;
   const cache=executionReview(root,()=>time);
   t.after(()=>cache.close());
+  const {spreads,truncated}=await cache.entrySpreads([trade,{...trade,conId:99},{...trade,exitAt:null}]);
+  assert.equal(truncated,false);
+  assert.equal(spreads.length,1);
+  assert.equal(spreads[0].id,'t');
+  assert.equal(spreads[0].percent.toFixed(2),'9.52');
   assert.equal(cache.review(trade).entry.cost,6);
   assert.equal(cache.review(trade).exit.cost,-6);
   assert.equal(cache.review({...trade,position:'short'}).entry.cost,-6);

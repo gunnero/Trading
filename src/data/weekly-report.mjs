@@ -5,6 +5,12 @@ import {journalAccounts} from './day-recap.mjs';
 
 const issues=['Early entry','Chased entry','Early exit','Late exit','Oversized'];
 const missed=['Missed break','Missed retest','EMA misaligned','VWAP misaligned'];
+export function setupKind(trade){
+  const tags=trade.tags||[];
+  return trade.review?.break===true&&trade.review?.retest===true?'Break and retest':
+      tags.includes('Discretionary')?'Discretionary':trade.review?.break===false||trade.review?.retest===false?
+        'Break or retest missed':'Other or unclassified';
+}
 function summarize(rows){
   const stats=journalStats(rows);
   const problems=new Map(),setups=new Map();
@@ -18,9 +24,7 @@ function summarize(rows){
     if(group!=='other'||REVIEW_ITEMS.some(([k])=>typeof trade.review?.[k]==='boolean'))reviewed++;
     for(const tag of issues)if(tags.some(t=>t.toLowerCase()===tag.toLowerCase()))record(tag);
     REVIEW_ITEMS.forEach(([k],i)=>{if(trade.review?.[k]===false)record(missed[i]);});
-    const kind=trade.review?.break===true&&trade.review?.retest===true?'Break and retest':
-      tags.includes('Discretionary')?'Discretionary':trade.review?.break===false||trade.review?.retest===false?
-        'Break or retest missed':'Other or unclassified';
+    const kind=setupKind(trade);
     if(!setups.has(kind))setups.set(kind,[]);
     setups.get(kind).push(trade);
   }

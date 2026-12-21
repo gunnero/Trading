@@ -65,6 +65,17 @@ export function executionReview(directory,now=Date.now){
     }
     return null;
   }
-  return {capture,review:t=>({id:t.id,entryAt:t.entryAt,exitAt:t.exitAt,entry:compare(t,false),exit:compare(t,true)}),
+  async function entrySpreads(trades){
+    const eligible=trades.filter(t=>t.exitAt&&Date.parse(t.entryAt)>=now()-retention)
+      .sort((a,b)=>Date.parse(b.entryAt)-Date.parse(a.entryAt));
+    const spreads=[];
+    for(const trade of eligible.slice(0,200)){
+      const sample=compare(trade,false);
+      if(sample)spreads.push({id:trade.id,percent:100*(sample.ask-sample.bid)/sample.mid});
+      await new Promise(resolve=>setImmediate(resolve));
+    }
+    return {spreads,truncated:eligible.length>200};
+  }
+  return {capture,entrySpreads,review:t=>({id:t.id,entryAt:t.entryAt,exitAt:t.exitAt,entry:compare(t,false),exit:compare(t,true)}),
     close(){clearInterval(timer);}};
 }

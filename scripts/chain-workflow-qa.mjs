@@ -191,6 +191,33 @@ try{
   await expect(page.getByRole('dialog')).toContainText('QQQ-2026-12-14-612-C');
   await expect(page.getByRole('dialog')).toContainText('Bid $4.58');
   console.log('PASS selected contracts in the dated decision timeline');
+  expect((await fetch(runtime.url+'/api/options/strategy-spreads?day=2026-12-14')).status).toBe(401);
+  await button('Strategy analytics').click();
+  const analytics=page.getByRole('dialog');
+  await expect(analytics).toContainText('Break and retest');
+  await expect(analytics).toContainText('1 of 1 won');
+  await expect(analytics).toContainText('$49.00 per close');
+  const by=analytics.getByLabel('Compare by',{exact:true});
+  await by.selectOption('expiry');
+  await expect(analytics).toContainText('Unavailable');
+  await by.selectOption('spread');
+  await expect(analytics).toContainText('Unavailable');
+  await expect(analytics).not.toContainText('Quote history unavailable.');
+  await page.setViewportSize({width:360,height:800});
+  await page.route('**/api/market/intraday?*',r=>r.fulfill({json:{
+    symbol:new URL(r.request().url()).searchParams.get('symbol'),timeframe:'5m',status:'ready',
+    candles:Array.from({length:24},(_,i)=>{
+      const timestamp=Date.parse('2026-12-14T14:30:00Z')/1000+i*300;
+      return {timestamp,end:timestamp+300,ohlc:[100,102,99,103],volume:100,sessionDate:'2026-12-14',complete:true};
+    })
+  }}));
+  await by.selectOption('market');
+  await expect(analytics).toContainText('Both above open');
+  await by.selectOption('time');
+  await expect(analytics).toContainText(':00 NY');
+  expect(await analytics.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.setViewportSize({width:1440,height:900});
+  console.log('PASS strategy analytics setup, entry time, missing expiry and quote evidence, account result and mobile width');
   await button('Weekly report').click();
   const weekly=page.getByRole('dialog');
   await expect(weekly).toContainText('Early exit');
