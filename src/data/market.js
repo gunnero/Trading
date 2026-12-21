@@ -5,6 +5,12 @@ export const formatDate = date => new Date(`${date}T12:00:00Z`).toLocaleDateStri
 
 const validLevelDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 
+const levelTimeframes = new Map([
+  ['5min', '5 min'], ['15min', '15 min'], ['30min', '30 min'],
+  ['1h', '1 h'], ['1hr', '1 h'], ['4h', '4 h'], ['4hr', '4 h'],
+  ['1d', 'Daily'], ['daily', 'Daily'], ['weekly', 'Weekly']
+]);
+
 export function parseLevels(text, sourceDates = {}) {
   const lines = text.trim().split(/\r?\n/).map(x => x.trim()).filter(Boolean);
   const match = lines.shift()?.match(/^LVLS\s+(\d{4}-\d{2}-\d{2})$/);
@@ -16,8 +22,8 @@ export function parseLevels(text, sourceDates = {}) {
     const [symbol, rawTimeframe, ...tokens] = line.split('|').map(x => x.trim());
     if (!/^[A-Z0-9.]{1,15}$/.test(symbol) || !rawTimeframe) throw new Error(`Line ${i + 2}: expected SYMBOL|timeframe|zones.`);
     if (instruments[symbol]) throw new Error(`Line ${i + 2}: ${symbol} appears more than once.`);
-    const timeframe = { '15min': '15 min', '30min': '30 min', '1hr': '1 h', '1h': '1 h', '4hr': '4 h', '4h': '4 h', '1d': 'Daily', 'daily': 'Daily', 'weekly': 'Weekly' }[rawTimeframe.toLowerCase()];
-    if (!timeframe) throw new Error(`Line ${i + 2}: use 15min, 30min, 1h, 1HR, 4h, 4HR, 1D, Daily or Weekly.`);
+    const timeframe = levelTimeframes.get(rawTimeframe.toLowerCase());
+    if (!timeframe) throw new Error(`Line ${i + 2} (${symbol}) has an unsupported timeframe. Choose from ${[...levelTimeframes.keys()].join(', ')}.`);
     let futures = false;
     const zones = [];
     tokens.forEach(token => {

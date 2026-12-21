@@ -35,6 +35,21 @@ test('Source timeframe is independent of display history, and incomplete candles
  assert.ok(urls[0].includes('interval=30m'));assert.ok(first.bars.every(b=>b.closed));
  time+=30000;const cached=await service.levelHistory('QQQ','30m','2026-10-23');assert.deepEqual(cached.bars,first.bars);assert.equal(urls.length,1);
 });
+test('Five-minute stock levels use completed five-minute candles even when the next bar has started',async()=>{
+ const instrument=parseLevels('LVLS 2026-10-23\nMU|5min|S 110-109').instruments.MU;
+ const frame=LEVEL_FRAMES[instrument.timeframe];
+ assert.equal(frame,'5m');
+ const body=yahooPayload('MU',{step:5,price:112}),source=body.chart.result[0],start=source.timestamp[0];
+ source.meta.regularMarketTime=start+12*60;
+ const service=createMarketService({now:()=>source.meta.regularMarketTime*1000,fetcher:async url=>{
+   assert.equal(new URL(url).searchParams.get('interval'),'5m');
+   return Response.json(body);
+ }});
+ const result=await service.levelHistory('NASDAQ:MU',frame,'2026-10-23');
+ assert.equal(result.status,'ok');
+ assert.deepEqual(result.bars.map(bar=>bar.end),[start+300,start+600]);
+ assert.equal(applyZoneRoles(instrument,result.bars).zones[0].lastFlip.at,start+300);
+});
 test('Delayed futures and cached source snapshots cannot confirm a candle prematurely',async()=>{
  const body=yahooPayload('NQ=F',{step:30}),start=body.chart.result[0].timestamp[0];
  let time=(start+65*60)*1000,offline=false;body.chart.result[0].meta.regularMarketTime=time/1000;

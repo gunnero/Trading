@@ -1,5 +1,5 @@
 import {isEquityKey} from './instruments.mjs';
-export const LEVEL_FRAMES={'15 min':'15m','30 min':'30m','1 h':'1h','4 h':'4h',Daily:'D'};
+export const LEVEL_FRAMES={'5 min':'5m','15 min':'15m','30 min':'30m','1 h':'1h','4 h':'4h',Daily:'D'};
 export const supportsLevelHistory=(symbol,frame)=>(isEquityKey(symbol)||['NQ','ES'].includes(symbol))&&Object.values(LEVEL_FRAMES).includes(frame);
 export function applyZoneRoles(instrument,bars=[]){
   if(!instrument)return null;

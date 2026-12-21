@@ -34,6 +34,22 @@ test('1D daily alias preserves original text, gap zones and carried provenance',
   assert.ok(next.levelText.includes(raw.split('\n')[1]));
 });
 
+test('Five-minute rows keep their original text and dates across validation and later imports',()=>{
+  const incoming='LVLS 2026-10-26\nMU|5min|S 110-109|D 103-102\nSNDK|5MIN|S 97-95';
+  const merged=mergeLevelSheets(friday,incoming);
+  const workspace=validateWorkspace({...initialWorkspace(),...savedFields(merged)});
+  assert.ok(workspace.levelText.startsWith(incoming+'\n'));
+  const next=mergeLevelSheets(workspace.levelText,'LVLS 2026-10-27\nQQQ|1h|S 720-719',workspace.levelSourceDates);
+  const sheet=parse(next);
+  for(const symbol of ['MU','SNDK']){
+    const instrument=sheet.instruments[symbol];
+    assert.equal(instrument.timeframe,'5 min');
+    assert.equal(instrument.sourceDate,'2026-10-26');
+    assert.equal(instrument.carriedForward,true);
+    assert.ok(next.levelText.includes(incoming.split('\n').find(row=>row.startsWith(symbol+'|'))));
+  }
+});
+
 test('15-minute source levels and 4HR aliases survive import, validation and carry-forward unchanged',()=>{
   const incoming='LVLS 2026-10-29\nNQ|15min|S 30370-30332.25|D 29589.5-29572|FUT\nXLV|4HR|D 176.6-175.96';
   const merged=mergeLevelSheets(friday,incoming),workspace=validateWorkspace({...initialWorkspace(),...savedFields(merged)}),sheet=parseLevels(workspace.levelText,workspace.levelSourceDates);
@@ -44,7 +60,7 @@ test('15-minute source levels and 4HR aliases survive import, validation and car
     assert.equal(parse(next).instruments[symbol].sourceDate,'2026-10-29');
     assert.ok(next.levelText.split('\n').includes(incoming.split('\n').find(row=>row.startsWith(symbol+'|'))));
   }
-  assert.throws(()=>parseLevels(incoming.replace('15min','7min')),/use 15min/);
+  assert.throws(()=>parseLevels(incoming.replace('15min','7min')),/Line 2 \(NQ\).*5min, 15min/);
 });
 
 test('New daily rows replace whole instruments; every omitted Friday row survives exactly',()=>{
