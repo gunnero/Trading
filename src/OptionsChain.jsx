@@ -1,3 +1,4 @@
+import {TradingPanels,useTradingLayout} from './TradingLayout';
 import {FeedHealth} from './FeedHealth';
 import {SessionStats,useIntraday} from './SessionStats';
 import {useZoneRoles} from './ZoneRoles';
@@ -289,6 +290,7 @@ export default function OptionsChain({setupAlerts,actions,pending,calendar,onCal
   const now=Math.max(time,data.serverTime||0),clock=data.clock||chainClock(now,symbol);
   const dates=data.dates||[],expiry=data.expiry||view?.expiry||'';
   const spot=data.stock?.last,rows=data.contracts||[],strikes=data.strikes||[],window=data.window||[];
+  const {layout,editor}=useTradingLayout();
   const splitKey='trading-desk.split.v1';
   const [split,setSplit]=useState(()=>restored&&typeof initial.split==='boolean'?initial.split:readView(splitKey)===true);
   const [custom,setCustom]=useState(readColumns);
@@ -365,6 +367,10 @@ export default function OptionsChain({setupAlerts,actions,pending,calendar,onCal
   return <div ref={top}>
     <PageHeader title="Options Chain" titleAccessory={focusButton} description="Watchlist · SMART · USD per share" actions={
       <div className="oc-actions"><ChainKeys root={top} chain={data} marketKey={marketKey} change={change}/><WarningSound/>
+        {editor(split,(value,saved)=>{
+          writeView(splitKey,value);setSplit(value);
+          if(!saved)setNotice('Browser storage unavailable. Layout applies to this view only.');
+        })}
         <FeedHealth chain={data} symbol={symbol} now={now} clock={clock} status={status} remote={remote} setupAlerts={setupAlerts} intraday={intraday} active={active}/>
         {alertButton}{recapButton}<button className="button secondary" onClick={()=>reload(n=>n+1)}><ArrowClockwise size={16}/>Refresh</button></div>}/>
     <div className="oc">
@@ -392,12 +398,14 @@ export default function OptionsChain({setupAlerts,actions,pending,calendar,onCal
           <div className="oc-source"><i className={status==='Live'?'green':'amber'}/>IBKR options · {status}
             {lastQuote>0&&<small title={journalStamp(lastQuote)+' '+zoneLabel}>Quote {displayDay(lastQuote)===displayDay(now)?clockTime(lastQuote,true):journalStamp(lastQuote)} {zoneLabel}</small>}</div>
         </div>
-        {entry?<><SetupExplanation key={marketKey} symbol={symbol} result={setup}/>
+        {entry?<TradingPanels layout={layout}>{{setup:<><SetupExplanation key={marketKey} symbol={symbol} result={setup}/>
         <LiveChecklist key={'checklist-'+marketKey} symbol={symbol} setup={setup} leg={active} clock={clock} now={now}/>
+        </>,context:<>
         <SessionStats key={'stats-'+marketKey} data={intraday} symbol={symbol} now={now}/>
         <LevelDistance key={'distance-'+marketKey} roles={roles} stock={data.status==='ready'?data.stock:null} now={now}/>
         <ZeroDay roles={roles} key={'review-'+marketKey} marketKey={marketKey} flow={flow} symbol={symbol} chain={data} now={now} instrument={instrument} levelDate={sourceDate}
           setupData={frame==='2m'?setupData:null} onInspect={c=>{scrollToLeg.current=true;select(c.key);}}/>
+        </>,chain:<>
         <div className="oc-line oc-expiry">
           <div className="oc-actions">
             {[0,1].map(n=>{const day=addDays(clock.today,n);return <button key={day} disabled={!dates.includes(day)}
@@ -417,7 +425,7 @@ export default function OptionsChain({setupAlerts,actions,pending,calendar,onCal
           }}/>
           <div className="oc-switch">{[...Object.keys(columns),'Custom'].map(tab=><button key={tab} aria-pressed={mode===tab} onClick={()=>setMode(tab)}>{tab}</button>)}</div>
         </div>
-        <div className={split?'oc-chart-grid':undefined}>
+        <div className={split?'oc-chart-grid':undefined} data-position={split?layout.position:undefined}>
         {split&&<ChainChart intraday={intraday} key={marketKey} marketKey={marketKey} entry={entry} roles={roles}/>}
         <div className="oc-strikes">
         <ContractFilters key={"filters-"+marketKey} symbol={symbol} values={criteria} count={matches?.length} total={rows.length}
@@ -449,13 +457,13 @@ export default function OptionsChain({setupAlerts,actions,pending,calendar,onCal
         {rows.length>0&&<small className="oc-note">{data.cached?'Cached snapshot':rows.length+' verified contracts · '+live+' live'} · {status==='Frozen'?'Frozen quotes. ':''}
           {rows.length<window.length*2?'Partial window. Refresh to retry missing contracts. ':''}Select a call or put for details. Strikes vary by expiration. Width % uses the midpoint. DTE counts New York calendar days.</small>}
         </div></div>
-        </>:<p>Select a current watchlist listing, SPY or QQQ to review its contracts.</p>}
+        </>,details:<div ref={detail}>{active?<Selection leg={active} stock={data.stock} pinning={pinning} frame={premiumFrame} setFrame={setPremiumFrame} spot={spot} clock={clock} now={now} setup={setup} book={book} busy={busy||data.cached} save={save}
+        review={value=>{setError('');review({...value,revision:book.revision});}}/>:
+        selected&&data.status==='ready'?<p role="status">This contract could not be verified in the selected window.</p>:null}</div>}}
+        </TradingPanels>:<p>Select a current watchlist listing, SPY or QQQ to review its contracts.</p>}
       </section>
       {notice&&<p role="status">{notice}</p>}
       {error&&!ticket&&<p role="alert">{error}</p>}
-      <div ref={detail}>{active?<Selection leg={active} stock={data.stock} pinning={pinning} frame={premiumFrame} setFrame={setPremiumFrame} spot={spot} clock={clock} now={now} setup={setup} book={book} busy={busy||data.cached} save={save}
-        review={value=>{setError('');review({...value,revision:book.revision});}}/>:
-        selected&&data.status==='ready'?<p role="status">This contract could not be verified in the selected window.</p>:null}</div>
       <OptionFlow flow={flow} refresh={()=>reloadFlow(n=>n+1)} chain={data} now={now}
         inspect={c=>{select(c.key);scrollToLeg.current=true;detail.current.scrollIntoView({block:'nearest'});}}
         review={r=>{change(r.key,r.expiry,r.strike);top.current.scrollIntoView();}}/>

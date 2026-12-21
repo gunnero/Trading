@@ -10,7 +10,7 @@ try{
   const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
   const errors=[],orders=[];
   page.on('pageerror',e=>errors.push(e.message));
-  page.on('request',req=>{if(req.method()!=='GET'&&/options|trading212/.test(req.url()))orders.push(req.url());});
+  page.on('request',req=>{if(req.method()!=='GET'&&new URL(req.url()).pathname!=='/api/options/pins'&&/options|trading212/.test(req.url()))orders.push(req.url());});
   let at=openAt,volume=0,offline=false;
   await page.clock.setFixedTime(new Date(at));
   await mockMarket(page);await mockBriefing(page);
@@ -51,7 +51,8 @@ try{
   const pins=page.locator('.oc-pins');
   await expect(pins).toContainText('Bid');
   await button('Higher strikes').click();
-  await expect(pins).toContainText('Outside window');
+  await expect(pins).toContainText('Open to verify');
+  await expect(pins).not.toContainText('Bid');
   await expect(button(/^QQQ 620 Call/)).toBeVisible();
   await page.reload();
   await expect(pins).toContainText('QQQ 612 Call');

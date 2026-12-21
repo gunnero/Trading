@@ -59,6 +59,24 @@ try{
   expect(await sim.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
   await sim.getByRole('button',{name:'Close dialog'}).click();
   console.log('PASS concealed future candles, practice entry and exit, playback and narrow viewport');
+  await page.setViewportSize({width:1440,height:900});
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await button('Workspace').click();
+  await button('Move Options chain up').click();
+  await button('Move Options chain up').click();
+  await page.getByLabel('Setup checklist',{exact:true}).uncheck();
+  await page.getByLabel('Underlying chart',{exact:true}).check();
+  await page.getByLabel('Chart position').selectOption('right');
+  await button('Save layout').click();
+  await page.reload();
+  await expect(page.locator('.live-checks')).toHaveCount(0);
+  await expect(page.locator('.oc-chart-grid')).toHaveAttribute('data-position','right');
+  expect((await chart.boundingBox()).x).toBeGreaterThan((await page.locator('.oc-strikes').boundingBox()).x);
+  await button('Workspace').click();
+  await button('Restore defaults').click();
+  await button('Save layout').click();
+  await expect(page.locator('.live-checks')).toBeVisible();
+  console.log('PASS saved options panel visibility, ordering, chart placement and reset');
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);
 }finally{await browser.close();await runtime.close();}
