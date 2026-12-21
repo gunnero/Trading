@@ -1,3 +1,4 @@
+import {EntrySnapshot} from './EntrySnapshot';
 import {lazy,Suspense,useRef} from 'react';
 import {ArrowClockwise,CaretDown,CheckCircle,ChartLine,NotePencil} from '@phosphor-icons/react';
 import {JOURNAL_TAGS,REVIEW_ITEMS,duration,money,optionPremium,tradeResult} from './data/journal.mjs';
@@ -34,6 +35,7 @@ export default function JournalTradeReview({trade,replay,form,edit,view,onView,o
       <div><span>Quantity</span><strong>{trade.quantity} <small>{trade.quantity===1?'contract':'contracts'}</small></strong></div>
       <div><span>Realized gross P/L</span><strong className={result.gross>0?'green':result.gross<0?'red':''}>{result.gross>0?'+':''}{money(result.gross)} {result.returnPct!=null&&<small>({result.returnPct>0?'+':''}{result.returnPct.toFixed(2)}%)</small>}</strong></div>
     </div>
+    <EntrySnapshot snapshot={replay.snapshot}/>
     {replay.listings.length>1&&<label className="journal-listing-choice">Choose the underlying listing<select value={replay.choice} onChange={e=>replay.setChoice(e.target.value)}><option value="">Choose listing</option>{replay.listings.map(row=><option key={row.id} value={row.id}>{row.id}</option>)}</select></label>}
     {details&&<button type="button" className="text-button review-note-shortcut" onClick={()=>notesRef.current?.focus()}><NotePencil size={14}/>Go to my notes</button>}
     <div className={'review-columns'+(details?' details-columns':'')}>

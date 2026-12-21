@@ -1,3 +1,4 @@
+import {entryMonitor} from './entry-snapshots.mjs';
 import {createOptionsChain} from './options-chain.mjs';
 import {reviewEvidence} from './review-evidence.mjs';
 import { createServer } from 'node:http';
@@ -46,7 +47,10 @@ const options=createOptionHistory({
   readTrades:journal=>journal==='ibkr'?ibkrJournal.optionTrades():(store.read().data.journal?.trades||[]),
 });
 const optionChain=createOptionsChain({db:account.db,watchText:()=>store.read().data.watchText});
-const markets=marketDataMiddleware(market,{capture:reviewEvidence(account.db,store,()=>ibkrJournal.read().journal.trades),readPrimaryChart:ibkrMarket.primaryChart});
+const brokerTrades=()=>ibkrJournal.read().journal.trades;
+const capture=reviewEvidence(account.db,store,brokerTrades);
+const snapshots=process.env.NODE_ENV!=='test'&&entryMonitor({store,brokerTrades,market,capture});
+const markets=marketDataMiddleware(market,{capture,readPrimaryChart:ibkrMarket.primaryChart});
 const journalDrafts=journalDraftsMiddleware(dirname(store.filename));
 const trading212Cfd=openTrading212Cfd(dirname(store.filename),{stockHistory:market.cfdStockHistory});
 const assistant=createDeskAssistant({archive:store.archive,workspace:()=>store.read().data,feeds:feedService,earnings:earningsService,market,company:defaultCompanyService(),
@@ -77,5 +81,5 @@ const server=createServer(async(req,res)=>{
 });
 server.requestTimeout=15000;server.headersTimeout=10000;
 server.listen(port,'127.0.0.1',()=>console.log(`Trading Desk: http://127.0.0.1:${port} (saved workspace enabled)`));
-function close(){optionChain.close();assistant.close();options.close();ibkrJournal.close();ibkrMarket.close();server.close(async()=>{await nlb.close();portfolios.close();trading212Cfd.close();store.close();account.close();process.exit(0);});setTimeout(()=>process.exit(1),5000).unref();}
+function close(){if(snapshots)snapshots.close();optionChain.close();assistant.close();options.close();ibkrJournal.close();ibkrMarket.close();server.close(async()=>{await nlb.close();portfolios.close();trading212Cfd.close();store.close();account.close();process.exit(0);});setTimeout(()=>process.exit(1),5000).unref();}
 process.on('SIGINT',close);process.on('SIGTERM',close);

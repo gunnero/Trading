@@ -1,3 +1,4 @@
+import {reviewIdentity} from '../src/data/journal-review.mjs';
 import {launchBrowser} from './qa-browser.mjs';
 import {expect} from '@playwright/test';
 import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
@@ -16,7 +17,11 @@ try{
  page=await browser.newPage({viewport:{width:1488,height:1100}});page.on('pageerror',e=>errors.push(e.message));await mockMarket(page);await mockBriefing(page);await page.clock.install({time:new Date('2026-10-26T19:00:00Z')});
  const requests=[];let historyCalls=[],historyUnavailable=false,hold,release;
  page.on('request',r=>requests.push({path:new URL(r.url()).pathname,method:r.method()}));
- await page.route('**/api/market/trade-history?*',async route=>{const u=new URL(route.request().url()),symbol=u.searchParams.get('symbol');historyCalls.push(symbol);if(hold)await hold;await route.fulfill({json:symbol==='NASDAQ:AMD'&&!historyUnavailable?reviewHistory():{status:'unavailable',symbol,timeframe:'2m',message:'History is unavailable for this date.'}}).catch(()=>{});});
+ await page.route('**/api/market/trade-history?*',async route=>{const u=new URL(route.request().url()),symbol=u.searchParams.get('symbol');historyCalls.push(symbol);if(hold)await hold;await route.fulfill({json:symbol==='NASDAQ:AMD'&&!historyUnavailable?{...reviewHistory(),evidence:[{
+   identity:reviewIdentity(reviewTrades()[0],symbol),snapshot:{listing:symbol,savedAt:reviewTrades()[0].entryAt,
+   through:reviewHistory().candles.at(-1).end,bars:reviewHistory().candles.map(c=>[c.end,...c.ohlc]),
+   reference:{close:101.3},provider:'Fixture',headline:'Rules matched'}
+ }]}:{status:'unavailable',symbol,timeframe:'2m',message:'History is unavailable for this date.'}}).catch(()=>{});});
  const saved=()=>expect(page.locator('.workspace-save-status')).toContainText('Workspace saved');
  await page.goto(runtime.url+'/#journal/plans');await expect(page.getByRole('heading',{name:'Saved plans',exact:true})).toBeVisible();await expect(page.getByLabel('QQQ plan notes')).toHaveValue('Keep the original thesis.');await expect(page.locator('.draft-index')).toContainText('Legacy sample');
  expect(requests.filter(r=>r.path.startsWith('/api/market/')||r.path==='/api/journal/drafts')).toHaveLength(0);expect((await read()).revision).toBe(original.revision);
@@ -35,7 +40,10 @@ try{
  await expect(page.getByLabel('Respected planned risk')).toBeChecked();await expect(page.getByRole('textbox',{name:'What to learn from today'})).toHaveValue('Review the timing of my entry.');
  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Back up workspace',exact:true}).click();const backup=JSON.parse(readFileSync(await(await download).path(),'utf8'));expect(backup.sessionReviews.days[0].lesson).toContain('separate retest');expect(backup.sessionReviews.days[0].checks).toEqual(['retest','risk']);expect(backup.sessionReviews.days[0].reflection).toBe('Review the timing of my entry.');expect(backup.plans[0].notes).toBe('Plan notes stay in Plans.');expect(backup.journal).toEqual(original.data.journal);
  mark('Account/date filters, per-day notes, refresh and workspace backup preserve plans and executions; writing notes does not refetch history');
- const reviewUrl=page.url();await page.locator('.session-review-trade').filter({has:page.locator('time[datetime="'+reviewTrades()[0].entryAt+'"]')}).getByRole('button').click();await expect(page).toHaveURL(/#journal\/trades\/matched$/);await expect(page.getByRole('dialog')).toBeVisible();await expect(page.getByRole('dialog')).toContainText('AMD 530 Call');await page.reload();await expect(page.getByRole('dialog')).toBeVisible();await page.getByRole('button',{name:'Close trade dialog'}).click();await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page).toHaveURL(/#journal\/trades$/);
+ const reviewUrl=page.url();await page.locator('.session-review-trade').filter({has:page.locator('time[datetime="'+reviewTrades()[0].entryAt+'"]')}).getByRole('button').click();await expect(page).toHaveURL(/#journal\/trades\/matched$/);await expect(page.getByRole('dialog')).toBeVisible();await expect(page.getByRole('dialog')).toContainText('AMD 530 Call');
+ await page.locator('.entry-capture summary').click();
+ await expect(page.locator('.entry-capture svg')).toHaveAccessibleName(/27 completed underlying candles/);
+ await page.reload();await expect(page.getByRole('dialog')).toBeVisible();await page.getByRole('button',{name:'Close trade dialog'}).click();await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page).toHaveURL(/#journal\/trades$/);
  await page.goto(reviewUrl);await expect(page.locator('.session-review-rules summary')).toContainText('1 / 2');await page.locator('.session-review-trade').filter({has:page.locator('time[datetime="'+reviewTrades()[0].entryAt+'"]')}).getByRole('button').click();await page.goBack();await expect(page).toHaveURL(/#journal\/review\/2026-10-26$/);await expect(page.getByRole('dialog')).toHaveCount(0);
  mark('A daily trade opens its exact existing chart/review through a refresh-safe link, with close and Back working');
  historyUnavailable=true;await page.locator('.session-review-rules summary').click();await page.getByRole('button',{name:'Recheck session strategy'}).click();await expect(page.locator('.session-review-rules footer')).toContainText('0 entries checked · 3 incomplete · 1 outside');await expect(page.locator('.session-review-rules')).toContainText('checks unknown');

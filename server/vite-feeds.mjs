@@ -1,3 +1,4 @@
+import {entryMonitor} from './entry-snapshots.mjs';
 import {createOptionsChain} from './options-chain.mjs';
 import {reviewEvidence} from './review-evidence.mjs';
 import { defaultMarketService, marketDataMiddleware, withIbkrMarket } from './market-data.mjs';
@@ -62,7 +63,11 @@ export function marketFeeds() {
     server.middlewares.use(optionChain.middleware);
     server.httpServer?.once('close',optionChain.close);
     server.middlewares.use(options.middleware);
-    server.middlewares.use(marketDataMiddleware(market,{capture:reviewEvidence(account.db,store,()=>ibkr.read().journal.trades),readPrimaryChart:ibkrMarket.primaryChart}));
+    const brokerTrades=()=>ibkr.read().journal.trades;
+    const capture=reviewEvidence(account.db,store,brokerTrades);
+    const snapshots=process.env.NODE_ENV!=='test'&&entryMonitor({store,brokerTrades,market,capture});
+    if(snapshots)server.httpServer?.once('close',snapshots.close);
+    server.middlewares.use(marketDataMiddleware(market,{capture,readPrimaryChart:ibkrMarket.primaryChart}));
     server.middlewares.use(companyMiddleware(defaultCompanyService()));
     server.middlewares.use(earningsMiddleware(earnings));
     server.middlewares.use(feedMiddleware(service));

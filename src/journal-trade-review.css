@@ -175,3 +175,8 @@
   .review-contract-facts { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .review-view-switch button { min-height:35px; }
 }
+
+.entry-capture { margin:10px 0; padding:12px; border:1px solid var(--border); border-radius:9px; }
+.entry-capture summary { cursor:pointer; font-weight:550; color:var(--primary); }
+.entry-capture svg { display:block; width:100%; max-width:780px; margin:12px auto; }
+.entry-capture p,.entry-capture small { color:var(--muted); margin:6px 0; }

@@ -22,19 +22,31 @@ export function reviewEvidence(db,store,brokerTrades){
     const saved=[];
     for(const trade of trades){
       const identity=reviewIdentity(trade,listing);
-      const existing=prior.get(identity);
-      if(existing){saved.push(JSON.parse(existing.data));continue;}
-      if(history.status!=='ok'||history.symbol!==listing||history.timeframe!=='2m')continue;
+      const savedCheck=prior.get(identity),chartKey='chart:'+identity;
+      const stored=prior.get(chartKey);
+      let snapshot=stored&&JSON.parse(stored.data);
+      const existing=savedCheck&&JSON.parse(savedCheck.data);
+      const valid=history.status==='ok'&&history.symbol===listing&&history.timeframe==='2m';
       const levels=tradeLevelContext(trade,data,archive);
-      if(levels.status!=='ok')continue;
-      const review=reviewTrade(trade,history,levels);
-      if(!review.through||!review.reference)continue;
+      const review=valid&&(!existing||!snapshot)?reviewTrade(trade,history,levels):null;
+      if(!snapshot&&review?.through&&review.reference){
+        const bars=history.candles.filter(c=>c.sessionDate===day&&c.complete===true&&c.end<=review.through&&c.ohlc?.length===4&&c.ohlc.every(Number.isFinite))
+          .sort((a,b)=>a.end-b.end).slice(-45).map(c=>[c.end,...c.ohlc]);
+        snapshot={bars,listing,provider:history.provider,savedAt:new Date().toISOString(),through:review.through,
+          reference:review.reference,zone:review.pattern?.zone??null,headline:review.headline,
+          levels:levels.message,known:levels.knownAtEntry===true};
+        keep.run(chartKey,JSON.stringify(snapshot));
+      }
+      if(existing||levels.status!=='ok'||!review?.through||!review.reference){
+        if(existing||snapshot)saved.push({...existing,identity,snapshot});
+        continue;
+      }
       const record={identity,listing,rule:'Retest 2 · 2m',provider:history.provider,fetchedAt:history.fetchedAt??null,
         savedAt:new Date().toISOString(),version:levels.version,importedAt:levels.importedAt,known:levels.knownAtEntry,
         zone:review.pattern?.zone??null,breakAt:review.pattern?.breakAt??null,confirmedAt:review.pattern?.confirmedAt??null,
         through:review.through,reference:review.reference,checks:review.checks};
       keep.run(identity,JSON.stringify(record));
-      saved.push(record);
+      saved.push({...record,snapshot});
     }
     return saved;
   };

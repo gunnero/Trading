@@ -34,5 +34,5 @@ export function useJournalReplay(trade,workspace,chartVisible){
   const candles=useMemo(()=>(history.candles||[]).flatMap((c,i)=>c.sessionDate>=dates?.day&&c.sessionDate<=dates?.to?[{...c,indicators:Object.fromEntries(Object.entries(history.indicators?.series||{}).map(([name,values])=>[name,values[i]??null]))}]:[]),[history,dates]);
   const markers=useMemo(()=>trade?executionMarkers(trade,candles,history.observedThrough??0):[],[trade,candles,history.observedThrough]);
   const evidence=trade&&reviewHistory.evidence?.find(row=>row.identity===reviewIdentity(trade,symbol));
-  return {evidence,listings,choice,setChoice,symbol,dates,frame,setFrame,extended,setExtended,regularFallback,refresh:()=>setRetry(n=>n+1),history,reviewHistory,review,levels,candles,markers};
+  return {snapshot:evidence?.snapshot,evidence:evidence?.checks?evidence:null,listings,choice,setChoice,symbol,dates,frame,setFrame,extended,setExtended,regularFallback,refresh:()=>setRetry(n=>n+1),history,reviewHistory,review,levels,candles,markers};
 }
