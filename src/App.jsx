@@ -1,3 +1,4 @@
+import {SidebarRisk} from './SidebarRisk';
 import {DashboardLayout,LayoutEditor,useDashboardLayout} from './DashboardLayout';
 import {useLevelAlerts,LevelAlerts} from './LevelAlerts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -264,6 +265,8 @@ function SessionDesk({workspace}) {
       })}</nav>
       <div className="sidebar-account-area">
         <SidebarSentiment briefing={briefing} active={section==='sentiment'} onOpen={()=>navigate('sentiment')}/>{preferences.showTradingNet!==false&&<TransfersNet onOpen={()=>navigate('settings/transfers')}/>}
+        <SidebarRisk trades={workspace.data.journal?.trades} visible={preferences.showTradingNet!==false}
+          onOpen={()=>{setMenuOpen(false);setDialog('day-risk');}}/>
         <div className="sidebar-profile">
           <AppearanceSwitch/>
           <button className={`nav-item sidebar-settings ${section==='settings'?'active':''}`} aria-label="Settings" title="Settings" aria-current={section==='settings'?'page':undefined} onClick={()=>navigate('settings')}><Gear size={22}/><span>Settings</span></button>
@@ -353,8 +356,8 @@ function SessionDesk({workspace}) {
       if(!dashboard.save(rows))setToast('Storage unavailable. Layout applies until reload.');
       setDialog(null);
     }}/>}
-    {dialog==='day-recap'&&<React.Suspense fallback={<p role="status">Opening recap…</p>}>
-      <DayRecap trades={workspace.data.journal?.trades} navigate={navigate} onClose={()=>setDialog(null)}/>
+    {(dialog==='day-recap'||dialog==='day-risk')&&<React.Suspense fallback={<p role="status">Opening recap…</p>}>
+      <DayRecap risk={dialog==='day-risk'} trades={workspace.data.journal?.trades} navigate={navigate} onClose={()=>setDialog(null)}/>
     </React.Suspense>}
     {dialog === 'market-data' && <Modal title="Market data" subtitle="Source and session details" onClose={()=>setDialog(null)}><div className="market-source-details"><p>Current prices prefer fresh trades from your Mac’s IBKR connection and fall back to Yahoo Finance per symbol. Bitstamp supplies its spot crypto pairs and the U.S. Treasury publishes the 2-year yield. Quote labels show the source and the observation time in {zoneLabel}.</p><p>SPY and QQQ Overview 2-minute candles also prefer IBKR. Other chart history and the daily context for indicators come from Yahoo Finance. The chart footer identifies the candle source.</p><p>Yahoo fallback for U.S. stocks and ETFs uses available pre-market and after-hours chart prices during those sessions. Those timestamps are source bar times; changes compare with the last regular close. If no extended-hours observation is available, the last regular-session quote stays labeled with its original date.</p><p>IBKR futures quotes show the verified dated contract. Yahoo selects its own futures contracts and delays ES/NQ by 10 minutes. Yahoo delays VIX and the 10-year yield by 15 minutes. Yahoo stock delivery varies.</p><p>The 2-year rate is the U.S. Treasury’s daily par yield, refreshed hourly. It is a daily reference, not an intraday quote.</p><p>The main charts use regular-session candles. Zone flips use Yahoo regular-session candles. Intraday break-and-retest checks prefer IBKR trades and candles for each verified listing, with a Yahoo Finance fallback. Pre-market prices provide level context; strategy confirmation starts at the regular open. 4-hour candles aggregate actual hourly bars from the U.S. session open; the final bar is shorter. W/M aggregate daily history. Cached readings are labeled; unavailable symbols stay blank. Options bid/ask and Greeks come from IBKR for verified SPY, QQQ and watchlist contracts. Expiration availability varies by listing. Individual options prints require a separate Unusual Whales connection.</p><a className="text-button" href="https://help.yahoo.com/kb/SLN2310.html" target="_blank" rel="noopener noreferrer">Yahoo data sources & delays<ArrowUpRight size={16}/></a><IbkrMarketPreview/></div></Modal>}
     {dialog === 'market-hours' && <Modal title={`Session hours · ${displayTime.timeZone}`} className="market-hours-modal" onClose={()=>setDialog(null)}><MarketHours/></Modal>}

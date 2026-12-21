@@ -39,11 +39,11 @@ function Records({rows,render}){
   </details>}</>;
 }
 
-export default function DayRecap({trades,onClose,navigate}){
+export default function DayRecap({risk,trades,onClose,navigate}){
   const {clockTime,zoneLabel,journalStamp}=useDisplayTime();
-  const [view,setView]=useState('Summary');
+  const [view,setView]=useState(risk?'Daily risk':'Summary');
   const [opened]=useState(Date.now);
-  const [day,select]=useState(()=>recapDate(opened));
+  const [day,select]=useState(()=>risk?marketDay(opened):recapDate(opened));
   const strategy=useRecords('/api/desk/strategy',strategyData);
   const ibkr=useRecords('/api/journal/ibkr',journalData);
   const groups=useMemo(()=>recapResults(day,trades||[],ibkr?.journal?.trades||[]),[day,trades,ibkr]);

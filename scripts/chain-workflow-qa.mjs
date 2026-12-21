@@ -32,6 +32,10 @@ try{
     Object.defineProperty(document,'hidden',{configurable:true,value:hidden});
     document.dispatchEvent(new Event('visibilitychange'));
   },value);
+  await page.route('**/api/journal/ibkr/day',route=>route.fulfill({json:{
+    configured:true,day:'2026-12-14',lastSuccess:at,state:'ok',
+    groups:[{account:'Example',source:'IBKR sync',stats:{closed:1,net:-42,gross:-40,exits:[{cumulativeNet:-42}]}}]
+  }}));
   await page.goto(runtime.url+'/#options/QQQ');
   await expect(button(/^QQQ 612 Call/)).toBeVisible();
   await page.locator('.oc-filters summary').click();
@@ -73,6 +77,14 @@ try{
   await button('Remove alert').click();
   await button('Close dialog').click();
   console.log('PASS one-shot spread alert, dismissal and removal');
+  const risk=button('Open daily risk');
+  await expect(risk).toContainText('-$42.00');
+  await risk.click();
+  await page.getByLabel('Daily loss limit').fill('40');
+  await button('Save limits').click();
+  await button('Close dialog').click();
+  await expect(risk).toContainText('Loss limit reached');
+  console.log('PASS sidebar risk and immediate saved limit warning');
   // More workflow checks
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);

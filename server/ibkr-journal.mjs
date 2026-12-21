@@ -1,3 +1,5 @@
+import {marketDay} from '../src/data/calendar.mjs';
+import {recapResults} from '../src/data/day-recap.mjs';
 import {FLEX_BASE,FLEX_MAX_BYTES,flexXml,flexError,parseFlexReport,mergeFills,matchFills,correctFlexTimezone} from './ibkr-flex.mjs';
 import {validateTrade} from '../src/data/journal.mjs';
 
@@ -181,9 +183,19 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
   }
   async function middleware(req,res,next){
     const path=new URL(req.url,'http://localhost').pathname;
-    if(!['/api/settings/ibkr-journal','/api/journal/ibkr','/api/journal/ibkr/sync','/api/journal/ibkr/notes'].includes(path))return next();
+    if(!['/api/journal/ibkr/day','/api/settings/ibkr-journal','/api/journal/ibkr','/api/journal/ibkr/sync','/api/journal/ibkr/notes'].includes(path))return next();
     res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
     try{
+      if(path==='/api/journal/ibkr/day'){
+        if(req.method!=='GET')throw fail(405,'Method not supported.');
+        const day=marketDay(now()),{journal,lastSuccess,state,configured}=read();
+        const groups=recapResults(day,[],journal.trades).map(({source,account,firm,stats})=>{
+          const {net,gross,closed,exits}=stats;
+          return {source,account,firm,stats:{net,gross,closed,exits:exits.map(({cumulativeNet})=>({cumulativeNet}))}};
+        });
+        res.end(JSON.stringify({day,groups,lastSuccess,state,configured}));
+        return;
+      }
       if(req.method==='GET'&&path==='/api/journal/ibkr'){res.end(JSON.stringify(read()));return;}
       if(req.method==='GET'&&path==='/api/settings/ibkr-journal'){res.end(JSON.stringify(status()));return;}
       if(req.method==='DELETE'&&path==='/api/settings/ibkr-journal'){res.end(JSON.stringify(disconnect()));return;}

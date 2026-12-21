@@ -450,3 +450,10 @@ button.feed-sound { display:inline-flex; align-items:center; gap:6px; font-size:
   .app-shell[data-section=options] .page-header-actions .oc-actions { justify-content:flex-start; }
   .app-shell[data-compact] .oc-pair button { min-height:44px; }
 }
+
+.sidebar .sidebar-risk { display:grid; gap:2px; width:100%; text-align:left; padding:9px 12px; border-top:1px solid var(--border); color:var(--muted); font-size:11px; overflow-wrap:anywhere; }
+.sidebar .sidebar-risk:hover { background:var(--panel-hover); }
+.sidebar .sidebar-risk strong { font-size:16px; font-variant-numeric:tabular-nums; }
+.sidebar .sidebar-risk b { font-size:12px; }
+.app-shell .sidebar nav { min-height:86px; }
+.app-shell .sidebar { overflow-y:auto; }

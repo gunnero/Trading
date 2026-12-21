@@ -11,6 +11,7 @@ export default function DailyRisk({groups,ibkr}){
   function save(next){
     writeView(storageKey,next);
     setLimits(next);
+    window.dispatchEvent(new CustomEvent('desk-risk-change',{detail:next}));
     setMessage(JSON.stringify(readView(storageKey))===JSON.stringify(next)?
       next.loss||next.closes?'Saved in this browser.':'Limits cleared.':'Storage unavailable. Changes apply only while this view is open.');
   }
