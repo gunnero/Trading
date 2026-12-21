@@ -23,3 +23,16 @@ test('comparison filters unusable prices, distinct contracts only',()=>{
   assert.match(comparisonSource(legs).rows[0].detail,/Theta/);
   assert.doesNotMatch(comparisonSource([legs[1],{...legs[0],cached:true}]).rows[1].detail,/Bid/);
 });
+
+import {DatabaseSync} from 'node:sqlite';
+import {createDeskMemory} from '../server/desk-memory.mjs';
+test('message search handles answers, contract details and dates without returning entire chats',()=>{
+  const db=new DatabaseSync(':memory:');
+  try{
+    const memory=createDeskMemory(db,()=>openAt);
+    const chat=memory.append(null,{question:'first',data:{day:'2026-12-14',answer:{text:'Held at demand'},sources:[{title:'QQQ 612 Call',rows:[]}]}});
+    for(const q of ['held at','qqq 612','2026-12-14'])assert.equal(memory.search(q)[chat.id][0].index,0);
+    assert.deepEqual(memory.search('unrelated'),{});
+    assert.throws(()=>memory.search(''));
+  }finally{db.close();}
+});

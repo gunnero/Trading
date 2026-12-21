@@ -346,7 +346,11 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
       if (path === 'chats') return send(200, {chats: memory.list()});
       if (path === 'chat') {
         if (req.method === 'GET') return send(200, {chat: memory.get(id)});
-        if(req.method==='POST')memory.manage(await body(req)||{});
+        if(req.method==='POST'){
+          const input=await body(req)||{};
+          if(input.action==='search')return send(200,{results:memory.search(input.query)});
+          memory.manage(input);
+        }
         else memory.deleteChat(id);
         return send(200, {chats: memory.list()});
       }

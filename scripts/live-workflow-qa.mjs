@@ -76,6 +76,11 @@ try{
     await button('Minimize Ask DESK').click();
     await expect(panel).toBeHidden();
   }
+  await page.goto(runtime.url+'/#ask');
+  await button('Manage chats').click();
+  await page.getByLabel('Search chat titles and messages').fill('what about now');
+  await button(/Message 2 · What about now/).click();
+  await expect(page.locator('.desk-chat-turn').nth(1)).toContainText('What about now?');
   assertSafe();
   function assertSafe(){expect(errors).toEqual([]);expect(orders).toEqual([]);}
   console.log('PASS live workflow');

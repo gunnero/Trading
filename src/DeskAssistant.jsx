@@ -434,6 +434,7 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
   const active = useRef(null);
   const input = useRef(null);
   const thread = useRef(null);
+  const jumpTo=useRef(null);
   const draftName=context?'floating.'+context.topic:floating?'floating':'conversation';
   const [storageIssue,warnStorage]=useState(false);
   const initialized=useRef(false);
@@ -478,9 +479,16 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
     const log=thread.current;
     if(log){
       const turns=log.querySelectorAll('.desk-chat-turn');
-      log.scrollTop=turns.length>1?turns[turns.length-1].offsetTop:0;
+      const target=turns[jumpTo.current];
+      jumpTo.current=null;
+      if(target){
+        const sources=target.querySelector('.desk-chat-evidence');
+        if(sources)sources.open=true;
+        target.scrollIntoView({block:'start'});
+        target.focus({preventScroll:true});
+      }else log.scrollTop=turns.length>1?turns[turns.length-1].offsetTop:0;
     }
-  }, [pending, chat?.id, chat?.turns.length,tab]);
+  }, [pending,chat,tab]);
 
   function useLesson(lesson) {
     setSelected(lesson.id);
@@ -509,12 +517,13 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
     if(snapshot)changeView({key:snapshot.listing||snapshot.symbol,frame:snapshot.frame});
   }
 
-  function openChat(id) {
+  function openChat(id,index) {
     if (pending || loading) return;
     setLoading(true);
     void chatAction(async signal => {
       const {chat: next} = await request('chat?id=' + encodeURIComponent(id), null, signal);
       switchTab('Chats');
+      jumpTo.current=index;
       restoreContract(next);
       setChat(next);
       setQuestion('');
@@ -622,7 +631,7 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
   </form>;
   const recentChats=chats.filter(c=>!c.archived).sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned));
   const recent=<aside className="desk-chat-history" aria-label="Chat history">
-    <h2>Recent chats<ChatManager chats={chats} busy={busy} openChat={openChat} update={async params=>{
+    <h2>Recent chats<ChatManager lookup={request} chats={chats} busy={busy} openChat={openChat} update={async params=>{
       setLoading(true);
       try{
         const result=await request('chat',params);
@@ -685,7 +694,7 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
                   {[...suggestions,'Compare SPY and QQQ strategy performance','Coach me on my mistakes','Show my paper trades'].map(prompt => <button type="button" key={prompt} onClick={() => {setQuestion(prompt); input.current?.focus();}}>{prompt}</button>)}
                 </div>
               </div>}
-              {chat?.turns.map(({question: prompt, data}, index) => <article className="desk-chat-turn" key={chat.id + '-' + index}>
+              {chat?.turns.map(({question: prompt, data}, index) => <article tabIndex={-1} className="desk-chat-turn" key={chat.id + '-' + index}>
                 <p className="desk-chat-user">{prompt}</p>
                 <ChatReply setupChart={setupChart} data={data} id={chat.id + '-' + index} onReviewLevels={onReviewLevels}/>
               </article>)}

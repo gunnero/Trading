@@ -37,6 +37,30 @@ export function createDeskMemory(db, now) {
   };
   return {
     list: () => conversations.all().map(c=>({...c,...flags.read()[c.id]})), get,
+    search(query){
+      if(typeof query!=='string'||query.length>100||query.trim().length<2)throw deskError(400,'Search for 2–100 characters.');
+      const needle=query.trim().toLowerCase();
+      const results={};
+      for(const {id} of conversations.all()){
+        const matches=[];
+        const {turns}=get(id);
+        for(let index=turns.length-1;index>=0;index--){
+          const {question,data}=turns[index];
+          const fields=[question,data?.answer?.text,data?.generatedAt,data?.day];
+          for(const source of data?.sources||[]){
+            fields.push(source.title);
+            for(const row of source.rows||[])fields.push(row.title,row.detail);
+          }
+          const field=fields.find(f=>typeof f==='string'&&f.toLowerCase().includes(needle));
+          if(field){
+            const start=Math.max(0,field.toLowerCase().indexOf(needle)-36);
+            matches.push({index,text:(start?'…':'')+field.slice(start,start+148)});
+          }
+        }
+        if(matches.length)results[id]=matches;
+      }
+      return results;
+    },
     manage({id,action,value}={}){
       get(id);
       if(action==='rename'&&typeof value==='string'&&value.trim()&&value.length<=100){
