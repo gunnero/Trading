@@ -265,6 +265,25 @@ try{
   await page.setViewportSize({width:1440,height:900});
   await button('Quotes').click();
   console.log('PASS custom mirrored columns, mobile priorities and persistence');
+  await page.route('**/api/options/history?*',route=>{
+    const p=new URL(route.request().url()).searchParams;
+    const frame=p.get('frame'),key=p.get('key');
+    const candles=[1,2,3].map(i=>({timestamp:openAt/1000-(4-i)*parseInt(frame)*60,
+      ohlc:[1,key.endsWith('C')?i:4-i]}));
+    return route.fulfill({json:{frame,key,day:'2026-12-14',status:'ok',candles}});
+  });
+  await button('Compare').click();
+  await button('2 contracts').click();
+  await button('Compare premiums').click();
+  const overlay=page.getByRole('region',{name:'Premium comparison'});
+  await expect(overlay).toContainText('3 shared closes');
+  await expect(overlay.locator('svg')).toBeVisible();
+  await overlay.getByRole('button',{name:'5m',exact:true}).click();
+  await expect(overlay).toContainText('+200.00%');
+  await overlay.getByRole('slider').press('Home');
+  await expect(overlay.locator('b').first()).toContainText('0.00%');
+  await button('Close dialog').click();
+  console.log('PASS dual premium chart, interval selection and keyboard time cursor');
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);
 }finally{await browser.close();await runtime.close();}

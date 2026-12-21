@@ -1,3 +1,4 @@
+import {PremiumComparison} from './PremiumComparison';
 import {QuoteTick} from './QuoteTick';
 import {useState} from 'react';
 import {Modal} from './DeskModal';
@@ -22,9 +23,11 @@ function metrics(leg,now,clock,stamp){
 }
 
 export function ContractComparison({rows,selected,pins,clock,now,spot}){
+  const [chart,show]=useState(false);
   const [keys,set]=useState(null);
   const {clockTime,zoneLabel}=useDisplayTime();
   function start(){
+    show(false);
     const atm=closest(rows.map(r=>r.strike),spot);
     const available=[selected,...pins.map(p=>p.key)].filter(k=>rows.some(r=>r.key===k));
     const defaults=[...new Set([...available,...rows.filter(r=>r.strike===atm).map(r=>r.key),...rows.map(r=>r.key)])];
@@ -38,6 +41,10 @@ export function ContractComparison({rows,selected,pins,clock,now,spot}){
         <p>Choose 2–4 contracts from the current window. Selected and pinned contracts appear first.</p>
         <div className="oc-actions">{[2,3,4].map(n=><button key={n} className="oc-date" disabled={n>rows.length}
           aria-pressed={keys.length===n} onClick={()=>set([...keys,...rows.map(r=>r.key).filter(k=>!keys.includes(k))].slice(0,n))}>{n} contracts</button>)}</div>
+        {keys.length===2&&<div className="oc-actions">
+          <button className="oc-date" aria-pressed={chart} onClick={()=>show(!chart)}>Compare premiums</button>
+        </div>}
+        {keys.length===2&&chart&&<PremiumComparison legs={keys.map(key=>rows.find(r=>r.key===key))}/>}
         <div className="oc-compare-scroll" tabIndex={0}><table>
           <thead><tr><th>Contract</th>{keys.map((key,i)=><th key={i}>
             <select aria-label={'Contract '+(i+1)} value={key} onChange={e=>set(keys.map((k,j)=>i===j?e.target.value:k))}>

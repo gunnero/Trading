@@ -321,3 +321,7 @@
 .oc-columns>div { display:flex; gap:8px; align-items:center; padding:5px 0; border-bottom:1px solid var(--border); }
 .oc-columns strong { flex:1; }
 .oc-columns button { min-width:34px; min-height:34px; }
+.oc-overlay { display:grid; grid-template-columns:minmax(0,1fr); gap:9px; background:var(--panel); padding:12px; border-radius:10px; font-variant-numeric:tabular-nums; }
+.oc-overlay svg { width:100%; max-height:265px; }
+.oc-overlay input { width:85%; accent-color:var(--primary); }
+.oc-overlay small { color:var(--muted); }
