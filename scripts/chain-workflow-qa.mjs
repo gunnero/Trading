@@ -53,7 +53,7 @@ try{
   await page.route('**/api/options/alerts',route=>{
     if(route.request().method()==='POST'){
       const action=route.request().postDataJSON();
-      background=action.action==='add'?[{...action,id:'test',label:'SPY 702 Put',state:'Watching'}]:[];
+      background=action.action==='plan'?[{planId:action.id,id:'plan-rule',level:action.level,state:'Watching'}]:action.action==='add'?[{...action,id:'test',label:'SPY 702 Put',state:'Watching'}]:[];
     }
     return route.fulfill({json:{rules:background,enabled:true}});
   });
@@ -342,6 +342,12 @@ try{
   await expect(page.locator('.contract-plans')).toContainText('SPY 702 Put');
   await page.reload();
   await expect(page.locator('.contract-plans')).toContainText('$200.00');
+  await page.locator('.plan-alerts summary').click();
+  await button('Watch stop').click();
+  await expect(page.locator('.plan-alerts')).toContainText('1 armed');
+  await expect(page.locator('.plan-alerts')).toContainText('stop · Bid ≤ $4.11');
+  await button('Remove stop').click();
+  await expect(page.locator('.plan-alerts')).toContainText('0 armed');
   expect(plans).toHaveLength(1);
   console.log('PASS verified contract plan, stop risk and Journal plans after reload');
   expect(errors).toEqual([]);

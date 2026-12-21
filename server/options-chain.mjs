@@ -100,7 +100,7 @@ export function createOptionsChain({db,now=Date.now,readTrades=null,watchText=()
     process.env.OPENING_BELL_DATA_DIR+'/execution-cache':new URL('../.cache/execution-review/',import.meta.url).pathname,now);
   const pins=pinQuotes({store:deskRecord(db,'verified-pins',[]),now,resolve:key=>allowed.resolve(key),
     listed:r=>listings().get(r.listing)?.symbol===r.symbol});
-  const alerts=contractAlerts({pins,store:deskRecord(db,'contract-alerts',{rules:[]}),now,resolve:key=>allowed.resolve(key),
+  const alerts=contractAlerts({pins,findPlan:id=>plans.find(id),store:deskRecord(db,'contract-alerts',{rules:[]}),now,resolve:key=>allowed.resolve(key),
     source:alertSource({python,port,clientId:clientId+2,now})});
   const plans=contractPlans({store:deskRecord(db,'contract-plans',[]),now,resolve:key=>allowed.resolve(key)});
   const paper=createOptionPaper(db,allowed,now);
@@ -117,7 +117,12 @@ export function createOptionsChain({db,now=Date.now,readTrades=null,watchText=()
         throw fail(405,'Use GET or POST.');
       }
       if(pathname==='/api/options/plans'){
-        if(req.method==='POST')return send(200,plans.change(await body(req)));
+        if(req.method==='POST'){
+          const input=await body(req);
+          if(input.action==='delete'&&typeof input.id==='string'&&alerts.read().rules.some(r=>r.planId===input.id))
+            throw fail(409,'Remove this plan’s alerts before deleting it.');
+          return send(200,plans.change(input));
+        }
         if(req.method==='GET')return send(200,plans.list());
         throw fail(405,'Use GET or POST.');
       }

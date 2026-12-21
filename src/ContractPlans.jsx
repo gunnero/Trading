@@ -54,6 +54,16 @@ export function ContractPlans(){
   const [revision,reload]=useState(0),[busy,wait]=useState(false),[error,report]=useState('');
   const {journalStamp,zoneLabel}=useDisplayTime();
   const data=useOptions('plans',revision,60000);
+  const [alertRefresh,refresh]=useState(0);
+  const alerts=useOptions(data.plans?.length?'alerts':null,alertRefresh,5000);
+  async function toggle(plan,level,rule){
+    if(busy)return;
+    wait(true);report('');
+    try{
+      await optionRequest('alerts',new AbortController().signal,rule?{action:'remove',id:rule.id}:{action:'plan',id:plan.id,level});
+      refresh(n=>n+1);
+    }catch(e){report(e.message);}finally{wait(false);}
+  }
   async function remove(plan){
     if(busy||!window.confirm('Delete this '+contractLabel(plan)+' plan and its review reference?'))return;
     wait(true);report('');
@@ -73,6 +83,20 @@ export function ContractPlans(){
         <small>{journalStamp(p.created)} {zoneLabel} · {p.side} × {p.quantity} · USD per share</small>
         <p>Entry ${p.entry} · Stop ${p.stop} · Target ${p.target} · Fees ${p.fees}/contract</p>
         {estimate(p)}{p.note&&<p>{p.note}</p>}
+        <details className="plan-alerts">
+          <summary>Plan alerts · {alerts.rules?.filter(a=>a.planId===p.id&&!a.hit).length||0} armed</summary>
+          <small>Each alert starts immediately and triggers once on a fresh IBKR quote, even without an entry fill. Independent alerts only. No orders.</small>
+          {!alerts.enabled&&<p>{alerts.status==='loading'?'Checking feed…':'Background feed unavailable'}</p>}
+          {['entry','stop','target'].map(level=>{
+            const rule=alerts.rules?.find(a=>a.planId===p.id&&a.level===level);
+            const long=p.side==='long';
+            return <div key={level}><span>{level} · {(level==='entry')===long?'Ask':'Bid'} {(level==='target'?long:!long)?'≥':'≤'} ${p[level]}</span>
+              <span>{rule?.state}</span>
+              <button className="button secondary" disabled={busy||(!rule&&(!alerts.enabled||!p[level]))}
+                onClick={()=>toggle(p,level,rule)}>{rule?'Remove':'Watch'} {level}</button>
+            </div>;
+          })}
+        </details>
       </article>)}</div>}
   </section>;
 }

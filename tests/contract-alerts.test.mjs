@@ -84,3 +84,21 @@ test('verified pins share the bounded worker, yield to alerts, expire and hide b
   pins.allocate(ids,time)({},true);
   assert.equal(ids.size,0);
 });
+
+test('plan alerts use only saved terms, correct side of the spread and matching direction',t=>{
+  const leg={...sampleChain().contracts[8],conId:77,id:'verified',entry:4,stop:3,target:5,side:'long'};
+  const alerts=contractAlerts({store:deskRecord({},'plans',{rules:[]}),now:()=>openAt,
+    source:{enabled:true,read:()=>({}),close(){}},findPlan:id=>id===leg.id?leg:null});
+  t.after(()=>alerts.close());
+  const add=level=>alerts.change({action:'plan',id:'verified',level,target:99}).rules.at(-1);
+  for(const [level,field,above] of [['entry','ask',false],['stop','bid',false],['target','bid',true]]){
+    const r=add(level);
+    assert.deepEqual([r.field,r.above,r.target,r.conId],[field,above,leg[level],undefined]);
+    assert.throws(()=>add(level));
+  }
+  Object.assign(leg,{side:'short',stop:5,target:3});
+  assert.equal(add('entry').above,true);
+  assert.equal(add('stop').field,'ask');
+  assert.equal(add('target').above,false);
+  assert.throws(()=>add('unknown'));
+});

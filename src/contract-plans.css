@@ -6,3 +6,6 @@
 .contract-plans small { color:var(--muted); }
 .contract-plans header,.plan-estimate { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; }
 .plan-estimate { border-radius:7px; padding:10px; background:var(--panel); font-variant-numeric:tabular-nums; }
+.plan-alerts summary { color:var(--primary); cursor:pointer; padding-block:5px; }
+.plan-alerts>div { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:6px; }
+.plan-alerts>div span:first-child { text-transform:capitalize; margin-right:auto; }

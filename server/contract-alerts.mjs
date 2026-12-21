@@ -56,7 +56,7 @@ export function alertSource({python,port,clientId,now,launch=spawn}){
   return {enabled,read,close:stop};
 }
 
-export function contractAlerts({store,resolve,source,now,pins}){
+export function contractAlerts({store,resolve,source,now,pins,findPlan}){
   let states=new Map(),fault=false;
   function history(book){
     const recent=book.rules.filter(a=>a.hit);
@@ -102,11 +102,23 @@ export function contractAlerts({store,resolve,source,now,pins}){
   function change(input){
     const book=store.read();
     let rules=book.rules;
-    if(input.action==='remove'){
+    if(input.action==='plan'){
+      const plan=findPlan?.(input.id),level=input.level,at=now();
+      if(!source.enabled)throw fail(503,'Background market feed unavailable.');
+      if(!plan||!['entry','stop','target'].includes(level)||!Number.isSafeInteger(plan.conId)||plan.conId<=0||
+        plan.expiry<chainClock(at,plan.symbol).first)throw fail(409,'This plan is no longer available.');
+      const long=plan.side==='long',field=(level==='entry')===long?'ask':'bid';
+      const above=level==='target'?long:!long,target=plan[level];
+      if(!Number.isFinite(target)||target<=0)throw fail(400,'Choose a positive premium for this alert.');
+      if(rules.length>=12||rules.some(r=>!r.hit&&r.key===plan.key&&r.field===field&&r.above===above&&r.target===target))
+        throw fail(409,'Already watching or alert limit reached.');
+      rules=[...rules,{id:randomUUID(),planId:plan.id,level,key:plan.key,conId:plan.conId,symbol:plan.symbol,expiry:plan.expiry,
+        label:contractLabel(plan)+' · '+plan.expiry+' · '+plan.side+' '+level,field,above,target,created:at}];
+    }else if(input.action==='remove'){
       rules=rules.filter(a=>a.id!==input.id);
     }else if(input.action==='rearm'){
       const prior=history(book).find(a=>a.id===input.id);
-      if(!prior||prior.expiry<chainClock(now(),prior.symbol).first||!source.enabled)
+      if(!prior||(prior.planId&&!findPlan?.(prior.planId))||prior.expiry<chainClock(now(),prior.symbol).first||!source.enabled)
         throw fail(409,'This alert is no longer available.');
       const {hit,...rule}=prior;
       rules=rules.filter(a=>a.id!==prior.id);
