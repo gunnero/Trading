@@ -11,7 +11,7 @@ try{
   const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
   const errors=[],orders=[];
   page.on('pageerror',e=>errors.push(e.message));
-  page.on('request',req=>{if(req.method()!=='GET'&&!['/api/options/alerts','/api/options/plans'].includes(new URL(req.url()).pathname)&&/options|trading212/.test(req.url()))orders.push(req.url());});
+  page.on('request',req=>{if(req.method()!=='GET'&&!['/api/options/alerts','/api/options/plans','/api/options/pins'].includes(new URL(req.url()).pathname)&&/options|trading212/.test(req.url()))orders.push(req.url());});
   let at=openAt,volume=0,offline=false,move=0;
   await page.clock.setFixedTime(new Date(at));
   await mockMarket(page);await mockBriefing(page);
@@ -44,6 +44,11 @@ try{
     {impact:'High',title:'Second release',date:new Date(openAt+120000).toISOString()}
   ]}}}));
   expect((await fetch(runtime.url+'/api/options/alerts')).status).toBe(401);
+  expect((await fetch(runtime.url+'/api/options/pins')).status).toBe(401);
+  await page.route('**/api/options/pins*',route=>{
+    const keys=new URL(route.request().url()).searchParams.getAll('key');
+    return route.fulfill({json:{pins:sampleChain('QQQ',undefined,at).contracts.filter(c=>keys.includes(c.key))}});
+  });
   let background=[];
   await page.route('**/api/options/alerts',route=>{
     if(route.request().method()==='POST'){
@@ -213,6 +218,8 @@ try{
   expect(await palette.evaluate(n=>n.scrollWidth-n.clientWidth)).toBeLessThanOrEqual(1);
   await palette.getByRole('option',{name:/SPY options/}).click();
   await expect(button(/^SPY 702 Call/)).toBeVisible();
+  await expect(page.locator('.oc-pins')).toContainText('Bid');
+  await expect(page.locator('.oc-pins')).toContainText('QQQ 613 Put');
   await button('Greeks').click();
   await button(/^SPY 702 Put/).click();
   await page.locator('.oc-filters summary').click();

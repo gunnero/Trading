@@ -60,3 +60,27 @@ test('Dedicated quote worker drops superseded requests and stops when no rules a
   assert.deepEqual(feed.read([66]),{});
   feed.read([]);assert.equal(child.stopped,true);feed.close();
 });
+
+import {pinQuotes} from '../server/pin-quotes.mjs';
+test('verified pins share the bounded worker, yield to alerts, expire and hide broker IDs',()=>{
+  const row={...sampleChain().contracts[8],id:55};
+  let time=openAt;
+  const pins=pinQuotes({store:deskRecord({},'pins',[]),resolve:()=>row,now:()=>time,listed:()=>true});
+  assert.equal(pins.read([row.key]).pins[0].reason,'Open to verify');
+  pins.register(row.key);
+  pins.read([row.key]);
+  const ids=new Set(Array.from({length:12},(_,i)=>i));
+  pins.allocate(ids,time)({},true);
+  assert.equal(ids.size,12);
+  assert.equal(pins.read([row.key]).pins[0].reason,'At capacity');
+  ids.clear();
+  pins.allocate(ids,time)({55:row},true);
+  const [quote]=pins.read([row.key]).pins;
+  assert.equal(quote.bid,row.bid);
+  assert.equal(quote.id,undefined);
+  assert.deepEqual([...ids],[55]);
+  time+=13000;
+  ids.clear();
+  pins.allocate(ids,time)({},true);
+  assert.equal(ids.size,0);
+});

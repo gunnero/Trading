@@ -56,7 +56,7 @@ export function alertSource({python,port,clientId,now,launch=spawn}){
   return {enabled,read,close:stop};
 }
 
-export function contractAlerts({store,resolve,source,now}){
+export function contractAlerts({store,resolve,source,now,pins}){
   let states=new Map(),fault=false;
   function history(book){
     const recent=book.rules.filter(a=>a.hit);
@@ -75,7 +75,9 @@ export function contractAlerts({store,resolve,source,now}){
     }
     const status=new Map(book.rules.map(a=>[a.id,state(a)]));
     const ids=new Set(book.rules.filter(a=>status.get(a.id)==='Pending').map(a=>a.conId));
+    const publish=pins?.allocate(ids,at);
     const ticks=source.read([...ids].sort());
+    publish?.(ticks,source.enabled);
     let changed=false;
     const rules=book.rules.map(a=>{
       if(status.get(a.id)!=='Pending')return a;

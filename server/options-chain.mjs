@@ -1,3 +1,4 @@
+import {pinQuotes} from './pin-quotes.mjs';
 import {contractPlans} from './contract-plans.mjs';
 import {alertSource,contractAlerts} from './contract-alerts.mjs';
 import {deskRecord} from './desk-record.mjs';
@@ -97,17 +98,24 @@ export function createOptionsChain({db,now=Date.now,readTrades=null,watchText=()
   }};
   const evidence=readTrades&&executionReview(process.env.NODE_ENV==='test'&&process.env.OPENING_BELL_DATA_DIR?
     process.env.OPENING_BELL_DATA_DIR+'/execution-cache':new URL('../.cache/execution-review/',import.meta.url).pathname,now);
-  const alerts=contractAlerts({store:deskRecord(db,'contract-alerts',{rules:[]}),now,resolve:key=>allowed.resolve(key),
+  const pins=pinQuotes({store:deskRecord(db,'verified-pins',[]),now,resolve:key=>allowed.resolve(key),
+    listed:r=>listings().get(r.listing)?.symbol===r.symbol});
+  const alerts=contractAlerts({pins,store:deskRecord(db,'contract-alerts',{rules:[]}),now,resolve:key=>allowed.resolve(key),
     source:alertSource({python,port,clientId:clientId+2,now})});
   const plans=contractPlans({store:deskRecord(db,'contract-plans',[]),now,resolve:key=>allowed.resolve(key)});
   const paper=createOptionPaper(db,allowed,now);
   async function middleware(req,res,next){
     const {pathname,searchParams:params}=new URL(req.url,'http://localhost');
-    if(!['/api/options/plan-checks','/api/options/plans','/api/options/alerts','/api/options/execution-review','/api/options/flow','/api/options/walls','/api/options/chain','/api/options/history','/api/options/paper'].includes(pathname))return next();
+    if(!['/api/options/pins','/api/options/plan-checks','/api/options/plans','/api/options/alerts','/api/options/execution-review','/api/options/flow','/api/options/walls','/api/options/chain','/api/options/history','/api/options/paper'].includes(pathname))return next();
     res.setHeader('Cache-Control','no-store');
     res.setHeader('Content-Type','application/json');
     function send(code,data){res.statusCode=code;res.end(JSON.stringify(data));}
     try{
+      if(pathname==='/api/options/pins'){
+        if(req.method==='POST')return send(200,pins.register((await body(req)).key));
+        if(req.method==='GET')return send(200,pins.read(params.getAll('key')));
+        throw fail(405,'Use GET or POST.');
+      }
       if(pathname==='/api/options/plans'){
         if(req.method==='POST')return send(200,plans.change(await body(req)));
         if(req.method==='GET')return send(200,plans.list());

@@ -296,7 +296,7 @@ export default function OptionsChain({setupAlerts,actions,pending,calendar,onCal
   const criteria=filters[marketKey]||{};
   const parsed=validFilters(criteria);
   const matches=Object.keys(criteria).length?(parsed?filterContracts(rows,parsed,clock,now):[]):null;
-  const pinning=usePins(listings,now);
+  const pinning=usePins(listings,now,rows);
   const active=rows.find(c=>c.key===selected);
   const center=window[Math.floor(window.length/2)]||view?.center||0;
   useEffect(()=>{
