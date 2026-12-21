@@ -293,3 +293,6 @@
   .oc-chart-grid .oc-head div,.oc-chart-grid .oc-pair button { grid-template-columns:repeat(3,minmax(0,1fr)); }
   .oc-chart-grid :is(.oc-head div,.oc-pair button)>span:not(.oc-small) { display:none; }
 }
+.oc-spread-history { margin-bottom:12px; padding-bottom:12px; border-bottom:1px solid var(--border); }
+.oc-spread-history svg { display:block; color:var(--primary); width:100%; height:52px; margin:6px 0; }
+.oc-spread-history>small { display:block; margin-top:5px; }

@@ -1,3 +1,4 @@
+import {SpreadHistory} from './SpreadHistory';
 import {ChainChart} from './ChainChart';
 import {ChainCountdown} from './ChainCountdown';
 import {ContractAlerts} from './ContractAlerts';
@@ -142,6 +143,7 @@ function Selection({leg,stock,pinning,frame,setFrame,spot,clock,now,setup,save,b
     <div className="oc-split">
       <Suspense fallback={<p>Loading chart…</p>}><Premium leg={leg} frame={frame} setFrame={setFrame}/></Suspense>
       <div className="oc-stats">
+        <SpreadHistory key={leg.key} leg={leg} clock={clock} now={now}/>
         <dl>{fields.map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
         <small>{alignment?alignment+' the confirmed '+setup.direction+' setup for '+setup.sessionDate+'.':'No confirmed underlying setup.'} The setup uses underlying candles. Model inputs can differ from the last underlying trade.</small>
         <small>IBKR · {zoneLabel} · Bid received {leg.bidAt?journalStamp(leg.bidAt):'—'} · Ask {leg.askAt?journalStamp(leg.askAt):'—'} · Model {g.at?clockStamp(g.at):'—'} · OI {leg.oiAt?clockStamp(leg.oiAt):'—'}</small>

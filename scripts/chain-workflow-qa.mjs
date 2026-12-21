@@ -116,6 +116,19 @@ try{
   await button('QQQ').click();
   await expect(button(/^QQQ 612 Call/)).toBeVisible();
   console.log('PASS split chart follows chain symbol and stacks on phone');
+  await button(/^QQQ 612 Call/).click();
+  const spreads=page.locator('.oc-spread-history');
+  await expect(spreads).toContainText('Collecting');
+  move=.1;at+=2000;
+  await page.clock.setFixedTime(new Date(at));
+  await expect(spreads).toContainText('Widening');
+  await expect(spreads.locator('svg')).toBeVisible();
+  await hide(true);
+  move=0;at+=30000;
+  await page.clock.setFixedTime(new Date(at));
+  await hide(false);
+  await expect(spreads).toContainText('Collecting');
+  console.log('PASS observed spread movement and gap on return');
   // More workflow checks
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);
