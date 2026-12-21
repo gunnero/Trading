@@ -63,6 +63,19 @@ try{
   await expect(page.getByRole('dialog')).toContainText('Since');
   await page.keyboard.press('Escape');
   if(await page.getByLabel('Use OpenAI').count())await expect(page.getByLabel('Use OpenAI')).not.toBeChecked();
+  for(const [route,label,match] of [['overview','Overview',/current .* chart/],['journal','Journal',/my trades/],['settings/watchlist','Watchlist',/my watchlist/],['portfolio','Portfolio',/portfolio holdings/]]){
+    await page.goto(runtime.url+'/#'+route);
+    await button('Floating Ask DESK').click();
+    const panel=page.getByLabel('Floating conversation');
+    await button('Ask about '+label).click();
+    await expect(panel.locator('textarea')).toHaveValue(match);
+    if(label==='Journal'){
+      await panel.getByRole('button',{name:'Ask',exact:true}).click();
+      await expect(panel).toContainText('Private lookup');
+    }
+    await button('Minimize Ask DESK').click();
+    await expect(panel).toBeHidden();
+  }
   assertSafe();
   function assertSafe(){expect(errors).toEqual([]);expect(orders).toEqual([]);}
   console.log('PASS live workflow');

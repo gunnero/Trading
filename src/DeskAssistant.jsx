@@ -399,7 +399,7 @@ function ChatReply({data, id, onReviewLevels, setupChart}) {
   </div>;
 }
 
-export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,selectedLeg,contractDraft,chartView, onReviewLevels, setupAlerts,setupInterval,historyHost,openClock,setupChart}) {
+export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,floating,selectedLeg,contractDraft,chartView, onReviewLevels, setupAlerts,setupInterval,historyHost,openClock,setupChart}) {
   const changes=useChanges(sheet,pins,visible);
   const [image,setImage]=useState(null);
   const [attachment,attach]=useState(contractDraft?.comparison?null:contractDraft);
@@ -434,7 +434,7 @@ export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,se
   const active = useRef(null);
   const input = useRef(null);
   const thread = useRef(null);
-  const draftName=floating?'floating':'conversation';
+  const draftName=context?'floating.'+context.topic:floating?'floating':'conversation';
   const [storageIssue,warnStorage]=useState(false);
   const initialized=useRef(false);
   useEffect(()=>{
@@ -452,7 +452,7 @@ export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,se
       const draft=contractDraft?null:await readSession(draftName);
       if(signal.aborted)return;
       const resume=draft&&(!draft.chatId||list.some(c=>c.id===draft.chatId&&!c.archived));
-      const latestChat=resume?list.find(c=>c.id===draft.chatId):list.find(c=>!c.archived);
+      const latestChat=resume?list.find(c=>c.id===draft.chatId):context?null:list.find(c=>!c.archived);
       if (!contractDraft && latestChat) {
         const {chat: latest} = await request('chat?id=' + encodeURIComponent(latestChat.id), null, signal);
         restoreContract(latest);
@@ -591,7 +591,9 @@ export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,se
       onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form.requestSubmit();}}}
       placeholder={session?'Ask about '+view.key.split(':').at(-1)+' or your playbook…':chat?'Ask a follow-up…':'Enter a ticker like TSLA, or ask a question…'} required/>
     <div className="ask-actions">
-      <ChartPicker extra={floating&&!session&&<button type="button" className="text-button" disabled={!selectedLeg||busy} onClick={()=>{
+      <ChartPicker extra={context&&!session?<button type="button" className="text-button" disabled={busy||!!image||!!text.trim()} onClick={()=>{
+        setUseAi(false);attach(null);compare(null);changeView(chartView);fill(context.question);
+      }}>Ask about {context.title.split(' · ')[0]}</button>:floating&&!session&&<button type="button" className="text-button" disabled={!selectedLeg||busy} onClick={()=>{
         const snapshot=selectedLeg();
         compare(null);
         attach(snapshot);

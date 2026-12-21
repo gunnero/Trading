@@ -92,3 +92,10 @@
 .desk-inbox :is(p,span,small){font-size:13px;color:var(--muted)}
 .desk-inbox small{color:var(--primary)}
 .desk-inbox select{padding:6px 10px}
+.rail-tools .float-launch { width:34px; flex:none; padding:0; justify-content:center; }
+.rail-tools:has(.float-launch) .desk-search-button kbd { display:none; }
+.desk-mobile-header .float-launch { margin-left:auto; }
+.desk-mobile-header .float-launch+.desk-inbox-button { margin-left:0; }
+@media (max-width:380px) {
+  .desk-mobile-header:has(.float-launch) .desk-brand>span { display:none; }
+}

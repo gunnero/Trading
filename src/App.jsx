@@ -1,3 +1,4 @@
+import {FloatingDesk} from './FloatingDesk';
 import {ClosingReport} from './ClosingReport';
 import {DeskInbox} from './DeskInbox';
 import {Bell as InboxBell} from '@phosphor-icons/react';
@@ -299,12 +300,21 @@ function SessionDesk({workspace}) {
         <SidebarRisk trades={workspace.data.journal?.trades} visible={preferences.showTradingNet!==false}
           onOpen={()=>{setMenuOpen(false);setDialog('day-risk');}}/>
   </>;
+  const topic=watchlistOpen?'watchlist':group;
+  const pageContext={
+    overview:{title:'Overview · '+(symbol||primarySymbol)+' · '+timeframe,question:'Review the current '+(symbol||primarySymbol)+' chart on '+timeframe+' and my saved levels.'},
+    journal:{title:'Journal',question:route.includes('/strategy')?'Review my strategy history and skipped setups.':'Show my trades today and the journal checks I recorded.'},
+    watchlist:{title:'Watchlist',question:'Show my watchlist and its latest available prices.'},
+    portfolio:{title:'Portfolio',question:'Summarize my saved portfolio holdings and available account snapshots.'}
+  }[topic];
+  const floatingButton=pageContext&&<FloatingDesk key={topic} context={{...pageContext,topic}} marketKey={marketKey||primarySymbol} frame={timeframe}
+    desk={{sheet,setupChart,setupAlerts,setupInterval,openClock:()=>setDialog('market-hours'),onReviewLevels:text=>{setDraftLevels(text);setDialog('import');}}}/>;
   const inboxButton=<button className="icon-button desk-inbox-button" title="Notification center" aria-label="Notification center" onClick={()=>setDialog('inbox')}><InboxBell size={20}/></button>;
   const searchButton=<button className="desk-search-button" title="Search Trading Desk" aria-label="Search Trading Desk" aria-keyshortcuts="Meta+K Control+K"
     onClick={()=>{setMenuOpen(false);setDialog('commands');}}><MagnifyingGlass size={19}/><span>Search</span><kbd>⌘K</kbd></button>;
   return <RangeContext.Provider value={setupAlerts}><IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}><div className="app-shell" data-collapsed={desktop&&collapsed||undefined} data-section={section} data-focus={focused||undefined} data-compact={compact&&['options','overview'].includes(section)||undefined}>
     {desktop&&!focused&&<DeskRail collapsed={collapsed} toggle={()=>{writeView(railKey,!collapsed);setCollapsed(!collapsed);}} inactive={menuOpen} group={group} section={section} watchlistOpen={watchlistOpen}
-      search={<div className="rail-tools">{searchButton}{inboxButton}</div>} historyRef={setChatHistoryHost} navigate={navigate} openMenu={()=>setMenuOpen(true)}
+      search={<div className="rail-tools">{searchButton}{floatingButton}{inboxButton}</div>} historyRef={setChatHistoryHost} navigate={navigate} openMenu={()=>setMenuOpen(true)}
       alerts={setupAlerts.feed?.unread} portfolioAlerts={notifications.feed?.unread}/>}
     <aside ref={sidebarRef} id="desk-navigation" role={menuOpen?'dialog':undefined} aria-modal={menuOpen||undefined} aria-label="Navigation" className={`sidebar ${menuOpen ? 'is-open' : ''}`}>
       <button className="icon-button drawer-close" aria-label="Close navigation menu" onClick={()=>setMenuOpen(false)}><X size={22}/></button><div className="desk-brand"><ChartBar size={30} weight="fill"/><span>Trading Desk</span></div><MarketClock onOpen={()=>{setMenuOpen(false);setDialog('market-hours');}}/>
@@ -330,7 +340,7 @@ function SessionDesk({workspace}) {
     </aside>
     {menuOpen && <button tabIndex={-1} className="nav-scrim" aria-label="Close navigation" onClick={() => setMenuOpen(false)}/>}
     <div className="main-shell" inert={menuOpen||undefined}>
-      <header className="desk-mobile-header"><button className="icon-button" aria-label="Open navigation" aria-expanded={menuOpen} aria-controls="desk-navigation" onClick={()=>setMenuOpen(true)}><List size={24}/></button><span className="desk-brand"><ChartBar size={28} weight="fill"/><span>Trading Desk</span></span>{inboxButton}<button className="icon-button mobile-account" aria-label="Account settings" onClick={()=>navigate('settings/account')}><UserCircle size={25}/></button></header>
+      <header className="desk-mobile-header"><button className="icon-button" aria-label="Open navigation" aria-expanded={menuOpen} aria-controls="desk-navigation" onClick={()=>setMenuOpen(true)}><List size={24}/></button><span className="desk-brand"><ChartBar size={28} weight="fill"/><span>Trading Desk</span></span>{!desktop&&floatingButton}{inboxButton}<button className="icon-button mobile-account" aria-label="Account settings" onClick={()=>navigate('settings/account')}><UserCircle size={25}/></button></header>
       {toolbar&&<div className="desk-utilities">
         <MarketClock onOpen={()=>setDialog('market-hours')}/>
         <IbkrIndicator onOpen={()=>navigate('settings/connections')}/>
