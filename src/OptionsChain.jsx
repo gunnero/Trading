@@ -1,3 +1,4 @@
+import {FeedWarning,WarningSound} from './FeedWarning';
 import {usePins,PinBar,PinButton} from './OptionPins';
 import {AwayActivity} from './AwayActivity';
 import {lazy,Suspense,useEffect,useRef,useState} from 'react';
@@ -214,8 +215,10 @@ export default function OptionsChain({primary,explicit,sheet,interval,watchlist}
   }
   return <div ref={top}>
     <PageHeader title="Options Chain" description="Watchlist · SMART · USD per share" actions={
-      <button className="button secondary" onClick={()=>reload(n=>n+1)}><ArrowClockwise size={16}/>Refresh</button>}/>
+      <div className="oc-actions"><WarningSound/><button className="button secondary" onClick={()=>reload(n=>n+1)}><ArrowClockwise size={16}/>Refresh</button></div>}/>
     <div className="oc">
+      <FeedWarning key={JSON.stringify(view)} source="options" live={clock.open&&live>0}
+        loss={chainClock(now,symbol).open&&data.status!=='other'&&(data.status!=='loading'||data.cached)&&status}/>
       <PinBar {...pinning} rows={rows} clock={clock} now={now} open={p=>{
         if(rows.some(row=>row.key===p.key)){select(p.key);detail.current.scrollIntoView({block:'center'});}
         else change(p.marketKey,p.expiry,p.strike,p.key);

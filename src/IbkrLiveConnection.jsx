@@ -1,3 +1,5 @@
+import {FeedWarning,WarningSound} from './FeedWarning';
+import {chainClock} from './data/option-chain.mjs';
 import {createContext,useContext} from 'react';
 import {apiFetch} from './auth-client';
 import {useDisplayTime} from './DisplayTime';
@@ -19,7 +21,13 @@ export const useIbkrLiveStatus=()=>useContext(StatusContext);
 export function IbkrStatusProvider({active,connectionsOpen,children}){
   const enabled=active||connectionsOpen;
   const connection=useConnectionStatus(connectionsOpen?readStatus:active?readPassive:idle,enabled?5000:0,{visibleOnly:true});
-  return <StatusContext.Provider value={enabled?connection:null}>{children}</StatusContext.Provider>;
+  const {label}=ibkrLiveHealth(connection);
+  const open=enabled&&chainClock(Date.now(),'stock').open;
+  return <StatusContext.Provider value={enabled?connection:null}>
+    {children}
+    {enabled&&<FeedWarning source="market feed" live={open&&label==='Live'}
+      loss={open&&!['Checking','Idle','Not configured'].includes(label)&&(label==='Connected'?'No fresh quotes':label)}/>}
+  </StatusContext.Provider>;
 }
 
 export function IbkrIndicator({compact,onOpen}){
@@ -58,6 +66,7 @@ export function IbkrLiveConnection({connection}){
   const {clockDate,clockTime,zoneLabel}=useDisplayTime();
   const stamp=value=>value?`${clockDate(value)}, ${clockTime(value,true)} · ${zoneLabel}`:'—';
   return <div className="connection-details">
+    <WarningSound/>
     <dl className="connection-facts">
       <div><dt>Connection</dt><dd>Mac TWS</dd>{!error&&state?.connectionCode&&<dd className="connection-note">IBKR code {state.connectionCode}</dd>}</div>
       <div><dt>Last fresh quote</dt><dd>{stamp(error?null:state?.lastQuoteAt)}</dd></div>

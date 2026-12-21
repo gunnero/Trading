@@ -11,10 +11,11 @@ try{
   const errors=[],orders=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('request',req=>{if(req.method()!=='GET'&&/options|trading212/.test(req.url()))orders.push(req.url());});
-  let at=openAt,volume=0;
+  let at=openAt,volume=0,offline=false;
   await page.clock.setFixedTime(new Date(at));
   await mockMarket(page);await mockBriefing(page);
   await page.route('**/api/options/chain?*',route=>{
+    if(offline)return route.fulfill({json:{status:'offline'}});
     const p=new URL(route.request().url()).searchParams;
     const chain=sampleChain(p.get('symbol'),p.get('expiry')||undefined,at,1,+p.get('center'));
     for(const c of chain.contracts){
@@ -59,6 +60,23 @@ try{
   await page.locator('.oc-pace').getByRole('button',{name:/5m/}).click();
   await expect(page.locator('.oc-pace [aria-pressed=true]')).toContainText('5m');
   await page.locator('.oc-pace summary').click();
+  const sound=button('IBKR disconnect sound');
+  await expect(sound).toHaveAttribute('aria-pressed','false');
+  await page.evaluate(()=>{
+    window.chimes=0;
+    const start=OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start=function(...args){window.chimes++;return start.apply(this,args);};
+  });
+  await sound.click();
+  await expect(sound).toHaveAttribute('aria-pressed','true');
+  offline=true;
+  const warning=page.locator('.feed-warning');
+  await expect(warning).toContainText('Disconnected',{timeout:11000});
+  await expect.poll(()=>page.evaluate(()=>window.chimes)).toBe(1);
+  offline=false;
+  await expect(warning).toHaveCount(0,{timeout:8500});
+  await sound.click();
+  console.log('PASS live-to-offline IBKR warning, optional sound and automatic recovery');
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);
 }finally{await browser.close();await runtime.close();}
