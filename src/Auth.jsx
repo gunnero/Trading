@@ -1,3 +1,4 @@
+import {clearSession} from './desk-session';
 import {createContext,useContext,useEffect,useRef,useState} from 'react';
 import {LockKey} from '@phosphor-icons/react';
 import {authRequest,setSessionToken,sessionToken} from './auth-client';
@@ -24,7 +25,7 @@ export function AuthGate({children}){
     const activate=()=>{const token=new URLSearchParams(location.hash.slice(1)).get('activate');if(token){initialActivation=token;history.replaceState(null,'',location.pathname+location.search+'#overview');setActivation(token);}};
     const visible=()=>{if(!document.hidden)check();};
     const timer=setInterval(visible,60000);document.addEventListener('visibilitychange',visible);window.addEventListener('opening-bell:session-expired',lock);window.addEventListener('pageshow',visible);window.addEventListener('hashchange',activate);
-    if('BroadcastChannel' in window){channel.current=new BroadcastChannel('opening-bell-account');channel.current.onmessage=event=>{if(event.data==='logout'){lock();setEverSigned(false);}else if(event.data==='login')check();};}
+    if('BroadcastChannel' in window){channel.current=new BroadcastChannel('opening-bell-account');channel.current.onmessage=event=>{if(event.data==='logout'){clearSession();lock();setEverSigned(false);}else if(event.data==='login')check();};}
     const activity=event=>{
       if(!event.isTrusted||document.hidden||!current.current?.authenticated||!sessionToken()||Date.now()-lastActivity.current<60000)return;
       lastActivity.current=Date.now();const version=epoch.current;authRequest('activity',{}).then(result=>{if(alive&&version===epoch.current&&current.current?.authenticated)accept(result);}).catch(()=>check());
@@ -34,7 +35,7 @@ export function AuthGate({children}){
   },[]);
   const signedIn=!!session?.authenticated&&!activation;
   const authenticated=result=>{initialActivation=null;epoch.current++;accept(result);setActivation(null);channel.current?.postMessage('login');window.dispatchEvent(new Event('opening-bell:session-restored'));};
-  async function signOut(all=false){await authRequest(all?'logout-all':'logout',{});setSessionToken(null);channel.current?.postMessage('logout');location.reload();}
+  async function signOut(all=false){await authRequest(all?'logout-all':'logout',{});clearSession();setSessionToken(null);channel.current?.postMessage('logout');location.reload();}
   const form=<AccessScreen key={activation||'desk'} activation={activation} onAuthenticated={authenticated} locked={everSigned} configured={session?.configured!==false} connectionError={connectionError} onRetry={check}/>;
   if(checking)return <div className="workspace-loading"><LockKey size={32}/><p>Checking private access…</p></div>;
   return <AuthContext.Provider value={{user:session?.user||lastSigned.current?.user,session:session?.authenticated?session:lastSigned.current,accept:authenticated,signOut}}>

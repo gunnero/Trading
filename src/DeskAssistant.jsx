@@ -1,3 +1,4 @@
+import {readSession,saveSession} from './desk-session';
 import {ContractDelta,useContractFollow} from './ContractFollow';
 import {ChatManager} from './ChatManager';
 import {DeskScreenshot} from './DeskScreenshot';
@@ -433,6 +434,14 @@ export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,se
   const active = useRef(null);
   const input = useRef(null);
   const thread = useRef(null);
+  const draftName=floating?'floating':'conversation';
+  const [storageIssue,warnStorage]=useState(false);
+  const initialized=useRef(false);
+  useEffect(()=>{
+    if(!initialized.current||loading||pending)return;
+    const draft=question||sessionText?{chatId:chat?.id||null,question,sessionText,view,selected,attachment,comparison,session}:null;
+    void saveSession(draftName,draft).then(result=>{if(result===false&&draft)warnStorage(true);});
+  },[loading,pending,question,sessionText,chat?.id,view,selected,attachment,comparison,session]);
 
   useEffect(() => {
     const controller = new AbortController(), signal = controller.signal;
@@ -440,13 +449,26 @@ export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,se
     request('lessons', null, signal).then(data => setLessons(data.lessons)).catch(() => {});
     request('chats', null, signal).then(async ({chats: list}) => {
       setChats(list);
-      const latestChat=list.find(c=>!c.archived);
+      const draft=contractDraft?null:await readSession(draftName);
+      if(signal.aborted)return;
+      const resume=draft&&(!draft.chatId||list.some(c=>c.id===draft.chatId&&!c.archived));
+      const latestChat=resume?list.find(c=>c.id===draft.chatId):list.find(c=>!c.archived);
       if (!contractDraft && latestChat) {
         const {chat: latest} = await request('chat?id=' + encodeURIComponent(latestChat.id), null, signal);
         restoreContract(latest);
         setChat(latest);
         setSelected(latest.turns.at(-1)?.lessonId || '');
       }
+      if(resume&&!signal.aborted){
+        setQuestion(draft.question);
+        setSessionText(draft.sessionText);
+        setSelected(draft.selected);
+        changeView(draft.view);
+        attach(draft.attachment);
+        compare(draft.comparison);
+        if(draft.session&&!alertsRequested)selectTab('Session');
+      }
+      initialized.current=true;
     }).catch(err => {if (!signal.aborted) setError(err.message);})
       .finally(() => {if (!signal.aborted) setLoading(false);});
     return () => {controller.abort(); active.current?.abort();};
@@ -480,6 +502,7 @@ export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,se
   }
 
   function restoreContract(item){
+    void changes.restore(item.id);
     compare(null);
     const snapshot=item.turns.at(-1)?.data.trackedContract;
     attach(snapshot||null);
@@ -561,9 +584,10 @@ export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,se
       {contractSource(attachment).rows.map(r=><p key={r.title}>{r.title} · {r.detail}</p>)}
       <button type="button" className="text-button" onClick={()=>attach(null)}>Remove snapshot</button>
     </details>}
+    {storageIssue&&<small className="amber">Draft recovery unavailable in this browser.</small>}
     <label className="sr-only" htmlFor="desk-question">Message Ask DESK</label>
     {session&&<Sparkle className="ask-spark" aria-hidden="true"/>}
-    <textarea id="desk-question" ref={input} rows={2} maxLength={600} value={text} onChange={e=>session?setSessionText(e.target.value):setQuestion(e.target.value)}
+    <textarea readOnly={loading} id="desk-question" ref={input} rows={2} maxLength={600} value={text} onChange={e=>session?setSessionText(e.target.value):setQuestion(e.target.value)}
       onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form.requestSubmit();}}}
       placeholder={session?'Ask about '+view.key.split(':').at(-1)+' or your playbook…':chat?'Ask a follow-up…':'Enter a ticker like TSLA, or ask a question…'} required/>
     <div className="ask-actions">

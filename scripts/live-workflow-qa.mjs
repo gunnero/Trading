@@ -54,6 +54,15 @@ try{
   await expect(page.locator('.ask-contract')).toContainText('Compare 4 contracts');
   await button('Ask').click();
   await expect(page.getByRole('region',{name:'Contract comparison · 4'}).locator('li')).toHaveCount(4);
+  await field.fill('Recover this draft');
+  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('desk.session.v1.conversation')?.length||0)).toBeGreaterThan(100);
+  expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain('Recover this draft');
+  await page.reload();
+  await expect(field).toHaveValue('Recover this draft');
+  await button('What changed?').click();
+  await expect(page.getByRole('dialog')).toContainText('Since');
+  await page.keyboard.press('Escape');
+  if(await page.getByLabel('Use OpenAI').count())await expect(page.getByLabel('Use OpenAI')).not.toBeChecked();
   assertSafe();
   function assertSafe(){expect(errors).toEqual([]);expect(orders).toEqual([]);}
   console.log('PASS live workflow');
