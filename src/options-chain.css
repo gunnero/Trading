@@ -249,3 +249,14 @@
   0%,45% { color:var(--move-color); background:var(--move-fill); box-shadow:0 0 0 2px var(--move-fill); }
 }
 @media(prefers-reduced-motion:reduce) { .oc .oc-tick[data-tick] { animation:none; } }
+
+.oc-calc { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; padding:clamp(10px,3vw,22px); font-size:14px; }
+.oc-calc .oc-switch { justify-self:start; }
+.oc-calc-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(136px,100%),1fr)); gap:10px; }
+.oc-calc label { color:var(--muted); font-size:12px; }
+.oc-calc input { width:100%; padding:8px; background:var(--panel); border:1px solid var(--border); border-radius:6px; color:var(--text); margin-top:4px; font-size:15px; }
+.oc-calc output { font-weight:650; font-size:20px; }
+.oc-calc table { table-layout:fixed; width:100%; border-collapse:collapse; }
+.oc-calc :is(th,td) { padding:7px 3px; text-align:right; border-bottom:1px solid var(--border); }
+.oc-calc th:first-child { text-align:left; }
+.oc-calc .oc-base { background:var(--panel-hover); font-weight:600; }

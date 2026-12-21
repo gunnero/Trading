@@ -1,3 +1,4 @@
+import {ProfitCalculator} from './ProfitCalculator';
 import {QuoteTick} from './QuoteTick';
 import {ContractComparison} from './ContractComparison';
 import {ChainKeys} from './ChainKeys';
@@ -100,7 +101,7 @@ function Ticket({leg,position,save,busy,cancel,error}){
   </Modal>;
 }
 
-function Selection({leg,pinning,frame,setFrame,spot,clock,now,setup,save,book,busy,review}){
+function Selection({leg,stock,pinning,frame,setFrame,spot,clock,now,setup,save,book,busy,review}){
   const {clockStamp,journalStamp,zoneLabel}=useDisplayTime();
   const saved=book.picks.some(p=>p.key===leg.key);
   const g=leg.model||{},s=spread(leg),state=quoteState(leg,clock,now);
@@ -116,6 +117,7 @@ function Selection({leg,pinning,frame,setFrame,spot,clock,now,setup,save,book,bu
       <div><h2>{contractLabel(leg)} <span>· {date(leg.expiry)}</span></h2>
         <small>{moneyness(leg,spot)} · {state}{leg.issue?' · IBKR '+leg.issue:''} · Last {usd(leg.last)} {leg.tradeTime?'at '+journalStamp(leg.tradeTime)+' '+zoneLabel:''}</small></div>
       <div className="oc-actions">
+        <ProfitCalculator key={leg.key} leg={leg} stock={stock} clock={clock} now={now}/>
         <PinButton {...pinning} leg={leg}/>
         <button className="button secondary" disabled={busy||!Number.isInteger(book.revision)} onClick={()=>save({action:saved?'remove':'save',key:leg.key})}>
           <BookmarkSimple size={17} weight={saved?'fill':'regular'}/>{saved?'Remove pick':'Save pick'}</button>
@@ -301,7 +303,7 @@ export default function OptionsChain({primary,alertButton,recapButton,focusButto
       </section>
       {notice&&<p role="status">{notice}</p>}
       {error&&!ticket&&<p role="alert">{error}</p>}
-      <div ref={detail}>{active?<Selection leg={active} pinning={pinning} frame={premiumFrame} setFrame={setPremiumFrame} spot={spot} clock={clock} now={now} setup={setup} book={book} busy={busy||data.cached} save={save}
+      <div ref={detail}>{active?<Selection leg={active} stock={data.stock} pinning={pinning} frame={premiumFrame} setFrame={setPremiumFrame} spot={spot} clock={clock} now={now} setup={setup} book={book} busy={busy||data.cached} save={save}
         review={value=>{setError('');review({...value,revision:book.revision});}}/>:
         selected&&data.status==='ready'?<p role="status">This contract could not be verified in the selected window.</p>:null}</div>
       <OptionFlow flow={flow} refresh={()=>reloadFlow(n=>n+1)} chain={data} now={now}

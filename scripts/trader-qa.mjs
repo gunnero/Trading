@@ -45,6 +45,14 @@ try{
   await page.goto(runtime.url+'/#options/QQQ');
   await expect(button(/^QQQ 612 Call/)).toBeVisible();
   await button(/^QQQ 612 Call/).click();
+  await button('P/L calculator').click();
+  const calc=page.locator('.oc-calc');
+  await calc.getByLabel('Hours left to expiry').fill('0');
+  await calc.getByLabel('Underlying ($)').fill('620');
+  await expect(calc.locator('output')).toHaveText('P/L $361.00');
+  await calc.getByLabel('Total fees ($)').fill('1.50');
+  await expect(calc.locator('output')).toHaveText('P/L $359.50');
+  await button('Close dialog').click();
   await button('Pin contract').click();
   await button('Compare').click();
   const dialog=page.getByRole('dialog');
