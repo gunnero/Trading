@@ -1,3 +1,4 @@
+import {ChainAlignment} from './CrossMarket';
 import {ContractHealth} from './ContractHealth';
 import {FloatingDesk} from './FloatingDesk';
 import {contractSnapshot} from './data/desk-contract.mjs';
@@ -440,6 +441,7 @@ export default function OptionsChain({desk,askContract,setupAlerts,actions,pendi
         {entry?<TradingPanels layout={layout}>{{setup:<><SetupExplanation key={marketKey} symbol={symbol} result={setup}/>
         <LiveChecklist key={'checklist-'+marketKey} symbol={symbol} setup={setup} leg={active} clock={clock} now={now}/>
         </>,context:<>
+        <ChainAlignment now={now}/>
         <SessionStats key={'stats-'+marketKey} data={intraday} symbol={symbol} now={now}/>
         <LevelDistance key={'distance-'+marketKey} roles={roles} stock={data.status==='ready'?data.stock:null} now={now}/>
         <ZeroDay roles={roles} key={'review-'+marketKey} marketKey={marketKey} flow={flow} symbol={symbol} chain={data} now={now} instrument={instrument} levelDate={sourceDate}

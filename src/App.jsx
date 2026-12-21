@@ -1,3 +1,4 @@
+import {CrossMarket} from './CrossMarket';
 import {FloatingDesk} from './FloatingDesk';
 import {ClosingReport} from './ClosingReport';
 import {DeskInbox} from './DeskInbox';
@@ -360,7 +361,7 @@ function SessionDesk({workspace}) {
           {!focused&&<ClosingReport now={briefing.now} trades={workspace.data.journal?.trades} onOpen={()=>setDialog('day-recap')}/>}
           {quote && instrument && !matchedDate && <div className="notice"><WarningCircle size={20}/><span>{awaitingSessionQuote(sourceDate,quote)?`Today's levels are ready. Waiting for today's ${symbol} price; the last regular-session quote is from ${formatDate(quote.sessionDate)}. No new level import is needed.`:<>{instrument.carriedForward?'Carried-forward levels':'Levels'} dated {formatDate(sourceDate)}; {symbol} quote session {formatDate(quote.sessionDate)}. The chart remains available; zone comparisons are paused until dates match.</>}</span></div>}
           <DashboardLayout layout={dashboard.layout} focused={focused}>{{
-            markets:marketContext,
+            markets:<>{marketContext}<CrossMarket quotes={quotes} now={Date.now()}/></>,
             move:<DailyMove extra={extra} stockRoles={stockRoles} walls={walls} quotes={quotes} sheet={sheet} roles={{SPY:spyRoles,QQQ:qqqRoles}} scan={scan} interval={setupInterval}/>,
             chart:<>
           <FocusTabs focus={focus} onFocus={setFocus} quotes={quotes} qqqRoles={qqqRoles} spyRoles={spyRoles} sheet={sheet} scan={scan} customEntry={customEntry}/>

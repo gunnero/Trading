@@ -1,0 +1,8 @@
+.cross-market { padding:9px 14px; background:var(--panel); border:1px solid var(--border); border-radius:9px; margin:8px 0; font-size:13px; line-height:1.55; }
+.cross-market summary { cursor:pointer; font-variant-numeric:tabular-nums; }
+.cross-market summary::marker { color:var(--primary); }
+.cross-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr)); gap:8px 16px; margin:10px 0; }
+.cross-list>div { display:grid; grid-template-columns:auto 1fr; gap:3px 8px; border-top:1px solid var(--border); padding-top:8px; }
+.cross-list strong { text-align:right; font-variant-numeric:tabular-nums; }
+.cross-list :is(small,span) { grid-column:1/-1; overflow-wrap:anywhere; }
+.cross-list small,.cross-market p { color:var(--muted); font-size:12px; }

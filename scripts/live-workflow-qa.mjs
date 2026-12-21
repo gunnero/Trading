@@ -66,6 +66,11 @@ try{
   if(await page.getByLabel('Use OpenAI').count())await expect(page.getByLabel('Use OpenAI')).not.toBeChecked();
   for(const [route,label,match] of [['overview','Overview',/current .* chart/],['journal','Journal',/my trades/],['settings/watchlist','Watchlist',/my watchlist/],['portfolio','Portfolio',/portfolio holdings/]]){
     await page.goto(runtime.url+'/#'+route);
+    if(route==='overview'){
+      await page.locator('.cross-market summary').click();
+      await expect(page.locator('.cross-list>div')).toHaveCount(5);
+      await expect(page.locator('.cross-market')).toContainText('Incomplete coverage');
+    }
     await button('Floating Ask DESK').click();
     const panel=page.getByLabel('Floating conversation');
     await button('Ask about '+label).click();
