@@ -1,3 +1,5 @@
+import {ContractFilters} from './ContractFilters';
+import {filterContracts,validFilters} from './data/contract-filters.mjs';
 import {ProfitCalculator} from './ProfitCalculator';
 import {QuoteTick} from './QuoteTick';
 import {ContractComparison} from './ContractComparison';
@@ -54,7 +56,7 @@ function Cells({right,items,mode,leg,now}){
   const cells=items.map((v,i)=><span key={i} className={'oc-col-'+i+(mobile[mode].includes(i)?' oc-small':'')}>{content(v,i)}</span>);
   return right==='C'?cells:cells.reverse();
 }
-function Matrix({data,mode,selected,pick,clock,now}){
+function Matrix({data,mode,selected,pick,clock,now,matches}){
   const spot=data.stock?.last,atm=closest(data.strikes,spot);
   return <div className="oc-table" aria-label="Options by strike" role="group">
     <div className="oc-row oc-group"><span>Calls</span><span>Strike</span><span>Puts</span></div>
@@ -62,10 +64,11 @@ function Matrix({data,mode,selected,pick,clock,now}){
       <div><Cells right="C" items={columns[mode]} mode={mode}/></div><b>USD</b>
       <div><Cells right="P" items={columns[mode]} mode={mode}/></div>
     </div>
-    {data.window.map(strike=>{
+    {data.window.filter(strike=>!matches||matches.some(c=>c.strike===strike)).map(strike=>{
       function side(right){
         const row=data.contracts.find(c=>c.strike===strike&&c.right===right);
         if(!row)return <div className="oc-missing">{data.status==='loading'?'…':'Unavailable'}</div>;
+        if(matches&&!matches.includes(row))return <div className="oc-missing">—</div>;
         const money=moneyness(row,spot);
         const status=quoteState(row,clock,now);
         const flags=liquidityFlags(row,clock,now)?.flags.join(', ');
@@ -189,6 +192,10 @@ export default function OptionsChain({primary,alertButton,recapButton,focusButto
   const now=Math.max(time,data.serverTime||0),clock=data.clock||chainClock(now,symbol);
   const dates=data.dates||[],expiry=data.expiry||view?.expiry||'';
   const spot=data.stock?.last,rows=data.contracts||[],strikes=data.strikes||[],window=data.window||[];
+  const [filters,setFilters]=useState({});
+  const criteria=filters[marketKey]||{};
+  const parsed=validFilters(criteria);
+  const matches=Object.keys(criteria).length?(parsed?filterContracts(rows,parsed,clock,now):[]):null;
   const pinning=usePins(listings,now);
   const active=rows.find(c=>c.key===selected);
   const center=window[Math.floor(window.length/2)]||view?.center||0;
@@ -276,7 +283,11 @@ export default function OptionsChain({primary,alertButton,recapButton,focusButto
           <ContractComparison key={JSON.stringify(view)} rows={rows} selected={selected} pins={pinning.pins} clock={clock} now={now} spot={spot}/>
           <div className="oc-switch">{Object.keys(columns).map(tab=><button key={tab} aria-pressed={mode===tab} onClick={()=>setMode(tab)}>{tab}</button>)}</div>
         </div>
-        {window.length>0&&<Matrix data={data} mode={mode} selected={selected} pick={c=>{scrollToLeg.current=true;select(c.key);}} clock={clock} now={now}/>}
+        <ContractFilters key={marketKey} symbol={symbol} values={criteria} count={matches?.length} total={rows.length}
+          change={value=>setFilters(previous=>({...previous,[marketKey]:value}))}/>
+        {matches?.length===0&&<div className="oc-filter-empty">{parsed?'No live matches in this window.':'Check minimums, maximums and valid delta (0–1).'}
+          <button className="text-button" onClick={()=>setFilters(old=>({...old,[marketKey]:{}}))}>Show all contracts</button></div>}
+        {window.length>0&&matches?.length!==0&&<Matrix matches={matches} data={data} mode={mode} selected={selected} pick={c=>{scrollToLeg.current=true;select(c.key);}} clock={clock} now={now}/>}
         {data.status!=='ready'&&!data.cached&&<div className="oc-empty" role="status"><ChartLine size={28}/>
           <strong>{data.message||'Verifying '+symbol+' contracts with IBKR…'}</strong>
           {data.code&&<span>IBKR {data.code}</span>}
