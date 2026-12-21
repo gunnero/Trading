@@ -1,3 +1,4 @@
+import {ClosingReport} from './ClosingReport';
 import {DeskInbox} from './DeskInbox';
 import {Bell as InboxBell} from '@phosphor-icons/react';
 import {DeskRail} from './DeskRail';
@@ -346,6 +347,7 @@ function SessionDesk({workspace}) {
 
         {section === 'overview' && <>
           <PageHeader title="Overview" titleAccessory={focusButton} description="Market context, your levels and setups for the U.S. session." actions={<><button className="button secondary" onClick={()=>setDialog('morning')}>Morning prep</button>{levelAlerts.button}{recapButton}<button className="button secondary" onClick={()=>setDialog('layout')}>Customize</button><button className="button secondary" onClick={()=>navigate('markets/session')}><CalendarBlank size={18}/>Daily briefing</button><button className="button primary" onClick={()=>navigate('levels')}><SlidersHorizontal size={18}/>Key levels</button></>}/>
+          {!focused&&<ClosingReport now={briefing.now} trades={workspace.data.journal?.trades} onOpen={()=>setDialog('day-recap')}/>}
           {quote && instrument && !matchedDate && <div className="notice"><WarningCircle size={20}/><span>{awaitingSessionQuote(sourceDate,quote)?`Today's levels are ready. Waiting for today's ${symbol} price; the last regular-session quote is from ${formatDate(quote.sessionDate)}. No new level import is needed.`:<>{instrument.carriedForward?'Carried-forward levels':'Levels'} dated {formatDate(sourceDate)}; {symbol} quote session {formatDate(quote.sessionDate)}. The chart remains available; zone comparisons are paused until dates match.</>}</span></div>}
           <DashboardLayout layout={dashboard.layout} focused={focused}>{{
             markets:marketContext,

@@ -108,6 +108,29 @@ try{
   await page.keyboard.press('Escape');
   await page.goto(runtime.url+'/#ask/alerts');
   await expect(page.getByRole('region',{name:'DESK setup alerts'})).toBeVisible();
+  await button('Overview').click();
+  await expect(button('Day recap')).toBeVisible();
+  await expect(page.locator('.closing-report')).toHaveCount(0);
+  await page.route('**/api/desk/strategy',r=>r.fulfill({json:{rows:[
+    {id:'example',day:'2026-12-14',qualified:true,decision:'skip',symbol:'QQQ',direction:'bullish',frame:'2m',confirmedAt:at/1000}
+  ],coverage:[{day:'2026-12-14',scans:2,gaps:1}]}}));
+  await page.route('**/api/journal/ibkr',r=>r.fulfill({json:{lastSuccess:at,journal:{trades:[
+    {firm:'IBKR',account:'Sample',entryAt:new Date(at-60000).toISOString(),exitAt:new Date(at).toISOString(),
+      quantity:1,multiplier:100,position:'long',entryPrice:2,exitPrice:2.5,fees:1,review:{retest:false}}
+  ]}}}));
+  await page.clock.setFixedTime(new Date('2026-12-14T21:15:00Z'));
+  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  const report=page.locator('.closing-report');
+  await report.locator('summary').click();
+  await expect(report).toContainText('1 skipped');
+  await expect(report).toContainText('$49.00 net');
+  await expect(report).toContainText('Separate retest');
+  await button('Refresh report').click();
+  await expect(report).toContainText('Scan coverage is incomplete');
+  await page.setViewportSize({width:390,height:844});
+  expect(await report.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  await button('Full recap').click();
+  await expect(page.getByRole('dialog').locator('.closing-body')).toContainText('1 skipped');
   assertSafe();
   function assertSafe(){expect(errors).toEqual([]);expect(orders).toEqual([]);}
   console.log('PASS contract snapshot and local sources');

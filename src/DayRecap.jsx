@@ -1,3 +1,4 @@
+import {ReportBody} from './ClosingReport';
 import {StrategyAnalytics} from './StrategyAnalytics';
 import {Scorecard} from './Scorecard';
 import {WeeklyReport} from './WeeklyReport';
@@ -50,6 +51,10 @@ export default function DayRecap({risk,trades,onClose,navigate}){
         {['Summary','Timeline','Strategy analytics','Performance heatmap','Daily risk','Scorecard','Weekly report'].map(v=><button key={v} className={'button '+(view===v?'primary':'secondary')} aria-pressed={view===v} onClick={()=>setView(v)}>{v}</button>)}
       </div>
       {view==='Strategy analytics'?<StrategyAnalytics day={day} workspace={trades||[]} ibkr={ibkr}/>:view==='Timeline'?<DecisionTimeline key={day} day={day} strategy={strategy} ibkr={ibkr}/>:view==='Scorecard'?<Scorecard key={day} day={day} workspace={trades||[]} ibkr={ibkr}/>:view==='Weekly report'?<WeeklyReport day={day} trades={trades} ibkr={ibkr}/>:view==='Daily risk'?<DailyRisk groups={groups} ibkr={ibkr}/>:view==='Performance heatmap'?<PersonalHeatmap day={day} trades={trades} ibkr={ibkr}/>:<>
+      {session.kind==='session'&&!during&&<section>
+        <h3>End-of-day report</h3>
+        <ReportBody day={day} trades={trades} strategy={strategy} ibkr={ibkr}/>
+      </section>}
       <section>
         <div className="dr-line"><h3>Journal results</h3><button className="text-button" onClick={()=>navigate('journal/review/'+day)}>Session review</button></div>
         <p>USD options closed on this date. Results stay separate by source and account.</p>
