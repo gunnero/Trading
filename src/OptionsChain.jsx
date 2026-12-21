@@ -1,3 +1,4 @@
+import {QuoteTick} from './QuoteTick';
 import {ContractComparison} from './ContractComparison';
 import {ChainKeys} from './ChainKeys';
 import {FeedWarning,WarningSound} from './FeedWarning';
@@ -41,8 +42,15 @@ function values(row,mode){
   return [...activity,pct(g.iv),num(g.delta,3),num(row.last),...quotes];
 }
 const mobile={Quotes:[4,5,6],Greeks:[2,3,4],Spread:[2,3,4]};
-function Cells({right,items,mode}){
-  const cells=items.map((v,i)=><span key={i} className={'oc-col-'+i+(mobile[mode].includes(i)?' oc-small':'')}>{v}</span>);
+function Cells({right,items,mode,leg,now}){
+  function content(value,i){
+    if(!leg||i<4||i===4&&mode==='Greeks')return value;
+    const field=columns[mode][i];
+    const at=field==='Mid'?Math.max(leg.askAt,leg.bidAt):field==='Last'?leg.tradeTime:leg[field.toLowerCase()+'At'];
+    const price=field==='Mid'?spread(leg)?.mid:leg[field.toLowerCase()];
+    return <QuoteTick key={leg.key+field} value={now-at<=15000&&at<=now+1000?price:null} at={at}>{value}</QuoteTick>;
+  }
+  const cells=items.map((v,i)=><span key={i} className={'oc-col-'+i+(mobile[mode].includes(i)?' oc-small':'')}>{content(v,i)}</span>);
   return right==='C'?cells:cells.reverse();
 }
 function Matrix({data,mode,selected,pick,clock,now}){
@@ -64,7 +72,7 @@ function Matrix({data,mode,selected,pick,clock,now}){
         const items=values(row,mode);
         return <button type="button" title={description} data-strike={strike} data-side={right} data-liquidity={flags||undefined} aria-label={description+' · '+columns[mode].map((name,i)=>name+' '+items[i]).join(', ')}
           aria-pressed={selected===row.key} className={(money==='In the money'?'oc-itm ':'')+(['Stale','Restricted','Delayed','Incomplete'].includes(status)?'oc-muted':'')}
-          onClick={()=>pick(row)}><Cells right={right} items={items} mode={mode}/></button>;
+          onClick={()=>pick(row)}><Cells right={right} items={items} mode={mode} leg={status==='Live'?row:null} now={now}/></button>;
       }
       return <div key={strike} className={'oc-row oc-pair'+(atm===strike?' oc-atm':'')}>
         {side('C')}<strong>{strike}{atm===strike&&<small>ATM</small>}</strong>{side('P')}

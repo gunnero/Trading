@@ -1,3 +1,4 @@
+import {QuoteTick} from './QuoteTick';
 import {useState} from 'react';
 import {PushPin,X} from '@phosphor-icons/react';
 import {optionListings} from './data/option-listings.mjs';
@@ -36,7 +37,7 @@ export function PinBar({pins,toggle,rows,clock,now,open}){
       return <div key={p.key}>
         <button onClick={()=>open(p)} aria-label={'View pinned '+label+' '+p.expiry}>
           <strong>{label}</strong> <small>{p.expiry}</small>
-          <span>{status==='Live'?'Bid '+leg.bid.toFixed(2)+' · Ask '+leg.ask.toFixed(2):status}</span>
+          <span>{status==='Live'?<>Bid <QuoteTick value={leg.bid} at={leg.bidAt}>{leg.bid.toFixed(2)}</QuoteTick> · Ask <QuoteTick value={leg.ask} at={leg.askAt}>{leg.ask.toFixed(2)}</QuoteTick></>:status}</span>
         </button>
         <button onClick={()=>toggle(p)} aria-label={'Unpin '+label+' '+p.expiry}><X size={16}/></button>
       </div>;

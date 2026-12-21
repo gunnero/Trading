@@ -11,7 +11,7 @@ try{
   const errors=[],orders=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('request',req=>{if(req.method()!=='GET'&&/options|trading212/.test(req.url()))orders.push(req.url());});
-  let at=openAt,volume=0,offline=false;
+  let at=openAt,volume=0,offline=false,move=0;
   await page.clock.setFixedTime(new Date(at));
   await mockMarket(page);await mockBriefing(page);
   await page.route('**/api/options/chain?*',route=>{
@@ -20,6 +20,7 @@ try{
     const chain=sampleChain(p.get('symbol'),p.get('expiry')||undefined,at,1,+p.get('center'));
     for(const c of chain.contracts){
       c.volumeAt=at;
+      if(move){c.ask+=move;c.last-=move;c.tradeTime=c.askAt=at+500;}
       if(c.strike===612&&c.right==='C')Object.assign(c,{oi:10,bidSize:1});
       if(c.strike===612&&c.right==='C')c.volume+=volume;
     }
@@ -50,6 +51,14 @@ try{
   await button('Close dialog').click();
   await page.setViewportSize({width:1440,height:900});
   console.log('PASS selected and pinned contracts, comparison metrics, four contracts and phone layout');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await expect(page.locator('[data-tick]')).toHaveCount(0);
+  move=.05;
+  await expect(page.locator('.oc-pair .oc-col-6 [data-tick=up]').first()).toBeAttached();
+  await expect(page.locator('.oc-pair .oc-col-4 [data-tick=down]').first()).toBeAttached();
+  await expect(page.locator('[data-tick]')).toHaveCount(0);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  console.log('PASS live bid/ask and premium highlighting clears after movement');
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);
 }finally{await browser.close();await runtime.close();}

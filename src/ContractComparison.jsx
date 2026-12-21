@@ -1,3 +1,4 @@
+import {QuoteTick} from './QuoteTick';
 import {useState} from 'react';
 import {Modal} from './DeskModal';
 import {closest,contractLabel,liquidityFlags,quoteState,spread} from './data/option-chain.mjs';
@@ -14,7 +15,7 @@ function metrics(leg,now,clock,stamp){
   const model=fresh(leg.model?.at,now,15000)?leg.model:{};
   const flags=liquidityFlags(leg,clock,now);
   const count=k=>fresh(leg[k+'At'],now,300000)&&Number.isSafeInteger(leg[k])&&leg[k]>=0?leg[k].toLocaleString('en-US'):'—';
-  return [state,money(100*leg.ask),money(leg.bid)+' / '+money(leg.ask),format(spread(leg).percent,2)+'%',
+  return [state,<QuoteTick key={leg.key} value={leg.ask} at={leg.askAt}>{money(100*leg.ask)}</QuoteTick>,money(leg.bid)+' / '+money(leg.ask),format(spread(leg).percent,2)+'%',
     count('volume'),count('oi'),...['delta','gamma','theta','vega'].map(k=>format(model[k],4)),
     Number.isFinite(model.iv)?format(model.iv*100,1)+'%':'—',
     flags.flags.join(', ')||(flags.complete?'No flags':'Partial'),stamp(leg.bidAt,true)+' / '+stamp(leg.askAt,true)];

@@ -240,3 +240,12 @@
 .oc-compare thead th:first-child { z-index:2; }
 .oc-compare tbody tr:nth-child(2) { font-size:16px; font-weight:650; background:var(--surface); }
 .oc-compare .oc-date[aria-pressed=true] { border-color:var(--primary); color:var(--primary); }
+
+.oc-pins .oc-tick,.oc .oc-pair button span.oc-tick { display:inline; color:inherit; font-weight:inherit; }
+.oc .oc-tick[data-tick] { border-radius:4px; animation:oc-quote-move 820ms ease-out; }
+.oc-tick[data-tick=up] { --move-color:var(--green); --move-fill:var(--positive-tint); }
+.oc-tick[data-tick=down] { --move-color:var(--red); --move-fill:var(--negative-tint); }
+@keyframes oc-quote-move {
+  0%,45% { color:var(--move-color); background:var(--move-fill); box-shadow:0 0 0 2px var(--move-fill); }
+}
+@media(prefers-reduced-motion:reduce) { .oc .oc-tick[data-tick] { animation:none; } }
