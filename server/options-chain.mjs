@@ -1,3 +1,4 @@
+import {decisions} from './decisions.mjs';
 import {pinQuotes} from './pin-quotes.mjs';
 import {contractPlans} from './contract-plans.mjs';
 import {alertSource,contractAlerts} from './contract-alerts.mjs';
@@ -103,14 +104,30 @@ export function createOptionsChain({db,now=Date.now,readTrades=null,watchText=()
   const alerts=contractAlerts({pins,findPlan:id=>plans.find(id),store:deskRecord(db,'contract-alerts',{rules:[]}),now,resolve:key=>allowed.resolve(key),
     source:alertSource({python,port,clientId:clientId+2,now})});
   const plans=contractPlans({store:deskRecord(db,'contract-plans',[]),now,resolve:key=>allowed.resolve(key)});
+  const log=decisions({store:deskRecord(db,'decision-log',[]),now,resolve:key=>allowed.resolve(key)});
   const paper=createOptionPaper(db,allowed,now);
   async function middleware(req,res,next){
     const {pathname,searchParams:params}=new URL(req.url,'http://localhost');
-    if(!['/api/options/pins','/api/options/plan-checks','/api/options/plans','/api/options/alerts','/api/options/execution-review','/api/options/flow','/api/options/walls','/api/options/chain','/api/options/history','/api/options/paper'].includes(pathname))return next();
+    if(!['/api/desk/decisions','/api/options/pins','/api/options/plan-checks','/api/options/plans','/api/options/alerts','/api/options/execution-review','/api/options/flow','/api/options/walls','/api/options/chain','/api/options/history','/api/options/paper'].includes(pathname))return next();
     res.setHeader('Cache-Control','no-store');
     res.setHeader('Content-Type','application/json');
     function send(code,data){res.statusCode=code;res.end(JSON.stringify(data));}
     try{
+      if(pathname==='/api/desk/decisions'){
+        if(req.method==='POST'){
+          const input=await body(req);
+          if(typeof input?.key!=='string'||input.key.length>128)throw fail(400,'Choose a verified contract.');
+          log.record(input.key);
+          return send(200,{recorded:true});
+        }
+        if(req.method!=='GET')throw fail(405,'Use GET or POST.');
+        const day=params.get('day');
+        if(!validDay(day))throw fail(400,'Choose a session date.');
+        const fills=(readTrades?.()||[]).filter(t=>marketDay(t.entryAt)===day||(t.exitAt&&marketDay(t.exitAt)===day));
+        return send(200,{day,selections:log.read(day),plans:plans.list().plans.filter(p=>marketDay(p.created)===day),
+          alerts:alerts.read().history.filter(a=>marketDay(a.hit.at)===day),
+          matched:fills.length<=3000?plans.checks(fills):[]});
+      }
       if(pathname==='/api/options/pins'){
         if(req.method==='POST')return send(200,pins.register((await body(req)).key));
         if(req.method==='GET')return send(200,pins.read(params.getAll('key')));

@@ -1,3 +1,4 @@
+import {apiFetch} from './auth-client';
 import {premiumMoves} from './data/premium-moves.mjs';
 import {TradingPanels,useTradingLayout} from './TradingLayout';
 import {FeedHealth} from './FeedHealth';
@@ -314,6 +315,18 @@ export default function OptionsChain({setupAlerts,actions,pending,calendar,onCal
   },[data.contracts,data.status]);
   const pinning=usePins(listings,now,rows);
   const active=rows.find(c=>c.key===selected);
+  const pendingSelection=useRef(requested?.selected);
+  function inspect(key){
+    if(!key)return;
+    void apiFetch('/api/desk/decisions',{method:'POST',signal:AbortSignal.timeout(8000),
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({key})})
+      .then(r=>{if(!r.ok)throw Error();}).catch(()=>setNotice('Selection unavailable in the decision timeline.'));
+  }
+  useEffect(()=>{
+    if(active&&active.key===pendingSelection.current&&data.status==='ready'){
+      pendingSelection.current=null;inspect(active.key);
+    }
+  },[active?.key,data.status]);
   const center=window[Math.floor(window.length/2)]||view?.center||0;
   useEffect(()=>{
     if(data.status==='ready'&&entry&&expiry){
@@ -359,12 +372,13 @@ export default function OptionsChain({setupAlerts,actions,pending,calendar,onCal
     const resume=previous&&!expiry&&!center&&!key;
     restoring.current=resume?previous.view:null;
     setView(resume?previous.view:contractView(id,listings.get(id),expiry,center));
+    pendingSelection.current=key||null;
     select(resume?previous.selected:key);scrollToLeg.current=!!key;
     setError('');setNotice('');reload(n=>n+1);
   }
   useImperativeHandle(actions,()=>({contracts:rows,open(target){
     if(rows.some(c=>c.key===target.selected)){
-      select(target.selected);
+      inspect(target.selected);select(target.selected);
       detail.current?.scrollIntoView({block:'center'});
     }else change(target.marketKey,target.expiry,target.center,target.selected);
   }}));
@@ -392,7 +406,7 @@ export default function OptionsChain({setupAlerts,actions,pending,calendar,onCal
       <FeedWarning key={JSON.stringify(view)} source="options" live={clock.open&&live>0}
         loss={chainClock(now,symbol).open&&data.status!=='other'&&(data.status!=='loading'||data.cached)&&status}/>
       <PinBar {...pinning} rows={rows} clock={clock} now={now} open={p=>{
-        if(rows.some(row=>row.key===p.key)){select(p.key);detail.current.scrollIntoView({block:'center'});}
+        if(rows.some(row=>row.key===p.key)){inspect(p.key);select(p.key);detail.current.scrollIntoView({block:'center'});}
         else change(p.marketKey,p.expiry,p.strike,p.key);
       }}/>
       {active&&<ContractMonitor leg={active} clock={clock} now={now}
@@ -418,7 +432,7 @@ export default function OptionsChain({setupAlerts,actions,pending,calendar,onCal
         <SessionStats key={'stats-'+marketKey} data={intraday} symbol={symbol} now={now}/>
         <LevelDistance key={'distance-'+marketKey} roles={roles} stock={data.status==='ready'?data.stock:null} now={now}/>
         <ZeroDay roles={roles} key={'review-'+marketKey} marketKey={marketKey} flow={flow} symbol={symbol} chain={data} now={now} instrument={instrument} levelDate={sourceDate}
-          setupData={frame==='2m'?setupData:null} onInspect={c=>{scrollToLeg.current=true;select(c.key);}}/>
+          setupData={frame==='2m'?setupData:null} onInspect={c=>{scrollToLeg.current=true;inspect(c.key);select(c.key);}}/>
         </>,chain:<>
         <div className="oc-line oc-expiry">
           <div className="oc-actions">
@@ -448,7 +462,7 @@ export default function OptionsChain({setupAlerts,actions,pending,calendar,onCal
           change={value=>setFilters(previous=>({...previous,[marketKey]:value}))}/>
         {matches?.length===0&&<div className="oc-filter-empty">{parsed?'No live matches in this window.':'Check minimums, maximums and valid delta (0–1).'}
           <button className="text-button" onClick={()=>setFilters(old=>({...old,[marketKey]:{}}))}>Show all contracts</button></div>}
-        {window.length>0&&matches?.length!==0&&<Matrix moves={moves} custom={custom} matches={matches} data={data} mode={mode} selected={selected} pick={c=>{scrollToLeg.current=true;select(c.key);}} clock={clock} now={now}/>}
+        {window.length>0&&matches?.length!==0&&<Matrix moves={moves} custom={custom} matches={matches} data={data} mode={mode} selected={selected} pick={c=>{scrollToLeg.current=true;inspect(c.key);select(c.key);}} clock={clock} now={now}/>}
         {data.status!=='ready'&&!data.cached&&<div className="oc-empty" role="status"><ChartLine size={28}/>
           <strong>{data.message||'Verifying '+symbol+' contracts with IBKR…'}</strong>
           {data.code&&<span>IBKR {data.code}</span>}
@@ -481,7 +495,7 @@ export default function OptionsChain({setupAlerts,actions,pending,calendar,onCal
       {notice&&<p role="status">{notice}</p>}
       {error&&!ticket&&<p role="alert">{error}</p>}
       <OptionFlow flow={flow} refresh={()=>reloadFlow(n=>n+1)} chain={data} now={now}
-        inspect={c=>{select(c.key);scrollToLeg.current=true;detail.current.scrollIntoView({block:'nearest'});}}
+        inspect={c=>{inspect(c.key);select(c.key);scrollToLeg.current=true;detail.current.scrollIntoView({block:'nearest'});}}
         review={r=>{change(r.key,r.expiry,r.strike);top.current.scrollIntoView();}}/>
       <Book book={book} save={save} busy={busy} now={now} listings={listings} load={c=>{change(c.listing||c.symbol,c.expiry,c.strike,c.key);top.current.scrollIntoView();}}/>
     </div>

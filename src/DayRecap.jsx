@@ -2,10 +2,11 @@ import {Scorecard} from './Scorecard';
 import {WeeklyReport} from './WeeklyReport';
 import DailyRisk from './DailyRisk';
 import PersonalHeatmap from './PersonalHeatmap';
-import {useEffect,useMemo,useState} from 'react';
+import {useMemo,useState} from 'react';
 import {Modal} from './DeskModal';
 import {useDisplayTime} from './DisplayTime';
-import {apiFetch} from './auth-client';
+import {useRecords} from './useRecapRecords';
+import {DecisionTimeline} from './DecisionTimeline';
 import {marketDay,validDay} from './data/calendar.mjs';
 import {tradingDay} from './data/market-session.mjs';
 import {contractLabel} from './data/option-chain.mjs';
@@ -13,24 +14,6 @@ import {observedActivity} from './data/activity-records.mjs';
 import {money} from './data/journal.mjs';
 import {recapDate,recapResults,ruleGroups} from './data/day-recap.mjs';
 import './day-recap.css';
-
-function useRecords(path,valid){
-  const [result,set]=useState(null);
-  useEffect(()=>{
-    const life=new AbortController();
-    async function fetchData(){
-      try{
-        const response=await apiFetch(path,{signal:AbortSignal.any([life.signal,AbortSignal.timeout(15000)])});
-        const data=await response.json();
-        if(!response.ok||!valid(data))throw Error();
-        if(!life.signal.aborted)set(data);
-      }catch{if(!life.signal.aborted)set(false);}
-    }
-    void fetchData();
-    return ()=>life.abort();
-  },[path,valid]);
-  return result;
-}
 
 const strategyData=x=>Array.isArray(x?.rows);
 const journalData=x=>Array.isArray(x?.journal?.trades);
@@ -63,9 +46,9 @@ export default function DayRecap({risk,trades,onClose,navigate}){
         <span>{during?'In progress · Opened '+clockTime(opened,true):'Recorded observations'} · {zoneLabel}</span>
       </div>
       <div className="dr-nav" role="group" aria-label="Recap views">
-        {['Summary','Performance heatmap','Daily risk','Scorecard','Weekly report'].map(v=><button key={v} className={'button '+(view===v?'primary':'secondary')} aria-pressed={view===v} onClick={()=>setView(v)}>{v}</button>)}
+        {['Summary','Timeline','Performance heatmap','Daily risk','Scorecard','Weekly report'].map(v=><button key={v} className={'button '+(view===v?'primary':'secondary')} aria-pressed={view===v} onClick={()=>setView(v)}>{v}</button>)}
       </div>
-      {view==='Scorecard'?<Scorecard key={day} day={day} workspace={trades||[]} ibkr={ibkr}/>:view==='Weekly report'?<WeeklyReport day={day} trades={trades} ibkr={ibkr}/>:view==='Daily risk'?<DailyRisk groups={groups} ibkr={ibkr}/>:view==='Performance heatmap'?<PersonalHeatmap day={day} trades={trades} ibkr={ibkr}/>:<>
+      {view==='Timeline'?<DecisionTimeline key={day} day={day} strategy={strategy} ibkr={ibkr}/>:view==='Scorecard'?<Scorecard key={day} day={day} workspace={trades||[]} ibkr={ibkr}/>:view==='Weekly report'?<WeeklyReport day={day} trades={trades} ibkr={ibkr}/>:view==='Daily risk'?<DailyRisk groups={groups} ibkr={ibkr}/>:view==='Performance heatmap'?<PersonalHeatmap day={day} trades={trades} ibkr={ibkr}/>:<>
       <section>
         <div className="dr-line"><h3>Journal results</h3><button className="text-button" onClick={()=>navigate('journal/review/'+day)}>Session review</button></div>
         <p>USD options closed on this date. Results stay separate by source and account.</p>

@@ -49,6 +49,15 @@ try{
     const keys=new URL(route.request().url()).searchParams.getAll('key');
     return route.fulfill({json:{pins:sampleChain('QQQ',undefined,at).contracts.filter(c=>keys.includes(c.key))}});
   });
+  expect((await fetch(runtime.url+'/api/desk/decisions?day=2026-12-14')).status).toBe(401);
+  let decisions=[];
+  await page.route('**/api/desk/decisions*',route=>{
+    if(route.request().method()==='POST'){
+      const key=route.request().postDataJSON().key;
+      decisions.push({at,label:key,detail:'Bid $4.58 · Ask $4.61'});
+    }
+    return route.fulfill({json:{selections:decisions,matched:[]}});
+  });
   let background=[];
   await page.route('**/api/options/alerts',route=>{
     if(route.request().method()==='POST'){
@@ -176,6 +185,12 @@ try{
       quantity:1,multiplier:100,position:'long',entryPrice:2,exitPrice:2.5,fees:1,tags:['Early exit'],review:{break:true,retest:true}}
   ]}}}));
   await button('Day recap').click();
+  await button('Timeline').click();
+  await expect(page.getByRole('dialog')).toContainText('Decision timeline');
+  await page.getByLabel('Event type',{exact:true}).selectOption('Selected');
+  await expect(page.getByRole('dialog')).toContainText('QQQ-2026-12-14-612-C');
+  await expect(page.getByRole('dialog')).toContainText('Bid $4.58');
+  console.log('PASS selected contracts in the dated decision timeline');
   await button('Weekly report').click();
   const weekly=page.getByRole('dialog');
   await expect(weekly).toContainText('Early exit');
