@@ -41,6 +41,24 @@ try{
   await chart.getByText('Watching · 15m breakout · Cancel').click();
   await page.getByRole('button',{name:'Split view'}).click();
   console.log('PASS opening range overlays and opt-in breakout watch');
+  await stats.getByText('Practice replay').click();
+  const sim=page.getByRole('dialog',{name:'QQQ practice replay'});
+  await expect(sim).toContainText('Bar 1 / 78');
+  await expect(sim.locator('svg[role="img"] rect')).toHaveCount(1);
+  await expect(sim).not.toContainText('688.00');
+  await sim.getByText('Practice long').click();
+  await sim.getByText('Next candle').click();
+  await sim.getByText('Exit practice trade').click();
+  await expect(sim).toContainText('Realized 1.00 USD');
+  await sim.getByText('Restart & clear').click();
+  await expect(sim).toContainText('Realized 0.00 USD');
+  await sim.getByText('Play',{exact:true}).click();
+  await expect(sim).toContainText('Bar 2 / 78');
+  await sim.getByText('Pause',{exact:true}).click();
+  await page.setViewportSize({width:360,height:800});
+  expect(await sim.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  await sim.getByRole('button',{name:'Close dialog'}).click();
+  console.log('PASS concealed future candles, practice entry and exit, playback and narrow viewport');
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);
 }finally{await browser.close();await runtime.close();}

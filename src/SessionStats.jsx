@@ -1,3 +1,4 @@
+import {PracticeReplay} from './PracticeReplay';
 import {useEffect,useMemo,useState} from 'react';
 import {apiFetch} from './auth-client';
 import {visiblePoll} from './visiblePoll';
@@ -37,5 +38,6 @@ export function SessionStats({data,now,symbol}){
     <span>{data.status==='loading'?'Loading…':data.status==='unavailable'?'History unavailable':v.reason||
       shares(v.total)+' shares vs '+shares(v.mean)+' average · '+v.sessions+' prior sessions from open through '+clockTime(v.through)+' '+zoneLabel}</span>
     <small>Yahoo Finance · {data.status==='stale'?'Cached · ':''}5m · May be delayed</small>
+    <PracticeReplay data={data} symbol={symbol}/>
   </section>;
 }

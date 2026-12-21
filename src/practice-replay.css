@@ -1,0 +1,5 @@
+dialog.modal.practice-replay::backdrop { background:#15131c; backdrop-filter:none; }
+.practice-line { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding-block:12px; border-bottom:1px solid var(--border); }
+.practice-replay { font-variant-numeric:tabular-nums; }
+.practice-replay .practice-line+svg { display:block; width:100%; }
+.practice-replay small,.practice-line span { font-size:12px; color:var(--muted); }
