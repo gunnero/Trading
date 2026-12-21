@@ -313,3 +313,7 @@
   .oc-monitor .oc-date { padding:3px 9px; }
 }
 @media(max-width:420px) { .oc-readings { font-size:11px; grid-template-columns:1fr 1fr 1.25fr 1fr 1.4fr; } }
+.oc-alert-form input[type=checkbox] { width:auto; vertical-align:middle; margin:0 6px 0 0; }
+.oc-alert-log article { display:grid; gap:6px; padding:14px 0; border-bottom:1px solid var(--border); }
+.oc-alert-log small { color:var(--muted); }
+.oc-alert-log .oc-line { font-variant-numeric:tabular-nums; font-size:13px; }

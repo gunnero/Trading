@@ -239,6 +239,13 @@ try{
   await expect(page.locator('.oc-threshold')).toContainText('SPY 702 Put');
   await page.locator('.oc-threshold button').click();
   await button('Contract alerts · 1').click();
+  await button('Alert history · 2').click();
+  await expect(page.locator('.oc-alert-log')).toContainText('Observed $5.10');
+  await expect(page.locator('.oc-alert-log')).toContainText('QQQ 612 Call');
+  await page.locator('.oc-alert-log article').filter({hasText:'QQQ'}).getByRole('button',{name:'Rearm'}).click();
+  await expect(page.getByRole('dialog')).toContainText('Outside window');
+  await button('Remove alert').click();
+  console.log('PASS alert history retains observations after removal and rearms across windows');
   await button('Remove background alert').click();
   await expect(button('Remove background alert')).toHaveCount(0);
   await button('Close dialog').click();

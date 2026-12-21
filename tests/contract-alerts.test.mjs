@@ -35,8 +35,15 @@ test('Independent alerts follow verified IDs across restarts and only fire once 
   assert.equal(alerts.read().rules[0].hit.at,openAt);
   assert.equal(alerts.read().rules[0].hit.value,row.bid);
   assert.equal(alerts.change({action:'remove',id:a.id}).rules.length,0);
+  assert.equal(alerts.read().history[0].hit.value,row.bid);
+  ticks={};
+  const [again]=alerts.change({action:'rearm',id:a.id}).rules;
+  assert.notEqual(again.id,a.id);
+  assert.throws(()=>alerts.change({action:'rearm',id:a.id}));
+  alerts.change({action:'remove',id:again.id});
   alerts.change({...input,field:'ask',target:99});at+=86400000;alerts.tick();
   assert.equal(alerts.read().rules[0].state,'Expired');
+  assert.throws(()=>alerts.change({action:'rearm',id:a.id}));
   assert.deepEqual(ids,[]);
 });
 

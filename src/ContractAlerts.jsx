@@ -3,10 +3,15 @@ import {optionRequest,useOptions} from './useOptionChain';
 import {useDisplayTime} from './DisplayTime';
 import {Modal} from './DeskModal';
 import {readView,writeView} from './useDeskView';
-import {contractLabel,quoteState,spread} from './data/option-chain.mjs';
+import {chainClock,contractLabel,quoteState,spread} from './data/option-chain.mjs';
 
 const storage='trading-desk.contract-alerts.v1';
 const fields={bid:'Bid ($)',ask:'Ask ($)',spread:'Spread (% of midpoint)'};
+const historyKey='trading-desk.contract-history.v1';
+function localHistory(){
+  const items=readView(historyKey);
+  return Array.isArray(items)?items.filter(a=>a?.id&&typeof a.key==='string'&&Number.isFinite(a.hit?.value)&&Number.isFinite(a.hit.at)).slice(0,100):[];
+}
 function saved(){
   const raw=readView(storage);
   return Array.isArray(raw)?raw.filter(a=>typeof a?.id==='string'&&typeof a.key==='string'&&typeof a.label==='string'&&
@@ -16,12 +21,15 @@ const describe=a=>a.label+' · '+fields[a.field]+(a.above?' ≥ ':' ≤ ')+a.tar
 
 export function ContractAlerts({active,rows,clock,now}){
   const [alerts,set]=useState(saved),[show,open]=useState(false),[newHits,notify]=useState([]);
+  const [past,showPast]=useState(false),[local,remember]=useState(localHistory);
   const [warning,warn]=useState(false);
   const [revision,reload]=useState(0),[busy,wait]=useState(false),[error,report]=useState('');
   const remote=useOptions('alerts',revision,5000);
   const background=remote.rules||[];
   const {journalStamp,zoneLabel}=useDisplayTime();
   const [dismissed,dismiss]=useState(()=>readView('trading-desk.alerts-seen.v1')||[]);
+  const history=[...local,...(remote.history||background.filter(a=>a.hit)).map(a=>({...a,remote:true}))]
+    .sort((a,b)=>b.hit.at-a.hit.at);
   const unseen=background.filter(a=>a.hit&&!dismissed.includes?.(a.id));
   async function submit(action){
     if(busy)return false;
@@ -39,7 +47,7 @@ export function ContractAlerts({active,rows,clock,now}){
     warn(JSON.stringify(readView(storage))!==JSON.stringify(items));
   }
   useEffect(()=>{
-    const sync=e=>{if(e.key===storage)set(saved());};
+    const sync=e=>{if(e.key===storage)set(saved());if(e.key===historyKey)remember(localHistory());};
     window.addEventListener('storage',sync);
     return ()=>window.removeEventListener('storage',sync);
   },[]);
@@ -52,8 +60,15 @@ export function ContractAlerts({active,rows,clock,now}){
       return a.above?value>=a.target:value<=a.target;
     });
     if(!hits.length)return;
+    const events=hits.map(a=>{
+      const leg=row(a);
+      return {...a,symbol:leg.symbol,expiry:leg.expiry,hit:{at:now,bid:leg.bid,ask:leg.ask,
+        value:a.field==='spread'?spread(leg).percent:leg[a.field]}};
+    });
+    const records=[...events,...localHistory().filter(a=>!events.some(e=>e.id===a.id))].slice(0,100);
+    remember(records);writeView(historyKey,records);
     notify(old=>[...hits,...old].slice(0,12));
-    save(alerts.map(a=>hits.includes(a)?{...a,hit:true}:a));
+    save(alerts.map(a=>events.find(e=>a.id===e.id)||a));
   },[alerts,rows,clock,now]);
   async function add(event){
     event.preventDefault();
@@ -66,13 +81,46 @@ export function ContractAlerts({active,rows,clock,now}){
     else{report('Remove a browser alert first.');return;}
     element.reset();
   }
+  async function rearm(a){
+    report('');
+    if(a.remote){
+      if(!await submit({action:'rearm',id:a.id}))return;
+    }else{
+      const rest=alerts.filter(item=>item.id!==a.id);
+      if(rest.length>=12||rest.some(item=>!item.hit&&item.key===a.key&&describe(item)===describe(a))){
+        report('Already watching or alert limit reached.');return;
+      }
+      save([...rest,{...a,hit:false,id:crypto.randomUUID()}]);
+    }
+    showPast(false);
+  }
   const pending=newHits.filter(h=>alerts.some(a=>a.id===h.id&&a.hit));
   const total=alerts.length+background.length;
   return <>
-    <button className="oc-date" onClick={()=>open(true)}>Contract alerts{total?' · '+total:''}</button>
+    <button className="oc-date" onClick={()=>{showPast(false);open(true);}}>Contract alerts{total?' · '+total:''}</button>
     {show&&<Modal title="Contract alerts" onClose={()=>open(false)}>
       <div className="oc-calc">
         <small>Browser alerts watch this visible window only. Background alerts use a separate IBKR feed during market hours and appear here on return. A condition already met can trigger immediately.</small>
+        <div className="oc-switch">
+          <button aria-pressed={!past} onClick={()=>showPast(false)}>Rules</button>
+          <button aria-pressed={past} onClick={()=>showPast(true)}>Alert history · {history.length}</button>
+        </div>
+        {error&&<p role="alert">{error}</p>}
+        {past?<section aria-label="Alert history" className="oc-alert-log">
+          <small>Latest 100 triggers per source. A gap in monitoring cannot confirm a missed price crossing.</small>
+          {!history.length&&<p>No recorded triggers yet.</p>}
+          {history.map(a=><article key={a.id}>
+            <strong>{describe(a)}</strong>
+            <small>{journalStamp(a.hit.at)} {zoneLabel} · {a.remote?'Background':'Browser'}
+              {unseen.some(item=>item.id===a.id)&&' · Unread'}</small>
+            <div className="oc-line">
+              <span>Observed {a.field==='spread'?a.hit.value.toFixed(2)+'%':'$'+a.hit.value.toFixed(2)}
+                {Number.isFinite(a.hit.bid)&&Number.isFinite(a.hit.ask)&&' · Bid '+a.hit.bid.toFixed(2)+' / Ask '+a.hit.ask.toFixed(2)}</span>
+              {a.expiry<chainClock(now,a.symbol).first?<small>Expired</small>:
+                <button className="oc-date" disabled={busy} onClick={()=>rearm(a)}>Rearm</button>}
+            </div>
+          </article>)}
+        </section>:<>
         {active?<form className="oc-alert-form" key={active.key} onSubmit={add}>
           <strong>{contractLabel(active)} · {active.expiry}</strong>
           <select name="field" aria-label="Alert field">{Object.entries(fields).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
@@ -81,7 +129,7 @@ export function ContractAlerts({active,rows,clock,now}){
           <label><input type="checkbox" name="background" disabled={!remote.enabled}/> Watch in background</label>
           <button className="button primary" disabled={busy}>Add alert</button>
         </form>:<p>Select a contract to add an alert.</p>}
-        {error&&<p role="alert">{error}</p>}
+
         {(remote.enabled===false||remote.status==='error')&&<p>Background feed unavailable.</p>}
         {background.map(a=><div key={a.id} className="oc-line">
           <div>{describe(a)}<br/><strong>Background · {a.state}</strong>
@@ -96,6 +144,7 @@ export function ContractAlerts({active,rows,clock,now}){
             <button className="text-button" onClick={()=>save(alerts.filter(item=>item.id!==a.id))}>Remove alert</button>
           </div>;
         })}
+        </>}
       </div>
     </Modal>}
     {!!(pending.length+unseen.length)&&!show&&<aside className="oc-volume-alert oc-threshold" role="alert">

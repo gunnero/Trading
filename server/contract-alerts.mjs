@@ -58,6 +58,11 @@ export function alertSource({python,port,clientId,now,launch=spawn}){
 
 export function contractAlerts({store,resolve,source,now}){
   let states=new Map(),fault=false;
+  function history(book){
+    const recent=book.rules.filter(a=>a.hit);
+    return [...new Map([...recent,...(book.history||[])].map(a=>[a.id,a])).values()]
+      .sort((a,b)=>b.hit.at-a.hit.at).slice(0,100);
+  }
   function sample(){
     const at=now(),book=store.read(),clocks=new Map();
     function state(a){
@@ -83,13 +88,13 @@ export function contractAlerts({store,resolve,source,now}){
       status.set(a.id,'Triggered');
       return {...a,hit:{at,value,bid:row.bid,ask:row.ask}};
     });
-    if(changed)store.save({...book,rules});
+    if(changed)store.save({rules,history:history({...book,rules})});
     states=status;fault=false;
   }
   function tick(){try{sample();}catch{fault=true;}}
   const timer=setInterval(tick,1000);timer.unref();tick();
   function read(){
-    return {enabled:source.enabled,rules:store.read().rules.map(({conId,...a})=>({...a,
+    return {enabled:source.enabled,history:history(store.read()).map(({conId,...a})=>a),rules:store.read().rules.map(({conId,...a})=>({...a,
       state:fault?'Unavailable':states.get(a.id)||'Connecting'}))};
   }
   function change(input){
@@ -97,6 +102,15 @@ export function contractAlerts({store,resolve,source,now}){
     let rules=book.rules;
     if(input.action==='remove'){
       rules=rules.filter(a=>a.id!==input.id);
+    }else if(input.action==='rearm'){
+      const prior=history(book).find(a=>a.id===input.id);
+      if(!prior||prior.expiry<chainClock(now(),prior.symbol).first||!source.enabled)
+        throw fail(409,'This alert is no longer available.');
+      const {hit,...rule}=prior;
+      rules=rules.filter(a=>a.id!==prior.id);
+      if(rules.length>=12||rules.some(a=>!a.hit&&a.key===rule.key&&a.field===rule.field&&a.target===rule.target&&a.above===rule.above))
+        throw fail(409,'Already watching or alert limit reached.');
+      rules=[...rules,{...rule,id:randomUUID(),created:now()}];
     }else if(input.action==='add'){
       if(!source.enabled)throw fail(503,'Background market feed unavailable.');
       const {key,field,target,above}=input;
@@ -111,7 +125,7 @@ export function contractAlerts({store,resolve,source,now}){
       rules=[...rules,{id:randomUUID(),key,conId:leg.id,symbol:leg.symbol,expiry:leg.expiry,
         label:contractLabel(leg)+' · '+leg.expiry,field,above,target,created:at}];
     }else throw fail(400,'Unknown alert action.');
-    store.save({...book,rules});tick();return read();
+    store.save({rules,history:history(book)});tick();return read();
   }
   return {read,change,tick,close(){clearInterval(timer);source.close();}};
 }
