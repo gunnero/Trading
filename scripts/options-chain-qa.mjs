@@ -104,6 +104,8 @@ try{
   await visibility(false);
   await expect(page.locator('.oc-source')).toContainText('Reconnecting');
   await expect(page.locator('.oc-pair')).toHaveCount(9);
+  await expect(page.locator('.oc-monitor')).toContainText('Cached');
+  await expect(page.locator('.oc-readings')).not.toContainText('4.58');
   await expect(button('Paper buy')).toBeDisabled();
   await expect(page.locator('.oc-canvas')).toHaveAttribute('aria-label',/5m premium/);
   await expect(button('Remove pick')).toBeVisible();

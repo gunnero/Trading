@@ -202,6 +202,21 @@ try{
   await button('Clear filters').click();
   await page.setViewportSize({width:1440,height:900});
   console.log('PASS independent SPY and QQQ selections, split, mode and filters across reload');
+  const monitor=page.getByRole('complementary',{name:'Selected contract monitor'});
+  await expect(monitor).toContainText('SPY 702 Put');
+  await expect(monitor).toContainText('4.58');
+  for(const width of [1440,360]){
+    await page.setViewportSize({width,height:820});
+    await page.locator('.oc-detail').evaluate(el=>el.scrollIntoView());
+    await expect.poll(async()=>Math.round((await monitor.boundingBox()).y)).toBe(5);
+    expect(await monitor.evaluate(n=>n.scrollWidth-n.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  await button('Toggle monitor readings').click();
+  await expect(monitor.locator('.oc-readings')).toHaveCount(0);
+  await button('Toggle monitor readings').click();
+  await button('Jump to contract details').click();
+  await page.setViewportSize({width:1440,height:900});
+  console.log('PASS sticky quote monitor at desktop and phone widths');
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);
 }finally{await browser.close();await runtime.close();}

@@ -109,6 +109,28 @@ function Ticket({leg,position,save,busy,cancel,error}){
   </Modal>;
 }
 
+function ContractMonitor({leg,clock,now,onOpen}){
+  const [compact,toggle]=useState(false);
+  const status=quoteState(leg,clock,now);
+  const live=status==='Live';
+  const fresh=(at,age)=>live&&Number.isFinite(at)&&at>=now-age&&at<=now+1000;
+  return <aside className="oc-monitor" aria-label="Selected contract monitor">
+    <button className="oc-monitor-title" aria-label="Jump to contract details" onClick={onOpen}>
+      <strong>{contractLabel(leg)}</strong> <small>{leg.expiry}</small>
+      <b className={live?'green':'amber'}>{status}</b>
+    </button>
+    {!compact&&<div className="oc-readings" key={leg.key}>
+      {['bid','ask'].map(field=><div key={field}><small>{field==='bid'?'Bid':'Ask'}</small>
+        {live?<QuoteTick value={leg[field]} at={leg[field+'At']}>{num(leg[field])}</QuoteTick>:'—'}</div>)}
+      <div><small>Spread</small>{live?num(spread(leg).percent,2)+'%':'—'}</div>
+      <div><small>Delta</small>{fresh(leg.model?.at,15000)?num(leg.model.delta,3):'—'}</div>
+      <div><small>Volume</small>{fresh(leg.volumeAt,300000)?num(leg.volume,0):'—'}</div>
+    </div>}
+    <button className="oc-date" aria-expanded={!compact} aria-label="Toggle monitor readings"
+      onClick={()=>toggle(!compact)}>{compact?'+':'−'}</button>
+  </aside>;
+}
+
 function Selection({leg,stock,pinning,frame,setFrame,spot,clock,now,setup,save,book,busy,review}){
   const {clockStamp,journalStamp,zoneLabel}=useDisplayTime();
   const saved=book.picks.some(p=>p.key===leg.key);
@@ -297,6 +319,8 @@ export default function OptionsChain({actions,pending,calendar,onCalendar,primar
         if(rows.some(row=>row.key===p.key)){select(p.key);detail.current.scrollIntoView({block:'center'});}
         else change(p.marketKey,p.expiry,p.strike,p.key);
       }}/>
+      {active&&<ContractMonitor leg={active} clock={clock} now={now}
+        onOpen={()=>detail.current?.scrollIntoView({block:'start'})}/>}
       <AwayActivity key={JSON.stringify(view)} chain={data} status={status}/>
       <section className="oc-box">
         <div className="oc-line oc-toolbar">
