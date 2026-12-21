@@ -81,6 +81,15 @@ try{
   await button('Ask').click();
   await expect(page.getByRole('region',{name:'Personal coach'})).toContainText('previous 30 calendar days');
   await expect(page.getByText('Private lookup',{exact:true}).last()).toBeVisible();
+  await button('Collapse sidebar').click();
+  await expect(page.locator('.desk-rail')).toHaveCSS('width','64px');
+  await expect(field).toBeVisible();
+  await page.reload();
+  await expect(button('Expand sidebar')).toBeVisible();
+  await button('Recent chats').click();
+  await expect(button('Manage chats')).toBeVisible();
+  await button('Expand sidebar').click();
+  await expect(page.locator('.rail-history')).toBeVisible();
   assertSafe();
   function assertSafe(){expect(errors).toEqual([]);expect(orders).toEqual([]);}
   console.log('PASS contract snapshot and local sources');

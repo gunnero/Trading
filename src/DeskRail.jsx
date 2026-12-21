@@ -1,7 +1,8 @@
-import {BookmarkSimple,ChartBar,ChatCircleDots,DotsThree,Gear,Newspaper,Notebook,SquaresFour,Stack,Table,UserCircle} from '@phosphor-icons/react';
+import {CaretDoubleLeft,CaretDoubleRight,BookmarkSimple,ChartBar,ChatCircleDots,DotsThree,Gear,Newspaper,Notebook,SquaresFour,Stack,Table,UserCircle} from '@phosphor-icons/react';
 import './desk-navigation.css';
 
-export function DeskRail({inactive,group,section,watchlistOpen,navigate,openMenu,alerts,portfolioAlerts,search,historyRef}){
+export function DeskRail({collapsed,toggle,inactive,group,section,watchlistOpen,navigate,openMenu,alerts,portfolioAlerts,search,historyRef}){
+  const label=collapsed?'Expand sidebar':'Collapse sidebar';
   function item(id,label,Icon,count,title=label){
     const active=watchlistOpen?id==='watchlist':section==='news'?id==='markets/news':group===id;
     return <button type="button" aria-label={title} title={title}
@@ -10,7 +11,11 @@ export function DeskRail({inactive,group,section,watchlistOpen,navigate,openMenu
     </button>;
   }
   return <nav inert={inactive||undefined} className="desk-rail" aria-label="Main navigation">
-    <div className="rail-brand"><ChartBar weight="fill"/>Trading Desk</div>
+    <div className="rail-brand">{!collapsed&&<><ChartBar weight="fill"/>Trading Desk</>}
+      <button type="button" className="rail-toggle" aria-label={label} title={label} onClick={toggle} aria-expanded={!collapsed}>
+        {collapsed?<CaretDoubleRight/>:<CaretDoubleLeft/>}
+      </button>
+    </div>
     {search}
     <div className="rail-section">
       <h2>Trading</h2>

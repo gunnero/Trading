@@ -100,6 +100,8 @@ function SessionDesk({workspace}) {
     window.addEventListener('keydown',exit);
     return ()=>window.removeEventListener('keydown',exit);
   },[focused]);
+  const railKey='trading-desk.rail-collapsed.v1';
+  const [collapsed,setCollapsed]=useState(()=>readView(railKey)===true);
   const densityKey='trading-desk.compact.v1';
   const [compact,setCompact]=useState(()=>readView(densityKey)===true);
   const focusButton=<><button className="icon-button desk-focus-button" aria-pressed={focused}
@@ -294,10 +296,10 @@ function SessionDesk({workspace}) {
         <SidebarRisk trades={workspace.data.journal?.trades} visible={preferences.showTradingNet!==false}
           onOpen={()=>{setMenuOpen(false);setDialog('day-risk');}}/>
   </>;
-  const searchButton=<button className="desk-search-button" aria-label="Search Trading Desk" aria-keyshortcuts="Meta+K Control+K"
+  const searchButton=<button className="desk-search-button" title="Search Trading Desk" aria-label="Search Trading Desk" aria-keyshortcuts="Meta+K Control+K"
     onClick={()=>{setMenuOpen(false);setDialog('commands');}}><MagnifyingGlass size={19}/><span>Search</span><kbd>⌘K</kbd></button>;
-  return <RangeContext.Provider value={setupAlerts}><IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}><div className="app-shell" data-section={section} data-focus={focused||undefined} data-compact={compact&&['options','overview'].includes(section)||undefined}>
-    {desktop&&!focused&&<DeskRail inactive={menuOpen} group={group} section={section} watchlistOpen={watchlistOpen}
+  return <RangeContext.Provider value={setupAlerts}><IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}><div className="app-shell" data-collapsed={desktop&&collapsed||undefined} data-section={section} data-focus={focused||undefined} data-compact={compact&&['options','overview'].includes(section)||undefined}>
+    {desktop&&!focused&&<DeskRail collapsed={collapsed} toggle={()=>{writeView(railKey,!collapsed);setCollapsed(!collapsed);}} inactive={menuOpen} group={group} section={section} watchlistOpen={watchlistOpen}
       search={searchButton} historyRef={setChatHistoryHost} navigate={navigate} openMenu={()=>setMenuOpen(true)}
       alerts={setupAlerts.feed?.unread} portfolioAlerts={notifications.feed?.unread}/>}
     <aside ref={sidebarRef} id="desk-navigation" role={menuOpen?'dialog':undefined} aria-modal={menuOpen||undefined} aria-label="Navigation" className={`sidebar ${menuOpen ? 'is-open' : ''}`}>
@@ -377,7 +379,7 @@ function SessionDesk({workspace}) {
         {section === 'briefing' && <EconomicCalendar briefing={briefing}/>}
         {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain desk={{sheet,setupChart,setupAlerts,setupInterval,openClock:()=>setDialog('market-hours'),onReviewLevels:text=>{setDraftLevels(text);setDialog('import');}}} askContract={snapshot=>{if(navigate('ask')!==false)setContractDraft(snapshot);}} setupAlerts={setupAlerts} key={route} actions={chainActions} pending={pendingContract} calendar={briefing.calendar} onCalendar={()=>{briefing.setCalendarPeriod('upcoming');navigate('briefing');}} alertButton={levelAlerts.button} recapButton={recapButton} focusButton={focusButton} watchlist={watchlist} explicit={route.slice(8)} primary={route.slice(8)||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}
         {section === 'daily-briefing' && <DailyBriefing sheet={sheet} archives={workspace.data.levelHistory} primarySymbol={primarySymbol}/>}
-        {section === 'ask' && <AskDeskPage contractDraft={contractDraft} setupChart={setupChart} historyHost={desktop?chatHistoryHost:null} openClock={()=>setDialog('market-hours')}
+        {section === 'ask' && <AskDeskPage contractDraft={contractDraft} setupChart={setupChart} historyHost={desktop&&!collapsed?chatHistoryHost:null} openClock={()=>setDialog('market-hours')}
           setupInterval={setupInterval} chartView={marketKey?{key:marketKey,frame:timeframe}:lastOverviewChart.current} setupAlerts={setupAlerts} onReviewLevels={text=>{setDraftLevels(text);setDialog('import');}}/>}
         {section === 'portfolio' && <React.Suspense fallback={<p role="status">Loading portfolios…</p>}><PortfolioManager onUseCustom={openCustomListing} route={route} onNavigate={navigate} sheet={sheet} watchlist={watchlist} setupInterval={setupInterval}/></React.Suspense>}
         {section === 'insights' && <React.Suspense fallback={<p role="status">Loading insights…</p>}><PortfolioInsights watchlist={watchlist} tab={['alerts','reports','monitor','allocation','performance','calendar','annual'].includes(route.split('/')[2])?route.split('/')[2]:'exposure'} onTab={tab=>navigate(`insights/${tab}`)} onJournal={()=>navigate('journal/broker')}/></React.Suspense>}
