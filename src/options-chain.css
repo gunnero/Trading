@@ -181,3 +181,8 @@
   .oc-counts small { display:block; }
   .oc-counts span+span { text-align:right; }
 }
+
+.oc-away { top:16px; bottom:auto; }
+.oc-away p { display:flex; justify-content:space-between; gap:6px; padding:5px 0; }
+.oc-away summary { cursor:pointer; color:var(--primary); }
+.oc-away small { display:block; margin-top:6px; }

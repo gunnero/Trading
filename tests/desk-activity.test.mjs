@@ -1,0 +1,30 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {openAt,sampleChain} from './fixtures/chain.mjs';
+import {awayChanges} from '../src/data/desk-activity.mjs';
+
+function snapshot(at){
+  const chain=sampleChain('QQQ',undefined,at);
+  for(const c of chain.contracts)c.volumeAt=at;
+  return chain;
+}
+
+test('Return report compares only newer live readings of the same session and contract',()=>{
+  const end=openAt+180000,before=snapshot(openAt),after=snapshot(end);
+  const report=()=>awayChanges(before,after,openAt,end,end);
+  assert.equal(report(),null);
+  after.stock.last+=0.5;
+  after.contracts[0].volume+=400;
+  after.contracts[1].volume-=50;
+  after.contracts[2].volume+=1000;
+  after.contracts[2].mode=3;
+  assert.deepEqual(report().moves.map(x=>x.delta),[400]);
+  assert.equal(report().change,0.5);
+  after.stock.tradeTime=openAt;
+  after.contracts[0].volumeAt=openAt;
+  assert.equal(report(),null);
+  after.contracts[0].volumeAt=end;
+  for(const update of [{cached:true},{listing:'other'},{window:[607]},{status:'loading'},{at:openAt}]){
+    assert.equal(awayChanges(before,{...after,...update},openAt,end,end),null);
+  }
+});

@@ -1,0 +1,45 @@
+import {expect} from '@playwright/test';
+import {launchBrowser} from './qa-browser.mjs';
+import {testRuntime} from './qa-runtime.mjs';
+import {mockMarket} from '../tests/fixtures/market.mjs';
+import {mockBriefing} from '../tests/fixtures/briefing.mjs';
+import {openAt,sampleChain} from '../tests/fixtures/chain.mjs';
+
+const runtime=await testRuntime(),browser=await launchBrowser();
+try{
+  const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+  const errors=[],orders=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',req=>{if(req.method()!=='GET'&&/options|trading212/.test(req.url()))orders.push(req.url());});
+  let at=openAt,volume=0;
+  await page.clock.setFixedTime(new Date(at));
+  await mockMarket(page);await mockBriefing(page);
+  await page.route('**/api/options/chain?*',route=>{
+    const p=new URL(route.request().url()).searchParams;
+    const chain=sampleChain(p.get('symbol'),p.get('expiry')||undefined,at,1,+p.get('center'));
+    for(const c of chain.contracts){
+      c.volumeAt=at;
+      if(c.strike===612&&c.right==='C')c.volume+=volume;
+    }
+    if(volume)chain.stock.last+=.42;
+    return route.fulfill({json:chain});
+  });
+  const button=name=>page.getByRole('button',{name,exact:typeof name==='string'});
+  const hide=value=>page.evaluate(hidden=>{
+    Object.defineProperty(document,'hidden',{configurable:true,value:hidden});
+    document.dispatchEvent(new Event('visibilitychange'));
+  },value);
+  await page.goto(runtime.url+'/#options/QQQ');
+  await expect(button(/^QQQ 612 Call/)).toBeVisible();
+  await hide(true);
+  at+=180000;volume=12450;
+  await page.clock.setFixedTime(new Date(at));
+  await hide(false);
+  await expect(page.locator('.oc-away')).toContainText('12,450 contracts');
+  await expect(page.locator('.oc-away')).toContainText('QQQ +$0.42');
+  await button('Dismiss activity summary').click();
+  await expect(page.locator('.oc-away')).toHaveCount(0);
+  console.log('PASS comparable return summary after three minutes away');
+  expect(errors).toEqual([]);
+  expect(orders).toEqual([]);
+}finally{await browser.close();await runtime.close();}

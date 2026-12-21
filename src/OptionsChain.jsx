@@ -1,3 +1,4 @@
+import {AwayActivity} from './AwayActivity';
 import {lazy,Suspense,useEffect,useRef,useState} from 'react';
 import {ArrowClockwise,CaretLeft,CaretRight,Crosshair,BookmarkSimple,ChartLine} from '@phosphor-icons/react';
 import {PageHeader} from './PageHeader';
@@ -212,6 +213,7 @@ export default function OptionsChain({primary,explicit,sheet,interval,watchlist}
     <PageHeader title="Options Chain" description="Watchlist · SMART · USD per share" actions={
       <button className="button secondary" onClick={()=>reload(n=>n+1)}><ArrowClockwise size={16}/>Refresh</button>}/>
     <div className="oc">
+      <AwayActivity key={JSON.stringify(view)} chain={data} status={status}/>
       <section className="oc-box">
         <div className="oc-line oc-toolbar">
           <div className="oc-actions">
