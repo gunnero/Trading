@@ -6,3 +6,7 @@
 .opening-strip summary { cursor:pointer; color:var(--primary); }
 .opening-strip details button { margin-left:10px; }
 .opening-strip [role="alert"] { color:var(--amber); font-weight:650; }
+.range-inbox { padding:10px 14px; margin-bottom:12px; border:1px solid var(--border); border-radius:9px; background:var(--surface); max-height:32vh; overflow:auto; }
+.range-inbox summary { color:var(--primary); cursor:pointer; font-weight:600; }
+.range-inbox>div { display:flex; align-items:center; flex-wrap:wrap; gap:5px 14px; padding-top:6px; }
+.range-inbox button { margin-left:auto; }

@@ -1,3 +1,5 @@
+import {rangeAlerts} from './range-alerts.mjs';
+import {deskRecord} from './desk-record.mjs';
 import {readFileSync, statSync} from 'node:fs';
 import {parseEnv} from 'node:util';
 import {createHash} from 'node:crypto';
@@ -207,6 +209,7 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
   const memory = createDeskMemory(db, now);
   const practice = createDeskPractice({db,market:dependencies.market,now});
   const setupAlerts = createDeskAlerts({db,workspace:dependencies.workspace,market:dependencies.market,feeds:dependencies.feeds,archive:dependencies.archive,now,background:monitorSetups});
+  const ranges=rangeAlerts({store:deskRecord(db,'range-alerts',[]),now,workspace:dependencies.workspace,market:dependencies.market,background:monitorSetups});
   const context=createDeskContext({...dependencies,lessons:memory.lessons,strategy:setupAlerts.strategy,now});
   const budget = key ? createDeskBudget(db) : null;
   const pendingChats = new Set();
@@ -358,7 +361,14 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
         const data=req.method==='GET'?setupAlerts.strategy.read():setupAlerts.strategy.change(params);
         return send(200,{...data,monitor:setupAlerts.read()});
       }
-      if (path==='setup-alerts') return send(200,req.method==='GET'?setupAlerts.read():setupAlerts.change(params));
+      if (path==='setup-alerts'){
+        const rangeAction=['range-watch','range-remove'].includes(params?.action);
+        if(rangeAction)ranges.change(params);
+        const feed=req.method==='GET'||rangeAction?setupAlerts.read():setupAlerts.change(params);
+        let records=null;
+        try{records=ranges.read();}catch{/* Setup coverage stays independent. */}
+        return send(200,{...feed,ranges:records});
+      }
       if (path==='replay-checkpoints') {
         const checkpoints=req.method==='GET'?practice.list(url.searchParams.get('listing')):await practice.record(params,signal);
         if (!signal.aborted) return send(200,{checkpoints});
@@ -403,5 +413,5 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
       if (!signal.aborted) return send(err.status || 503, {message: err.status ? err.message : 'DESK could not complete this request. Try again shortly.'});
     }
   }
-  return Object.assign(deskAssistant,{close:setupAlerts.close});
+  return Object.assign(deskAssistant,{close(){ranges.close();setupAlerts.close();}});
 }

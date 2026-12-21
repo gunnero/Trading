@@ -64,6 +64,7 @@ function Diagnostics({chain,symbol,now,clock,status,remote,setupAlerts,intraday,
       </details>}
       <strong>Setup scanner</strong>
       {setupAlerts?.error?<p>Scan status unavailable</p>:setupAlerts?.feed?<MonitorStatus feed={setupAlerts.feed}/>:<p>Checking scanner…</p>}
+      {setupAlerts?.feed?.ranges&&<p>Background opening ranges · {setupAlerts.feed.ranges.filter(r=>r.state==='Watching').length} watching · {setupAlerts.feed.ranges.filter(r=>r.state.startsWith('Paused')).length} paused</p>}
       <p>Browser-only contract and opening-range alerts require a visible view.</p>
     </section>
   </Modal>;

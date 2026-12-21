@@ -1,3 +1,4 @@
+import {BackgroundRange} from './RangeAlerts';
 import {useEffect,useState} from 'react';
 import {marketDay} from './data/calendar.mjs';
 import {openingRanges,openingBreak} from './data/opening-range.mjs';
@@ -33,6 +34,7 @@ export function OpeningChart({history,symbol,listing,children}){
         fresh&&choice!=='off'&&<details><summary>Breakout alert</summary>
           <small>One alert on a new 5m close crossing either edge. Keep this chart open and visible. Delays can miss alerts.</small>
           {ranges.map(r=><button key={r.minutes} className="text-button" onClick={()=>setWatch({minutes:r.minutes,date,at:Date.now()})}>Watch {r.minutes}m</button>)}
+          <BackgroundRange listing={listing} ranges={ranges}/>
         </details>}
     </div>
     {children(selected)}

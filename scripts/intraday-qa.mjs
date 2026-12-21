@@ -23,6 +23,14 @@ try{
   await page.route('**/api/market/intraday?*',route=>route.fulfill({json:{
     symbol:'QQQ',timeframe:'5m',status:'ok',candles:history,fetchedAt:new Date(openAt).toISOString()
   }}));
+  let ranges=[];
+  await page.route('**/api/desk/setup-alerts',route=>{
+    if(route.request().method()==='POST'){
+      const input=route.request().postDataJSON();
+      ranges=input.action==='range-watch'?[{...input,id:'sample',state:'Watching',date:'2026-12-14'}]:[];
+    }
+    return route.fulfill({json:{ranges,enabled:false,alerts:[]}});
+  });
   await page.goto(runtime.url+'/#options/QQQ');
   const stats=page.locator('.session-stats');
   await expect(stats).toContainText('2.00×');
@@ -37,6 +45,12 @@ try{
   await chart.getByLabel('Opening range').selectOption('15');
   await expect(chart.locator('.price-chart')).toHaveAttribute('data-opening-lines','2');
   await chart.getByText('Breakout alert',{exact:true}).click();
+  await chart.getByText('Watch 15m in background',{exact:true}).click();
+  await expect(page.locator('.range-inbox')).toContainText('1 armed');
+  await page.locator('.range-inbox summary').click();
+  await page.getByText('Remove 15m alert').click();
+  await expect(page.locator('.range-inbox')).toHaveCount(0);
+  console.log('PASS optional server-side opening range control and cancellation');
   await chart.getByText('Watch 15m',{exact:true}).click();
   await expect(chart).toContainText('Watching · 15m');
   await chart.getByText('Watching · 15m breakout · Cancel').click();
