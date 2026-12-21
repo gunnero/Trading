@@ -1,3 +1,4 @@
+import {personalCoach} from '../src/data/personal-coach.mjs';
 import {compareStrategies,executionStats,strategyStats} from '../src/data/strategy-stats.mjs';
 import {journalCoach} from '../src/data/journal-coach.mjs';
 import {addDays, eventDay, marketDay, validDay, weekRange} from '../src/data/calendar.mjs';
@@ -142,7 +143,11 @@ export function createDeskContext({workspace, strategy, feeds, earnings, market,
     const time = value => display.clockStamp(value) + ' ' + display.zoneLabel;
     const local = (id, title, route, rows, message, limited = false) => Promise.resolve(result(id, title, route,
       {status: 'ok', source: {name: 'Saved DESK records'}, message}, rows, {limited}));
-    if(group==='strategy'){
+    if(group==='strategy'&&/coach me on today.{0,2} entries|repeated mistakes/.test(q)&&!q.includes('paper')){
+      const combined=[...new Map([...journal,...ibkrTrades()].map(t=>[t.id,t])).values()];
+      const result=personalCoach(combined,at,symbols);
+      work.push(local('personal-coach','Personal coach','journal/coach',result.rows,result.message,result.limited));
+    }else if(group==='strategy'){
       const {rows=[],truncated}=strategy?.read()||{};
       const range=dateScope.test(q)?scopeDay(day,q,{includeElapsed:true}):null;
       const matches=(symbol,day)=>(!symbols.length||symbols.includes(symbol))&&(!range||day>=range.from&&day<=range.to);

@@ -13,3 +13,15 @@ test('question comparisons match sessions, providers, dated zones and live pin m
   assert.match(changesSince(before,read(612))[2].detail,/→/);
   assert.equal(changesSince(before,read(612,'Fixture',openAt+16000))[2].price,null);
 });
+
+import {personalCoach} from '../src/data/personal-coach.mjs';
+test('coach separates accounts, unknown checks and later entries',()=>{
+  const row={symbol:'QQQ',firm:'IBKR',account:'private-a',review:{retest:false},entryAt:'2026-12-14T15:00:00Z',tags:['Early entry']};
+  const prior={...row,entryAt:'2026-12-10T15:00:00Z'};
+  const result=personalCoach([row,prior,{...row,review:{}},{...prior,account:'private-b'},{...row,entryAt:'2026-12-14T20:00:00Z'}],openAt);
+  assert.equal(result.rows.length,2);
+  assert.match(result.rows[0].title,/2 today vs 1 earlier/);
+  assert.match(result.rows[0].detail,/Repeated today.*retest.*Early entry/);
+  assert.match(result.rows[0].detail,/1\/1 missed vs 1\/1 missed/);
+  assert.doesNotMatch(JSON.stringify(result),/private-/);
+});

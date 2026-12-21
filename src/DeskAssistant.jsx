@@ -554,6 +554,10 @@ export function AskDeskPage({sheet,pins,visible=true,floating,selectedLeg,contra
     </div>
     <div className="desk-chat-options">
       {!session&&<Changes changes={changes} id={chat?.id}/>}
+      {!session&&<button type="button" className="text-button" disabled={busy||!!image} onClick={()=>{
+        setUseAi(false);
+        fill('Coach me on today’s entries and repeated mistakes compared with my last 30 days.');
+      }}>Personal coach</button>}
       {!session&&<span>{useAi&&capabilities.aiAvailable?'OpenAI · DESK sources':'DESK source mode'}</span>}
       {capabilities.aiAvailable&&!session&&<DeskScreenshot value={image} set={setImage} disabled={busy}/>}
       {capabilities.aiAvailable&&<label className="desk-ai-checkbox"><input type="checkbox" checked={useAi} onChange={e=>setUseAi(e.target.checked)}/>

@@ -76,6 +76,11 @@ try{
   await expect(button('Restore')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.locator('.rail-history')).toContainText('Pinned · Pinned example');
+  await button('Personal coach').click();
+  await expect(field).toHaveValue(/Coach me/);
+  await button('Ask').click();
+  await expect(page.getByRole('region',{name:'Personal coach'})).toContainText('previous 30 calendar days');
+  await expect(page.getByText('Private lookup',{exact:true}).last()).toBeVisible();
   assertSafe();
   function assertSafe(){expect(errors).toEqual([]);expect(orders).toEqual([]);}
   console.log('PASS contract snapshot and local sources');
