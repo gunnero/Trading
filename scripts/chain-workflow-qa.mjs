@@ -70,6 +70,7 @@ try{
   await button(/^QQQ 612 Call/).click();
   const checklist=page.getByRole('region',{name:'QQQ live setup checklist'});
   await expect(checklist.locator('.live-count')).toContainText('02:00');
+  await expect(page.getByRole('region',{name:'Nearest supply and demand'})).toContainText('comparison paused');
   await expect(checklist).toContainText('612 Call');
   await expect(checklist).toContainText('Thin size');
   await expect(checklist).toContainText('2,012');

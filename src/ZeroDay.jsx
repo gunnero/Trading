@@ -1,6 +1,5 @@
 import {useDisplayTime} from './DisplayTime';
 import {useMarketQuotes} from './useMarketData';
-import {useZoneRoles} from './ZoneRoles';
 import {useSetupData} from './useStockSetup';
 import {daysToExpiry,chainClock} from './data/option-chain.mjs';
 import {pairedInterest} from './data/option-walls.mjs';
@@ -9,7 +8,7 @@ import {screenZeroDay,reviewExpiry} from './data/zero-day.mjs';
 import {formatPrice} from './data/market';
 
 const noWatchlist=[];
-export function ZeroDay({symbol,marketKey,flow,chain,now,instrument,levelDate,setupData,onInspect}){
+export function ZeroDay({roles,symbol,marketKey,flow,chain,now,instrument,levelDate,setupData,onInspect}){
   const {journalStamp,zoneLabel}=useDisplayTime();
   const session=moveSession(now),day=session?.target.day;
   const {nearest,eligible,sameDay,primary}=reviewExpiry(chain,symbol,marketKey,now);
@@ -18,7 +17,6 @@ export function ZeroDay({symbol,marketKey,flow,chain,now,instrument,levelDate,se
   const {range,issue}=sessionEstimate(quotes,symbol,session,marketKey,chain.stock);
   const oi=nearest&&!primary&&pairedInterest(chain,symbol,now);
   const heading=sameDay?'0DTE':eligible?daysToExpiry(today,nearest)+' DTE':'Options';
-  const roles=useZoneRoles(instrument,levelDate,marketKey,active);
   const independent=useSetupData(marketKey,'2m',day,active&&!!instrument&&levelDate===day&&!setupData);
   const result=screenZeroDay({symbol,marketKey,chain,now,quotes,instrument,roles,levelDate,data:setupData||independent});
   const {leg,label,reason}=result;

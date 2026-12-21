@@ -44,3 +44,24 @@ export function candleClock(frame,now){
     .map(n=>String(n).padStart(2,'0')).join(':');
   return {end,start,open,label};
 }
+
+export function levelDistances(roles,stock,now,prior){
+  const day=marketDay(now),s=tradingDay(day);
+  if(!roles.instrument)return {reason:'No levels for this symbol'};
+  if(roles.date!==day)return {reason:'Levels dated '+roles.date+' · comparison paused'};
+  if(roles.status!=='ok')return {reason:'Waiting for confirmed zone roles'};
+  const price=stock?.last,at=stock?.tradeTime;
+  if(!(now>=Date.parse(s.open)&&now<Date.parse(s.close)))return {reason:'Outside regular session'};
+  if(stock?.mode!==1||stock.issue||!Number.isFinite(price)||price<=0||!Number.isFinite(at)||
+    at<Math.max(Date.parse(s.open),now-30000)||at>now+1000)return {reason:'Waiting for a fresh IBKR underlying trade'};
+  const distance=(z,p)=>Math.max(0,z.low-p,p-z.high);
+  const items=['S','D'].map(type=>{
+    const zone=roles.instrument.zones.filter(z=>z.type===type).sort((a,b)=>distance(a,price)-distance(b,price))[0];
+    if(!zone)return {type};
+    const gap=distance(zone,price);
+    const previous=prior&&prior.at<at&&at-prior.at<=30000?distance(zone,prior.price):null;
+    const trend=gap===0?'Inside':previous===null?'':previous>gap?'Approaching':previous<gap?'Moving away':'Unchanged';
+    return {type,zone,gap,percent:gap/price*100,trend};
+  });
+  return {items,at,price};
+}

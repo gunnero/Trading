@@ -27,3 +27,16 @@ test('Confirmation clock respects exchange opens, exact boundaries, DST and shor
   assert.equal(clock('2m','2026-11-27T18:00Z'),'Regular session closed');
   assert.equal(clock('2m','2026-12-13T16:00Z'),'Market closed');
 });
+
+import {levelDistances} from '../src/data/setup-checklist.mjs';
+test('Closest active zone edges, inside and moving away use fresh same-session prints',()=>{
+  const roles={instrument:{zones:[{type:'S',low:120,high:121},{type:'S',low:101,high:102},
+    {type:'D',low:95,high:96},{type:'G',low:99,high:100}]},date:data.clock.today,status:'ok'};
+  const tick={last:100,tradeTime:openAt,mode:1};
+  const [s,d]=levelDistances(roles,tick,openAt,{price:99,at:openAt-1000}).items;
+  assert.equal(s.trend,'Approaching');assert.equal(s.percent,1);
+  assert.equal(d.gap,4);assert.equal(d.trend,'Moving away');
+  assert.equal(levelDistances(roles,{...tick,last:101},openAt).items[0].trend,'Inside');
+  assert.ok(levelDistances(roles,tick,openAt+31000).reason);
+  assert.ok(levelDistances({...roles,status:'stale'},tick,openAt).reason);
+});

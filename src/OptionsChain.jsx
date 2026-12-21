@@ -1,3 +1,5 @@
+import {useZoneRoles} from './ZoneRoles';
+import {LevelDistance} from './LevelDistance';
 import {LiveChecklist} from "./LiveChecklist";
 import {CreateContractPlan} from './ContractPlans';
 import {SpreadHistory} from './SpreadHistory';
@@ -278,6 +280,7 @@ export default function OptionsChain({actions,pending,calendar,onCalendar,primar
   const ledger=useOptions('paper',bookRefresh,30000);
   const book={picks:[],positions:[],...ledger};
   const {setup,instrument,sourceDate,frame,data:setupData}=useStockSetupDetails(entry||listings.get('SPY'),sheet,interval,!!entry);
+  const roles=useZoneRoles(instrument,sourceDate,marketKey,!!entry);
   const now=Math.max(time,data.serverTime||0),clock=data.clock||chainClock(now,symbol);
   const dates=data.dates||[],expiry=data.expiry||view?.expiry||'';
   const spot=data.stock?.last,rows=data.contracts||[],strikes=data.strikes||[],window=data.window||[];
@@ -384,7 +387,8 @@ export default function OptionsChain({actions,pending,calendar,onCalendar,primar
         </div>
         {entry?<><SetupExplanation key={marketKey} symbol={symbol} result={setup}/>
         <LiveChecklist key={'checklist-'+marketKey} symbol={symbol} setup={setup} leg={active} clock={clock} now={now}/>
-        <ZeroDay key={'review-'+marketKey} marketKey={marketKey} flow={flow} symbol={symbol} chain={data} now={now} instrument={instrument} levelDate={sourceDate}
+        <LevelDistance key={'distance-'+marketKey} roles={roles} stock={data.status==='ready'?data.stock:null} now={now}/>
+        <ZeroDay roles={roles} key={'review-'+marketKey} marketKey={marketKey} flow={flow} symbol={symbol} chain={data} now={now} instrument={instrument} levelDate={sourceDate}
           setupData={frame==='2m'?setupData:null} onInspect={c=>{scrollToLeg.current=true;select(c.key);}}/>
         <div className="oc-line oc-expiry">
           <div className="oc-actions">
@@ -406,7 +410,7 @@ export default function OptionsChain({actions,pending,calendar,onCalendar,primar
           <div className="oc-switch">{[...Object.keys(columns),'Custom'].map(tab=><button key={tab} aria-pressed={mode===tab} onClick={()=>setMode(tab)}>{tab}</button>)}</div>
         </div>
         <div className={split?'oc-chart-grid':undefined}>
-        {split&&<ChainChart key={marketKey} marketKey={marketKey} entry={entry} sheet={sheet}/>}
+        {split&&<ChainChart key={marketKey} marketKey={marketKey} entry={entry} roles={roles}/>}
         <div className="oc-strikes">
         <ContractFilters key={"filters-"+marketKey} symbol={symbol} values={criteria} count={matches?.length} total={rows.length}
           change={value=>setFilters(previous=>({...previous,[marketKey]:value}))}/>
