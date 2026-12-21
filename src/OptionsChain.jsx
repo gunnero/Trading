@@ -1,3 +1,4 @@
+import {ContractHealth} from './ContractHealth';
 import {FloatingDesk} from './FloatingDesk';
 import {contractSnapshot} from './data/desk-contract.mjs';
 import {apiFetch} from './auth-client';
@@ -420,6 +421,7 @@ export default function OptionsChain({desk,askContract,setupAlerts,actions,pendi
       }}/>
       {active&&<ContractMonitor leg={active} clock={clock} now={now}
         onOpen={()=>detail.current?.scrollIntoView({block:'start'})}/>}
+      {active&&<ContractHealth key={active.key} leg={active} stock={data.stock} clock={clock} now={now}/>}
       <AwayActivity key={JSON.stringify(view)} chain={data} status={status}/>
       <section className="oc-box">
         <div className="oc-line oc-toolbar">

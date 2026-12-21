@@ -20,6 +20,7 @@ try{
     const chain=sampleChain(p.get('symbol'),p.get('expiry')||undefined,at,1,+p.get('center'));
     for(const c of chain.contracts){
       c.volumeAt=at;
+      if(volume&&c.strike===704&&c.right==='P'){c.bid-=.9;c.bidSize=1;}
       if(c.strike===612&&c.right==='C')Object.assign(c,{oi:10,bidSize:1});
       if(c.strike===612&&c.right==='C')c.volume+=volume;
     }
@@ -87,6 +88,11 @@ try{
   await button('Notification center').click();
   await button(/SPY 704 Put/).click();
   await expect(page.locator('.oc-detail-title')).toContainText('SPY 704 Put');
+  await expect(page.locator('.oc-health')).toContainText('Collecting quotes');
+  at+=4000;
+  await page.clock.setFixedTime(new Date(at));
+  volume=1;
+  await expect(page.locator('.oc-health')).toContainText('Bid size fell',{timeout:9000});
   await page.route('**/api/desk/setup-alerts',r=>r.fulfill({json:{enabled:true,unread:1,alerts:[{
     lostAt:new Date(at).toISOString(),confirmedAt:new Date(at-120000).toISOString(),symbol:'SPY',source:'Fixture',timeframe:'2m',sequence:4,
     zone:{low:700,high:701,type:'S'},direction:'bullish',id:'loss',unread:true,reason:'lost session VWAP',day:'2026-12-14'

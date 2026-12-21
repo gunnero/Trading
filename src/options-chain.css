@@ -340,3 +340,6 @@
 .oc-matrix { overflow-x:auto; font-variant-numeric:tabular-nums; }
 .oc-matrix table { min-width:360px; table-layout:auto; }
 .oc-matrix :is(th,td) { white-space:nowrap; padding:9px 5px; }
+.oc-health { padding:8px 12px; border:1px solid var(--border); border-radius:9px; font-size:13px; line-height:1.55; }
+.oc-health summary { cursor:pointer; font-variant-numeric:tabular-nums; }
+.oc-health p,.oc-health small { margin:6px 0 0; color:var(--muted); font-size:13px; }
