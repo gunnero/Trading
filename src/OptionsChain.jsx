@@ -1,3 +1,4 @@
+import {ContractComparison} from './ContractComparison';
 import {ChainKeys} from './ChainKeys';
 import {FeedWarning,WarningSound} from './FeedWarning';
 import {usePins,PinBar,PinButton} from './OptionPins';
@@ -261,6 +262,7 @@ export default function OptionsChain({primary,recapButton,focusButton,explicit,s
               {dates.map(d=><option key={d} value={d}>{date(d)} · {dte(clock.today,d)}</option>)}
             </select>
           </div>
+          <ContractComparison key={JSON.stringify(view)} rows={rows} selected={selected} pins={pinning.pins} clock={clock} now={now} spot={spot}/>
           <div className="oc-switch">{Object.keys(columns).map(tab=><button key={tab} aria-pressed={mode===tab} onClick={()=>setMode(tab)}>{tab}</button>)}</div>
         </div>
         {window.length>0&&<Matrix data={data} mode={mode} selected={selected} pick={c=>{scrollToLeg.current=true;select(c.key);}} clock={clock} now={now}/>}

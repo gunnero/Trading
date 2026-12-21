@@ -229,3 +229,14 @@
 .oc-key-list kbd { border:1px solid var(--border); background:var(--panel); padding:3px 7px; border-radius:5px; }
 .oc-key-list small { color:var(--muted); }
 .oc-pair button:focus-visible { outline:2px solid var(--primary); }
+
+.oc-compare { padding:16px; display:grid; gap:12px; grid-template-columns:minmax(0,1fr); }
+.oc-compare-scroll { overflow:auto; max-height:62vh; }
+.oc-compare table { min-width:100%; border-spacing:0; font-size:13px; }
+.oc-compare th,.oc-compare td { padding:10px; border-bottom:1px solid var(--border); text-align:right; white-space:nowrap; }
+.oc-compare th { background:var(--panel); }
+.oc-compare thead th { position:sticky; top:0; z-index:1; }
+.oc-compare tr th:first-child { position:sticky; left:0; text-align:left; white-space:normal; min-width:90px; }
+.oc-compare thead th:first-child { z-index:2; }
+.oc-compare tbody tr:nth-child(2) { font-size:16px; font-weight:650; background:var(--surface); }
+.oc-compare .oc-date[aria-pressed=true] { border-color:var(--primary); color:var(--primary); }
