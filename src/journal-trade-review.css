@@ -184,3 +184,6 @@
 .fill-review>div { display:grid; gap:4px; margin:10px 0; }
 .fill-review p,.fill-review small { color:var(--muted); line-height:1.5; }
 .fill-review h3 { font-size:16px; margin:0 0 8px; }
+.plan-review { margin-top:14px; padding-top:14px; border-top:1px solid var(--border); display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+.plan-review select { min-width:0; padding:8px; background:var(--panel); border:1px solid var(--border); color:var(--text); border-radius:6px; }
+.plan-review>div { display:grid; gap:3px; font-size:13px; }

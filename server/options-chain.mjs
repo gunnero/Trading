@@ -124,7 +124,9 @@ export function createOptionsChain({db,now=Date.now,readTrades=null,watchText=()
       if(pathname==='/api/options/execution-review'){
         const trade=readTrades?.().find(t=>t.id===params.get('trade'));
         if(!trade)throw fail(404,'Journal trade unavailable.');
-        return send(200,evidence.review(trade));
+        let candidates=null;
+        try{candidates=plans.candidates(trade);}catch{/* Quote review remains available. */}
+        return send(200,{...evidence.review(trade),plans:candidates});
       }
       if(pathname==='/api/options/flow')return send(200,await flow.read(listings()));
       if(pathname==='/api/options/paper')return send(200,paper.read());

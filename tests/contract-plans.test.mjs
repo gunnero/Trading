@@ -23,3 +23,17 @@ test('Plans resolve identity server-side and reject expired contracts',()=>{
   assert.throws(()=>book.change(input));
   assert.deepEqual(book.change({action:'delete',id:plan.id}).plans,[]);
 });
+
+test('Matching requires exact verified identity, direction and an earlier plan, including string Flex IDs',()=>{
+  let plans=[];
+  const book=contractPlans({store:{read:()=>plans,save:d=>{plans=d;}},resolve:()=>row,now:()=>openAt});
+  book.change(input);
+  const trade={symbol:row.symbol,conId:String(row.id),strike:row.strike,expiration:row.expiry,optionType:'CALL',
+    position:'long',multiplier:100,entryAt:new Date(openAt+1000).toISOString()};
+  assert.equal(book.candidates(trade).length,1);
+  for(const patch of [{symbol:'QQQ'},{conId:'101'},{strike:1},{expiration:'2027-01-01'},{optionType:'PUT'},
+    {position:'short'},{multiplier:10},{entryAt:new Date(openAt).toISOString()}])
+    assert.deepEqual(book.candidates({...trade,...patch}),[]);
+  book.change({...input,entry:2.55});
+  assert.equal(book.candidates(trade).length,2);
+});

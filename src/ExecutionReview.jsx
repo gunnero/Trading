@@ -35,5 +35,35 @@ export function ExecutionReview({trade}){
         </div>;
       })}
     <small>Active IBKR chain observations only · 7-day cache. Both sides must be received within 5 seconds before the recorded fill. Difference covers this matched quantity before fees. The midpoint may not have been available to trade.</small>
+    {result&&<PlanComparison plans={result.plans} trade={trade}/>}
+  </section>;
+}
+
+function PlanComparison({plans,trade}){
+  const {journalStamp,zoneLabel}=useDisplayTime();
+  const [choice,select]=useState('');
+  const plan=plans?.length===1?plans[0]:plans?.find(p=>p.id===choice);
+  const delta=(actual,reference)=>{
+    const n=+(actual-reference).toFixed(4);
+    return (n>0?'+':'')+optionPremium(n);
+  };
+  return <section className="plan-review" aria-label="Plan versus actual">
+    <h3>Plan vs. actual</h3>
+    {!plans?<p>Contract plans unavailable.</p>:!plans.length?<p>No matching contract plan saved before entry.</p>:
+      plans.length>1&&<select aria-label="Plan to compare" value={choice} onChange={e=>select(e.target.value)}>
+        <option value="">Choose a matching plan</option>
+        {plans.map(p=><option key={p.id} value={p.id}>{journalStamp(p.created)} · {p.side} × {p.quantity} · {optionPremium(p.entry)} · {p.note.slice(0,50)}</option>)}
+      </select>}
+    {plan&&<>
+      <small>Matching contract and side · Plan saved {journalStamp(plan.created)} {zoneLabel}</small>
+      {plan.note&&<p>{plan.note}</p>}
+      <div><strong>Quantity</strong><span>Planned {plan.quantity} · Recorded {trade.quantity}</span></div>
+      <div><strong>Entry</strong><span>Planned {optionPremium(plan.entry)} · Filled {optionPremium(trade.entryPrice)} · {delta(trade.entryPrice,plan.entry)}</span></div>
+      <div><strong>Exit</strong>
+        <span>Stop {optionPremium(plan.stop)} · Target {optionPremium(plan.target)}</span>
+        {trade.exitAt?<span>Recorded {optionPremium(trade.exitPrice)} · {delta(trade.exitPrice,plan.stop)} vs. stop · {delta(trade.exitPrice,plan.target)} vs. target</span>:<span>Open · No recorded exit</span>}
+      </div>
+      <small>USD per share before fees. Differences are actual minus planned prices. This journal row may cover a partial fill. Matching does not establish which plan you traded.</small>
+    </>}
   </section>;
 }

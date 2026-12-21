@@ -1,3 +1,5 @@
+import {contractPlans} from '../server/contract-plans.mjs';
+import {deskRecord} from '../server/desk-record.mjs';
 import {expect} from '@playwright/test';
 import {launchBrowser} from './qa-browser.mjs';
 import {testRuntime} from './qa-runtime.mjs';
@@ -18,6 +20,9 @@ try{
   fills[0].expiration=new Date(at+86400000).toISOString().slice(0,10);
   const {token,...config}=FLEX_CONFIG;
   auth.db.prepare('UPDATE ibkr_journal SET config=?,fills=?,revision=1 WHERE id=1').run(JSON.stringify(config),JSON.stringify(fills));
+  const plans=contractPlans({store:deskRecord(auth.db,'contract-plans',[]),now:()=>at-10000,
+    resolve:key=>({key,id:123456,symbol:'QQQ',expiry:fills[0].expiration,strike:530,right:'C'})});
+  plans.change({action:'create',key:'fixture',entry:2.3,stop:2,target:3,quantity:4,side:'long',fees:0,note:'Saved setup'});
   auth.close();
   const cache=executionReview(runtime.directory+'/execution-cache',()=>at-500);
   cache.capture({clock:{open:true},status:'ready',contracts:[{symbol:'QQQ',expiry:fills[0].expiration,strike:530,right:'C',
@@ -33,6 +38,10 @@ try{
   await page.goto(runtime.url+'/#journal/ibkr');
   await page.locator('.journal-trades tbody tr').filter({hasText:'QQQ'}).getByRole('button',{name:'Replay',exact:true}).click({timeout:10000});
   await expect(page.locator('.fill-review')).toContainText('$3.00 worse than midpoint');
+  await expect(page.locator('.plan-review')).toContainText('Planned 4 · Recorded 3');
+  await expect(page.locator('.plan-review')).toContainText('+$0.04');
+  await expect(page.locator('.plan-review')).toContainText('No recorded exit');
+  console.log('PASS prior verified plan, partial quantity and open execution comparison');
   await page.keyboard.press('Escape');
   await expect(page.locator('.fill-review')).toHaveCount(0);
   await page.getByRole('button',{name:'Overview',exact:true}).click();
