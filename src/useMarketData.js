@@ -1,3 +1,4 @@
+import {visiblePoll} from './visiblePoll';
 import {apiFetch} from './auth-client';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {PRIMARY_QUOTES, quoteKey} from './data/quotes.mjs';
@@ -75,8 +76,8 @@ export function useMarketChart(symbol,timeframe,active=true,pollMs=60000,{view}=
     }
     const automatic=()=>refresh();
     manualRefresh.current=()=>refresh(true);
-    automatic();const interval=setInterval(automatic,pollMs);document.addEventListener('visibilitychange',automatic);
-    return()=>{cancelled=true;manualRefresh.current=null;controller.abort();clearInterval(interval);document.removeEventListener('visibilitychange',automatic);};
+    const stop=visiblePoll(automatic,pollMs);
+    return()=>{cancelled=true;manualRefresh.current=null;controller.abort();stop();};
   },[key,active,pollMs]);
   return useMemo(()=>{
     const result=!symbol?{status:'unavailable',message:'Choose an instrument to open its chart.'}:state.key===key?state:{status:'loading'};

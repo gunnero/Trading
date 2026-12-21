@@ -1,0 +1,51 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {visiblePoll} from '../src/visiblePoll.js';
+
+function browser(t){
+  const doc=new EventTarget();
+  globalThis.document=doc;
+  t.after(()=>{delete globalThis.document;});
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:10000});
+  return hidden=>{doc.hidden=hidden;doc.dispatchEvent(new Event('visibilitychange'));};
+}
+
+test('Short switches preserve the scan deadline, interrupted scans resume and hidden polling sleeps',t=>{
+  const hide=browser(t);
+  let reads=0,complete=true;
+  const stop=visiblePoll(()=>reads++,60000,()=>complete);
+  for(let i=0;i<3;i++){
+    hide(true);
+    t.mock.timers.tick(1000);
+    hide(false);
+  }
+  assert.equal(reads,1);
+  t.mock.timers.tick(57000);
+  assert.equal(reads,2);
+  complete=false;
+  hide(true);hide(false);
+  assert.equal(reads,3);
+  complete=true;
+  hide(true);t.mock.timers.tick(180000);
+  assert.equal(reads,3);
+  hide(false);
+  assert.equal(reads,4);
+  stop();
+  hide(true);hide(false);t.mock.timers.tick(60000);
+  assert.equal(reads,4);
+});
+
+test('A new minute or a live chart refreshes immediately, including initially hidden pages',t=>{
+  const hide=browser(t);
+  hide(true);
+  let scans=0,charts=0;
+  const stopScan=visiblePoll(()=>scans++,60000);
+  const stopChart=visiblePoll(()=>charts++,5000);
+  t.mock.timers.tick(49000);
+  assert.deepEqual([scans,charts],[0,0]);
+  hide(false);hide(true);hide(false);
+  assert.deepEqual([scans,charts],[1,2]);
+  hide(true);t.mock.timers.tick(1000);hide(false);
+  assert.deepEqual([scans,charts],[2,3]);
+  stopScan();stopChart();
+});

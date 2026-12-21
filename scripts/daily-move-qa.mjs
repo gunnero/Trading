@@ -99,12 +99,16 @@ try {
     Object.defineProperty(document,'hidden',{configurable:true,value});
     document.dispatchEvent(new Event('visibilitychange'));
   },hidden);
+  const scanRequests=()=>requests.filter(url=>url.includes('/api/market/setup?')).length;
+  const beforeSwitch=scanRequests();
+  expect(beforeSwitch).toBeGreaterThan(0);
   await visibility(true);
   await expect(spy).toContainText('No fresh trades');
   await expect(page.locator('.scan-details')).toContainText('stocks have levels');
   await expect(chart).toHaveAttribute('data-wall-count','2');
   await visibility(false);
   await expect(spy).toContainText('50 shares');
+  expect(scanRequests()).toBe(beforeSwitch);
   const initial=await page.locator('.wall-bar select').getAttribute('aria-label');
   const base=initial.startsWith('SPY')?700:610;
   await expect(chart).toHaveAttribute('aria-label',new RegExp('Call wall '+base));

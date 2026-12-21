@@ -1,3 +1,4 @@
+import {visiblePoll} from './visiblePoll';
 import {apiFetch} from './auth-client';
 import {useEffect,useState} from 'react';
 import {matchingInstrument} from './data/market.js';
@@ -31,8 +32,8 @@ export function useSetupData(symbol,frame,sourceDate,enabled){
       }catch{data={status:'unavailable',timeframe:frame};}
       if(!controller.signal.aborted)setState({key,data});busy=false;
     }
-    load();const timer=setInterval(load,60000);document.addEventListener('visibilitychange',load);
-    return()=>{controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',load);};
+    const stop=visiblePoll(load,60000);
+    return()=>{controller.abort();stop();};
   },[key]);
   return key && state.key===key ? state.data : {status:'loading',timeframe:frame};
 }

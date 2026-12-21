@@ -38,6 +38,12 @@ export function useOptions(path,refresh,ms,claim=false){
           if(last.cached)return previous;
           return {key,data:{...last,status:'loading',cached:true,contracts:last.contracts.map(row=>({...row,cached:true}))}};
         }
+        // Preserve the canvas and zoom if a history refresh only changed metadata.
+        if(previous.key===key&&path.startsWith('history?')&&next.candles&&last?.candles&&
+           next.key===last.key&&next.frame===last.frame&&next.day===last.day&&
+           JSON.stringify(next.candles)===JSON.stringify(last.candles)){
+          return {key,data:{...next,candles:last.candles}};
+        }
         return {key,data:next};
       });
       const delay=path.split('?')[0]==='walls'?(next.poll===2000?2000:15000):
@@ -48,9 +54,9 @@ export function useOptions(path,refresh,ms,claim=false){
     function change(){
       clearTimeout(timer);
       if(document.hidden||busy)return;
-      // A short switch shouldn't redraw an unchanged premium chart.
+      // Live chain and wall subscriptions still refresh immediately on return.
       const remaining=due-Date.now();
-      if(path.startsWith('history?')&&remaining>0)timer=setTimeout(load,remaining);
+      if((path.startsWith('history?')||path==='flow'||path==='paper')&&remaining>0&&remaining<=ms)timer=setTimeout(load,remaining);
       else void load();
     }
     load();

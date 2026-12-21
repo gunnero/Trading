@@ -7,8 +7,8 @@ import {optionRequest} from './useOptionChain';
 import {activeContracts,totals,volumeChanges,windowActivity} from './data/option-flow.mjs';
 import {chainClock,contractLabel} from './data/option-chain.mjs';
 
-const dollars=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
-const number=n=>n.toLocaleString('en-US');
+const dollars=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format;
+const number=new Intl.NumberFormat('en-US').format;
 const printFilters='Single-leg, ask-side trades only · Out of the money · $45,000+ premium per trade · Volume above open interest';
 
 function ActivitySide({right,activity,inspect}){

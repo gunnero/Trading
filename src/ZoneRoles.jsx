@@ -1,4 +1,5 @@
 import {useDisplayTime} from './DisplayTime';
+import {visiblePoll} from './visiblePoll';
 import {apiFetch} from './auth-client';
 import {useEffect,useState,useMemo} from 'react';
 import {LEVEL_FRAMES,applyZoneRoles,supportsLevelHistory} from './data/zone-roles.mjs';
@@ -23,8 +24,8 @@ export function useZoneRoles(instrument,date,marketKey,active=true){
         if(!cancelled)setState(previous=>body.status==='unavailable'&&previous.key===key&&previous.bars?{...previous,status:'stale',message:'Refresh unavailable. Last confirmed roles shown.'}:{...body,key});
       }catch{if(!cancelled)setState(previous=>previous.key===key&&previous.bars?{...previous,status:'stale',message:'Refresh unavailable. Last confirmed roles shown.'}:{key,status:'unavailable'});}finally{busy=false;}
     }
-    refresh();const timer=setInterval(refresh,60000);document.addEventListener('visibilitychange',refresh);
-    return()=>{cancelled=true;controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
+    const stop=visiblePoll(refresh,60000);
+    return()=>{cancelled=true;controller.abort();stop();};
   },[key,active]);
   const result=key&&state.key===key?state:{status:key?'loading':'unsupported'};
   const current=useMemo(()=>{const value=applyZoneRoles(instrument,result.bars);return value?{...value,roleStatus:result.status}:null;},[instrument,result.bars,result.status]);

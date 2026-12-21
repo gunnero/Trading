@@ -1,3 +1,4 @@
+import {visiblePoll} from './visiblePoll';
 import {apiFetch} from './auth-client';
 import {useEffect,useMemo,useState} from 'react';
 import {chartableEntry,stockEntry} from './data/instruments.mjs';
@@ -16,9 +17,9 @@ export function useRetestScan(watchlist,sheet,interval,customKey,active=true){
   const key=JSON.stringify([entries.map(e=>[e.id,e.group]),sheet,interval]),[state,setState]=useState({key:null,status:'loading',results:[]});
   useEffect(()=>{
     if(!active){setState({key:null,status:'paused',results:[]});return;}
-    let cancelled=false,busy=false;const controller=new AbortController();
+    let cancelled=false,busy=false,complete=false;const controller=new AbortController();
     async function refresh(){
-      if(busy||document.hidden)return;busy=true;
+      if(busy||document.hidden)return;busy=true;complete=false;
       const primaryData={},results=[],eligible=entries.filter(e=>matchingInstrument(e,sheet));
       if(!cancelled)setState(s=>s.key===key?{...s,refreshing:true}:{key,status:'loading',results:[],progress:0,total:eligible.length});
       let index=0;
@@ -43,11 +44,12 @@ export function useRetestScan(watchlist,sheet,interval,customKey,active=true){
         }
       }
       await Promise.all([worker(),worker(),worker()]);
-      if(!cancelled&&!document.hidden&&results.length===entries.length)setState({key,status:'ready',results,primaryData,updatedAt:new Date().toISOString(),total:eligible.length,progress:eligible.length,refreshing:false});
+      complete=!cancelled&&!document.hidden&&results.length===entries.length;
+      if(complete)setState({key,status:'ready',results,primaryData,updatedAt:new Date().toISOString(),total:eligible.length,progress:eligible.length,refreshing:false});
       busy=false;
     }
-    refresh();const timer=setInterval(refresh,60000);document.addEventListener('visibilitychange',refresh);
-    return()=>{cancelled=true;controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
+    const stop=visiblePoll(refresh,60000,()=>complete);
+    return()=>{cancelled=true;controller.abort();stop();};
   },[key,active]);
   const current=state.key===key?state:{status:'loading',results:[]},stocks=current.results.filter(r=>stockEntry(r.entry));
   return {...current,top:topRetest(stocks),stocks,byKey:Object.fromEntries(current.results.map(r=>[r.key,r])),eligible:stocks.filter(r=>r.stage!=='no-levels').length};

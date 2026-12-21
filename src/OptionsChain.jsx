@@ -15,10 +15,12 @@ import {chainClock,contractLabel,daysToExpiry,closest,quoteState,spread,positive
 import './options-chain.css';
 
 const Premium=lazy(()=>import('./OptionPremium'));
-const num=(n,d=2)=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}):'—';
+const formats=Array.from({length:5},(_,d)=>new Intl.NumberFormat('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}));
+const num=(n,d=2)=>Number.isFinite(n)?formats[d].format(n):'—';
 const usd=n=>Number.isFinite(n)?(n<0?'−$':'$')+num(Math.abs(n)):'—';
 const pct=n=>Number.isFinite(n)?num(n*100)+'%':'—';
-const date=d=>new Date(d+'T12:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+const expiryFormat=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+const date=d=>expiryFormat.format(new Date(d+'T12:00Z'));
 const dte=(today,d)=>daysToExpiry(today,d)+' DTE';
 const columns={
   Quotes:['OI','Vol','IV','Δ','Last','Bid','Ask'],

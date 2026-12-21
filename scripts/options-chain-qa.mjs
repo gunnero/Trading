@@ -83,6 +83,10 @@ try{
   const original=await page.locator('.oc-detail').elementHandle();
   const canvas=await page.locator('.oc-canvas canvas').first().elementHandle();
   const initialClaims=claims;
+  const backgroundReads=[];
+  page.on('request',r=>{
+    if(/\/api\/options\/(paper|flow|history)/.test(r.url()))backgroundReads.push(r.url());
+  });
   const scroll=await page.locator('.oc-detail').evaluate(node=>{node.scrollIntoView();return scrollY;});
   for(let i=0;i<3;i++){
     await visibility(true);
@@ -91,6 +95,7 @@ try{
     await expect(page.locator('.oc-spot')).toHaveText('$'+spot.toFixed(2));
     expect(await canvas.evaluate(node=>node.isConnected)).toBe(true);
   }
+  expect(backgroundReads).toEqual([]);
   spot=null;
   await visibility(true);
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
