@@ -151,6 +151,15 @@ try{
   await page.setViewportSize({width:360,height:800});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
   await button('Exit focus mode').click();
+  await button('Morning prep').click();
+  const prep=page.getByRole('dialog',{name:'Morning prep'});
+  await expect(prep).toContainText('QQQ');
+  await expect(prep).toContainText('SPY');
+  await expect(prep).toContainText('US releases');
+  await expect(prep).toContainText('Pre-market move unavailable');
+  expect(await prep.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  await prep.getByRole('button',{name:'Close dialog'}).click();
+  console.log('PASS morning briefing on a phone with no eligible premarket quote');
   await expect(page.locator('.page-market-context')).toBeVisible();
   await button('Day recap').click();
   await expect(recap).toContainText('14,462 volume');
