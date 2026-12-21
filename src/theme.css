@@ -400,3 +400,18 @@ th { font-weight: 500; color: var(--muted); }
 .feed-warning p { margin:3px 0 0; font-size:13px; }
 .feed-warning button { padding:6px; }
 button.feed-sound { display:inline-flex; align-items:center; gap:6px; font-size:13px; }
+
+.desk-focus-button[aria-pressed=true] { background:var(--selection); color:var(--primary); }
+.app-shell[data-focus] header.page-header { min-height:0; padding-block:12px; margin-bottom:10px; }
+.app-shell[data-focus] :is(.page-header-description,.page-market-context,.overview-support,.oc-day,.oc .setup-overview) { display:none; }
+@media(min-width:951px){
+  .app-shell[data-focus] .sidebar { display:none; }
+  .app-shell[data-focus] .main-shell { margin-left:0; }
+  .app-shell[data-focus] .market-clock-compact {
+    display:inline-flex; align-items:center; width:auto; gap:16px;
+    padding:7px var(--page-gutter); vertical-align:middle; border:0;
+  }
+  .app-shell[data-focus] .market-clock-compact :is(.market-clock-detail,.market-clock-date,svg,.market-clock-heading small) { display:none; }
+  .app-shell[data-focus] .market-clock-compact :is(.market-clock-state,.market-clock-time) { font-size:14px; }
+  .app-shell[data-focus] .ibkr-compact { display:inline-flex; vertical-align:middle; }
+}

@@ -6,7 +6,7 @@ const PortfolioInsights=React.lazy(()=>import('./PortfolioInsights'));
 const PortfolioActivity=React.lazy(()=>import('./PortfolioActivity'));
 import TransfersNet from './TransfersNet';
 import {PageHeader,PageNavigation} from './PageHeader';
-import {ChatCircleText,Table} from '@phosphor-icons/react';
+import {ChatCircleText,Table,ArrowsOut,ArrowsIn} from '@phosphor-icons/react';
 import {AskDeskPage,DailyBriefing} from './DeskAssistant';
 import {useDeskSetupAlerts} from './DeskSetupAlerts';
 import {canonicalRoute,routeView,routeGroup,marketTabs,portfolioTabs} from './data/navigation.mjs';
@@ -81,6 +81,22 @@ function SessionDesk({workspace}) {
   const [route, setRoute] = useState(()=>startPage()||currentRoute());
   const section=routeView(route),group=routeGroup(route),category=settingsCategory(route),watchlistOpen=section==='settings'&&category==='watchlist';
   useDeskScroll(section);
+  const [focused,setFocused]=useState(false);
+  useEffect(()=>setFocused(false),[section]);
+  useEffect(()=>{
+    if(!focused)return;
+    function exit(e){
+      if(e.key==='Escape'&&!e.defaultPrevented&&!document.querySelector('dialog[open],[aria-modal=true]')&&
+        !e.target.closest('input,textarea,select,[contenteditable=true]'))setFocused(false);
+    }
+    window.addEventListener('keydown',exit);
+    return ()=>window.removeEventListener('keydown',exit);
+  },[focused]);
+  const focusButton=<button className="icon-button desk-focus-button" aria-pressed={focused}
+    title={focused?'Exit focus mode (Esc)':'Focus mode'} aria-label={focused?'Exit focus mode':'Focus mode'}
+    onClick={()=>setFocused(!focused)}>
+    {focused?<ArrowsIn size={20}/>:<ArrowsOut size={20}/>}
+  </button>;
   const [conflictDismissed,setConflictDismissed]=useState(false);
   useEffect(()=>{if(workspace.status!=='conflict')setConflictDismissed(false);},[workspace.status]);
   const saveNeedsAttention=workspace.status==='error'||workspace.status==='conflict';
@@ -226,7 +242,7 @@ function SessionDesk({workspace}) {
     if(group==='funds'||!macro.some(([key])=>key===item.key)){inspect(item.entry);return;}
     setMacroSymbol(item.key);setDialog('macro-chart');
   }}/>;
-  return <IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}><div className="app-shell" data-section={section}>
+  return <IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}><div className="app-shell" data-section={section} data-focus={focused||undefined}>
     <aside ref={sidebarRef} id="desk-navigation" role={menuOpen?'dialog':undefined} aria-modal={menuOpen||undefined} aria-label="Navigation" className={`sidebar ${menuOpen ? 'is-open' : ''}`}>
       <button className="icon-button drawer-close" aria-label="Close navigation menu" onClick={()=>setMenuOpen(false)}><X size={22}/></button><div className="desk-brand"><ChartBar size={30} weight="fill"/><span>Trading Desk</span></div><MarketClock onOpen={()=>{setMenuOpen(false);setDialog('market-hours');}}/>
       <IbkrIndicator onOpen={()=>navigate('settings/connections')}/>
@@ -258,7 +274,7 @@ function SessionDesk({workspace}) {
         {!user.mfaEnabled&&<div className="account-security-banner"><LockKey size={17}/><span>Protect your desk with two-step verification.</span><button className="text-button" onClick={()=>navigate('settings/account')}>Set up security <CaretRight size={15}/></button></div>}
 
         {section === 'overview' && <>
-          <PageHeader title="Overview" description="Market context, your levels and setups for the U.S. session." actions={<><button className="button secondary" onClick={()=>navigate('markets/session')}><CalendarBlank size={18}/>Daily briefing</button><button className="button primary" onClick={()=>navigate('levels')}><SlidersHorizontal size={18}/>Key levels</button></>}/>
+          <PageHeader title="Overview" titleAccessory={focusButton} description="Market context, your levels and setups for the U.S. session." actions={<><button className="button secondary" onClick={()=>navigate('markets/session')}><CalendarBlank size={18}/>Daily briefing</button><button className="button primary" onClick={()=>navigate('levels')}><SlidersHorizontal size={18}/>Key levels</button></>}/>
           <div className="page-market-context">{marketContext}<DailyMove extra={extra} stockRoles={stockRoles} walls={walls} quotes={quotes} sheet={sheet} roles={{SPY:spyRoles,QQQ:qqqRoles}} scan={scan} interval={setupInterval}/></div>
           {quote && instrument && !matchedDate && <div className="notice"><WarningCircle size={20}/><span>{awaitingSessionQuote(sourceDate,quote)?`Today's levels are ready. Waiting for today's ${symbol} price; the last regular-session quote is from ${formatDate(quote.sessionDate)}. No new level import is needed.`:<>{instrument.carriedForward?'Carried-forward levels':'Levels'} dated {formatDate(sourceDate)}; {symbol} quote session {formatDate(quote.sessionDate)}. The chart remains available; zone comparisons are paused until dates match.</>}</span></div>}
           <FocusTabs focus={focus} onFocus={setFocus} quotes={quotes} qqqRoles={qqqRoles} spyRoles={spyRoles} sheet={sheet} scan={scan} customEntry={customEntry}/>
@@ -287,7 +303,7 @@ function SessionDesk({workspace}) {
           <WatchlistActivity watchlist={watchlist} sheet={currentSheet} quotes={quotes} now={briefing.now} view={watchlistView} onView={setWatchlistView} sectorBasis={sectorBasis} onSectorBasis={setSectorBasis} onInspect={inspect} onViewAll={() => navigate('settings/watchlist')}/>
         </>}
         {section === 'briefing' && <EconomicCalendar briefing={briefing}/>}
-        {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain key={route} watchlist={watchlist} explicit={route.slice(8)} primary={route.slice(8)||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}
+        {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain key={route} focusButton={focusButton} watchlist={watchlist} explicit={route.slice(8)} primary={route.slice(8)||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}
         {section === 'daily-briefing' && <DailyBriefing sheet={sheet} archives={workspace.data.levelHistory} primarySymbol={primarySymbol}/>}
         {section === 'ask' && <AskDeskPage chartView={marketKey?{key:marketKey,frame:timeframe}:lastOverviewChart.current} setupAlerts={setupAlerts} onReviewLevels={text=>{setDraftLevels(text);setDialog('import');}}/>}
         {section === 'portfolio' && <React.Suspense fallback={<p role="status">Loading portfolios…</p>}><PortfolioManager onUseCustom={openCustomListing} route={route} onNavigate={navigate} sheet={sheet} watchlist={watchlist} setupInterval={setupInterval}/></React.Suspense>}

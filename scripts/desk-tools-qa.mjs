@@ -85,6 +85,16 @@ try{
   await page.keyboard.press('s');
   await expect(button(/^QQQ 612 Call/)).toBeVisible();
   console.log('PASS keyboard symbol, ATM, strike and side navigation, dialog and input guards');
+  await button('Focus mode').click();
+  await expect(page.locator('#desk-navigation')).toBeHidden();
+  await expect(page.locator('.oc-day')).toBeHidden();
+  await expect(page.locator('.oc-source')).toBeVisible();
+  await expect(page.locator('.market-clock-compact')).toBeVisible();
+  await expect(page.locator('.oc-detail-title')).toContainText('QQQ 612 Put');
+  expect(await page.locator('.main-shell').evaluate(el=>el.getBoundingClientRect().left)).toBe(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#desk-navigation')).toBeVisible();
+  await expect(page.locator('.oc-day')).toBeVisible();
   const sound=button('IBKR disconnect sound');
   await expect(sound).toHaveAttribute('aria-pressed','false');
   await page.evaluate(()=>{
@@ -102,6 +112,16 @@ try{
   await expect(warning).toHaveCount(0,{timeout:8500});
   await sound.click();
   console.log('PASS live-to-offline IBKR warning, optional sound and automatic recovery');
+  await button('Overview').click();
+  await button('Focus mode').click();
+  await expect(page.locator('.page-market-context')).toBeHidden();
+  await expect(page.locator('.ibkr-compact')).toBeVisible();
+  await expect(page.locator('.workspace-grid .price-chart')).toBeVisible();
+  await page.setViewportSize({width:360,height:800});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+  await button('Exit focus mode').click();
+  await expect(page.locator('.page-market-context')).toBeVisible();
+  console.log('PASS focus mode keeps clock, source and selected contract, and restores navigation');
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);
 }finally{await browser.close();await runtime.close();}
