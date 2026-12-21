@@ -1,0 +1,8 @@
+.contract-plans { padding:16px; background:var(--surface); border:1px solid var(--border); border-radius:12px; margin-bottom:16px; }
+.contract-plans h2 { font-size:17px; margin:0 0 8px; }
+.contract-plans>div { max-height:44vh; overflow:auto; }
+.contract-plans article { border-top:1px solid var(--border); padding:12px 0; display:grid; gap:6px; overflow-wrap:anywhere; }
+.contract-plans p { margin:0; }
+.contract-plans small { color:var(--muted); }
+.contract-plans header,.plan-estimate { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; }
+.plan-estimate { border-radius:7px; padding:10px; background:var(--panel); font-variant-numeric:tabular-nums; }

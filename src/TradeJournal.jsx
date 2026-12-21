@@ -1,3 +1,4 @@
+import {ContractPlans} from './ContractPlans';
 import {lazy} from 'react';
 const StrategyJournal=lazy(()=>import('./StrategyJournal'));
 import {brokerWorkspace,journalBroker} from './data/journal-brokers.mjs';
@@ -182,7 +183,7 @@ export default function TradeJournal({workspace,tab='trades',tradeId:encodedId,o
   const nav=<nav ref={tabs} className="journal-page-tabs" aria-label="Trade journal sections">
     {journalTabs.filter(({id})=>id!=='other'||other.data.journal.trades.length>0).map(({id,label})=>
       <button key={id} aria-current={tab===id?'page':undefined} onClick={()=>openTab(id)}>
-        {label}{id==='plans'&&tab!=='plans'&&tab!=='review'&&<span>{workspace.data.plans.length}</span>}
+        {label}{id==='plans'&&tab!=='plans'&&tab!=='review'&&<span title="Setup drafts">{workspace.data.plans.length}</span>}
       </button>)}
   </nav>;
   if(tab==='reports')return <JournalReports key={tradeId} workspace={workspace} nav={nav} onTab={onTab} initialBroker={tradeId}/>;
@@ -209,7 +210,7 @@ export default function TradeJournal({workspace,tab='trades',tradeId:encodedId,o
   if(tab==='plans')return <div className="journal-page jt-page plans-page">
     <PageHeader title="Saved plans" description="Draft setups, separate from actual trades." actions={
       <button className="button primary" title="Choose a setup on Overview" onClick={onNewPlan}><Plus size={17}/>New plan</button>}/>
-    {nav}<SavedPlans workspace={workspace} onNewPlan={onNewPlan}/>
+    {nav}<ContractPlans/><SavedPlans workspace={workspace} onNewPlan={onNewPlan}/>
   </div>;
   return <div className="journal-page jt-page review-page"><PageHeader title="Session review" description="Vanquish entries and results · Daily notes cover all accounts."/>
     {nav}<SessionReview onNewPlan={onNewPlan} workspace={workspace} trades={vanquish.data.journal.trades} selectedDay={reviewDay} onDay={onReviewDay} onJournal={()=>onTab('trades')} onTrade={id=>onTab(`trades/${encodeURIComponent(id)}`)}/>

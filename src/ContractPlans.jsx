@@ -1,0 +1,78 @@
+import {useState} from 'react';
+import {optionRequest,useOptions} from './useOptionChain';
+import {Modal} from './DeskModal';
+import {useDisplayTime} from './DisplayTime';
+import {contractLabel,quoteState} from './data/option-chain.mjs';
+import {planTerms} from './data/contract-plan.mjs';
+import './contract-plans.css';
+
+const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n);
+const fields={entry:'Entry',stop:'Stop',target:'Target',quantity:'Contracts',fees:'Round-trip fee per contract'};
+function estimate(t){
+  return <div className="plan-estimate">
+    <span>Estimated risk at stop <b>{money(t.risk)}</b></span><span>At target <b>{money(t.reward)}</b></span>
+  </div>;
+}
+export function CreateContractPlan({leg,clock,now}){
+  const [draft,edit]=useState(null),[busy,wait]=useState(false),[error,report]=useState(''),[saved,done]=useState(false);
+  function start(side){
+    const price=quoteState(leg,clock,now)==='Live'?(side==='long'?leg.ask:leg.bid):'';
+    edit({side,entry:price,stop:'',target:'',quantity:1,fees:0,note:draft?.note||''});
+    report('');done(false);
+  }
+  const terms=draft&&planTerms({side:draft.side,...Object.fromEntries(Object.keys(fields).map(k=>[k,draft[k]===''?null:+draft[k]]))});
+  async function save(e){
+    e.preventDefault();if(busy||!terms)return;
+    wait(true);report('');
+    try{
+      await optionRequest('plans',new AbortController().signal,{...terms,key:leg.key,action:'create',note:draft.note});
+      edit(null);done(true);
+    }catch(e){report(e.message);}finally{wait(false);}
+  }
+  return <>
+    <button className="button secondary" onClick={()=>start('long')}>Create plan</button>
+    {saved&&<a href="#journal/plans">Plan saved · View plans</a>}
+    {draft&&<Modal title="Contract plan" subtitle={contractLabel(leg)+' · '+leg.expiry} onClose={()=>{if(!busy)edit(null);}}>
+      <form className="oc-calc" onSubmit={save}>
+        <div className="oc-switch">{['long','short'].map(side=><button key={side} type="button" disabled={busy}
+          aria-pressed={draft.side===side} onClick={()=>{if(side!==draft.side)start(side);}}>{side==='long'?'Long':'Short'}</button>)}</div>
+        <small>USD per share. Entry starts at the live {draft.side==='long'?'ask':'bid'} if available and stays fixed until edited.</small>
+        <div className="oc-calc-fields">{Object.entries(fields).map(([key,label])=><label key={key}>{label}
+          <input required type="number" min={key==='quantity'?1:0} step={key==='fees'?'.01':key==='quantity'?1:'.0001'}
+            disabled={busy} value={draft[key]} onChange={e=>edit({...draft,[key]:e.target.value})}/></label>)}</div>
+        <label>Setup note<input value={draft.note} maxLength={500} disabled={busy} onChange={e=>edit({...draft,note:e.target.value})}/></label>
+        {terms?estimate(terms):<p>{draft.side==='long'?'Stop below entry, target above.':'Stop above entry, target below.'}</p>}
+        <small>Assumes fills at your prices and 100 shares per contract. Includes entered fees. Losses can exceed this estimate. No order is sent.</small>
+        {error&&<p role="alert">{error}</p>}
+        <button className="button primary" disabled={!terms||busy}>Save contract plan</button>
+      </form>
+    </Modal>}
+  </>;
+}
+
+export function ContractPlans(){
+  const [revision,reload]=useState(0),[busy,wait]=useState(false),[error,report]=useState('');
+  const {journalStamp,zoneLabel}=useDisplayTime();
+  const data=useOptions('plans',revision,60000);
+  async function remove(plan){
+    if(busy||!window.confirm('Delete this '+contractLabel(plan)+' plan and its review reference?'))return;
+    wait(true);report('');
+    try{
+      await optionRequest('plans',new AbortController().signal,{action:'delete',id:plan.id});
+      reload(n=>n+1);
+    }catch(e){report(e.message);}finally{wait(false);}
+  }
+  return <section className="contract-plans" aria-label="Contract plans">
+    <h2>Contract plans {data.plans?.length||''}</h2>
+    {error&&<p role="alert">{error}</p>}
+    {!data.plans?<p>{data.status==='loading'?'Loading…':'Contract plans unavailable.'}</p>:
+      !data.plans.length?<p>Select a contract in <a href="#options">Options Chain</a> to create a plan.</p>:
+      <div>{data.plans.map(p=><article key={p.id}>
+        <header><strong>{contractLabel(p)} · {p.expiry}</strong>
+          <button className="text-button" disabled={busy} onClick={()=>remove(p)}>Delete plan</button></header>
+        <small>{journalStamp(p.created)} {zoneLabel} · {p.side} × {p.quantity} · USD per share</small>
+        <p>Entry ${p.entry} · Stop ${p.stop} · Target ${p.target} · Fees ${p.fees}/contract</p>
+        {estimate(p)}{p.note&&<p>{p.note}</p>}
+      </article>)}</div>}
+  </section>;
+}

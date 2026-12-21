@@ -1,3 +1,4 @@
+import {CreateContractPlan} from './ContractPlans';
 import {SpreadHistory} from './SpreadHistory';
 import {ChainChart} from './ChainChart';
 import {ChainCountdown} from './ChainCountdown';
@@ -191,6 +192,7 @@ function Selection({leg,stock,pinning,frame,setFrame,spot,clock,now,setup,save,b
       <div className="oc-actions">
         <ProfitCalculator key={leg.key} leg={leg} stock={stock} clock={clock} now={now}/>
         <PositionSize key={"size"+leg.key} leg={leg} clock={clock} now={now}/>
+        <CreateContractPlan key={"plan"+leg.key} leg={leg} clock={clock} now={now}/>
         <PinButton {...pinning} leg={leg}/>
         <button className="button secondary" disabled={busy||!Number.isInteger(book.revision)} onClick={()=>save({action:saved?'remove':'save',key:leg.key})}>
           <BookmarkSimple size={17} weight={saved?'fill':'regular'}/>{saved?'Remove pick':'Save pick'}</button>

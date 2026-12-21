@@ -1,3 +1,4 @@
+import {contractPlans} from '../server/contract-plans.mjs';
 import {expect} from '@playwright/test';
 import {launchBrowser} from './qa-browser.mjs';
 import {testRuntime} from './qa-runtime.mjs';
@@ -10,7 +11,7 @@ try{
   const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
   const errors=[],orders=[];
   page.on('pageerror',e=>errors.push(e.message));
-  page.on('request',req=>{if(req.method()!=='GET'&&!req.url().endsWith('/api/options/alerts')&&/options|trading212/.test(req.url()))orders.push(req.url());});
+  page.on('request',req=>{if(req.method()!=='GET'&&!['/api/options/alerts','/api/options/plans'].includes(new URL(req.url()).pathname)&&/options|trading212/.test(req.url()))orders.push(req.url());});
   let at=openAt,volume=0,offline=false,move=0;
   await page.clock.setFixedTime(new Date(at));
   await mockMarket(page);await mockBriefing(page);
@@ -284,6 +285,26 @@ try{
   await expect(overlay.locator('b').first()).toContainText('0.00%');
   await button('Close dialog').click();
   console.log('PASS dual premium chart, interval selection and keyboard time cursor');
+  expect((await fetch(runtime.url+'/api/options/plans')).status).toBe(401);
+  let plans=[];
+  const book=contractPlans({store:{read:()=>plans,save:next=>{plans=next;}},now:()=>at,
+    resolve:key=>({...sampleChain('SPY').contracts.find(c=>c.key===key),id:901})});
+  await page.route('**/api/options/plans',route=>route.fulfill({json:route.request().method()==='POST'?
+    book.change(route.request().postDataJSON()):book.list()}));
+  await button('Create plan').click();
+  const plan=page.getByRole('dialog',{name:'Contract plan'});
+  await expect(plan.getByLabel('Entry',{exact:true})).toHaveValue('4.61');
+  await plan.getByLabel('Stop',{exact:true}).fill('4.11');
+  await plan.getByLabel('Target',{exact:true}).fill('5.61');
+  await plan.getByLabel('Contracts',{exact:true}).fill('2');
+  await expect(plan).toContainText('$100.00');
+  await button('Save contract plan').click();
+  await page.getByRole('link',{name:/Plan saved/}).click();
+  await expect(page.locator('.contract-plans')).toContainText('SPY 702 Put');
+  await page.reload();
+  await expect(page.locator('.contract-plans')).toContainText('$200.00');
+  expect(plans).toHaveLength(1);
+  console.log('PASS verified contract plan, stop risk and Journal plans after reload');
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);
 }finally{await browser.close();await runtime.close();}

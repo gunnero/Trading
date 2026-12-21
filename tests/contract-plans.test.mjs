@@ -1,0 +1,25 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {contractPlans} from '../server/contract-plans.mjs';
+import {planTerms} from '../src/data/contract-plan.mjs';
+import {openAt,sampleChain} from './fixtures/chain.mjs';
+const row={...sampleChain().contracts[8],id:100};
+const input={action:'create',key:row.key,entry:2.50,stop:2,target:3.5,fees:.65,quantity:3,side:'long',note:'test'};
+test('Plan estimates include round-trip costs and require consistent prices on either side',()=>{
+  assert.equal(planTerms(input).risk,151.95);
+  assert.equal(planTerms(input).reward,298.05);
+  assert.equal(planTerms({...input,side:'short',stop:3,target:1}).risk,151.95);
+  for(const patch of [{side:'short'},{quantity:1.5},{quantity:0},{entry:0},{fees:-1},{target:2},{stop:null},{stop:2.5}])
+    assert.equal(planTerms({...input,...patch}),null);
+});
+test('Plans resolve identity server-side and reject expired contracts',()=>{
+  let data=[],at=openAt;
+  const book=contractPlans({store:{read:()=>data,save:d=>{data=d;}},resolve:key=>{assert.equal(key,row.key);return row;},now:()=>at});
+  const [plan]=book.change({...input,risk:0,symbol:'OTHER'}).plans;
+  assert.equal(plan.symbol,row.symbol);
+  assert.equal(plan.risk,151.95);
+  assert.equal(data[0].conId,100);
+  at+=86400000;
+  assert.throws(()=>book.change(input));
+  assert.deepEqual(book.change({action:'delete',id:plan.id}).plans,[]);
+});
