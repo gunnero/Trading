@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {parseLevels} from '../src/data/market.js';
+import {deskSetups} from '../server/desk-market.mjs';
 import {tradingDay} from '../src/data/market-session.mjs';
 import {priorReplaySession,replayHistory,replayRetest,reviewLevelSheet,reviewZone} from '../src/data/desk-review.mjs';
 
@@ -51,4 +52,23 @@ test('gaps, developing candles and another listing are kept out of the replay',(
   developing.observedThrough=open+300;
   assert.equal(replayHistory(developing,'QQQ',day).bars.length,2);
   assert.equal(replayHistory(developing,'SPY',day),null);
+});
+
+test('a single setup exposes verified break and indicator checks without manufacturing a retest',async()=>{
+  const end=open+120;
+  const bar={closed:true,end,sessionDate:day,open:100,low:99,high:102,close:101.2,indicators:{ema9:101,ema21:100.5,vwap:100}};
+  const market={setupHistory:async(symbol,timeframe,from)=>({
+    symbol,timeframe,from,through:end,status:'ok',provider:'Fixture',quote:{price:101.2,sessionDate:day},bars:[bar],
+  })};
+  const sheet=parseLevels(reviewLevelSheet(day,'QQQ','D',[zone]));
+  const scan=symbols=>deskSetups({market,watchlist:[],sheet,symbols,day,at:end*1000,time:()=>''});
+  const {rows}=await scan(['QQQ']);
+  assert.deepEqual(rows[0].setup,{
+    symbol:'QQQ',listingId:'NASDAQ:QQQ',stage:'waiting-retest',timeframe:'2m',sessionDate:day,
+    direction:'bullish',edge:101,close:101.2,through:end,source:'Fixture',
+    checks:[{name:'9 / 21 EMA',passed:true},{name:'Session VWAP',passed:true}],
+  });
+  assert.equal((await scan(['QQQ','SPY'])).rows[0].setup,undefined);
+  bar.close=100.8;
+  assert.equal((await scan(['QQQ'])).rows[0].setup,undefined);
 });

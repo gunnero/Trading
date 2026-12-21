@@ -65,7 +65,7 @@ import {CompanyDetail} from './CompanyDetail';
 import {LevelSetup} from './LevelSetup';
 import {LevelsView} from './LevelsView';
 import {importLevelList} from './data/level-history.mjs';
-import {levelDestination} from './data/level-listings.mjs';
+import {LEVEL_LISTINGS,levelDestination} from './data/level-listings.mjs';
 import {WATCH_GROUPS, WATCH_EXCHANGES, filterWatchlist, readWatchlist, newWatchEntry, addWatchEntry, removeWatchEntry, replaceWatchlist} from './data/watchlist.mjs';
 import './watchlist-activity.css';
 import {WatchlistSectors} from './WatchlistSectors';
@@ -151,6 +151,7 @@ function SessionDesk({workspace}) {
   const [toast, setToast] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const sidebarRef=useRef(null);
+  const [chatHistoryHost,setChatHistoryHost]=useState(null);
   const [desktop,setDesktop]=useState(()=>window.innerWidth>950);
   useEffect(()=>{
     const media=window.matchMedia('(min-width:951px)');
@@ -176,6 +177,16 @@ function SessionDesk({workspace}) {
     return()=>{document.body.style.overflow=previous;document.removeEventListener('keydown',onKey);if(trigger?.isConnected)trigger.focus({preventScroll:true});};
   },[menuOpen]);
   const [selectedEntry, setSelectedEntry] = useState(null);
+  const [chatFrame,setChatFrame]=useState(null);
+  function setupChart(setup){
+    const entry=watchlist.find(item=>item.id===setup.listingId)||LEVEL_LISTINGS[setup.symbol];
+    if(!entry||entry.id!==setup.listingId||!chartableEntry(entry))return null;
+    return <button className="text-button" onClick={()=>{
+      setSelectedEntry(entry);
+      setChatFrame(setup.timeframe);
+      setDialog('grid-chart');
+    }}>Open {entry.symbol} chart <ArrowUpRight size={15}/></button>;
+  }
   const [selectedLevel,setSelectedLevel]=useState(null);
   const [levelView,setLevelView]=useState(null);
   const viewedSheet=levelView?.historical?levelView.sheet:sheet;
@@ -284,7 +295,8 @@ function SessionDesk({workspace}) {
   const searchButton=<button className="desk-search-button" aria-label="Search Trading Desk" aria-keyshortcuts="Meta+K Control+K"
     onClick={()=>{setMenuOpen(false);setDialog('commands');}}><MagnifyingGlass size={19}/><span>Search</span><kbd>⌘K</kbd></button>;
   return <RangeContext.Provider value={setupAlerts}><IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}><div className="app-shell" data-section={section} data-focus={focused||undefined} data-compact={compact&&['options','overview'].includes(section)||undefined}>
-    {desktop&&!focused&&<DeskRail inactive={menuOpen} group={group} navigate={navigate} openMenu={()=>setMenuOpen(true)}
+    {desktop&&!focused&&<DeskRail inactive={menuOpen} group={group} section={section} watchlistOpen={watchlistOpen}
+      search={searchButton} historyRef={setChatHistoryHost} navigate={navigate} openMenu={()=>setMenuOpen(true)}
       alerts={setupAlerts.feed?.unread} portfolioAlerts={notifications.feed?.unread}/>}
     <aside ref={sidebarRef} id="desk-navigation" role={menuOpen?'dialog':undefined} aria-modal={menuOpen||undefined} aria-label="Navigation" className={`sidebar ${menuOpen ? 'is-open' : ''}`}>
       <button className="icon-button drawer-close" aria-label="Close navigation menu" onClick={()=>setMenuOpen(false)}><X size={22}/></button><div className="desk-brand"><ChartBar size={30} weight="fill"/><span>Trading Desk</span></div><MarketClock onOpen={()=>{setMenuOpen(false);setDialog('market-hours');}}/>
@@ -315,7 +327,6 @@ function SessionDesk({workspace}) {
         <MarketClock onOpen={()=>setDialog('market-hours')}/>
         <IbkrIndicator onOpen={()=>navigate('settings/connections')}/>
         {accountStats}
-        {searchButton}
       </div>}
       <MarketClock compact onOpen={()=>setDialog('market-hours')}/>
       <IbkrIndicator compact onOpen={()=>navigate('settings/connections')}/>
@@ -364,7 +375,7 @@ function SessionDesk({workspace}) {
         {section === 'briefing' && <EconomicCalendar briefing={briefing}/>}
         {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain setupAlerts={setupAlerts} key={route} actions={chainActions} pending={pendingContract} calendar={briefing.calendar} onCalendar={()=>{briefing.setCalendarPeriod('upcoming');navigate('briefing');}} alertButton={levelAlerts.button} recapButton={recapButton} focusButton={focusButton} watchlist={watchlist} explicit={route.slice(8)} primary={route.slice(8)||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}
         {section === 'daily-briefing' && <DailyBriefing sheet={sheet} archives={workspace.data.levelHistory} primarySymbol={primarySymbol}/>}
-        {section === 'ask' && <AskDeskPage search={searchButton} openClock={()=>setDialog('market-hours')} onAccount={()=>navigate('settings/account')}
+        {section === 'ask' && <AskDeskPage setupChart={setupChart} historyHost={desktop?chatHistoryHost:null} openClock={()=>setDialog('market-hours')}
           setupInterval={setupInterval} chartView={marketKey?{key:marketKey,frame:timeframe}:lastOverviewChart.current} setupAlerts={setupAlerts} onReviewLevels={text=>{setDraftLevels(text);setDialog('import');}}/>}
         {section === 'portfolio' && <React.Suspense fallback={<p role="status">Loading portfolios…</p>}><PortfolioManager onUseCustom={openCustomListing} route={route} onNavigate={navigate} sheet={sheet} watchlist={watchlist} setupInterval={setupInterval}/></React.Suspense>}
         {section === 'insights' && <React.Suspense fallback={<p role="status">Loading insights…</p>}><PortfolioInsights watchlist={watchlist} tab={['alerts','reports','monitor','allocation','performance','calendar','annual'].includes(route.split('/')[2])?route.split('/')[2]:'exposure'} onTab={tab=>navigate(`insights/${tab}`)} onJournal={()=>navigate('journal/broker')}/></React.Suspense>}
@@ -388,7 +399,7 @@ function SessionDesk({workspace}) {
     </div>
       {dialog==='commands'&&<CommandPalette sections={sections} watchlist={watchlist} trades={workspace.data.journal?.trades}
         chain={chainActions} onChoose={chooseCommand} onClose={()=>setDialog(null)}/>}
-      {dialog === 'grid-chart' && selectedEntry && <Modal title={`${selectedEntry.symbol} chart`} subtitle={`${selectedEntry.exchange} · full chart and saved drawing tools`} onClose={()=>setDialog(null)} wide className="market-chart-modal"><GridDetail entry={selectedEntry} sheet={sheet} interval={gridConfig.interval} setup={scan.byKey[quoteKey(selectedEntry)]}/></Modal>}
+      {dialog === 'grid-chart' && selectedEntry && <Modal title={`${selectedEntry.symbol} chart`} subtitle={`${selectedEntry.exchange} · full chart and saved drawing tools`} onClose={()=>setDialog(null)} wide className="market-chart-modal"><GridDetail entry={selectedEntry} sheet={sheet} interval={section==='ask'?chatFrame:gridConfig.interval} setup={section!=='ask'&&scan.byKey[quoteKey(selectedEntry)]}/></Modal>}
       {dialog === 'macro-chart' && <Modal title={CONTEXT_TITLES[macroSymbol]||macroSymbol} onClose={()=>setDialog(null)} wide className={`market-chart-modal context-market-modal${macroSymbol==='US2Y'?' treasury-chart-modal':''}`}><MarketContextChart symbol={macroSymbol} quotes={quotes} sheet={viewedSheet} historical={!!levelView?.historical} onSelect={setMacroSymbol}/></Modal>}
     {dialog === 'level-setup' && selectedEntry && <Modal title={`${selectedEntry.symbol} ${levelView?.historical?'historical levels':'setup'}`} subtitle={levelView?.historical?`Saved list · ${formatDate(viewedSheet.date)}`:"Your levels, chart and break & retest checks"} onClose={()=>setDialog(null)} wide className="level-setup-modal"><LevelSetup key={selectedEntry.id} entry={selectedEntry} sheet={viewedSheet} historical={!!levelView?.historical} result={listingQuote(selectedEntry,quotes)} initialInterval={setupInterval} onPlan={snapshot=>{setPlanSnapshot(snapshot);setDialog('plan');}}/></Modal>}
     {dialog === 'level-link' && selectedLevel && <LevelLinkDialog instrument={selectedLevel} destination={levelDestination(selectedLevel,watchlist)} historical={!!levelView?.historical} onChoose={openLevelSetup} onAdd={()=>setDialog('level-add')} onClose={()=>setDialog(null)}/>}

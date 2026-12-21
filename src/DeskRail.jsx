@@ -1,29 +1,37 @@
-import {ChartBar,ChartLineUp,ChatCircleDots,DotsThree,Gear,House,Notebook,SquaresFour} from '@phosphor-icons/react';
+import {BookmarkSimple,ChartBar,ChatCircleDots,DotsThree,Gear,Newspaper,Notebook,SquaresFour,Stack,Table,UserCircle} from '@phosphor-icons/react';
 import './desk-navigation.css';
 
-const items=[
-  ['overview','Overview',House],
-  ['options','Chain',SquaresFour,'Options Chain'],
-  ['ask','Ask DESK',ChatCircleDots],
-  ['journal','Journal',Notebook],
-  ['markets','Markets',ChartLineUp],
-];
-
-export function DeskRail({inactive,group,navigate,openMenu,alerts,portfolioAlerts}){
-  function item([id,label,Icon,title=label],count){
-    return <button key={id} type="button" aria-label={title} title={title}
-      aria-current={group===id?'page':undefined} onClick={()=>navigate(id)}>
-      <Icon/><span>{label}</span>{count>0&&<small>{Math.min(99,count)}</small>}
+export function DeskRail({inactive,group,section,watchlistOpen,navigate,openMenu,alerts,portfolioAlerts,search,historyRef}){
+  function item(id,label,Icon,count,title=label){
+    const active=watchlistOpen?id==='watchlist':section==='news'?id==='markets/news':group===id;
+    return <button type="button" aria-label={title} title={title}
+      aria-current={active?'page':undefined} onClick={()=>navigate(id)}>
+      <Icon/><span>{label}</span>{count>0&&<small>{count>99?'99+':count}</small>}
     </button>;
   }
   return <nav inert={inactive||undefined} className="desk-rail" aria-label="Main navigation">
-    <div className="rail-brand"><ChartBar weight="fill"/>Trading<br/>Desk</div>
-    {items.map(entry=>item(entry,entry[0]==='ask'?alerts:0))}
-    <button type="button" aria-label="More" onClick={openMenu} aria-controls="desk-navigation" aria-haspopup="dialog"
-      className={group!=='settings'&&!items.some(([id])=>group===id)?'rail-more-active':''}>
-      <DotsThree weight="bold"/><span>More</span>
-      {portfolioAlerts>0&&<small>{Math.min(99,portfolioAlerts)}</small>}
-    </button>
-    {item(['settings','Settings',Gear])}
+    <div className="rail-brand"><ChartBar weight="fill"/>Trading Desk</div>
+    {search}
+    <div className="rail-section">
+      <h2>Trading</h2>
+      {item('overview','Overview',SquaresFour)}
+      {item('options','Options Chain',Table)}
+      {item('ask','Ask DESK',ChatCircleDots,section==='ask'?0:alerts)}
+      {item('journal','Journal',Notebook)}
+    </div>
+    <div className="rail-section">
+      <h2>Research</h2>
+      {item('markets','Markets',ChartBar)}
+      {item('watchlist','Watchlist',BookmarkSimple)}
+      {item('portfolio','Portfolio',Stack,portfolioAlerts,'Portfolio Manager')}
+      {section!=='ask'&&item('markets/news','News',Newspaper)}
+    </div>
+    <div className="rail-history" ref={historyRef}/>
+    <div className="rail-footer">
+      {item('settings','Settings',Gear)}
+      <button type="button" aria-label="More" title="More, appearance and sign out" onClick={openMenu}
+        aria-controls="desk-navigation" aria-haspopup="dialog"><DotsThree weight="bold"/></button>
+      <button type="button" aria-label="Account settings" title="Account settings" onClick={()=>navigate('settings/account')}><UserCircle/></button>
+    </div>
   </nav>;
 }

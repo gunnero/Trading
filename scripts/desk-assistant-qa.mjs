@@ -53,10 +53,39 @@ try {
   await expect(page.getByRole('heading', {name: 'Ask DESK'})).toBeVisible();
   const session=page.getByRole('button',{name:'Session',exact:true});
   const field=page.getByRole('textbox',{name:'Message Ask DESK'});
+  const rail=page.locator('.desk-rail');
+  await expect(rail.getByRole('button',{name:'Search Trading Desk'})).toBeVisible();
+  for(const name of ['Trading','Research','Recent chats'])await expect(rail.getByRole('heading',{name})).toBeVisible();
+  await expect(page.getByRole('log',{name:'Conversation'})).toBeVisible();
+  for(const height of [840,841,843]){
+    await page.setViewportSize({width:1455,height});
+    await expect(rail.getByRole('button',{name:'Settings',exact:true})).toBeInViewport();
+    await expect(page.locator('.desk-chat-composer')).toBeInViewport({ratio:1});
+  }
+  const setup={listingId:'NASDAQ:QQQ',symbol:'QQQ',stage:'waiting-retest',timeframe:'2m',sessionDate:fixture.day,
+    direction:'bullish',edge:675,close:675.24,source:'Fixture',checks:[{name:'9 / 21 EMA',passed:true},{name:'Session VWAP',passed:true}]};
+  await page.route('**/api/desk/ask',route=>route.fulfill({json:{chat:{
+    id:'checklist',title:'QQQ retest',turns:[{question:'Has QQQ confirmed the retest?',data:{
+      ...fixture,topic:'setups',sources:[{id:'setups',source:'Fixture',title:'Setup scan',status:'ok',
+        route:'overview',rows:[{title:'QQQ',detail:'Waiting for retest',setup}]}],
+    }}],
+  }}}),{times:1});
+  await field.fill('Has QQQ confirmed the retest?');
+  await field.press('Enter');
+  await expect(rail.getByRole('button',{name:'QQQ retest',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Break confirmed. Retest pending.'})).toBeVisible();
+  const chart=page.getByRole('button',{name:'Open QQQ chart'});
+  await expect(chart).toBeInViewport({ratio:1});
+  await chart.click();
+  await expect(page.getByRole('dialog',{name:'QQQ chart'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(chart).toBeFocused();
+  await session.click();
   await expect(session).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('button',{name:/Review my trades/})).toBeInViewport({ratio:1});
   await expect(page.getByRole('heading',{name:'Review your setup'})).toBeVisible();
   await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'More'}).click();
-  await expect(page.getByRole('button',{name:'Portfolio Manager'})).toBeVisible();
+  await expect(page.getByRole('dialog',{name:'Navigation'}).getByRole('button',{name:'Portfolio Manager'})).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button',{name:'More',exact:true})).toBeFocused();
   await page.getByLabel('Session ticker').selectOption('SPY');
@@ -80,7 +109,7 @@ try {
   await expect(page.getByRole('region', {name: 'Saved levels'})).toContainText('QQQ');
   assert.deepEqual((await firstAsk).postDataJSON().chartView,{key:'SPY',frame:'5m'});
   assert.equal((await firstAsk).postDataJSON().ai,false);
-  await expect(page.getByRole('button',{name:'Chats',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('log',{name:'Conversation'})).toBeVisible();
   console.log('PASS session, mobile widths, navigation, editable quick reviews and selected chart context');
   const composer = page.getByRole('textbox', {name: 'Message Ask DESK'});
   await composer.fill('What about SPY?');

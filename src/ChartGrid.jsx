@@ -63,7 +63,7 @@ export function GridDetail({entry,sheet,interval,setup}){
   const quoteResult=useMarketQuotes([],false,[entry.id],true,false)[entry.id],quote=quoteResult?.quote;
   const changeFrame=value=>{setFrame(value);saveFrame(value);};
   return <section className="context-chart-panel"><ChartHeader symbol={entry.symbol} quote={quote} quoteResult={quoteResult} marketKey={key} timeframe={frame} onTimeframe={changeFrame} roles={roles}/>
-    <SetupExplanation symbol={entry.symbol} result={setup}/>
+    {setup&&<SetupExplanation symbol={entry.symbol} result={setup}/>}
     <ChartLevels scope={`${key}|${frame}`} instrument={roles.instrument} date={sheet.date} roles={roles} quoteDate={quote?.sessionDate}/>
     {history.candles?.length?<PriceChart symbol={entry.symbol} drawingKey={key} instrument={roles.instrument} timeframe={frame} candles={history.candles} price={quote?.price} indicators={history.indicators}/>:<div className="empty"><h3>{history.status==='loading'?'Loading chart…':'Chart unavailable'}</h3><p>{history.message}</p></div>}
     <p className="grid-source-note">{history.status==='stale'?'Cached / old history · ':''}{quote?`${quoteSourceLabel(quoteResult)} · ${quoteStamp(quote)} · ` : ''}Yahoo regular-session candles.</p>

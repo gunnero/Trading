@@ -1,28 +1,42 @@
 @media screen and (min-width:951px) {
-  .app-shell { --sidebar:clamp(96px,9.45vw,142px); }
+  .app-shell { --sidebar:clamp(202px,18.9vw,clamp(232px,28dvh,282px)); }
   .desk-rail {
     position:fixed;inset:0 auto 0 0;width:var(--sidebar);z-index:19;
-    background:#1c1629;color:#f9f6ff;display:flex;flex-direction:column;
-    align-items:center;gap:clamp(4px,1.3vh,14px);padding:clamp(10px,2.2vh,24px) 8px;
-    overflow-y:auto;scrollbar-width:thin;
+    background:#1b152a;color:#f9f6ff;display:flex;flex-direction:column;
+    padding:clamp(14px,2.5dvh,26px) 12px 10px;overflow-y:auto;scrollbar-width:thin;
+    --rail-gap:clamp(14px,3.1dvh,34px);--rail-row:clamp(36px,5dvh,52px);
+    font-size:clamp(14px,1.78dvh,17px);
   }
-  .rail-brand {
-    display:flex;flex-direction:column;align-items:center;font-size:clamp(18px,1.55vw,23px);
-    line-height:1.14;letter-spacing:-.55px;font-weight:700;text-align:center;
-    padding-bottom:clamp(12px,2.7vh,29px);border-bottom:1px solid #504659;width:85%;
-    margin-bottom:clamp(6px,1.4vh,16px);
+  .rail-brand,.desk-rail button{display:flex;align-items:center;gap:12px}
+  .rail-brand{font-size:clamp(19px,2.55dvh,25px);letter-spacing:-.7px;font-weight:700;margin:0 8px var(--rail-gap)}
+  .rail-brand svg{width:1.2em;height:1.2em;color:#bb88fa}
+  .desk-rail button{width:100%;min-height:var(--rail-row);padding:0 12px;border-radius:8px;color:inherit;font-size:inherit;text-align:left}
+  .desk-rail button svg{width:1.25em;height:1.25em;flex:none}
+  .desk-rail button small{margin-left:auto;background:#ffc766;color:#231634;border-radius:1em;padding:2px 5px;font-size:11px}
+  .desk-rail button:hover{background:#352949}
+  .desk-rail button[aria-current=page]{background:#633c9d;box-shadow:inset 4px 0 #bf94fc;color:white;font-weight:550}
+  .desk-rail .desk-search-button{border:1px solid #494058;color:#ded6ea;width:auto;margin:0 5px;font-size:.92em;min-height:clamp(36px,4.6dvh,46px)}
+  .rail-section{margin-top:var(--rail-gap)}
+  .desk-rail h2{font-size:.78em;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:#cabedc;margin:0 12px 7px}
+  .rail-footer,.rail-history:not(:empty){border-top:1px solid #51465f;margin-inline:6px}
+  .rail-history{flex:1;min-height:0}
+  .rail-history:not(:empty){margin-top:15px;min-height:108px;display:flex}
+  .rail-history .desk-chat-history{display:flex;flex-direction:column;width:100%;padding:8px 0;min-height:0}
+  .rail-history h2{display:flex;align-items:center;justify-content:space-between;margin:0 0 3px 6px}
+  .rail-history h2 button,.rail-footer button:not(:first-child){width:32px;min-height:32px;justify-content:center;padding:0;flex:none}
+  .rail-history .desk-chat-list{display:block;max-height:none;margin:0;overflow:auto;scrollbar-width:thin}
+  .rail-history p{color:#c2b7cf;font-size:13px;padding:0 6px;margin:0}
+  .rail-history .desk-chat-history-row button{padding:0 6px;min-height:36px;gap:9px;font-size:.92em}
+  .rail-history .desk-chat-history-row button span{overflow:hidden;text-overflow:ellipsis}
+  .rail-history .desk-chat-history-row:has([aria-current]){background:#332842}
+  .rail-history .desk-chat-history-row button:last-child{opacity:0}
+  .rail-history .desk-chat-history-row:is(:hover,:focus-within) button:last-child{opacity:1}
+  .rail-footer{display:flex;align-items:center;gap:6px;padding-top:7px}
+  .rail-footer button:first-child{padding-inline:6px;font-size:.92em}
+  .rail-footer button:last-child{border-radius:50%;background:#39304c}
+  @media(max-height:690px){
+    .desk-rail{--rail-gap:10px;--rail-row:34px}
   }
-  .rail-brand svg{width:36px;height:36px;color:#c29af9;margin-bottom:4px}
-  .desk-rail button {
-    position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;
-    gap:7px;min-height:clamp(60px,8vh,86px);width:100%;max-width:104px;
-    border-radius:11px;color:inherit;font-size:clamp(13px,1.08vw,16px);font-weight:500;
-  }
-  .desk-rail button:last-child{margin-top:auto}
-  .desk-rail button svg { width:clamp(23px,2vw,30px);height:auto }
-  .desk-rail button small { position:absolute; top:1px; right:6px; background:#ffc766; color:#231634; border-radius:1em; padding:2px 5px; font-size:11px }
-  .desk-rail button:hover{background:#36284d}
-  .desk-rail :is(button[aria-current],.rail-more-active){background:#6942a1;color:white;font-weight:600}
   .app-shell .sidebar {visibility:hidden;width:274px;z-index:101}
   .app-shell .sidebar.is-open {visibility:visible}
   .app-shell .sidebar .drawer-close{display:flex;position:absolute;top:14px;right:10px}
@@ -41,13 +55,6 @@
   .desk-utilities .sidebar-sentiment-status{max-width:145px;font-size:11px}
   .desk-utilities .desk-search-button{margin-left:auto;display:flex;align-items:center;gap:7px}
   .desk-utilities .desk-search-button kbd{color:var(--muted)}
-  @media(max-height:740px){
-    .desk-rail {gap:4px;padding-block:8px}
-    .rail-brand{font-size:16px;padding-bottom:6px;margin:0}
-    .rail-brand svg{height:24px}
-    .desk-rail button{gap:3px;min-height:54px;font-size:13px}
-    .desk-rail button svg{height:22px}
-  }
 }
 @media print{.desk-rail,.desk-utilities{display:none}}
 .desk-utilities .sidebar-sentiment{height:auto;gap:2px}
@@ -56,5 +63,3 @@
 .desk-utilities .sidebar-sentiment-status{color:var(--muted);padding-left:4px}
 .desk-utilities .market-clock-state{display:flex;align-items:center;gap:6px}
 .desk-utilities .market-clock-local .market-clock-date{display:none}
-.desk-rail button:last-child{margin-bottom:8px}
-.desk-rail button:last-child::before{content:'';position:absolute;top:-6px;left:0;right:0;border-top:1px solid #504659}

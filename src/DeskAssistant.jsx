@@ -1,6 +1,8 @@
 import {ChartPicker,QuickReviews,SessionContext} from './AskSession';
 import {useMarketClock} from './MarketClock';
-import {Bell,UserCircle} from '@phosphor-icons/react';
+import {createPortal} from 'react-dom';
+import {stageLabel} from './data/retests.mjs';
+import {Bell,Checks,CheckCircle,WarningCircle,ChatCircle,Circle} from '@phosphor-icons/react';
 import './ask-session.css';
 import {useEffect, useRef, useState} from 'react';
 import {ArrowRight, ArrowUpRight, BookOpen, CalendarBlank, ChatCircleText, Clock, Copy, Plus, Sparkle, Trash, X} from '@phosphor-icons/react';
@@ -326,11 +328,34 @@ function LevelDraft({draft, onReviewLevels}) {
   </section>;
 }
 
-function ChatReply({data, id, onReviewLevels}) {
+function SetupSummary({setup}){
+  const {clockTime,zoneLabel}=useDisplayTime();
+  const waiting=setup.stage==='waiting-retest';
+  const rows=[
+    ['Break '+(setup.direction==='bullish'?'above ':'below ')+setup.edge,'Closed at '+setup.close,true],
+    ...setup.checks.map(({name,passed})=>[name,passed===null?'Unavailable':passed?'Aligned':'Conflict',passed]),
+    ['Setup status',stageLabel(setup.stage),setup.stage==='confirmed'?true:waiting?null:false],
+  ];
+  return <section className="ask-summary">
+    <h2>{waiting?'Break confirmed. Retest pending.':stageLabel(setup.stage)}</h2>
+    <p>{setup.symbol} closed {setup.direction==='bullish'?'above':'below'} {setup.edge} on the {setup.timeframe} chart.
+      {waiting&&' No later completed candle has confirmed the retest yet.'}</p>
+    <small>{setup.source||'Source unavailable'} · {setup.sessionDate}{setup.through?' · Checked through '+clockTime(setup.through*1000)+' '+zoneLabel:''}</small>
+    <ul>{rows.map(([name,value,passed])=>{
+      const Icon=passed===true?CheckCircle:passed===null?Clock:WarningCircle;
+      return <li key={name}><Icon size={20} color={passed===true?'var(--green)':'var(--amber)'} weight={passed===true?'fill':'regular'}/>{name}<span>{value}</span></li>;
+    })}</ul>
+  </section>;
+}
+
+function ChatReply({data, id, onReviewLevels, setupChart}) {
   const answer = data.answer;
   const drafts = answer?.drafts || (answer?.draft ? [answer.draft] : []);
   const hasCharts = !!data.reviewCharts?.length;
-  const [open, setOpen] = useState(!answer);
+  const lead = data.topic === 'setups' ? data.sources.find(source => source.id === 'setups') : null;
+  const setup = lead?.rows?.[0]?.setup;
+  const {clockStamp,zoneLabel}=useDisplayTime();
+  const [open, setOpen] = useState(!answer&&!setup);
   const prefix = 'desk-chat-source-' + id + '-';
   const focusSource = sourceId => {
     setOpen(true);
@@ -340,13 +365,13 @@ function ChatReply({data, id, onReviewLevels}) {
       card?.scrollIntoView({block: 'nearest'});
     });
   };
-  const lead = data.topic === 'setups' ? data.sources.find(source => source.id === 'setups') : null;
   return <div className="desk-chat-reply">
     <div className="desk-chat-byline"><span><Sparkle size={16}/></span><strong>DESK</strong>
       <small>{data.localOnly ? 'Private lookup' : answer ? 'OpenAI · DESK sources' : 'DESK sources'}</small></div>
     {answer && <p className="desk-ai-model-text">{answer.text}</p>}
     {data.aiError && <p className="desk-ai-warning">{data.aiError}</p>}
-    {!answer && lead?.message && <p>{lead.message}</p>}
+    {setup&&<SetupSummary setup={setup}/>}
+    {!answer && !setup && lead?.message && <p>{lead.message}</p>}
     {!answer && ['briefing', 'general'].includes(data.topic) && <p>{data.session.schedule}</p>}
     {!answer && data.topic === 'level-draft' && <p>Use OpenAI for this message to draft zones from the completed chart candles below. Select a lesson to apply its level method.</p>}
     {!answer && data.topic === 'symbol-review' && data.aiAvailable && !data.aiError && <p>Enable Use OpenAI for a written review and level drafts. The chart, quote and fundamental sources are below.</p>}
@@ -356,25 +381,28 @@ function ChatReply({data, id, onReviewLevels}) {
     {!!answer?.sourceIds.length && <div className="desk-ai-citations" aria-label="Cited sources">
       {data.sources.filter(source => answer.sourceIds.includes(source.id)).map(source => <button key={source.id} type="button" className="button secondary" onClick={() => focusSource(source.id)}>{source.title}</button>)}
     </div>}
-    {!!data.sources.length && <details className="desk-chat-evidence" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary>Sources and details <span>{data.sources.length}</span></summary>
-      <SourceCards sources={data.sources} prefix={prefix}/>
-    </details>}
+    {!!data.sources.length && <div className="ask-evidence">
+      {setup&&setupChart(setup)}
+      <details className="desk-chat-evidence" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+        <summary>Sources ({data.sources.length}) {data.generatedAt&&<span> · {clockStamp(data.generatedAt)} {zoneLabel}</span>}</summary>
+        <SourceCards sources={data.sources} prefix={prefix}/>
+      </details>
+    </div>}
   </div>;
 }
 
-export function AskDeskPage({chartView, onReviewLevels, setupAlerts,setupInterval,search,openClock,onAccount}) {
+export function AskDeskPage({chartView, onReviewLevels, setupAlerts,setupInterval,historyHost,openClock,setupChart}) {
   const [view,changeView]=useState(()=>({key:chartView?.key||'QQQ',frame:setupInterval==='source'?chartView?.frame||'2m':setupInterval||'2m'}));
-  const [tab,selectTab]=useState(()=>history.state?.deskChat?'Chats':'Session');
+  const [tab,selectTab]=useState('Chats');
   const [sessionText,setSessionText]=useState('');
   const session=tab==='Session';
   const teaching=tab==='Playbook';
   const {zoneLabel,clockTime,settings}=useDisplayTime();
-  const {now}=useMarketClock(60000);
+  const {now,label,state}=useMarketClock(60000);
   const date=new Intl.DateTimeFormat('en-GB',{timeZone:settings.timeZone,weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(now);
   function switchTab(next){
     selectTab(next);
-    history.replaceState({...history.state,deskChat:next==='Chats'},'');
+    setShowChats(false);
   }
   const [capabilities, setCapabilities] = useState({aiAvailable: false, videoAvailable: false});
   const [chats, setChats] = useState([]);
@@ -408,7 +436,11 @@ export function AskDeskPage({chartView, onReviewLevels, setupAlerts,setupInterva
   }, []);
 
   useEffect(() => {
-    if (thread.current) thread.current.scrollTop = pending || chat?.turns.length ? thread.current.scrollHeight : 0;
+    const log=thread.current;
+    if(log){
+      const turns=log.querySelectorAll('.desk-chat-turn');
+      log.scrollTop=turns.length>1?turns[turns.length-1].offsetTop:0;
+    }
   }, [pending, chat?.id, chat?.turns.length,tab]);
 
   function useLesson(lesson) {
@@ -435,11 +467,11 @@ export function AskDeskPage({chartView, onReviewLevels, setupAlerts,setupInterva
     setLoading(true);
     void chatAction(async signal => {
       const {chat: next} = await request('chat?id=' + encodeURIComponent(id), null, signal);
+      switchTab('Chats');
       setChat(next);
       setQuestion('');
       setSelected(next.turns.at(-1)?.lessonId || '');
       setUseAi(false);
-      setShowChats(false);
     });
   }
 
@@ -450,8 +482,7 @@ export function AskDeskPage({chartView, onReviewLevels, setupAlerts,setupInterva
     setSelected('');
     setUseAi(false);
     setError('');
-    setShowChats(false);
-    input.current?.focus();
+    requestAnimationFrame(()=>input.current?.focus());
   }
 
   async function ask(event) {
@@ -478,7 +509,7 @@ export function AskDeskPage({chartView, onReviewLevels, setupAlerts,setupInterva
     });
   }
 
-  const tabs=['Session','Chats','Playbook','Setup alerts'];
+  const busy=loading||!!pending;
   const text=session?sessionText:question;
   function fill(value){
     if(session)setSessionText(value);else setQuestion(value);
@@ -492,29 +523,49 @@ export function AskDeskPage({chartView, onReviewLevels, setupAlerts,setupInterva
       placeholder={session?'Ask about '+view.key.split(':').at(-1)+' or your playbook…':chat?'Ask a follow-up…':'Enter a ticker like TSLA, or ask a question…'} required/>
     <div className="ask-actions">
       <ChartPicker view={view} change={changeView} initial={chartView}/>
-      <button className="button primary" type="submit" disabled={!text.trim() || !!pending || loading}><ArrowRight/>Ask</button>
+      <button aria-label="Ask" className="button primary" type="submit" disabled={!text.trim() || busy}><ArrowRight/>{session&&'Ask'}</button>
     </div>
-    {(capabilities.aiAvailable||lessons.length>0)&&<div className="desk-chat-options">
+    <div className="desk-chat-options">
+      {!session&&<span>{useAi&&capabilities.aiAvailable?'OpenAI · DESK sources':'DESK source mode'}</span>}
       {capabilities.aiAvailable&&<label className="desk-ai-checkbox"><input type="checkbox" checked={useAi} onChange={e=>setUseAi(e.target.checked)}/>
         <Sparkle size={15}/> Use OpenAI</label>}
       {!!lessons.length&&<label className="desk-chat-lesson">Apply lesson <select value={selected} onChange={e=>setSelected(e.target.value)}>
         <option value="">Auto for reviews and levels</option>{lessons.map(l=><option key={l.id} value={l.id}>{l.title}</option>)}
       </select></label>}
-    </div>}
+    </div>
     {useAi&&capabilities.aiAvailable&&<p className="desk-ai-muted">Shares your message, relevant chart and company data, the lesson used for the review, and recent OpenAI messages in this chat. Strategy history, journal, holdings, plans, drawings and transfers use private lookup.</p>}
   </form>;
+  const recent=<aside className="desk-chat-history" aria-label="Chat history">
+    <h2>Recent chats<button type="button" aria-label="Start a new chat" onClick={newChat} disabled={busy}><Plus/></button></h2>
+    <div className="desk-chat-list" data-expanded="true">
+      {!chats.length && !loading && <p className="desk-ai-muted">Your conversations will appear here.</p>}
+      {chats.map(item => <div key={item.id} className="desk-chat-history-row">
+        <button type="button" disabled={loading || !!pending} aria-current={item.id === chat?.id ? 'true' : undefined} title={item.title} onClick={() => openChat(item.id)}><ChatCircle/><span>{item.title}</span></button>
+        <button type="button" disabled={loading || !!pending} aria-label={'Delete chat ' + item.title} onClick={() => {
+          if (!window.confirm('Delete this conversation?')) return;
+          setLoading(true);
+          void chatAction(async signal => {
+            const {chats: next} = await request('chat?id=' + encodeURIComponent(item.id), null, signal, 'DELETE');
+            setChats(next);
+            if (item.id === chat?.id) newChat();
+          });
+        }}><Trash size={15}/></button>
+      </div>)}
+    </div>
+  </aside>;
   return <div className="desk-ai-page ask-desk">
     <header className="ask-head">
       <h1>Ask DESK</h1>
-      {search}
-      <button aria-label="Show setup notifications" onClick={()=>switchTab('Setup alerts')}><Bell/>{setupAlerts.feed?.unread>0&&<sup>{setupAlerts.feed.unread}</sup>}</button>
-      <button className="ask-time" onClick={openClock}>{clockTime(now)} <small>{zoneLabel}</small></button>
-      <button className="ask-profile" aria-label="Account settings" onClick={onAccount}><UserCircle/></button>
+      <button className="ask-time" onClick={openClock} title={label}><Circle size={9} weight="fill" className={'session-'+state}/>{clockTime(now)} {zoneLabel}</button>
+      {!historyHost&&<button aria-label="Recent chats" title="Recent chats" aria-expanded={showChats} onClick={()=>setShowChats(!showChats)}><ChatCircle/></button>}
+      {tab!=='Chats'&&<button aria-label="Chats" title="Back to conversation" onClick={()=>switchTab('Chats')}><ChatCircleText/></button>}
+      {[[Checks,'Session'],[BookOpen,'Playbook'],[Bell,'Setup alerts']].map(([Icon,name])=>
+        <button key={name} aria-label={name} title={name} aria-pressed={tab===name} onClick={()=>switchTab(tab===name?'Chats':name)}>
+          <Icon/>{name==='Setup alerts'&&setupAlerts.feed?.unread>0&&<sup>{setupAlerts.feed.unread}</sup>}
+        </button>)}
+      <button className="ask-new" aria-label="New chat" title="New chat" disabled={busy} onClick={newChat}><Plus/><span>New chat</span></button>
     </header>
-    <div className="ask-tabs" role="group" aria-label="Ask DESK sections">
-      {tabs.map(t=><button type="button" key={t}
-        aria-pressed={tab===t} onClick={()=>switchTab(t)}>{t}</button>)}
-    </div>
+    {historyHost?createPortal(recent,historyHost):showChats&&recent}
     {session?<div className="ask-session">
       <div className="ask-work">
         <div className="ask-date">{date}</div>
@@ -531,31 +582,10 @@ export function AskDeskPage({chartView, onReviewLevels, setupAlerts,setupInterva
         setLessons(next); if (selected && !next.some(item => item.id === selected)) setSelected('');
       }} onUse={useLesson} onClose={() => {switchTab('Chats'); requestAnimationFrame(() => input.current?.focus());}}/> :
         <>
-          <aside className="desk-chat-history" aria-label="Chat history">
-            <div className="desk-chat-history-actions">
-              <button type="button" className="button secondary" disabled={loading || !!pending} onClick={newChat}><Plus size={17}/> New chat</button>
-              <button type="button" className="button secondary desk-chat-mobile" aria-expanded={showChats} onClick={() => setShowChats(!showChats)}>Recent chats</button>
-            </div>
-            <div className="desk-chat-list" data-expanded={showChats}>
-              <h2>Recent chats</h2>
-              {!chats.length && !loading && <p className="desk-ai-muted">Your conversations will appear here.</p>}
-              {chats.map(item => <div key={item.id} className="desk-chat-history-row">
-                <button type="button" disabled={loading || !!pending} aria-current={item.id === chat?.id ? 'true' : undefined} title={item.title} onClick={() => openChat(item.id)}>{item.title}</button>
-                <button type="button" disabled={loading || !!pending} aria-label={'Delete chat ' + item.title} onClick={() => {
-                  if (!window.confirm('Delete this conversation?')) return;
-                  setLoading(true);
-                  void chatAction(async signal => {
-                    const {chats: next} = await request('chat?id=' + encodeURIComponent(item.id), null, signal, 'DELETE');
-                    setChats(next);
-                    if (item.id === chat?.id) newChat();
-                  });
-                }}><Trash size={15}/></button>
-              </div>)}
-            </div>
-          </aside>
           <div className="desk-chat-main">
             <div className="desk-chat-thread" ref={thread} role="log" aria-label="Conversation">
-              {!chat?.turns.length && !pending && <div className="desk-chat-welcome">
+              <div className="ask-date"><span>{label}</span>{date}</div>
+              {!loading && !chat?.turns.length && !pending && <div className="desk-chat-welcome">
                 <div className="desk-chat-welcome-icon"><ChatCircleText size={28}/></div>
                 <h2>What are we looking at today?</h2>
                 <div className="desk-ai-suggestions" aria-label="Example questions">
@@ -564,7 +594,7 @@ export function AskDeskPage({chartView, onReviewLevels, setupAlerts,setupInterva
               </div>}
               {chat?.turns.map(({question: prompt, data}, index) => <article className="desk-chat-turn" key={chat.id + '-' + index}>
                 <p className="desk-chat-user">{prompt}</p>
-                <ChatReply data={data} id={chat.id + '-' + index} onReviewLevels={onReviewLevels}/>
+                <ChatReply setupChart={setupChart} data={data} id={chat.id + '-' + index} onReviewLevels={onReviewLevels}/>
               </article>)}
               {pending && <div className="desk-chat-turn"><p className="desk-chat-user">{pending}</p>
                 <p role="status" className="desk-ai-muted desk-chat-pending"><Sparkle size={17}/> DESK is checking your sources…</p></div>}
