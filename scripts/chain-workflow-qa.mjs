@@ -68,6 +68,10 @@ try{
   await page.locator('.oc-filters summary').click();
   console.log('PASS contract filters and per-symbol preset after reload');
   await button(/^QQQ 612 Call/).click();
+  const checklist=page.getByRole('region',{name:'QQQ live setup checklist'});
+  await expect(checklist).toContainText('612 Call');
+  await expect(checklist).toContainText('Thin size');
+  await expect(checklist).toContainText('2,012');
   await button('Position size').click();
   const size=page.getByRole('dialog',{name:'Position size'});
   await size.getByLabel('Entry premium ($)').fill('2.50');

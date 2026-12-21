@@ -1,3 +1,4 @@
+import {LiveChecklist} from "./LiveChecklist";
 import {CreateContractPlan} from './ContractPlans';
 import {SpreadHistory} from './SpreadHistory';
 import {ChainChart} from './ChainChart';
@@ -382,6 +383,7 @@ export default function OptionsChain({actions,pending,calendar,onCalendar,primar
             {lastQuote>0&&<small title={journalStamp(lastQuote)+' '+zoneLabel}>Quote {displayDay(lastQuote)===displayDay(now)?clockTime(lastQuote,true):journalStamp(lastQuote)} {zoneLabel}</small>}</div>
         </div>
         {entry?<><SetupExplanation key={marketKey} symbol={symbol} result={setup}/>
+        <LiveChecklist key={'checklist-'+marketKey} symbol={symbol} setup={setup} leg={active} clock={clock} now={now}/>
         <ZeroDay key={'review-'+marketKey} marketKey={marketKey} flow={flow} symbol={symbol} chain={data} now={now} instrument={instrument} levelDate={sourceDate}
           setupData={frame==='2m'?setupData:null} onInspect={c=>{scrollToLeg.current=true;select(c.key);}}/>
         <div className="oc-line oc-expiry">
