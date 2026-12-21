@@ -1,3 +1,4 @@
+import {useLevelAlerts,LevelAlerts} from './LevelAlerts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {startPage,useDeskScroll} from './useDeskView';
 import {usePortfolioNotifications,PortfolioNotice} from './PortfolioNotifications';
@@ -129,6 +130,7 @@ function SessionDesk({workspace}) {
   const setPlans=change=>workspace.update(current=>({...current,plans:typeof change==='function'?change(current.plans):change}));
   const setManual=manualSentiment=>workspace.update({manualSentiment});
   const [dialog, setDialog] = useState(null);
+  const levelAlerts=useLevelAlerts();
   const recapButton=<button className="button secondary" onClick={()=>setDialog('day-recap')}>Day recap</button>;
   const [draftLevels,setDraftLevels]=useState('');
   useEffect(()=>{if(!user.mfaEnabled)navigate('settings/account');},[]);
@@ -272,11 +274,13 @@ function SessionDesk({workspace}) {
       <MarketClock compact onOpen={()=>setDialog('market-hours')}/>
       <IbkrIndicator compact onOpen={()=>navigate('settings/connections')}/>
       <PageNavigation.Provider value={{expanded:menuOpen,open:()=>setMenuOpen(true),sections:group==='markets'?marketTabs:group==='portfolio'?portfolioTabs:null,sectionsLabel:group==='markets'?'Markets sections':'Portfolio sections',selected:section,unread:notifications.feed?.unread||0,navigate}}><main>
+        {levelAlerts.enabled&&['overview','options'].includes(section)&&
+          <LevelAlerts sheet={sheet} watchlist={watchlist} quotes={quotes} options={section==='options'} roles={{QQQ:qqqRoles,SPY:spyRoles}}/>}
         <PortfolioNotice event={notifications.notice} onOpen={()=>{navigate('activity');notifications.dismiss();}} onDismiss={notifications.dismiss}/>
         {!user.mfaEnabled&&<div className="account-security-banner"><LockKey size={17}/><span>Protect your desk with two-step verification.</span><button className="text-button" onClick={()=>navigate('settings/account')}>Set up security <CaretRight size={15}/></button></div>}
 
         {section === 'overview' && <>
-          <PageHeader title="Overview" titleAccessory={focusButton} description="Market context, your levels and setups for the U.S. session." actions={<>{recapButton}<button className="button secondary" onClick={()=>navigate('markets/session')}><CalendarBlank size={18}/>Daily briefing</button><button className="button primary" onClick={()=>navigate('levels')}><SlidersHorizontal size={18}/>Key levels</button></>}/>
+          <PageHeader title="Overview" titleAccessory={focusButton} description="Market context, your levels and setups for the U.S. session." actions={<>{levelAlerts.button}{recapButton}<button className="button secondary" onClick={()=>navigate('markets/session')}><CalendarBlank size={18}/>Daily briefing</button><button className="button primary" onClick={()=>navigate('levels')}><SlidersHorizontal size={18}/>Key levels</button></>}/>
           <div className="page-market-context">{marketContext}<DailyMove extra={extra} stockRoles={stockRoles} walls={walls} quotes={quotes} sheet={sheet} roles={{SPY:spyRoles,QQQ:qqqRoles}} scan={scan} interval={setupInterval}/></div>
           {quote && instrument && !matchedDate && <div className="notice"><WarningCircle size={20}/><span>{awaitingSessionQuote(sourceDate,quote)?`Today's levels are ready. Waiting for today's ${symbol} price; the last regular-session quote is from ${formatDate(quote.sessionDate)}. No new level import is needed.`:<>{instrument.carriedForward?'Carried-forward levels':'Levels'} dated {formatDate(sourceDate)}; {symbol} quote session {formatDate(quote.sessionDate)}. The chart remains available; zone comparisons are paused until dates match.</>}</span></div>}
           <FocusTabs focus={focus} onFocus={setFocus} quotes={quotes} qqqRoles={qqqRoles} spyRoles={spyRoles} sheet={sheet} scan={scan} customEntry={customEntry}/>
@@ -305,7 +309,7 @@ function SessionDesk({workspace}) {
           <WatchlistActivity watchlist={watchlist} sheet={currentSheet} quotes={quotes} now={briefing.now} view={watchlistView} onView={setWatchlistView} sectorBasis={sectorBasis} onSectorBasis={setSectorBasis} onInspect={inspect} onViewAll={() => navigate('settings/watchlist')}/>
         </>}
         {section === 'briefing' && <EconomicCalendar briefing={briefing}/>}
-        {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain key={route} recapButton={recapButton} focusButton={focusButton} watchlist={watchlist} explicit={route.slice(8)} primary={route.slice(8)||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}
+        {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain key={route} alertButton={levelAlerts.button} recapButton={recapButton} focusButton={focusButton} watchlist={watchlist} explicit={route.slice(8)} primary={route.slice(8)||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}
         {section === 'daily-briefing' && <DailyBriefing sheet={sheet} archives={workspace.data.levelHistory} primarySymbol={primarySymbol}/>}
         {section === 'ask' && <AskDeskPage chartView={marketKey?{key:marketKey,frame:timeframe}:lastOverviewChart.current} setupAlerts={setupAlerts} onReviewLevels={text=>{setDraftLevels(text);setDialog('import');}}/>}
         {section === 'portfolio' && <React.Suspense fallback={<p role="status">Loading portfolios…</p>}><PortfolioManager onUseCustom={openCustomListing} route={route} onNavigate={navigate} sheet={sheet} watchlist={watchlist} setupInterval={setupInterval}/></React.Suspense>}

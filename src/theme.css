@@ -415,3 +415,10 @@ button.feed-sound { display:inline-flex; align-items:center; gap:6px; font-size:
   .app-shell[data-focus] .market-clock-compact :is(.market-clock-state,.market-clock-time) { font-size:14px; }
   .app-shell[data-focus] .ibkr-compact { display:inline-flex; vertical-align:middle; }
 }
+
+.level-notices { position:fixed; z-index:45; bottom:12px; left:max(12px,var(--sidebar)); width:min(380px,100vw - 24px); max-height:32vh; overflow:auto; }
+.level-notices:empty { display:none; }
+.level-notices>div { display:flex; justify-content:space-between; align-items:center; gap:6px; border:1px solid var(--primary); background:var(--surface); color:var(--text); padding:12px; border-radius:10px; margin-top:6px; }
+.level-notices p { color:var(--muted); margin:4px 0 0; font-size:13px; }
+.level-notices button { padding:8px; }
+@media(max-width:950px){ .level-notices { left:12px; } }

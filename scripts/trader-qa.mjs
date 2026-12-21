@@ -1,7 +1,8 @@
 import {expect} from '@playwright/test';
 import {launchBrowser} from './qa-browser.mjs';
 import {testRuntime} from './qa-runtime.mjs';
-import {mockMarket} from '../tests/fixtures/market.mjs';
+import {testFetch} from '../tests/fixtures/auth.mjs';
+import {mockMarket,fixtureQuote} from '../tests/fixtures/market.mjs';
 import {mockBriefing} from '../tests/fixtures/briefing.mjs';
 import {openAt,sampleChain} from '../tests/fixtures/chain.mjs';
 
@@ -32,6 +33,15 @@ try{
     Object.defineProperty(document,'hidden',{configurable:true,value:hidden});
     document.dispatchEvent(new Event('visibilitychange'));
   },value);
+  const saved=await (await testFetch(runtime.url+'/api/workspace')).json();
+  await page.route('**/api/workspace',route=>route.fulfill({json:{...saved,data:{...saved.data,
+    levelText:'LVLS 2026-12-14\nQQQ|30min|D 611-610',levelSourceDates:{}}}}));
+  await page.route('**/api/market/quotes?*',route=>{
+    const keys=new URL(route.request().url()).searchParams.get('symbols').split(',');
+    const quotes=Object.fromEntries(keys.map(k=>[k,fixtureQuote(k)]));
+    if(quotes.QQQ)Object.assign(quotes.QQQ.quote,{price:611.25,live:true,provider:'IBKR',sessionType:'regular',sessionDate:'2026-12-14',observedAt:new Date(at).toISOString()});
+    return route.fulfill({json:{quotes}});
+  });
   await page.goto(runtime.url+'/#options/QQQ');
   await expect(button(/^QQQ 612 Call/)).toBeVisible();
   await button(/^QQQ 612 Call/).click();
@@ -59,6 +69,13 @@ try{
   await expect(page.locator('[data-tick]')).toHaveCount(0);
   await page.emulateMedia({reducedMotion:'reduce'});
   console.log('PASS live bid/ask and premium highlighting clears after movement');
+  await button('Level alerts').click();
+  await expect(page.locator('.level-notices')).toContainText('QQQ');
+  await expect(page.locator('.level-notices')).toContainText('0.041% away');
+  await button('Dismiss QQQ level alert').click();
+  await expect(page.locator('.level-notices [role=status]')).toHaveCount(0);
+  await button('Level alerts').click();
+  console.log('PASS proximity for a live IBKR quote near current demand, dismissal and opt-out');
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);
 }finally{await browser.close();await runtime.close();}
