@@ -1,0 +1,52 @@
+import {expect} from '@playwright/test';
+import {launchBrowser} from './qa-browser.mjs';
+import {testRuntime} from './qa-runtime.mjs';
+import {mockMarket} from '../tests/fixtures/market.mjs';
+import {mockBriefing} from '../tests/fixtures/briefing.mjs';
+import {openAt,sampleChain} from '../tests/fixtures/chain.mjs';
+
+const runtime=await testRuntime(),browser=await launchBrowser();
+try{
+  const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+  const errors=[],orders=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',req=>{if(req.method()!=='GET'&&new URL(req.url()).pathname!=='/api/options/pins'&&/options|trading212/.test(req.url()))orders.push(req.url());});
+  let at=openAt,volume=0,offline=false;
+  await page.clock.setFixedTime(new Date(at));
+  await mockMarket(page);await mockBriefing(page);
+  await page.route('**/api/options/chain?*',route=>{
+    if(offline)return route.fulfill({json:{status:'offline'}});
+    const p=new URL(route.request().url()).searchParams;
+    const chain=sampleChain(p.get('symbol'),p.get('expiry')||undefined,at,1,+p.get('center'));
+    for(const c of chain.contracts){
+      c.volumeAt=at;
+      if(c.strike===612&&c.right==='C')Object.assign(c,{oi:10,bidSize:1});
+      if(c.strike===612&&c.right==='C')c.volume+=volume;
+    }
+    if(volume)chain.stock.last+=.42;
+    return route.fulfill({json:chain});
+  });
+  const button=name=>page.getByRole('button',{name,exact:typeof name==='string'});
+  await page.goto(runtime.url+'/#options/QQQ');
+  await button(/^QQQ 612 Call/).click();
+  const freshLeg=sampleChain('QQQ').contracts.find(c=>c.right==='C'&&c.strike===612);
+  await page.route('**/api/options/pins**',route=>route.fulfill({json:route.request().method()==='GET'?
+    {pins:[{...freshLeg,ask:freshLeg.ask+.4}]}:{verified:true}}));
+  await button('Ask about this contract').click();
+  const field=page.getByRole('main').getByLabel('Message Ask DESK');
+  await field.fill('Show my saved QQQ levels');
+  await button('Ask').click();
+  await expect(page.getByRole('region',{name:/QQQ 612 Call/})).toBeVisible();
+  await expect(page.locator('.ask-contract')).toContainText('Follow-up Live');
+  await field.fill('What about now?');
+  await button('Ask').click();
+  const delta=page.getByRole('region',{name:'Contract follow-up'});
+  await expect(delta).toContainText('Premium mid');
+  await expect(delta).toContainText('+0.2');
+  await page.reload();
+  await expect(page.locator('.ask-contract')).toContainText('QQQ 612 Call');
+  console.log('PASS exact contract follow-up');
+  assertSafe();
+  function assertSafe(){expect(errors).toEqual([]);expect(orders).toEqual([]);}
+  console.log('PASS live workflow');
+}finally{await browser.close();await runtime.close();}

@@ -1,3 +1,4 @@
+import {ContractDelta,useContractFollow} from './ContractFollow';
 import {ChatManager} from './ChatManager';
 import {DeskScreenshot} from './DeskScreenshot';
 import {Changes,useChanges} from './DeskChanges';
@@ -372,6 +373,7 @@ function ChatReply({data, id, onReviewLevels, setupChart}) {
   return <div className="desk-chat-reply">
     <div className="desk-chat-byline"><span><Sparkle size={16}/></span><strong>DESK</strong>
       <small>{data.localOnly ? 'Private lookup' : answer ? 'OpenAI · DESK sources' : 'DESK sources'}</small></div>
+    <ContractDelta delta={data.contractDelta}/>
     {data.screenshotReviewed&&<small>Screenshot reviewed · image not saved</small>}
     {answer && <p className="desk-ai-model-text">{answer.text}</p>}
     {data.aiError && <p className="desk-ai-warning">{data.aiError}</p>}
@@ -406,6 +408,7 @@ export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,se
   useEffect(()=>{if(alertsRequested)selectTab('Setup alerts');},[alertsRequested]);
   const [sessionText,setSessionText]=useState('');
   const session=tab==='Session';
+  const following=useContractFollow(attachment,visible&&tab==='Chats');
   const teaching=tab==='Playbook';
   const {zoneLabel,clockTime,settings}=useDisplayTime();
   const {now,label,state}=useMarketClock(60000);
@@ -439,6 +442,7 @@ export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,se
       const latestChat=list.find(c=>!c.archived);
       if (!contractDraft && latestChat) {
         const {chat: latest} = await request('chat?id=' + encodeURIComponent(latestChat.id), null, signal);
+        restoreContract(latest);
         setChat(latest);
         setSelected(latest.turns.at(-1)?.lessonId || '');
       }
@@ -474,13 +478,19 @@ export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,se
     }
   }
 
+  function restoreContract(item){
+    const snapshot=item.turns.at(-1)?.data.trackedContract;
+    attach(snapshot||null);
+    if(snapshot)changeView({key:snapshot.listing||snapshot.symbol,frame:snapshot.frame});
+  }
+
   function openChat(id) {
     if (pending || loading) return;
     setLoading(true);
     void chatAction(async signal => {
       const {chat: next} = await request('chat?id=' + encodeURIComponent(id), null, signal);
       switchTab('Chats');
-      attach(null);
+      restoreContract(next);
       setChat(next);
       setQuestion('');
       setSelected(next.turns.at(-1)?.lessonId || '');
@@ -514,10 +524,13 @@ export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,se
     await chatAction(async signal => {
       try {
         const lessonId = lessons.some(lesson => lesson.id === selected) ? selected : null;
-        const {chat: next,chats:updated} = await request('ask', {chatId: session?null:chat?.id || null, question: prompt, ...(image&&{screenshot:image.url,shareImage:image.share}), contract:session?undefined:attachment||undefined, ai: capabilities.aiAvailable && useAi, lessonId, chartView:view}, signal);
+        const prior=chat?.turns.at(-1)?.data.trackedContract;
+        const follow=!session&&attachment?.key&&prior?.key===attachment.key;
+        const current=follow?following.read():attachment;
+        const {chat: next,chats:updated} = await request('ask', {chatId: session?null:chat?.id || null, question: prompt, ...(image&&{screenshot:image.url,shareImage:image.share}), contract:session?undefined:current||undefined,missingContract:follow&&!current?attachment.key:undefined, ai: capabilities.aiAvailable && useAi, lessonId, chartView:view}, signal);
         setImage(null);
         changes.remember(next.id,snapshot);
-        attach(null);
+        attach(next.turns.at(-1)?.data.trackedContract||null);
         setChat(next);
         setChats(items => updated||[next, ...items.filter(item => item.id !== next.id)].map(({id, title, updatedAt}) => ({id, title, updatedAt})));
       } catch (err) {
@@ -535,7 +548,7 @@ export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,se
   }
   const composer=<form className={session?'ask-box':'desk-ai-composer desk-ai-card desk-chat-composer'} onSubmit={ask}>
     {!session&&attachment&&<details className="ask-contract">
-      <summary>{contractSource(attachment).title} · Snapshot · {clockTime(attachment.at,true)} {zoneLabel}</summary>
+      <summary>{contractSource(attachment).title} · Snapshot · {clockTime(attachment.at,true)} {zoneLabel} · Follow-up {following.status}</summary>
       {contractSource(attachment).rows.map(r=><p key={r.title}>{r.title} · {r.detail}</p>)}
       <button type="button" className="text-button" onClick={()=>attach(null)}>Remove snapshot</button>
     </details>}
@@ -557,6 +570,7 @@ export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,se
       {!session&&<Changes changes={changes} id={chat?.id}/>}
       {!session&&<button type="button" className="text-button" disabled={busy||!!image} onClick={()=>{
         setUseAi(false);
+        attach(null);
         fill('Coach me on today’s entries and repeated mistakes compared with my last 30 days.');
       }}>Personal coach</button>}
       {!session&&<span>{useAi&&capabilities.aiAvailable?'OpenAI · DESK sources':'DESK source mode'}</span>}

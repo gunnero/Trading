@@ -3,7 +3,7 @@ import {chainClock,contractLabel,quoteState,spread} from './option-chain.mjs';
 export function contractSnapshot(leg,frame,at){
   const {symbol,listing,expiry,right,strike,bid,ask,bidAt,askAt,volume,volumeAt,oi,oiAt,mode,cached,issue}=leg;
   const {delta,gamma,theta,vega,iv,at:modelAt}=leg.model||{};
-  return {symbol,listing,expiry,right,strike,bid,ask,bidAt,askAt,volume,volumeAt,oi,oiAt,mode,cached:!!cached,issue:!!issue,
+  return {key:leg.key,underlying:leg.model?.underlying,symbol,listing,expiry,right,strike,bid,ask,bidAt,askAt,volume,volumeAt,oi,oiAt,mode,cached:!!cached,issue:!!issue,
     delta,gamma,theta,vega,iv,modelAt,at,frame:frame==='1m'?'2m':frame,premiumFrame:frame};
 }
 export function contractSource(c){
@@ -24,3 +24,33 @@ export function contractSource(c){
       {title:'Model · '+stamp(c.modelAt),detail:'Delta '+n(c.delta,4)+' · Gamma '+n(c.gamma,4)+' · Theta '+n(c.theta,4)+' · Vega '+n(c.vega,4)+' · IV '+(Number.isFinite(c.iv)?n(c.iv*100,2)+'%':'—')},
     ]};
 }
+
+export function sameContract(a,b){
+  return !!a?.key&&a.key===b?.key&&['listing','symbol','right','expiry','strike'].every(k=>a[k]===b[k]);
+}
+
+export function contractReading(c){
+  if(!c)return null;
+  const clock=chainClock(c.at,c.symbol);
+  if(c.expiry<clock.first||quoteState(c,clock,c.at)!=='Live')return null;
+  const {mid,percent}=spread(c);
+  const model=c.modelAt>=c.at-15000&&c.modelAt<=c.at+1000;
+  const read=key=>model&&Number.isFinite(c[key])?c[key]:null;
+  return {Underlying:read('underlying'),'Premium mid':mid,'Spread %':percent,Delta:read('delta'),Gamma:read('gamma'),
+    Theta:read('theta'),Vega:read('vega'),'IV %':read('iv')==null?null:c.iv*100};
+}
+
+export function contractDelta(before,after){
+  if(!sameContract(before,after))return null;
+  const first=contractReading(before),last=contractReading(after);
+  const reason=!last?'No fresh quote for this contract.':!first?'Earlier quote was unavailable.':
+    chainClock(before.at).today!==chainClock(after.at).today?'Different sessions.':
+    after.at<before.at||after.bidAt<before.bidAt||after.askAt<before.askAt?'Out-of-order quote.':null;
+  if(reason)return {reason,at:before.at};
+  const rows=Object.keys(last).map(label=>{
+    const model=!['Premium mid','Spread %'].includes(label);
+    return {label,old:first[label],value:model&&after.modelAt<before.modelAt?null:last[label]};
+  });
+  return {rows,at:before.at};
+}
+export const readingText=v=>Number.isFinite(v)?String(+v.toFixed(4)):'—';

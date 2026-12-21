@@ -1,4 +1,4 @@
-import {contractSource} from '../src/data/desk-contract.mjs';
+import {contractSource,contractDelta,readingText} from '../src/data/desk-contract.mjs';
 import {rangeAlerts} from './range-alerts.mjs';
 import {deskRecord} from './desk-record.mjs';
 import {readFileSync, statSync} from 'node:fs';
@@ -403,9 +403,28 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
         const previousFocus = previous.at(-1)?.data.focus;
         const evidence = await context(question, {previous: previousFocus, lessonId: lesson?.id, chartView: briefing ? null : params.chartView});
         if(image&&evidence.localOnly)throw error(400,'Private lookups stay local. Remove the screenshot or ask a chart question.');
-        if(!briefing&&params.contract){
+        const prior=previous.at(-1)?.data.trackedContract;
+        if(!briefing&&params.missingContract&&params.missingContract===prior?.key){
+          evidence.trackedContract=prior;
+          evidence.contractDelta={reason:'No fresh quote. The earlier snapshot is historical only.',at:prior.at};
+          evidence.sources.unshift({...contractSource(prior),status:'unavailable',rows:[],message:evidence.contractDelta.reason});
+        }else if(!briefing&&params.contract){
           const source=contractSource(params.contract);
           if(!source)throw error(400,'Invalid contract snapshot. Select the contract again.');
+          const c=params.contract;
+          if(typeof c.key==='string'&&/^[a-zA-Z0-9_.:-]{1,128}$/.test(c.key)){
+            const snapshot=Object.fromEntries(Object.entries(c).filter(([k,v])=>
+              ['symbol','key','expiry','listing','right','premiumFrame','frame'].includes(k)?typeof v==='string'&&v.length<=128:
+              ['cached','issue'].includes(k)?typeof v==='boolean':
+              ['strike','at','bid','ask','mode','bidAt','askAt','oi','oiAt','volume','volumeAt','iv','delta','theta','vega','gamma','modelAt','underlying'].includes(k)&&Number.isFinite(v)));
+            evidence.trackedContract=snapshot;
+            const delta=contractDelta(prior,snapshot);
+            if(delta){
+              evidence.contractDelta=delta;
+              source.rows.unshift({title:'Comparison since '+new Date(delta.at).toISOString(),detail:delta.reason||
+                delta.rows.map(r=>r.label+' '+readingText(r.old)+' → '+readingText(r.value)).join(' · ')});
+            }
+          }
           evidence.sources.unshift(source);
         }
         const {draftReferences, chartSnapshots, chartAccess, financials, activeLesson, ...visible} = evidence;
