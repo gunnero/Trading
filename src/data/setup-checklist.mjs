@@ -29,3 +29,18 @@ export function setupChecklist(setup,leg,clock,now){
       'Pass',flags?.flags[0],!leg?'Select leg':state==='Live'?'Partial':state)
   ];
 }
+
+const frames={'2m':120,'5m':300,'15m':900,'30m':1800,'1h':3600,'4h':14400,D:86400};
+export function candleClock(frame,now){
+  const session=tradingDay(marketDay(now)),step=frames[frame]*1000;
+  if(session.kind==='unknown'||!step)return {label:'Schedule unavailable'};
+  if(session.kind!=='session')return {label:'Market closed'};
+  const open=Date.parse(session.open),close=Date.parse(session.close);
+  if(now<open)return {label:'Before regular session'};
+  if(now>=close)return {label:'Regular session closed'};
+  const start=open+Math.floor((now-open)/step)*step;
+  const end=Math.min(start+step,close),s=Math.ceil((end-now)/1000);
+  const label=[...(s>=3600?[Math.floor(s/3600)]:[]),Math.floor(s/60)%60,s%60]
+    .map(n=>String(n).padStart(2,'0')).join(':');
+  return {end,start,open,label};
+}

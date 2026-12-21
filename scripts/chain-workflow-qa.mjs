@@ -69,6 +69,7 @@ try{
   console.log('PASS contract filters and per-symbol preset after reload');
   await button(/^QQQ 612 Call/).click();
   const checklist=page.getByRole('region',{name:'QQQ live setup checklist'});
+  await expect(checklist.locator('.live-count')).toContainText('02:00');
   await expect(checklist).toContainText('612 Call');
   await expect(checklist).toContainText('Thin size');
   await expect(checklist).toContainText('2,012');
@@ -116,6 +117,7 @@ try{
   await expect(countdown).toContainText('In 1m 0s');
   at+=61000;
   await page.clock.setFixedTime(new Date(at));
+  await expect(checklist.locator('.live-count')).toContainText('00:59');
   await expect(countdown).toContainText('Second release');
   console.log('PASS release countdown ignores cancelled events and advances automatically');
   await button('Split view').click();

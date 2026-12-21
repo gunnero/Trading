@@ -16,3 +16,14 @@ test('Checklist separates pattern evidence, indicators and selected option liqui
   assert.deepEqual(tones(setup,{...leg,mode:2}).slice(4),['pending','pending']);
   assert.equal(tones({...setup,levelDate:'2026-11-30'})[0],'pending');
 });
+
+import {candleClock} from '../src/data/setup-checklist.mjs';
+test('Confirmation clock respects exchange opens, exact boundaries, DST and shortened final candles',()=>{
+  const clock=(frame,iso)=>candleClock(frame,Date.parse(iso)).label;
+  assert.equal(clock('2m','2026-12-14T14:31:59.999Z'),'00:01');
+  assert.equal(clock('2m','2026-12-14T14:32Z'),'02:00');
+  assert.equal(clock('2m','2026-07-01T13:30Z'),'02:00');
+  assert.equal(clock('4h','2026-11-27T17:59Z'),'01:00');
+  assert.equal(clock('2m','2026-11-27T18:00Z'),'Regular session closed');
+  assert.equal(clock('2m','2026-12-13T16:00Z'),'Market closed');
+});

@@ -7,3 +7,5 @@
 .live-checks dd[data-state=fail] { color:var(--red); }
 @media(max-width:980px) { .live-checks dl { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media(max-width:430px) { .live-checks { padding:10px 12px; } .live-checks dl { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.live-count { display:flex; align-items:baseline; gap:6px; flex-wrap:wrap; }
+.live-count b { color:var(--primary); font-size:15px; }
