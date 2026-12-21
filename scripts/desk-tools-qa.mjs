@@ -28,7 +28,9 @@ try{
   });
   const button=name=>page.getByRole('button',{name,exact:typeof name==='string'});
   const hide=value=>page.evaluate(hidden=>{
-    Object.defineProperty(document,'hidden',{configurable:true,value:hidden});
+    // Restore the native getter so WebKit sees the actual page hide on reload.
+    if(hidden)Object.defineProperty(document,'hidden',{configurable:true,value:true});
+    else delete document.hidden;
     document.dispatchEvent(new Event('visibilitychange'));
   },value);
   await page.goto(runtime.url+'/#options/QQQ');
@@ -50,6 +52,7 @@ try{
   await expect(pins).toContainText('Bid');
   await button('Higher strikes').click();
   await expect(pins).toContainText('Outside window');
+  await expect(button(/^QQQ 620 Call/)).toBeVisible();
   await page.reload();
   await expect(pins).toContainText('QQQ 612 Call');
   await button(/^View pinned QQQ 612 Call/).click();

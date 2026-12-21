@@ -1,19 +1,22 @@
 import {QuoteTick} from './QuoteTick';
-import {useState} from 'react';
+import {useMemo,useState} from 'react';
 import {PushPin,X} from '@phosphor-icons/react';
-import {optionListings} from './data/option-listings.mjs';
 import {chainClock,contractLabel,quoteState} from './data/option-chain.mjs';
 import {validDay} from './data/calendar.mjs';
 import {readView,writeView} from './useDeskView';
 
 const storageKey='trading-desk.pins.v1';
 const limit=8;
-export function usePins(watchlist,now){
+export function usePins(listings,now){
   const [saved,setSaved]=useState(()=>readView(storageKey));
-  const listings=optionListings(watchlist);
+  // The two exchange cutoffs are minute-aligned regardless of pin count.
+  const minute=Math.floor(now/60000);
+  const cutoff=useMemo(()=>saved?.length?{
+    fund:chainClock(minute*60000,'QQQ').first,stock:chainClock(minute*60000,'stock').first
+  }:null,[minute,!!saved?.length]);
   const pins=(Array.isArray(saved)?saved:[]).slice(0,limit).filter(p=>
     p&&typeof p.key==='string'&&p.key.length<=128&&p.symbol&&listings.get(p.marketKey)?.symbol===p.symbol&&
-    validDay(p.expiry)&&p.expiry>=chainClock(now,p.symbol).first&&['C','P'].includes(p.right)&&
+    validDay(p.expiry)&&p.expiry>=(['SPY','QQQ'].includes(p.symbol)?cutoff.fund:cutoff.stock)&&['C','P'].includes(p.right)&&
     Number.isFinite(p.strike)&&p.strike>0&&p.strike<100000);
   function toggle({key,symbol,listing,expiry,right,strike}){
     const next=pins.some(p=>p.key===key)?pins.filter(p=>p.key!==key):

@@ -15,15 +15,28 @@ export default function OptionPremium({leg,frame,setFrame}){
   const data=useOptions('history?'+new URLSearchParams({key:leg.key,frame}),refresh,60000);
   const bars=data.key===leg.key&&data.frame===frame?data.candles:null;
   const node=useRef(null),palette=useChartPalette(),{clockTime,zoneLabel,clockStamp}=useDisplayTime();
-  const zoom=useRef(null),scope=leg.key+frame;
+  const zoom=useRef(null),scope=leg.key+'|'+frame+'|'+data.day;
+  const instance=useRef(null),ready=!!bars?.length;
+  // Retain the canvas and observer across changing prices for this contract.
   useEffect(()=>{
-    if(!node.current||!bars?.length)return;
+    if(!node.current||!ready)return;
     const chart=echarts.init(node.current);
-    const range=zoom.current?.scope===scope?zoom.current.range:{};
+    instance.current=chart;
     chart.on('datazoom',()=>{
       const {start,end}=chart.getOption().dataZoom[0];
       zoom.current={scope,range:{start,end}};
     });
+    const observer=new ResizeObserver(([entry])=>{
+      const {width,height}=entry.contentRect;
+      if(width>0&&height>0&&(Math.round(width)!==chart.getWidth()||Math.round(height)!==chart.getHeight()))chart.resize();
+    });
+    observer.observe(node.current);
+    return ()=>{observer.disconnect();chart.dispose();instance.current=null;};
+  },[ready,scope]);
+  useEffect(()=>{
+    const chart=instance.current;
+    if(!chart||!bars?.length)return;
+    const range=zoom.current?.scope===scope?zoom.current.range:{};
     const labels=bars.map(b=>clockTime(b.timestamp*1000));
     const line={color:palette.chartGrid};
     chart.setOption({
@@ -48,16 +61,13 @@ export default function OptionPremium({leg,frame,setFrame}){
       series:[{type:'candlestick',data:bars.map(b=>b.ohlc),itemStyle:{color:palette.green,color0:palette.red,borderColor:palette.green,borderColor0:palette.red}},
         {type:'bar',xAxisIndex:1,yAxisIndex:1,data:bars.map(b=>({value:b.volume,itemStyle:{color:b.ohlc[1]>=b.ohlc[0]?palette.chartVolumeUp:palette.chartVolumeDown}}))}]
     });
-    const observer=new ResizeObserver(()=>chart.resize());
-    observer.observe(node.current);
-    return ()=>{observer.disconnect();chart.dispose();};
   },[bars,scope,palette,clockTime,zoneLabel,clockStamp]);
   return <div className="oc-history">
     <div className="oc-line"><h3>Premium &amp; volume</h3><div className="oc-switch">{['1m','2m','5m','15m'].map(f=>
       <button key={f} aria-pressed={f===frame} onClick={()=>setFrame(f)}>{f}</button>)}</div></div>
     {bars?.length?<div className="oc-canvas" ref={node} role="img" aria-label={contractLabel(leg)+' '+frame+' premium, '+bars.length+' candles'}/>:
       <p role="status">{data.status==='loading'?'Loading IBKR candles…':data.message||'No premium history available.'}</p>}
-    <small>{bars?.length?<>IBKR · {data.day} · {frame} · USD per share · {bars.length} candles including available extended hours · {data.status!=='ok'?'Cached · ':''}Fetched {clockStamp(data.fetchedAt)} {zoneLabel}. Gaps omitted. </>:null}
+    <small>{bars?.length?<>IBKR · {data.day} · {frame} · USD per share · {bars.length} candles including available extended hours · {data.refreshing?'Refreshing · ':data.status!=='ok'?'Cached · ':''}Fetched {clockStamp(data.fetchedAt)} {zoneLabel}. Gaps omitted. </>:null}
       <button className="text-button" onClick={()=>reload(n=>n+1)}>Reload chart</button></small>
   </div>;
 }

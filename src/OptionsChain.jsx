@@ -5,7 +5,7 @@ import {ChainKeys} from './ChainKeys';
 import {FeedWarning,WarningSound} from './FeedWarning';
 import {usePins,PinBar,PinButton} from './OptionPins';
 import {AwayActivity} from './AwayActivity';
-import {lazy,Suspense,useEffect,useRef,useState} from 'react';
+import {lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react';
 import {ArrowClockwise,CaretLeft,CaretRight,Crosshair,BookmarkSimple,ChartLine} from '@phosphor-icons/react';
 import {PageHeader} from './PageHeader';
 import {useDisplayTime} from './DisplayTime';
@@ -169,7 +169,7 @@ function Book({book,load,save,busy,now,listings}){
 }
 
 export default function OptionsChain({primary,alertButton,recapButton,focusButton,explicit,sheet,interval,watchlist}){
-  const listings=optionListings(watchlist);
+  const listings=useMemo(()=>optionListings(watchlist),[watchlist]);
   const [restored]=useState(()=>restoreChain(readView(optionKey),listings,explicit,Date.now()));
   const [premiumFrame,setPremiumFrame]=useState(restored?.frame||'2m');
   const [view,setView]=useState(()=>restored?.view||(listings.has(primary)?contractView(primary,listings.get(primary)):null));
@@ -189,7 +189,7 @@ export default function OptionsChain({primary,alertButton,recapButton,focusButto
   const now=Math.max(time,data.serverTime||0),clock=data.clock||chainClock(now,symbol);
   const dates=data.dates||[],expiry=data.expiry||view?.expiry||'';
   const spot=data.stock?.last,rows=data.contracts||[],strikes=data.strikes||[],window=data.window||[];
-  const pinning=usePins(watchlist,now);
+  const pinning=usePins(listings,now);
   const active=rows.find(c=>c.key===selected);
   const center=window[Math.floor(window.length/2)]||view?.center||0;
   useEffect(()=>{
@@ -205,10 +205,11 @@ export default function OptionsChain({primary,alertButton,recapButton,focusButto
     }
   },[data.status,view,restored,dates,marketKey,entry]);
   const left=strikes.indexOf(window[0]),right=strikes.indexOf(window.at(-1));
-  const states=new Set(rows.map(row=>quoteState(row,clock,now)));
+  const readings=rows.map(row=>quoteState(row,clock,now));
+  const states=new Set(readings);
   const lastQuote=Math.max(0,...rows.flatMap(row=>[row.askAt||0,row.bidAt||0]));
   const status=['offline','disabled'].includes(data.status)?'Disconnected':data.cached?'Reconnecting · Cached':data.status==='loading'?'Connecting':!rows.length?'Unavailable':states.size===1?[...states][0]:'Mixed coverage';
-  const live=rows.filter(c=>quoteState(c,clock,now)==='Live').length;
+  const live=readings.filter(state=>state==='Live').length;
   useEffect(()=>{
     const update=()=>{if(!document.hidden)tick(Date.now());};
     const timer=setInterval(update,1000);

@@ -39,12 +39,12 @@ export function useOptions(path,refresh,ms,claim=false){
           return {key,data:{...last,status:'loading',cached:true,contracts:last.contracts.map(row=>({...row,cached:true}))}};
         }
         // Preserve the canvas and zoom if a history refresh only changed metadata.
-        if(previous.key===key&&path.startsWith('history?')&&next.candles&&last?.candles&&
+        if(previous.path===path&&path.startsWith('history?')&&next.candles&&last?.candles&&
            next.key===last.key&&next.frame===last.frame&&next.day===last.day&&
            JSON.stringify(next.candles)===JSON.stringify(last.candles)){
-          return {key,data:{...next,candles:last.candles}};
+          return {key,path,data:{...next,candles:last.candles}};
         }
-        return {key,data:next};
+        return {key,path,data:next};
       });
       const delay=path.split('?')[0]==='walls'?(next.poll===2000?2000:15000):
         next.status==='loading'?1000:next.status==='offline'?6000:next.reason==='busy'?3000:ms;
@@ -63,5 +63,11 @@ export function useOptions(path,refresh,ms,claim=false){
     document.addEventListener('visibilitychange',change);
     return ()=>{life.abort();clearTimeout(timer);document.removeEventListener('visibilitychange',change);};
   },[key,ms,claim,path]);
-  return state.key===key?state.data:{status:'loading'};
+  if(state.key===key)return state.data;
+  // An explicit history refresh changes the revision, but the instrument and
+  // frame are still the same. Keep that dated chart visible until it settles.
+  if(path?.startsWith('history?')&&state.path===path&&state.data?.candles?.length){
+    return {...state.data,status:'loading',refreshing:true};
+  }
+  return {status:'loading'};
 }
