@@ -14,3 +14,12 @@ test('follow-ups require the same contract, session, ordered live quotes and cur
   assert.equal(rows.find(r=>r.label==='Delta').value,null);
   assert.equal(rows.find(r=>r.label==='Premium mid').value,(c.bid+fresh.ask)/2);
 });
+
+import {comparisonSource} from '../src/data/desk-contract.mjs';
+test('comparison filters unusable prices, distinct contracts only',()=>{
+  const legs=sampleChain().contracts.slice(0,4).map(r=>contractSnapshot(r,'2m',openAt));
+  assert.equal(comparisonSource([legs[0],legs[0]]),null);
+  assert.equal(comparisonSource(legs).rows.length,4);
+  assert.match(comparisonSource(legs).rows[0].detail,/Theta/);
+  assert.doesNotMatch(comparisonSource([legs[1],{...legs[0],cached:true}]).rows[1].detail,/Bid/);
+});

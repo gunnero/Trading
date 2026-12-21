@@ -88,8 +88,12 @@ test('the AI endpoint preserves local results on failure, blocks journal transmi
     assert.equal(body.store, false);
     assert.equal(body.tools, undefined);
     assert.doesNotMatch(body.input, /private-account|private-journal-note/);
+    if(mode==='comparison'){
+      assert.match(body.input,/Contract comparison/);
+      assert.match(body.input,/Theta/);
+    }
     if (mode === 'quota') return new Response(null, {status: 429});
-    const result = {answer: 'The release time is still to be announced.', sourceIds: [mode === 'citation' ? 'invented' : 'events']};
+    const result = {answer: 'The release time is still to be announced.', sourceIds: [mode === 'comparison'?'comparison':mode === 'citation' ? 'invented' : 'events']};
     return Response.json({status: 'completed', output: [{type: 'message', content: [{type: 'output_text', text: JSON.stringify(result)}]}], usage: {input_tokens: 1000, output_tokens: 50}});
   }});
   const server = createServer((req, res) => middleware(req, res, () => res.end()));
@@ -114,6 +118,10 @@ test('the AI endpoint preserves local results on failure, blocks journal transmi
     assert.deepEqual(holdings.sources[0].rows.map(row => row.title), ['NVDA · NVIDIA']);
     assert.doesNotMatch(JSON.stringify(holdings), /private-portfolio-id|quantity/);
     assert.equal(calls, 1);
+    mode='comparison';
+    const comparison=['C','P'].map(right=>({symbol:'QQQ',expiry:'2026-11-27',strike:600,right,at:now(),bidAt:now(),askAt:now(),modelAt:now(),bid:2,ask:2.3,mode:1,theta:-.2,premiumFrame:'2m'}));
+    const compared=await (await post('ask',{question:'Compare these contracts',comparison,ai:true})).json();
+    assert.deepEqual(compared.answer?.sourceIds,['comparison']);
     mode = 'citation';
     const invalid = await (await post('ask', {question: 'Any economic events today?', ai: true})).json();
     assert.match(invalid.aiError, /unknown citation/);

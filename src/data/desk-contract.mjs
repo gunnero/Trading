@@ -54,3 +54,18 @@ export function contractDelta(before,after){
   return {rows,at:before.at};
 }
 export const readingText=v=>Number.isFinite(v)?String(+v.toFixed(4)):'—';
+
+export function comparisonSource(items){
+  if(!Array.isArray(items)||items.length<2||items.length>4||!items.every(contractSource)||
+    new Set(items.map(c=>[c.listing||c.symbol,c.right,c.strike,c.expiry].join('|'))).size!==items.length)return null;
+  const rows=items.map(c=>{
+    const state=quoteState(c,chainClock(c.at,c.symbol),c.at);
+    const values=contractReading(c);
+    return {title:contractLabel(c)+' · '+c.expiry,detail:!values?state+' · No usable live quote':
+      'Bid / ask '+readingText(c.bid)+' / '+readingText(c.ask)+' · '+Object.entries(values)
+        .map(([k,v])=>k+' '+readingText(v)).join(' · ')+' · Volume '+readingText(c.volume)+' · OI '+readingText(c.oi)};
+  });
+  return {id:'comparison',title:'Contract comparison · '+items.length,source:'IBKR · browser snapshots',route:'options',
+    status:items.every(contractReading)?'ok':'partial',asOf:new Date(Math.min(...items.map(c=>c.at))).toISOString(),
+    message:'At capture only. Premium per share, spread as % of midpoint. Volume and open interest are reported totals. Dashes indicate missing or stale model data.',rows};
+}

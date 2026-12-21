@@ -1,3 +1,4 @@
+import {contractSnapshot} from './data/desk-contract.mjs';
 import {PremiumComparison} from './PremiumComparison';
 import {QuoteTick} from './QuoteTick';
 import {useState} from 'react';
@@ -23,7 +24,7 @@ function metrics(leg,now,clock,stamp){
     flags.flags.join(', ')||(flags.complete?'No flags':'Partial'),stamp(leg.bidAt,true)+' / '+stamp(leg.askAt,true)];
 }
 
-export function ContractComparison({rows:windowRows,selected,pins,extra=[],clock,now,spot}){
+export function ContractComparison({askContract,frame,rows:windowRows,selected,pins,extra=[],clock,now,spot}){
   const rows=[...windowRows,...pins.filter(p=>!windowRows.some(r=>r.key===p.key)).map(p=>({...p,...extra.find(r=>r.key===p.key)}))];
   const [chart,show]=useState(false);
   const [keys,set]=useState(null);
@@ -45,7 +46,11 @@ export function ContractComparison({rows:windowRows,selected,pins,extra=[],clock
       <div className="oc-compare">
         <p>Pin a contract, switch expiration and select another to compare across dates. Choose 2–4 contracts.</p>
         <div className="oc-actions">{[2,3,4].map(n=><button key={n} className="oc-date" disabled={n>rows.length}
-          aria-pressed={keys.length===n} onClick={()=>set([...keys,...rows.map(r=>r.key).filter(k=>!keys.includes(k))].slice(0,n))}>{n} contracts</button>)}</div>
+          aria-pressed={keys.length===n} onClick={()=>set([...keys,...rows.map(r=>r.key).filter(k=>!keys.includes(k))].slice(0,n))}>{n} contracts</button>)}
+          <button className="button secondary" disabled={keys.some(k=>!rows.find(r=>r.key===k))} onClick={()=>{
+            const comparison=keys.map(k=>contractSnapshot(rows.find(r=>r.key===k),frame,now));
+            askContract({...comparison[0],comparison});
+          }}>Compare in Ask DESK</button></div>
         {keys.length===2&&<div className="oc-actions">
           <button className="oc-date" aria-pressed={chart} onClick={()=>show(!chart)}>Compare premiums</button>
         </div>}

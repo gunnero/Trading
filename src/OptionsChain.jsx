@@ -449,7 +449,7 @@ export default function OptionsChain({desk,askContract,setupAlerts,actions,pendi
           </div>
           <button className="oc-date" aria-pressed={split} onClick={()=>{writeView(splitKey,!split);setSplit(!split);}}>Split view</button>
           <ContractAlerts remote={remote} reload={reloadAlerts} active={active} rows={rows} clock={clock} now={now}/>
-          <ContractComparison extra={pinning.extra} key={JSON.stringify(view)} rows={rows} selected={selected} pins={pinning.pins} clock={clock} now={now} spot={spot}/>
+          <ContractComparison askContract={askContract} frame={premiumFrame} extra={pinning.extra} key={JSON.stringify(view)} rows={rows} selected={selected} pins={pinning.pins} clock={clock} now={now} spot={spot}/>
           <ColumnEditor fields={custom} apply={next=>{
             writeView(customKey,next);setCustom(next);setMode('Custom');
             if(JSON.stringify(readView(customKey))!==JSON.stringify(next))setNotice('Column changes are temporary. Browser storage is unavailable.');

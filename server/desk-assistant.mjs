@@ -1,4 +1,4 @@
-import {contractSource,contractDelta,readingText} from '../src/data/desk-contract.mjs';
+import {comparisonSource,contractSource,contractDelta,readingText} from '../src/data/desk-contract.mjs';
 import {rangeAlerts} from './range-alerts.mjs';
 import {deskRecord} from './desk-record.mjs';
 import {readFileSync, statSync} from 'node:fs';
@@ -388,7 +388,7 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
         if(typeof image!=='string'||image.length>3000000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(image)||
             Buffer.from(image.slice(23),'base64').at(-1)!==217)throw error(400,'Invalid screenshot. Choose another image.');
       }
-      if(Buffer.byteLength(JSON.stringify({...params,screenshot:undefined}))>(path==='ask'?4096:110000))throw error(413,'Request too long.');
+      if(Buffer.byteLength(JSON.stringify({...params,screenshot:undefined}))>(path==='ask'?(params.comparison?8192:4096):110000))throw error(413,'Request too long.');
       const question = briefing ? '' : typeof params.question === 'string' ? params.question.trim() : '';
       if (!briefing && (!question || question.length > 600)) throw error(400, 'Enter a question of up to 600 characters.');
       const current = params.chatId != null && !briefing ? memory.get(params.chatId) : null;
@@ -404,7 +404,11 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
         const evidence = await context(question, {previous: previousFocus, lessonId: lesson?.id, chartView: briefing ? null : params.chartView});
         if(image&&evidence.localOnly)throw error(400,'Private lookups stay local. Remove the screenshot or ask a chart question.');
         const prior=previous.at(-1)?.data.trackedContract;
-        if(!briefing&&params.missingContract&&params.missingContract===prior?.key){
+        if(!briefing&&params.comparison){
+          const source=comparisonSource(params.comparison);
+          if(!source||params.contract)throw error(400,'Compare two to four distinct contracts.');
+          evidence.sources.unshift(source);
+        }else if(!briefing&&params.missingContract&&params.missingContract===prior?.key){
           evidence.trackedContract=prior;
           evidence.contractDelta={reason:'No fresh quote. The earlier snapshot is historical only.',at:prior.at};
           evidence.sources.unshift({...contractSource(prior),status:'unavailable',rows:[],message:evidence.contractDelta.reason});

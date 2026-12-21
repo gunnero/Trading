@@ -46,6 +46,14 @@ try{
   await page.reload();
   await expect(page.locator('.ask-contract')).toContainText('QQQ 612 Call');
   console.log('PASS exact contract follow-up');
+  await page.goto(runtime.url+'/#options/QQQ');
+  await button('Compare').click();
+  await button('4 contracts').click();
+  await button('Compare in Ask DESK').click();
+  await expect(field).toHaveValue(/time decay/);
+  await expect(page.locator('.ask-contract')).toContainText('Compare 4 contracts');
+  await button('Ask').click();
+  await expect(page.getByRole('region',{name:'Contract comparison · 4'}).locator('li')).toHaveCount(4);
   assertSafe();
   function assertSafe(){expect(errors).toEqual([]);expect(orders).toEqual([]);}
   console.log('PASS live workflow');

@@ -2,7 +2,7 @@ import {ContractDelta,useContractFollow} from './ContractFollow';
 import {ChatManager} from './ChatManager';
 import {DeskScreenshot} from './DeskScreenshot';
 import {Changes,useChanges} from './DeskChanges';
-import {contractSource} from './data/desk-contract.mjs';
+import {comparisonSource,contractSource} from './data/desk-contract.mjs';
 import {ChartPicker,QuickReviews,SessionContext} from './AskSession';
 import {useMarketClock} from './MarketClock';
 import {createPortal} from 'react-dom';
@@ -401,7 +401,8 @@ function ChatReply({data, id, onReviewLevels, setupChart}) {
 export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,selectedLeg,contractDraft,chartView, onReviewLevels, setupAlerts,setupInterval,historyHost,openClock,setupChart}) {
   const changes=useChanges(sheet,pins,visible);
   const [image,setImage]=useState(null);
-  const [attachment,attach]=useState(contractDraft);
+  const [attachment,attach]=useState(contractDraft?.comparison?null:contractDraft);
+  const [comparison,compare]=useState(contractDraft?.comparison);
   const [initial]=useState(chartView);
   const [view,changeView]=useState(()=>contractDraft?{key:contractDraft.listing||contractDraft.symbol,frame:contractDraft.frame}:({key:chartView?.key||'QQQ',frame:setupInterval==='source'?chartView?.frame||'2m':setupInterval||'2m'}));
   const [tab,selectTab]=useState('Chats');
@@ -423,7 +424,7 @@ export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,se
   const [chat, setChat] = useState(null);
   const [lessons, setLessons] = useState([]);
   const [selected, setSelected] = useState('');
-  const [question, setQuestion] = useState(()=>contractDraft?'Review '+contractSource(contractDraft).title+' against the '+contractDraft.symbol+' break and retest setup and my current chart on '+contractDraft.frame+'. What is missing?':'');
+  const [question, setQuestion] = useState(()=>contractDraft?.comparison?'Compare these contracts for spread, sensitivity to the underlying, time decay and risk. Explain trade-offs and missing data.':contractDraft?'Review '+contractSource(contractDraft).title+' against the '+contractDraft.symbol+' break and retest setup and my current chart on '+contractDraft.frame+'. What is missing?':'');
   const [pending, setPending] = useState('');
   const [useAi, setUseAi] = useState(false);
   const [showChats, setShowChats] = useState(false);
@@ -479,6 +480,7 @@ export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,se
   }
 
   function restoreContract(item){
+    compare(null);
     const snapshot=item.turns.at(-1)?.data.trackedContract;
     attach(snapshot||null);
     if(snapshot)changeView({key:snapshot.listing||snapshot.symbol,frame:snapshot.frame});
@@ -499,6 +501,7 @@ export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,se
   }
 
   function newChat() {
+    compare(null);
     switchTab('Chats');
     attach(null);
     setChat(null);
@@ -527,9 +530,10 @@ export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,se
         const prior=chat?.turns.at(-1)?.data.trackedContract;
         const follow=!session&&attachment?.key&&prior?.key===attachment.key;
         const current=follow?following.read():attachment;
-        const {chat: next,chats:updated} = await request('ask', {chatId: session?null:chat?.id || null, question: prompt, ...(image&&{screenshot:image.url,shareImage:image.share}), contract:session?undefined:current||undefined,missingContract:follow&&!current?attachment.key:undefined, ai: capabilities.aiAvailable && useAi, lessonId, chartView:view}, signal);
+        const {chat: next,chats:updated} = await request('ask', {chatId: session?null:chat?.id || null, question: prompt, ...(image&&{screenshot:image.url,shareImage:image.share}), comparison:session?undefined:comparison||undefined,contract:session?undefined:current||undefined,missingContract:follow&&!current?attachment.key:undefined, ai: capabilities.aiAvailable && useAi, lessonId, chartView:view}, signal);
         setImage(null);
         changes.remember(next.id,snapshot);
+        compare(null);
         attach(next.turns.at(-1)?.data.trackedContract||null);
         setChat(next);
         setChats(items => updated||[next, ...items.filter(item => item.id !== next.id)].map(({id, title, updatedAt}) => ({id, title, updatedAt})));
@@ -547,6 +551,11 @@ export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,se
     input.current?.focus();
   }
   const composer=<form className={session?'ask-box':'desk-ai-composer desk-ai-card desk-chat-composer'} onSubmit={ask}>
+    {!session&&comparison&&<details className="ask-contract">
+      <summary>Compare {comparison.length} contracts · {clockTime(comparison[0].at,true)} {zoneLabel}</summary>
+      {comparisonSource(comparison).rows.map(r=><p key={r.title}>{r.title} · {r.detail}</p>)}
+      <button type="button" className="text-button" onClick={()=>compare(null)}>Remove comparison</button>
+    </details>}
     {!session&&attachment&&<details className="ask-contract">
       <summary>{contractSource(attachment).title} · Snapshot · {clockTime(attachment.at,true)} {zoneLabel} · Follow-up {following.status}</summary>
       {contractSource(attachment).rows.map(r=><p key={r.title}>{r.title} · {r.detail}</p>)}
@@ -560,6 +569,7 @@ export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,se
     <div className="ask-actions">
       <ChartPicker extra={floating&&!session&&<button type="button" className="text-button" disabled={!selectedLeg||busy} onClick={()=>{
         const snapshot=selectedLeg();
+        compare(null);
         attach(snapshot);
         changeView({key:snapshot.listing||snapshot.symbol,frame:snapshot.frame});
         if(!text.trim())fill('Review '+contractSource(snapshot).title+' with my current chart and break and retest setup.');
@@ -570,6 +580,7 @@ export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,se
       {!session&&<Changes changes={changes} id={chat?.id}/>}
       {!session&&<button type="button" className="text-button" disabled={busy||!!image} onClick={()=>{
         setUseAi(false);
+        compare(null);
         attach(null);
         fill('Coach me on today’s entries and repeated mistakes compared with my last 30 days.');
       }}>Personal coach</button>}
@@ -581,7 +592,7 @@ export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,se
         <option value="">Auto for reviews and levels</option>{lessons.map(l=><option key={l.id} value={l.id}>{l.title}</option>)}
       </select></label>}
     </div>
-    {useAi&&capabilities.aiAvailable&&<p className="desk-ai-muted">Shares your message, any attached contract snapshot, relevant chart and company data, the lesson used for the review, and recent OpenAI messages in this chat. Strategy history, journal, holdings, plans, drawings and transfers use private lookup.</p>}
+    {useAi&&capabilities.aiAvailable&&<p className="desk-ai-muted">Shares your message, any attached contract snapshots, relevant chart and company data, the lesson used for the review, and recent OpenAI messages in this chat. Strategy history, journal, holdings, plans, drawings and transfers use private lookup.</p>}
   </form>;
   const recentChats=chats.filter(c=>!c.archived).sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned));
   const recent=<aside className="desk-chat-history" aria-label="Chat history">
