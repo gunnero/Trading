@@ -1,3 +1,4 @@
+import {DashboardLayout,LayoutEditor,useDashboardLayout} from './DashboardLayout';
 import {useLevelAlerts,LevelAlerts} from './LevelAlerts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {startPage,useDeskScroll,readView,writeView} from './useDeskView';
@@ -134,6 +135,7 @@ function SessionDesk({workspace}) {
   const setManual=manualSentiment=>workspace.update({manualSentiment});
   const [dialog, setDialog] = useState(null);
   const levelAlerts=useLevelAlerts();
+  const dashboard=useDashboardLayout();
   const recapButton=<button className="button secondary" onClick={()=>setDialog('day-recap')}>Day recap</button>;
   const [draftLevels,setDraftLevels]=useState('');
   useEffect(()=>{if(!user.mfaEnabled)navigate('settings/account');},[]);
@@ -283,9 +285,12 @@ function SessionDesk({workspace}) {
         {!user.mfaEnabled&&<div className="account-security-banner"><LockKey size={17}/><span>Protect your desk with two-step verification.</span><button className="text-button" onClick={()=>navigate('settings/account')}>Set up security <CaretRight size={15}/></button></div>}
 
         {section === 'overview' && <>
-          <PageHeader title="Overview" titleAccessory={focusButton} description="Market context, your levels and setups for the U.S. session." actions={<>{levelAlerts.button}{recapButton}<button className="button secondary" onClick={()=>navigate('markets/session')}><CalendarBlank size={18}/>Daily briefing</button><button className="button primary" onClick={()=>navigate('levels')}><SlidersHorizontal size={18}/>Key levels</button></>}/>
-          <div className="page-market-context">{marketContext}<DailyMove extra={extra} stockRoles={stockRoles} walls={walls} quotes={quotes} sheet={sheet} roles={{SPY:spyRoles,QQQ:qqqRoles}} scan={scan} interval={setupInterval}/></div>
+          <PageHeader title="Overview" titleAccessory={focusButton} description="Market context, your levels and setups for the U.S. session." actions={<>{levelAlerts.button}{recapButton}<button className="button secondary" onClick={()=>setDialog('layout')}>Customize</button><button className="button secondary" onClick={()=>navigate('markets/session')}><CalendarBlank size={18}/>Daily briefing</button><button className="button primary" onClick={()=>navigate('levels')}><SlidersHorizontal size={18}/>Key levels</button></>}/>
           {quote && instrument && !matchedDate && <div className="notice"><WarningCircle size={20}/><span>{awaitingSessionQuote(sourceDate,quote)?`Today's levels are ready. Waiting for today's ${symbol} price; the last regular-session quote is from ${formatDate(quote.sessionDate)}. No new level import is needed.`:<>{instrument.carriedForward?'Carried-forward levels':'Levels'} dated {formatDate(sourceDate)}; {symbol} quote session {formatDate(quote.sessionDate)}. The chart remains available; zone comparisons are paused until dates match.</>}</span></div>}
+          <DashboardLayout layout={dashboard.layout} focused={focused}>{{
+            markets:marketContext,
+            move:<DailyMove extra={extra} stockRoles={stockRoles} walls={walls} quotes={quotes} sheet={sheet} roles={{SPY:spyRoles,QQQ:qqqRoles}} scan={scan} interval={setupInterval}/>,
+            chart:<>
           <FocusTabs focus={focus} onFocus={setFocus} quotes={quotes} qqqRoles={qqqRoles} spyRoles={spyRoles} sheet={sheet} scan={scan} customEntry={customEntry}/>
           {['custom','hot'].includes(focus)&&<SetupControls focus={focus} watchlist={watchlist} customKey={customKey} onCustom={setCustom} interval={setupInterval} onInterval={setSetupInterval} scan={scan} sheetDate={sheet.date}/>}
           {focus==='hot'&&<div className="desk-view-controls"><div className="segmented" aria-label="Top / Hot view">{[['single','Single chart'],['grid','Grid']].map(([view,label])=><button key={view} aria-pressed={gridConfig.view===view} className={gridConfig.view===view?'selected':''} onClick={()=>setGridConfig({view})}>{label}</button>)}</div></div>}
@@ -308,8 +313,11 @@ function SessionDesk({workspace}) {
             {orderFlowSymbol&&<IbkrOrderFlow extra={extra} symbol={orderFlowSymbol.includes(':')?extra?.id||primarySymbol:orderFlowSymbol} onSymbol={setOrderFlowSymbol} onClose={closeOrderFlow}/>}
           </div>
           </>}
-          <div className="overview-support"><div className="overview-setup">{!['custom','hot'].includes(focus)&&<SetupControls focus={focus} watchlist={watchlist} customKey={customKey} onCustom={setCustom} interval={setupInterval} onInterval={setSetupInterval} scan={scan} sheetDate={sheet.date}/>}<RetestPanel symbol={symbol} result={setup} canPlan={!!context&&!!(context.supply||context.demand||setup.zone)} onPlan={startPlan}/></div><section className="overview-briefing" aria-label="Session briefing"><h2>Session briefing</h2><BriefingStrip briefing={briefing} watchlist={watchlist} onOpen={() => navigate('briefing')} onNews={() => navigate('news')} onEarnings={()=>navigate('earnings')} onSentiment={()=>navigate('sentiment')}/></section></div>
-          <WatchlistActivity watchlist={watchlist} sheet={currentSheet} quotes={quotes} now={briefing.now} view={watchlistView} onView={setWatchlistView} sectorBasis={sectorBasis} onSectorBasis={setSectorBasis} onInspect={inspect} onViewAll={() => navigate('settings/watchlist')}/>
+            </>,
+            setup:<div className="overview-setup">{!['custom','hot'].includes(focus)&&<SetupControls focus={focus} watchlist={watchlist} customKey={customKey} onCustom={setCustom} interval={setupInterval} onInterval={setSetupInterval} scan={scan} sheetDate={sheet.date}/>}<RetestPanel symbol={symbol} result={setup} canPlan={!!context&&!!(context.supply||context.demand||setup.zone)} onPlan={startPlan}/></div>,
+            briefing:<section className="overview-briefing" aria-label="Session briefing"><h2>Session briefing</h2><BriefingStrip briefing={briefing} watchlist={watchlist} onOpen={() => navigate('briefing')} onNews={() => navigate('news')} onEarnings={()=>navigate('earnings')} onSentiment={()=>navigate('sentiment')}/></section>,
+            watch:<WatchlistActivity count={Number(dashboard.layout.find(p=>p.id==='watch').size)} watchlist={watchlist} sheet={currentSheet} quotes={quotes} now={briefing.now} view={watchlistView} onView={setWatchlistView} sectorBasis={sectorBasis} onSectorBasis={setSectorBasis} onInspect={inspect} onViewAll={() => navigate('settings/watchlist')}/>
+          }}</DashboardLayout>
         </>}
         {section === 'briefing' && <EconomicCalendar briefing={briefing}/>}
         {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain key={route} alertButton={levelAlerts.button} recapButton={recapButton} focusButton={focusButton} watchlist={watchlist} explicit={route.slice(8)} primary={route.slice(8)||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}
@@ -340,6 +348,11 @@ function SessionDesk({workspace}) {
     {dialog === 'level-setup' && selectedEntry && <Modal title={`${selectedEntry.symbol} ${levelView?.historical?'historical levels':'setup'}`} subtitle={levelView?.historical?`Saved list · ${formatDate(viewedSheet.date)}`:"Your levels, chart and break & retest checks"} onClose={()=>setDialog(null)} wide className="level-setup-modal"><LevelSetup key={selectedEntry.id} entry={selectedEntry} sheet={viewedSheet} historical={!!levelView?.historical} result={listingQuote(selectedEntry,quotes)} initialInterval={setupInterval} onPlan={snapshot=>{setPlanSnapshot(snapshot);setDialog('plan');}}/></Modal>}
     {dialog === 'level-link' && selectedLevel && <LevelLinkDialog instrument={selectedLevel} destination={levelDestination(selectedLevel,watchlist)} historical={!!levelView?.historical} onChoose={openLevelSetup} onAdd={()=>setDialog('level-add')} onClose={()=>setDialog(null)}/>}
     {dialog === 'level-add' && selectedLevel && <AddSymbolDialog watchlist={watchlist} initialSymbol={selectedLevel.symbol} onClose={()=>setDialog(null)} onAdd={entry=>{workspace.update(current=>addWatchEntry(current,entry));openLevelSetup(entry);setToast(`${entry.id} added to your watchlist.`);}}/>}
+    {dialog==='layout'&&<LayoutEditor layout={dashboard.layout} onClose={()=>setDialog(null)} onSave={rows=>{
+      if(!rows.find(r=>r.id==='chart').visible)setOrderFlowSymbol(null);
+      if(!dashboard.save(rows))setToast('Storage unavailable. Layout applies until reload.');
+      setDialog(null);
+    }}/>}
     {dialog==='day-recap'&&<React.Suspense fallback={<p role="status">Opening recap…</p>}>
       <DayRecap trades={workspace.data.journal?.trades} navigate={navigate} onClose={()=>setDialog(null)}/>
     </React.Suspense>}
@@ -356,12 +369,12 @@ function SessionDesk({workspace}) {
   </div></IbkrStatusProvider>;
 }
 
-function WatchlistActivity({ watchlist, sheet, quotes, now, view, onView, sectorBasis, onSectorBasis, onInspect, onViewAll }) {
+function WatchlistActivity({ count, watchlist, sheet, quotes, now, view, onView, sectorBasis, onSectorBasis, onInspect, onViewAll }) {
   const {quoteStamp}=useDisplayTime();
   const [query,setQuery]=useState(''),[group,setGroup]=useState('All'),[movement,setMovement]=useState('All'),[sort,setSort]=useState('Biggest move');
   const resetFilters=()=>{setQuery('');setGroup('All');setMovement('All');setSort('Biggest move');};
   const matches=filterWatchlist(watchlist,quotes,{query,group,movement,sort});
-  const rows=matches.slice(0,5);
+  const rows=matches.slice(0,count);
   const pending=watchlist.filter(e=>!listingQuote(e,quotes)||listingQuote(e,quotes).status==='loading').length;
   const filtered=!!query||group!=='All'||movement!=='All'||sort!=='Biggest move';
   return <section className="panel watchlist-panel compact"><div className="section-heading watchlist-activity-heading"><div className="inline-heading"><h2>Watchlist activity</h2><span className="muted">{watchlist.length} symbols</span></div>

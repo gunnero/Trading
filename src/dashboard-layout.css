@@ -1,0 +1,30 @@
+.layout-fields { padding:0 clamp(12px,4vw,28px) 24px; }
+.layout-option { display:grid; align-items:center; gap:6px; grid-template-columns:minmax(0,1fr) 145px 40px 40px; border-bottom:1px solid var(--border); padding:10px 0; }
+.layout-option label,.layout-actions { display:flex; align-items:center; gap:10px; }
+.layout-option label { min-height:40px; font-weight:600; }
+.layout-option input { accent-color:var(--primary); width:17px; height:17px; flex-shrink:0; }
+.layout-option select { height:38px; background:var(--surface); color:var(--text); border:1px solid var(--border); padding:0 6px; border-radius:6px; }
+.layout-option :disabled { opacity:.45; }
+.layout-fields p { color:var(--muted); margin:16px 0; }
+.layout-actions { justify-content:flex-end; flex-wrap:wrap; }
+.layout-actions .text-button { margin-right:auto; }
+@media(max-width:560px) {
+  .layout-option { grid-template-columns:minmax(0,1fr) 42px 42px; }
+  .layout-option label { grid-column:1/-1; }
+}
+.desk-panels { display:grid; grid-template-columns:minmax(0,1fr); column-gap:24px; }
+.desk-panels>[data-panel] { grid-column:1/-1; min-width:0; }
+.app-shell .desk-panels>.overview-support { grid-template-columns:minmax(0,1fr); margin:0 0 24px; }
+.desk-panels .overview-setup { padding:0; border:0; }
+.app-shell[data-focus] .desk-panels>[data-panel]:not([data-panel=chart]) { display:none; }
+@media(min-width:1240px){
+  .desk-panels { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .desk-panels>[data-size=half] { grid-column:span 1; }
+}
+.app-shell .desk-panels>.page-market-context:not(:has(+[data-panel=move])) { padding-bottom:18px; }
+.desk-panels>[data-size=tall] { --chart-height:clamp(480px,65vh,850px); }
+.desk-panels>[data-size=short] { --chart-height:320px; }
+.app-shell .desk-panels>:is([data-size=short],[data-size=tall]) .workspace-grid>.chart-panel { min-height:0; }
+.app-shell .desk-panels>:is([data-size=short],[data-size=tall]) .workspace-grid .drawing-chart-frame {
+  height:var(--chart-height); min-height:var(--chart-height); flex:none;
+}
