@@ -1,0 +1,60 @@
+@media screen and (min-width:951px) {
+  .app-shell { --sidebar:clamp(96px,9.45vw,142px); }
+  .desk-rail {
+    position:fixed;inset:0 auto 0 0;width:var(--sidebar);z-index:19;
+    background:#1c1629;color:#f9f6ff;display:flex;flex-direction:column;
+    align-items:center;gap:clamp(4px,1.3vh,14px);padding:clamp(10px,2.2vh,24px) 8px;
+    overflow-y:auto;scrollbar-width:thin;
+  }
+  .rail-brand {
+    display:flex;flex-direction:column;align-items:center;font-size:clamp(18px,1.55vw,23px);
+    line-height:1.14;letter-spacing:-.55px;font-weight:700;text-align:center;
+    padding-bottom:clamp(12px,2.7vh,29px);border-bottom:1px solid #504659;width:85%;
+    margin-bottom:clamp(6px,1.4vh,16px);
+  }
+  .rail-brand svg{width:36px;height:36px;color:#c29af9;margin-bottom:4px}
+  .desk-rail button {
+    position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;
+    gap:7px;min-height:clamp(60px,8vh,86px);width:100%;max-width:104px;
+    border-radius:11px;color:inherit;font-size:clamp(13px,1.08vw,16px);font-weight:500;
+  }
+  .desk-rail button:last-child{margin-top:auto}
+  .desk-rail button svg { width:clamp(23px,2vw,30px);height:auto }
+  .desk-rail button small { position:absolute; top:1px; right:6px; background:#ffc766; color:#231634; border-radius:1em; padding:2px 5px; font-size:11px }
+  .desk-rail button:hover{background:#36284d}
+  .desk-rail :is(button[aria-current],.rail-more-active){background:#6942a1;color:white;font-weight:600}
+  .app-shell .sidebar {visibility:hidden;width:274px;z-index:101}
+  .app-shell .sidebar.is-open {visibility:visible}
+  .app-shell .sidebar .drawer-close{display:flex;position:absolute;top:14px;right:10px}
+  .app-shell .nav-scrim{display:block;position:fixed;inset:0;background:#0a071478;z-index:100}
+  .desk-utilities{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;min-height:56px;padding:6px var(--page-gutter);border-bottom:1px solid var(--border)}
+  .desk-utilities button {color:var(--text);font-size:12px;border:0;border-radius:7px;text-align:left;
+    padding:4px 8px;width:auto;margin:0;min-height:36px;letter-spacing:0;background:transparent}
+  .desk-utilities button:hover{background:var(--panel-hover)}
+  .desk-utilities :is(.market-clock,.sidebar-risk,.sidebar-transfer-net,.sidebar-sentiment){display:flex;flex-direction:column;justify-content:center;gap:1px;align-items:start}
+  .desk-utilities :is(.market-clock-heading>svg,.market-clock-heading small,.market-clock-date,.market-clock-detail,.sidebar-transfer-net small,.sidebar-sentiment svg,.sidebar-sentiment meter,.sidebar-sentiment-score small){display:none}
+  .desk-utilities .market-clock-local,.desk-utilities .market-clock-local>span,.desk-utilities .sidebar-sentiment-reading{display:flex;align-items:baseline;gap:6px}
+  .desk-utilities :is(.market-clock-state,.market-clock-time,.sidebar-sentiment-score strong,.sidebar-transfer-net strong,.sidebar-risk strong){font-size:14px;line-height:1.3}
+  .desk-utilities .sidebar-risk{display:grid;grid-template-columns:auto auto;gap:2px 8px;font-variant-numeric:tabular-nums}
+  .desk-utilities .sidebar-risk b{grid-column:1/-1}
+  .desk-utilities .sidebar-sentiment-copy{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+  .desk-utilities .sidebar-sentiment-status{max-width:145px;font-size:11px}
+  .desk-utilities .desk-search-button{margin-left:auto;display:flex;align-items:center;gap:7px}
+  .desk-utilities .desk-search-button kbd{color:var(--muted)}
+  @media(max-height:740px){
+    .desk-rail {gap:4px;padding-block:8px}
+    .rail-brand{font-size:16px;padding-bottom:6px;margin:0}
+    .rail-brand svg{height:24px}
+    .desk-rail button{gap:3px;min-height:54px;font-size:13px}
+    .desk-rail button svg{height:22px}
+  }
+}
+@media print{.desk-rail,.desk-utilities{display:none}}
+.desk-utilities .sidebar-sentiment{height:auto;gap:2px}
+.desk-utilities .sidebar-sentiment-reading,.desk-utilities .sidebar-sentiment-status{margin:0;gap:6px}
+.desk-utilities .sidebar-sentiment-rating{max-width:none;padding:0;color:var(--text);font-size:12px;text-align:left}
+.desk-utilities .sidebar-sentiment-status{color:var(--muted);padding-left:4px}
+.desk-utilities .market-clock-state{display:flex;align-items:center;gap:6px}
+.desk-utilities .market-clock-local .market-clock-date{display:none}
+.desk-rail button:last-child{margin-bottom:8px}
+.desk-rail button:last-child::before{content:'';position:absolute;top:-6px;left:0;right:0;border-top:1px solid #504659}

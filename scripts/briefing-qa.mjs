@@ -16,9 +16,9 @@ const errors=[],checks=[];
 page.on('pageerror',e=>errors.push(e.message));
 page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
 const mark=name=>{checks.push(name);console.log('PASS '+name);};
-const nav=(name='Economic Calendar')=>name==='Fear & Greed'?page.locator('.sidebar-account-area').getByRole('button',{name,exact:true}):page.getByRole('navigation',{name:name==='News'?'Markets sections':'Main navigation'}).getByRole('button',{name:name==='Economic Calendar'?'Markets':name,exact:true});
+const nav=(name='Economic Calendar')=>name==='Fear & Greed'?page.getByRole('button',{name,exact:true}):page.getByRole('navigation',{name:name==='News'?'Markets sections':'Main navigation'}).getByRole('button',{name:name==='Economic Calendar'?'Markets':name,exact:true});
 const snap=async name=>{await page.evaluate(async()=>{await document.fonts.ready;window.scrollTo(0,0);});await page.screenshot({path:`docs/qa/${name}.png`,fullPage:true});};
-const noOverflow=async()=>expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
+const noOverflow=async()=>expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
 const iso=new Date().toISOString();
 const source={name:'Fixture source',url:'https://example.com'};
 const success=data=>({status:'ok',source,fetchedAt:iso,checkedAt:iso,data});
@@ -57,10 +57,10 @@ try {
  const calendarStatus=await page.locator('.calendar-panel .feed-status').innerText(),calendarRows=await page.locator('.eco-table .eco-event-row').count();
  await nav('Fear & Greed').click();
  await expect(page.getByRole('meter',{name:'Fear and Greed score'})).toBeVisible({timeout:20000});
- await expect(page.locator('.sentiment-provenance')).toContainText(/Hourly CNN snapshot|Daily CNN backup/);
+ await expect(page.locator('.sentiment-headline-details')).toContainText(/Hourly CNN snapshot|Daily CNN backup|CNN API snapshot/);
  await expect(page.getByRole('button',{name:'Enter a CNN reading'})).toHaveCount(0);
- const live={calendarStatus,calendarRows,newsArticles,sentiment:await page.locator('.sentiment-panel .feed-status').innerText(),sentimentScore:await page.getByRole('meter').getAttribute('aria-valuenow')};
- await page.locator('.sentiment-panel').screenshot({path:'docs/qa/sentiment-automatic.png'});mark('CNN snapshot loads automatically with original timestamp and daily archive attribution');
+ const live={calendarStatus,calendarRows,newsArticles,sentiment:await page.locator('.sentiment-source-line').innerText(),sentimentScore:await page.getByRole('meter').getAttribute('aria-valuenow')};
+ await page.locator('.sentiment-overview').screenshot({path:'docs/qa/sentiment-automatic.png'});mark('CNN snapshot loads automatically with original timestamp and daily archive attribution');
  await nav().click();await page.getByLabel('Event impact').selectOption('all');await snap('market-briefing-live');await noOverflow();mark('Market briefing keeps the calendar; sentiment and news have dedicated pages');
  await page.getByRole('button',{name:'Next week',exact:true}).click();
  await expect(page.locator('.calendar-panel .feed-status')).toContainText('Connected',{timeout:20000});
@@ -94,16 +94,16 @@ try {
  await page.getByRole('combobox',{name:'Event impact'}).selectOption('all');mark('Calendar period and impact controls remain available with source status');
  await nav('Fear & Greed').click();
  const unavailableSentiment=route=>route.fulfill({json:{status:'unavailable',source,message:'Temporary source outage',data:null}});
- await page.route('**/api/sentiment',unavailableSentiment);await page.locator('.sentiment-panel').getByRole('button',{name:'Refresh source'}).click();
+ await page.route('**/api/sentiment',unavailableSentiment);await page.getByRole('button',{name:'Refresh readings'}).click();
  await page.getByRole('button',{name:'Enter a CNN reading'}).click();
  await page.getByLabel('Score (0–100)').fill('42');await page.getByLabel('Reading date').fill(iso.slice(0,10));await page.getByLabel('CNN rating').selectOption('Fear');await page.getByRole('button',{name:'Save reading'}).click();
  await expect(page.getByRole('meter',{name:'Fear and Greed score'})).toHaveAttribute('aria-valuenow','42');await expect(page.getByText(/Manually entered/)).toBeVisible();
  await page.getByRole('button',{name:'Edit manual reading'}).click();await expect(page.getByLabel('Score (0–100)')).toHaveValue('42');await expect(page.getByLabel('Reading date')).toHaveValue(iso.slice(0,10));await page.getByRole('button',{name:'Cancel',exact:true}).click();
- await page.unroute('**/api/sentiment');await page.locator('.sentiment-panel').getByRole('button',{name:'Refresh source'}).click();await expect(page.getByRole('meter')).toHaveAttribute('aria-valuenow',live.sentimentScore);await expect(page.getByText(/Manually entered/)).toHaveCount(0);await expect(page.getByRole('button',{name:'Edit manual reading'})).toHaveCount(0);mark('Recovered automatic readings take priority over a saved manual backup');
- await page.route('**/api/sentiment',unavailableSentiment);await page.locator('.sentiment-panel').getByRole('button',{name:'Refresh source'}).click();await expect(page.getByRole('meter')).toHaveAttribute('aria-valuenow','42');
+ await page.unroute('**/api/sentiment');await page.getByRole('button',{name:'Refresh readings'}).click();await expect(page.getByRole('meter')).toHaveAttribute('aria-valuenow',live.sentimentScore);await expect(page.getByText(/Manually entered/)).toHaveCount(0);await expect(page.getByRole('button',{name:'Edit manual reading'})).toHaveCount(0);mark('Recovered automatic readings take priority over a saved manual backup');
+ await page.route('**/api/sentiment',unavailableSentiment);await page.getByRole('button',{name:'Refresh readings'}).click();await expect(page.getByRole('meter')).toHaveAttribute('aria-valuenow','42');
  await page.getByRole('button',{name:'Clear',exact:true}).click();await expect(page.getByRole('meter')).toHaveCount(0);mark('Manual CNN score, rating, source date and clear action');
- await page.unroute('**/api/sentiment');await page.locator('.sentiment-panel').getByRole('button',{name:'Refresh source'}).click();await expect(page.getByRole('meter')).toHaveAttribute('aria-valuenow',live.sentimentScore);
- await nav('News').click();await page.getByRole('button',{name:'My watchlist',exact:true}).click();await page.getByRole('combobox',{name:'News symbol'}).selectOption('NVDA');
+ await page.unroute('**/api/sentiment');await page.getByRole('button',{name:'Refresh readings'}).click();await expect(page.getByRole('meter')).toHaveAttribute('aria-valuenow',live.sentimentScore);
+ await nav().click();await nav('News').click();await page.getByRole('button',{name:'My watchlist',exact:true}).click();await page.getByRole('combobox',{name:'News symbol'}).selectOption('NVDA');
  await page.locator('.news-footer summary').click();await expect(page.getByText(/Yahoo headlines for NVDA/)).toBeVisible();await page.locator('.news-footer summary').click();await expect(page.locator('.news-article').first()).toBeVisible({timeout:20000});await snap('watchlist-news-live');mark('Actual ticker-specific Yahoo news');
  for(const width of [1024,800,390,360]){
   await page.setViewportSize({width,height:900});await noOverflow();
@@ -112,7 +112,7 @@ try {
   if(width===390){
    await page.getByRole('button',{name:'Open navigation',exact:true}).click();await nav().click();await page.getByLabel('Event impact').selectOption('all');
    await expect(page.locator('.news-panel')).toHaveCount(0);
-   await page.getByRole('button',{name:'Open navigation',exact:true}).click();await nav('News').click();
+   await page.getByRole('button',{name:'Open navigation',exact:true}).click();await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'News',exact:true}).click();
    await expect(page.locator('.sidebar')).not.toHaveClass(/is-open/);
    await expect(page.locator('.news-article').first()).toBeVisible({timeout:20000});
    await page.screenshot({path:'docs/qa/news-page-mobile.png',fullPage:false});
@@ -130,12 +130,12 @@ try {
  await page.route(calendarRoute,route=>route.fulfill({json:success({events:[],coverageStart:iso,coverageEnd:iso})}));
  await page.route('**/api/news?**',route=>{queries.push(new URL(route.request().url()).searchParams.get('symbols'));return route.fulfill({json:success({articles:[]})});});
  await expect(page.getByText('Workspace saved',{exact:true})).toBeVisible();await page.reload();await nav().click();await page.getByLabel('Event impact').selectOption('all');
- await expect(page.getByText('No matching events in this date range')).toBeVisible();await nav('Fear & Greed').click();await expect(page.getByRole('meter')).toHaveAttribute('aria-valuenow','0');await nav('News').click();await expect(page.getByText('No headlines returned for this selection')).toBeVisible();
+ await expect(page.getByText('No matching events in this date range')).toBeVisible();await nav('Fear & Greed').click();await expect(page.getByRole('meter')).toHaveAttribute('aria-valuenow','0');await nav().click();await nav('News').click();await expect(page.getByText('No headlines returned for this selection')).toBeVisible();
  await page.getByRole('button',{name:'My watchlist',exact:true}).click();
  await expect.poll(()=>queries.at(-1)).toContain('NVDA');
  for (const excluded of ['BTCUSD','ETHUSD','NQ','ES','GC','CL','RTY']) expect(queries.at(-1).split(',')).not.toContain(excluded);
  await page.getByRole('combobox',{name:'News symbol'}).selectOption('TSLA');await expect.poll(()=>queries.at(-1)).toBe('TSLA');
- await page.getByRole('checkbox',{name:'Economy headlines only'}).check();await expect(page.getByText(/Economy view matches topics/)).toBeVisible();
+ await page.getByRole('checkbox',{name:'Economy headlines only'}).check();await page.locator('.news-footer summary').click();await expect(page.getByText(/Economy view matches topics/)).toBeVisible();
  mark('Zero sentiment, empty feeds, watchlist query scope and symbol selection');
  // Image fixtures stay in the isolated browser; verify loaded, missing and broken previews.
  await page.unroute('**/api/news?**');

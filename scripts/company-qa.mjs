@@ -25,7 +25,7 @@ try{
  await expect(dialog.getByRole('button',{name:/^(Buy|Sell)$/})).toHaveCount(0);
  await expect(dialog.locator('.chart-tool-label').filter({hasText:'Navigation'})).toBeVisible();
  await expect(dialog.getByLabel('Latest overlay readings')).toContainText('EMA 9');
- const sidebar=await page.locator('.sidebar').boundingBox(),desktop=await dialog.boundingBox();
+ const sidebar=await page.locator('.desk-rail').boundingBox(),desktop=await dialog.boundingBox();
  expect(desktop.x).toBeGreaterThanOrEqual(sidebar.x+sidebar.width);
  expect(desktop.width).toBeGreaterThan(1150);
  for(const viewport of [{width:1488,height:1220},{width:1366,height:768},{width:820,height:900},{width:390,height:844},{width:320,height:568}]){

@@ -90,6 +90,7 @@ try{
   await expect(button(/^QQQ 612 Call/)).toBeVisible();
   console.log('PASS keyboard symbol, ATM, strike and side navigation, dialog and input guards');
   await button('Focus mode').click();
+  await expect(page.locator('.desk-rail')).toBeHidden();
   await expect(page.locator('#desk-navigation')).toBeHidden();
   await expect(page.locator('.oc-day')).toBeHidden();
   await expect(page.locator('.oc-source')).toBeVisible();
@@ -97,7 +98,8 @@ try{
   await expect(page.locator('.oc-detail-title')).toContainText('QQQ 612 Put');
   expect(await page.locator('.main-shell').evaluate(el=>el.getBoundingClientRect().left)).toBe(0);
   await page.keyboard.press('Escape');
-  await expect(page.locator('#desk-navigation')).toBeVisible();
+  await expect(page.locator('.desk-rail')).toBeVisible();
+  await expect(page.locator('#desk-navigation')).toBeHidden();
   await expect(page.locator('.oc-day')).toBeVisible();
   const sound=button('IBKR disconnect sound');
   await expect(sound).toHaveAttribute('aria-pressed','false');

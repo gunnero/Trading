@@ -1,3 +1,7 @@
+import {ChartPicker,QuickReviews,SessionContext} from './AskSession';
+import {useMarketClock} from './MarketClock';
+import {Bell,UserCircle} from '@phosphor-icons/react';
+import './ask-session.css';
 import {useEffect, useRef, useState} from 'react';
 import {ArrowRight, ArrowUpRight, BookOpen, CalendarBlank, ChatCircleText, Clock, Copy, Plus, Sparkle, Trash, X} from '@phosphor-icons/react';
 import {PageHeader} from './PageHeader';
@@ -359,7 +363,19 @@ function ChatReply({data, id, onReviewLevels}) {
   </div>;
 }
 
-export function AskDeskPage({chartView, onReviewLevels, setupAlerts}) {
+export function AskDeskPage({chartView, onReviewLevels, setupAlerts,setupInterval,search,openClock,onAccount}) {
+  const [view,changeView]=useState(()=>({key:chartView?.key||'QQQ',frame:setupInterval==='source'?chartView?.frame||'2m':setupInterval||'2m'}));
+  const [tab,selectTab]=useState(()=>history.state?.deskChat?'Chats':'Session');
+  const [sessionText,setSessionText]=useState('');
+  const session=tab==='Session';
+  const teaching=tab==='Playbook';
+  const {zoneLabel,clockTime,settings}=useDisplayTime();
+  const {now}=useMarketClock(60000);
+  const date=new Intl.DateTimeFormat('en-GB',{timeZone:settings.timeZone,weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(now);
+  function switchTab(next){
+    selectTab(next);
+    history.replaceState({...history.state,deskChat:next==='Chats'},'');
+  }
   const [capabilities, setCapabilities] = useState({aiAvailable: false, videoAvailable: false});
   const [chats, setChats] = useState([]);
   const [chat, setChat] = useState(null);
@@ -368,15 +384,12 @@ export function AskDeskPage({chartView, onReviewLevels, setupAlerts}) {
   const [question, setQuestion] = useState('');
   const [pending, setPending] = useState('');
   const [useAi, setUseAi] = useState(false);
-  const [teaching, setTeaching] = useState(false);
-  const [showAlerts, setShowAlerts] = useState(false);
   const [showChats, setShowChats] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const active = useRef(null);
   const input = useRef(null);
   const thread = useRef(null);
-  const teachButton = useRef(null);
 
   useEffect(() => {
     const controller = new AbortController(), signal = controller.signal;
@@ -396,11 +409,11 @@ export function AskDeskPage({chartView, onReviewLevels, setupAlerts}) {
 
   useEffect(() => {
     if (thread.current) thread.current.scrollTop = pending || chat?.turns.length ? thread.current.scrollHeight : 0;
-  }, [pending, chat?.id, chat?.turns.length]);
+  }, [pending, chat?.id, chat?.turns.length,tab]);
 
   function useLesson(lesson) {
     setSelected(lesson.id);
-    setTeaching(false);
+    switchTab('Chats');
     requestAnimationFrame(() => input.current?.focus());
   }
 
@@ -431,6 +444,7 @@ export function AskDeskPage({chartView, onReviewLevels, setupAlerts}) {
   }
 
   function newChat() {
+    switchTab('Chats');
     setChat(null);
     setQuestion('');
     setSelected('');
@@ -442,14 +456,19 @@ export function AskDeskPage({chartView, onReviewLevels, setupAlerts}) {
 
   async function ask(event) {
     event.preventDefault();
-    const prompt = question.trim();
+    const prompt = (session?sessionText:question).trim();
     if (!prompt || active.current || loading) return;
+    if(session){
+      switchTab('Chats');
+      setChat(null);
+      setSessionText('');
+    }
     setPending(prompt);
     setQuestion('');
     await chatAction(async signal => {
       try {
         const lessonId = lessons.some(lesson => lesson.id === selected) ? selected : null;
-        const {chat: next} = await request('ask', {chatId: chat?.id || null, question: prompt, ai: capabilities.aiAvailable && useAi, lessonId, chartView}, signal);
+        const {chat: next} = await request('ask', {chatId: session?null:chat?.id || null, question: prompt, ai: capabilities.aiAvailable && useAi, lessonId, chartView:view}, signal);
         setChat(next);
         setChats(items => [next, ...items.filter(item => item.id !== next.id)].map(({id, title, updatedAt}) => ({id, title, updatedAt})));
       } catch (err) {
@@ -459,17 +478,58 @@ export function AskDeskPage({chartView, onReviewLevels, setupAlerts}) {
     });
   }
 
-  return <div className="desk-ai-page">
-    <PageHeader title="Ask DESK" description="Review the session, ask follow-up questions, and teach DESK your trading playbook."
-      actions={<><button type="button" ref={teachButton} className="button secondary" disabled={!!pending} onClick={() => setTeaching(!teaching)}><BookOpen size={18}/> Teach DESK</button>
-        <button type="button" className="button secondary" aria-expanded={showAlerts} onClick={()=>setShowAlerts(!showAlerts)}>
-          Setup alerts{setupAlerts.feed?.unread>0?` (${setupAlerts.feed.unread})`:''}</button>
-        <a className="button secondary" href="#markets/session"><CalendarBlank size={17}/> Daily briefing</a></>}/>
-    {showAlerts&&<div className="desk-ai-content"><DeskSetupAlerts alerts={setupAlerts}/></div>}
+  const tabs=['Session','Chats','Playbook','Setup alerts'];
+  const text=session?sessionText:question;
+  function fill(value){
+    if(session)setSessionText(value);else setQuestion(value);
+    input.current?.focus();
+  }
+  const composer=<form className={session?'ask-box':'desk-ai-composer desk-ai-card desk-chat-composer'} onSubmit={ask}>
+    <label className="sr-only" htmlFor="desk-question">Message Ask DESK</label>
+    {session&&<Sparkle className="ask-spark" aria-hidden="true"/>}
+    <textarea id="desk-question" ref={input} rows={2} maxLength={600} value={text} onChange={e=>session?setSessionText(e.target.value):setQuestion(e.target.value)}
+      onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form.requestSubmit();}}}
+      placeholder={session?'Ask about '+view.key.split(':').at(-1)+' or your playbook…':chat?'Ask a follow-up…':'Enter a ticker like TSLA, or ask a question…'} required/>
+    <div className="ask-actions">
+      <ChartPicker view={view} change={changeView} initial={chartView}/>
+      <button className="button primary" type="submit" disabled={!text.trim() || !!pending || loading}><ArrowRight/>Ask</button>
+    </div>
+    {(capabilities.aiAvailable||lessons.length>0)&&<div className="desk-chat-options">
+      {capabilities.aiAvailable&&<label className="desk-ai-checkbox"><input type="checkbox" checked={useAi} onChange={e=>setUseAi(e.target.checked)}/>
+        <Sparkle size={15}/> Use OpenAI</label>}
+      {!!lessons.length&&<label className="desk-chat-lesson">Apply lesson <select value={selected} onChange={e=>setSelected(e.target.value)}>
+        <option value="">Auto for reviews and levels</option>{lessons.map(l=><option key={l.id} value={l.id}>{l.title}</option>)}
+      </select></label>}
+    </div>}
+    {useAi&&capabilities.aiAvailable&&<p className="desk-ai-muted">Shares your message, relevant chart and company data, the lesson used for the review, and recent OpenAI messages in this chat. Strategy history, journal, holdings, plans, drawings and transfers use private lookup.</p>}
+  </form>;
+  return <div className="desk-ai-page ask-desk">
+    <header className="ask-head">
+      <h1>Ask DESK</h1>
+      {search}
+      <button aria-label="Show setup notifications" onClick={()=>switchTab('Setup alerts')}><Bell/>{setupAlerts.feed?.unread>0&&<sup>{setupAlerts.feed.unread}</sup>}</button>
+      <button className="ask-time" onClick={openClock}>{clockTime(now)} <small>{zoneLabel}</small></button>
+      <button className="ask-profile" aria-label="Account settings" onClick={onAccount}><UserCircle/></button>
+    </header>
+    <div className="ask-tabs" role="group" aria-label="Ask DESK sections">
+      {tabs.map(t=><button type="button" key={t}
+        aria-pressed={tab===t} onClick={()=>switchTab(t)}>{t}</button>)}
+    </div>
+    {session?<div className="ask-session">
+      <div className="ask-work">
+        <div className="ask-date">{date}</div>
+        <h2>Review your setup</h2>
+        {composer}
+        {error&&<p role="alert" className="desk-ai-warning">{error}</p>}
+        <QuickReviews view={view} fill={fill}/>
+      </div>
+      <SessionContext key={view.key} view={view} lesson={lessons.find(l=>l.id===selected)} setupInterval={setupInterval} playbook={()=>switchTab('Playbook')}/>
+    </div>:tab==='Setup alerts'?<div className="desk-ai-content"><DeskSetupAlerts alerts={setupAlerts}/>
+       <a className="text-button" href="#markets/session">Daily briefing</a></div>:
     <div className="desk-chat-layout">
       {teaching ? <TeachDesk lessons={lessons} capabilities={capabilities} onLessons={next => {
         setLessons(next); if (selected && !next.some(item => item.id === selected)) setSelected('');
-      }} onUse={useLesson} onClose={() => {setTeaching(false); requestAnimationFrame(() => teachButton.current?.focus());}}/> :
+      }} onUse={useLesson} onClose={() => {switchTab('Chats'); requestAnimationFrame(() => input.current?.focus());}}/> :
         <>
           <aside className="desk-chat-history" aria-label="Chat history">
             <div className="desk-chat-history-actions">
@@ -511,25 +571,9 @@ export function AskDeskPage({chartView, onReviewLevels, setupAlerts}) {
             </div>
             {loading && <p role="status" className="desk-ai-muted">Loading conversations…</p>}
             {error && <p role="alert" className="desk-ai-warning">{error}</p>}
-            <form className="desk-ai-composer desk-ai-card desk-chat-composer" onSubmit={ask}>
-              <label className="sr-only" htmlFor="desk-question">Message Ask DESK</label>
-              <textarea id="desk-question" ref={input} rows={2} maxLength={600} value={question} onChange={event => setQuestion(event.target.value)}
-                onKeyDown={event => {if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {event.preventDefault(); event.currentTarget.form.requestSubmit();}}}
-                placeholder={chat ? 'Ask a follow-up…' : 'Enter a ticker like TSLA, or ask a question…'} required/>
-              <div className="desk-ai-ask-actions">
-                <div className="desk-chat-options">
-                  {capabilities.aiAvailable ? <label className="desk-ai-checkbox"><input type="checkbox" checked={useAi} onChange={event => setUseAi(event.target.checked)}/>
-                    <Sparkle size={15}/> Use OpenAI</label> : <span className="desk-ai-muted">DESK source mode</span>}
-                  {!!lessons.length && <label className="desk-chat-lesson">Apply lesson <select value={selected} onChange={event => setSelected(event.target.value)}>
-                    <option value="">Auto for reviews and levels</option>{lessons.map(lesson => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
-                  </select></label>}
-                </div>
-                <button className="button primary" type="submit" disabled={!question.trim() || !!pending || loading}><ArrowRight size={17}/> Ask</button>
-              </div>
-              {useAi && capabilities.aiAvailable && <p className="desk-ai-muted">Shares your message, relevant chart and company data, the lesson used for the review, and recent OpenAI messages in this chat. Strategy history, journal, holdings, plans, drawings and transfers use private lookup.</p>}
-            </form>
+            {composer}
           </div>
         </>}
-    </div>
+    </div>}
   </div>;
 }

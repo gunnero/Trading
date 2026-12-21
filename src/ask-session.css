@@ -1,0 +1,151 @@
+.app-shell[data-section=ask] .main-shell>main{padding-inline:0}
+.app-shell[data-section=ask] main>:is(.app-footer,.workspace-save-status){margin-inline:var(--page-gutter)}
+.ask-desk{--inset:clamp(20px,2.6vw,40px);--size:clamp(16px,1.36vw,20px);min-height:100dvh;color:var(--text)}
+[data-theme=dark] .app-shell[data-section=ask]{--bg:#15131c;--panel:#1f1c29;--surface:#211f2a;--border:#494253;--text:#f7f6fc;--muted:#c7c2d5;--primary:#c29bf9;background:var(--bg)}
+.ask-head,.ask-tabs,.ask-actions,.ask-pickers,.ask-context dl div,.ask-quote,.ask-context section>div:first-child{display:flex;align-items:center}
+.ask-head{gap:clamp(12px,1.6vw,26px);padding:17px var(--inset) 8px}
+.ask-head h1{font-size:clamp(28px,2.6vw,39px);line-height:1.18;letter-spacing:-1px;margin:0 auto 0 0}
+.ask-head button{display:flex;justify-content:center;align-items:center;color:inherit;position:relative;min-height:45px}
+.ask-head button:hover,.ask-pickers label:hover{background:var(--panel-hover)}
+.ask-head svg{width:29px;height:29px}
+.ask-head sup{position:absolute;right:-6px;top:0;color:var(--on-primary);background:var(--primary);padding:3px 5px;border-radius:10px}
+.ask-head .desk-search-button{width:auto;padding:6px 14px;gap:20px;border-radius:10px;margin:0;background:var(--panel);border:1px solid var(--border)}
+.ask-head .desk-search-button span{display:none}
+.ask-head .desk-search-button kbd{background:none;border:0;padding:0;font:500 18px Inter,sans-serif;color:var(--muted)}
+.ask-head .desk-search-button svg{width:24px;height:24px}
+.ask-head .ask-time{gap:9px;font-size:20px;font-weight:600;padding-left:24px}
+.ask-time::before{content:'';height:24px;position:absolute;left:0;border-left:1px solid var(--border)}
+.ask-time small{color:var(--muted);font-size:16px;font-weight:400}
+.ask-head .ask-profile{background:var(--panel-hover);border-radius:50%;width:45px}
+.ask-tabs{gap:clamp(24px,3.5vw,54px);padding:12px var(--inset) 0;border-bottom:1px solid var(--border);overflow-x:auto}
+.ask-tabs button{position:relative;padding:12px 0 15px;color:var(--muted);font-size:var(--size);font-weight:500;white-space:nowrap;border-bottom:4px solid transparent}
+.ask-tabs button[aria-pressed=true]{color:var(--text);border-color:var(--primary);font-weight:650}
+.ask-tabs button:hover{color:var(--primary)}
+.ask-session{display:grid;grid-template-columns:minmax(0,2.05fr) minmax(300px,1fr);gap:clamp(24px,3.1vw,48px);padding:clamp(24px,3.8vh,41px) clamp(24px,3.7vw,58px) 40px var(--inset);max-width:1600px;margin:auto}
+.ask-work,.ask-context{min-width:0}
+.ask-work{padding-top:10px}
+.ask-date{font-size:clamp(13px,1.18vw,18px);text-transform:uppercase;letter-spacing:.055em;color:var(--primary);font-weight:600}
+.ask-work>h2{margin:16px 0 30px;font-size:clamp(32px,3.15vw,48px);letter-spacing:-.036em;line-height:1.16}
+.ask-box{background:var(--panel);border:1.5px solid var(--primary);border-radius:17px;padding:clamp(14px,1.48vw,22px)}
+.ask-box:focus-within{box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 20%,transparent)}
+.ask-box textarea{display:block;width:100%;min-height:clamp(80px,10.7vh,116px);max-height:300px;background:none;border:0;color:var(--text);padding:3px 0 12px;font:400 var(--size)/1.5 Inter,sans-serif;resize:vertical;outline:none}
+.ask-box textarea::placeholder{opacity:1;color:var(--muted)}
+.ask-actions{gap:10px;flex-wrap:wrap;justify-content:space-between}
+.ask-box .ask-actions{border-top:1px solid var(--border);padding-top:16px}
+.ask-pickers{gap:10px;flex-wrap:wrap}
+.ask-pickers label{position:relative;display:flex;align-items:center;border-radius:9px;background:var(--surface)}
+.ask-pickers select{appearance:none;cursor:pointer;max-width:165px;background:none;border:1px solid var(--border);border-radius:inherit;color:var(--text);font-size:clamp(14px,1.23vw,18px);font-weight:600;padding:0 37px 0 16px;min-height:46px}
+.ask-pickers svg{position:absolute;right:12px;width:16px;height:16px;pointer-events:none}
+.ask-actions .button.primary{font-size:clamp(16px,1.4vw,21px);min-height:46px;gap:10px;border-radius:9px;padding:0 22px;font-weight:600}
+.ask-actions .button.primary:disabled{opacity:.8}
+.ask-actions svg{width:22px;height:22px}
+.ask-actions label svg{width:16px;height:16px}
+.ask-box .desk-chat-options{margin-top:12px}
+.ask-quick{margin-top:clamp(28px,4.8vh,52px);display:grid;gap:clamp(12px,1.6vh,17px)}
+.ask-quick h2,.ask-context h2{font-size:clamp(24px,2.05vw,31px);margin:0 0 4px;font-weight:650;letter-spacing:-.03em}
+.ask-quick button{display:flex;align-items:center;text-align:left;gap:clamp(14px,1.6vw,24px);padding:clamp(15px,2vh,22px) clamp(15px,1.7vw,26px);background:var(--bg);border:1px solid var(--border);border-radius:15px;color:var(--text);min-height:clamp(86px,10.8vh,115px)}
+.ask-quick button:hover{background:var(--panel);border-color:var(--primary)}
+.ask-quick svg{width:38px;height:38px;color:var(--primary);flex:none}
+.ask-quick button:nth-of-type(2) svg{color:var(--green)}
+.ask-quick button:nth-of-type(3) svg{color:var(--amber)}
+.ask-quick button svg:last-child{width:21px;margin-left:auto;color:var(--muted)}
+.ask-quick button span{display:grid;gap:5px;padding-left:clamp(14px,1.6vw,24px);border-left:1px solid var(--border)}
+.ask-quick strong{font-size:clamp(18px,1.57vw,23px);letter-spacing:-.025em}
+.ask-quick small,.ask-context{font-size:clamp(15px,1.3vw,19px);line-height:1.45;color:var(--muted)}
+.ask-context{padding:12px 0 8px clamp(24px,3.1vw,48px);border-left:1px solid var(--border);overflow-wrap:anywhere}
+.ask-context h2,.ask-context strong,.ask-context dd{color:var(--text)}
+.ask-quote{margin:clamp(20px,3.4vh,36px) 0 20px;justify-content:space-between;font-size:clamp(23px,2.08vw,31px);font-weight:600;gap:10px;flex-wrap:wrap;color:var(--text)}
+.ask-context .sparkline{display:block;width:100%;height:clamp(62px,8.5vh,90px)}
+.ask-context dl,.ask-context section{padding-top:clamp(17px,2.7vh,30px);margin:clamp(18px,3vh,32px) 0 0;border-top:1px solid var(--border)}
+.ask-context dl{display:grid;gap:18px}
+.ask-context dl div{justify-content:space-between;gap:14px}
+.ask-context dd{margin:0;text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
+.ask-context section>div:first-child{gap:12px}
+.ask-context section svg{width:26px;height:26px}
+.ask-context section strong{display:block;font-size:1.2em;margin:20px 0 12px}
+.ask-context button{color:var(--primary);text-decoration:underline;text-underline-offset:4px}
+.ask-context small,.ask-rules{display:block;margin-top:10px;font-size:14px}
+.ask-context p{white-space:pre-line}
+.ask-desk>:is(.desk-chat-layout,.desk-ai-content){margin:24px auto;padding-inline:var(--inset)}
+.ask-desk .desk-chat-composer{display:grid;gap:12px}
+@media(max-width:950px){
+  .ask-head .ask-time,.ask-head .ask-profile{display:none}
+  .ask-head button{min-width:44px}
+  .ask-session{grid-template-columns:minmax(0,1.9fr) minmax(230px,1fr)}
+}
+@media(max-width:780px){
+  .ask-session{grid-template-columns:minmax(0,1fr);padding:20px var(--inset)}
+  .ask-context{border-left:0;border-top:1px solid var(--border);padding:20px 0}
+  .ask-work{padding:0}
+  .ask-work>h2{margin:10px 0 18px}
+  .ask-quick{margin-top:24px}
+  .ask-quick button{min-height:76px;padding:14px;gap:12px}
+  .ask-quick button span{padding-left:12px}
+  .ask-quick svg{width:26px;height:26px}
+  .ask-quick small{font-size:14px}
+}
+@media(max-width:540px){
+  .ask-desk{--inset:14px}
+  .ask-head h1{font-size:25px}
+  .ask-head{gap:5px;padding-block:10px 0}
+  .ask-head .desk-search-button{padding:0;background:none;border:none}
+  .ask-head .desk-search-button kbd{display:none}
+  .ask-tabs{justify-content:space-between;gap:7px;padding-top:5px}
+  .ask-tabs button{font-size:clamp(12px,3.6vw,16px);padding-block:12px}
+  .ask-work>h2{font-size:28px}
+  .ask-pickers{gap:6px}
+  .ask-pickers select{padding:0 24px 0 8px;font-size:14px;min-height:44px;max-width:115px}
+  .ask-pickers label svg{right:6px;width:13px}
+  .ask-actions .button.primary{padding:0 12px;min-height:44px;gap:5px}
+  .ask-actions .button svg{width:18px}
+  .ask-quick button{padding:12px;gap:9px}
+  .ask-quick strong{font-size:16px}
+  .ask-quick button svg:last-child{width:16px}
+  .ask-quick button span{gap:3px}
+  .ask-box{padding:11px}
+  .ask-box .ask-actions{padding-top:11px}
+  .desk-chat-composer .ask-pickers select{min-height:44px}
+  .ask-desk .desk-chat-composer{padding:10px}
+}
+@media(max-width:359px){.ask-actions .button svg{display:none}}
+@media(max-height:840px) and (min-width:781px){
+  .ask-head{padding-block:10px 2px}
+  .ask-tabs{padding-top:4px}
+  .ask-session{padding-block:20px}
+  .ask-work>h2{margin:8px 0 16px;font-size:34px}
+  .ask-box{padding:14px}
+  .ask-box textarea{min-height:64px}
+  .ask-quick{margin-top:20px;gap:10px}
+  .ask-quick button{min-height:70px;padding-block:10px}
+  .ask-quick strong{font-size:19px}
+  .ask-quick small{font-size:16px}
+}
+.ask-box{position:relative}
+.ask-spark{position:absolute;top:24px;left:22px;width:30px;height:30px;color:var(--primary);pointer-events:none}
+.ask-box textarea{padding-left:46px;min-height:clamp(70px,8.6vh,92px)}
+.ask-box .desk-chat-options .desk-chat-lesson{max-width:100%}
+.ask-box .desk-chat-options select{max-width:min(100%,215px);padding:5px}
+.ask-quick button{padding-block:12px;min-height:clamp(76px,9vh,96px)}
+.ask-quick button span{line-height:1.18}
+.ask-context .sparkline{height:clamp(58px,6.7vh,72px)}
+.ask-context dl,.ask-context section{padding-top:22px;margin-top:22px}
+.ask-context dl{gap:14px}
+@media(min-width:951px){
+  .ask-work{padding-left:7px}
+  .ask-head{padding-block:22px 2px}
+  .ask-tabs{gap:clamp(28px,4.2vw,64px);margin-inline:var(--inset);padding-inline:0}
+  .ask-tabs button{padding-inline:4px}
+  .ask-tabs button:focus-visible{outline-offset:-3px}
+  .ask-context{min-height:calc(100dvh - 230px)}
+  .ask-box .ask-pickers select{font-size:19px;min-width:106px}
+  .ask-work>h2{letter-spacing:-.022em}
+}
+@media(max-width:950px){
+  .ask-spark{top:18px;left:14px;width:22px;height:22px}
+  .ask-box textarea{padding-left:31px}
+}
+@media(max-height:840px) and (min-width:781px){
+  .ask-head{padding-block:10px 2px}
+  .ask-spark{top:18px;left:15px}
+  .ask-quick button{padding-block:9px;min-height:70px}
+}

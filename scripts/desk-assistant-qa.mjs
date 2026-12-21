@@ -51,9 +51,37 @@ try {
   await expect(page.getByRole('link', {name: 'Open in DESK'})).toBeFocused();
   await page.getByRole('link', {name: 'Ask DESK', exact: true}).click();
   await expect(page.getByRole('heading', {name: 'Ask DESK'})).toBeVisible();
-  await page.getByRole('button', {name: 'What are my saved SPY and QQQ levels?'}).click();
+  const session=page.getByRole('button',{name:'Session',exact:true});
+  const field=page.getByRole('textbox',{name:'Message Ask DESK'});
+  await expect(session).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('heading',{name:'Review your setup'})).toBeVisible();
+  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'More'}).click();
+  await expect(page.getByRole('button',{name:'Portfolio Manager'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button',{name:'More',exact:true})).toBeFocused();
+  await page.getByLabel('Session ticker').selectOption('SPY');
+  await page.getByLabel('Session interval').selectOption('5m');
+  await expect(page.getByRole('complementary',{name:'Session context'})).toContainText('SPY');
+  await page.getByRole('button',{name:/Check the retest/}).click();
+  await expect(field).toHaveValue(/SPY.*5m/);
+  await page.getByRole('button',{name:/Compare QQQ and SPY/}).click();
+  await expect(field).toHaveValue(/QQQ and SPY charts on 5m/);
+  await page.getByRole('button',{name:/Review my trades/}).click();
+  await expect(field).toHaveValue(/Coach me/);
+  await page.getByRole('button',{name:'View rules'}).click();
+  await expect(page.getByText(/Setup scan ·/)).toBeVisible();
+  for(const width of [320,390,820,1024,1488]){
+    await page.setViewportSize({width,height:900});
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+  }
+  await field.fill('What are my saved SPY and QQQ levels?');
+  const firstAsk=page.waitForRequest(r=>r.url().endsWith('/api/desk/ask')&&r.method()==='POST');
   await page.getByRole('button', {name: 'Ask', exact: true}).click();
   await expect(page.getByRole('region', {name: 'Saved levels'})).toContainText('QQQ');
+  assert.deepEqual((await firstAsk).postDataJSON().chartView,{key:'SPY',frame:'5m'});
+  assert.equal((await firstAsk).postDataJSON().ai,false);
+  await expect(page.getByRole('button',{name:'Chats',exact:true})).toHaveAttribute('aria-pressed','true');
+  console.log('PASS session, mobile widths, navigation, editable quick reviews and selected chart context');
   const composer = page.getByRole('textbox', {name: 'Message Ask DESK'});
   await composer.fill('What about SPY?');
   await composer.press('Enter');
@@ -65,7 +93,7 @@ try {
   await page.reload();
   await expect(page.getByRole('region', {name: 'Saved journal entries'})).toContainText('0 matching entries tagged Early entry');
   assert.equal(await page.locator('.desk-chat-turn').count(), 3);
-  await page.getByRole('button', {name: 'Teach DESK', exact: true}).click();
+  await page.getByRole('button', {name: 'Playbook', exact: true}).click();
   await expect(page.getByRole('heading', {name: 'Teach DESK'})).toBeFocused();
   await page.getByRole('button', {name: 'Write rules'}).click();
   await page.getByLabel('Lesson title').fill('My candle method');
@@ -85,6 +113,7 @@ try {
       message:'Yahoo Finance chart · Delivery may be delayed',rows:[{title:'Latest completed candle indicators',detail:'EMA 9 601 · EMA 21 599 · VWAP 600'}],
     }]}}]}}});
   },{times:1});
+  await page.getByLabel('Session interval').selectOption('4h');
   await page.getByRole('button', {name: 'What do you see on my current chart?'}).click();
   await composer.press('Enter');
   await expect(page.getByRole('region', {name: 'QQQ · 4h chart'})).toContainText('EMA 9 601');
@@ -97,7 +126,7 @@ try {
     }
   }
   await page.setViewportSize({width: 320, height: 800});
-  await page.getByRole('button', {name: 'Teach DESK', exact: true}).click();
+  await page.getByRole('button', {name: 'Playbook', exact: true}).click();
   await expect(page.getByText('My candle method')).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   await page.route('**/api/desk/status', route => route.fulfill({json: {aiAvailable: true, videoAvailable: true}}));
@@ -108,7 +137,7 @@ try {
       coverage: {sampledFrames: 3, duration: 4, hasTranscript: true}}});
   });
   await page.reload();
-  await page.getByRole('button', {name: 'Teach DESK', exact: true}).click();
+  await page.getByRole('button', {name: 'Playbook', exact: true}).click();
   await page.getByLabel('Strategy video').setInputFiles({name: 'sample.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video fixture')});
   await expect(page.getByRole('button', {name: 'Draft lesson'})).toBeDisabled();
   await page.getByLabel('Share the narration and sampled frames with OpenAI').check();

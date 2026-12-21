@@ -1,3 +1,4 @@
+import {DeskRail} from './DeskRail';
 import {RangeContext,RangeInbox} from './RangeAlerts';
 import {MorningPrep} from './MorningPrep';
 import {CommandPalette,usePaletteKey} from './CommandPalette';
@@ -150,6 +151,13 @@ function SessionDesk({workspace}) {
   const [toast, setToast] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const sidebarRef=useRef(null);
+  const [desktop,setDesktop]=useState(()=>window.innerWidth>950);
+  useEffect(()=>{
+    const media=window.matchMedia('(min-width:951px)');
+    const changed=()=>{setDesktop(media.matches);setMenuOpen(false);};
+    media.addEventListener('change',changed);
+    return ()=>media.removeEventListener('change',changed);
+  },[]);
   useEffect(()=>{
     if(!menuOpen)return;
     const trigger=document.activeElement,previous=document.body.style.overflow;
@@ -164,9 +172,8 @@ function SessionDesk({workspace}) {
         else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
       }
     };
-    const onResize=()=>{if(window.innerWidth>950)setMenuOpen(false);};
-    document.addEventListener('keydown',onKey);window.addEventListener('resize',onResize);
-    return()=>{document.body.style.overflow=previous;document.removeEventListener('keydown',onKey);window.removeEventListener('resize',onResize);if(trigger?.isConnected)trigger.focus({preventScroll:true});};
+    document.addEventListener('keydown',onKey);
+    return()=>{document.body.style.overflow=previous;document.removeEventListener('keydown',onKey);if(trigger?.isConnected)trigger.focus({preventScroll:true});};
   },[menuOpen]);
   const [selectedEntry, setSelectedEntry] = useState(null);
   const [selectedLevel,setSelectedLevel]=useState(null);
@@ -268,12 +275,21 @@ function SessionDesk({workspace}) {
     if(group==='funds'||!macro.some(([key])=>key===item.key)){inspect(item.entry);return;}
     setMacroSymbol(item.key);setDialog('macro-chart');
   }}/>;
+  const toolbar=desktop&&section!=='ask'&&!focused;
+  const accountStats=<>
+        <SidebarSentiment briefing={briefing} active={section==='sentiment'} onOpen={()=>navigate('sentiment')}/>{preferences.showTradingNet!==false&&<TransfersNet onOpen={()=>navigate('settings/transfers')}/>}
+        <SidebarRisk trades={workspace.data.journal?.trades} visible={preferences.showTradingNet!==false}
+          onOpen={()=>{setMenuOpen(false);setDialog('day-risk');}}/>
+  </>;
+  const searchButton=<button className="desk-search-button" aria-label="Search Trading Desk" aria-keyshortcuts="Meta+K Control+K"
+    onClick={()=>{setMenuOpen(false);setDialog('commands');}}><MagnifyingGlass size={19}/><span>Search</span><kbd>⌘K</kbd></button>;
   return <RangeContext.Provider value={setupAlerts}><IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}><div className="app-shell" data-section={section} data-focus={focused||undefined} data-compact={compact&&['options','overview'].includes(section)||undefined}>
+    {desktop&&!focused&&<DeskRail inactive={menuOpen} group={group} navigate={navigate} openMenu={()=>setMenuOpen(true)}
+      alerts={setupAlerts.feed?.unread} portfolioAlerts={notifications.feed?.unread}/>}
     <aside ref={sidebarRef} id="desk-navigation" role={menuOpen?'dialog':undefined} aria-modal={menuOpen||undefined} aria-label="Navigation" className={`sidebar ${menuOpen ? 'is-open' : ''}`}>
       <button className="icon-button drawer-close" aria-label="Close navigation menu" onClick={()=>setMenuOpen(false)}><X size={22}/></button><div className="desk-brand"><ChartBar size={30} weight="fill"/><span>Trading Desk</span></div><MarketClock onOpen={()=>{setMenuOpen(false);setDialog('market-hours');}}/>
       <IbkrIndicator onOpen={()=>navigate('settings/connections')}/>
-      <button className="desk-search-button" aria-label="Search Trading Desk" aria-keyshortcuts="Meta+K Control+K"
-        onClick={()=>{setMenuOpen(false);setDialog('commands');}}><MagnifyingGlass size={16}/>Search<kbd>⌘ K</kbd></button>
+      {searchButton}
       <nav aria-label="Main navigation">{sections.filter(item=>!['settings','sentiment'].includes(item.id)).map(({ id, title, icon: Icon }) => {
         const active = group === id && section !== 'news';
         return <React.Fragment key={id}>
@@ -282,9 +298,7 @@ function SessionDesk({workspace}) {
         </React.Fragment>;
       })}</nav>
       <div className="sidebar-account-area">
-        <SidebarSentiment briefing={briefing} active={section==='sentiment'} onOpen={()=>navigate('sentiment')}/>{preferences.showTradingNet!==false&&<TransfersNet onOpen={()=>navigate('settings/transfers')}/>}
-        <SidebarRisk trades={workspace.data.journal?.trades} visible={preferences.showTradingNet!==false}
-          onOpen={()=>{setMenuOpen(false);setDialog('day-risk');}}/>
+        {!toolbar&&accountStats}
         <div className="sidebar-profile">
           <AppearanceSwitch/>
           <button className={`nav-item sidebar-settings ${section==='settings'?'active':''}`} aria-label="Settings" title="Settings" aria-current={section==='settings'?'page':undefined} onClick={()=>navigate('settings')}><Gear size={22}/><span>Settings</span></button>
@@ -294,9 +308,15 @@ function SessionDesk({workspace}) {
         </div>
       </div>
     </aside>
-    {menuOpen && <button className="nav-scrim" aria-label="Close navigation" onClick={() => setMenuOpen(false)}/>}
+    {menuOpen && <button tabIndex={-1} className="nav-scrim" aria-label="Close navigation" onClick={() => setMenuOpen(false)}/>}
     <div className="main-shell" inert={menuOpen||undefined}>
       <header className="desk-mobile-header"><button className="icon-button" aria-label="Open navigation" aria-expanded={menuOpen} aria-controls="desk-navigation" onClick={()=>setMenuOpen(true)}><List size={24}/></button><span className="desk-brand"><ChartBar size={28} weight="fill"/><span>Trading Desk</span></span><button className="icon-button mobile-account" aria-label="Account settings" onClick={()=>navigate('settings/account')}><UserCircle size={25}/></button></header>
+      {toolbar&&<div className="desk-utilities">
+        <MarketClock onOpen={()=>setDialog('market-hours')}/>
+        <IbkrIndicator onOpen={()=>navigate('settings/connections')}/>
+        {accountStats}
+        {searchButton}
+      </div>}
       <MarketClock compact onOpen={()=>setDialog('market-hours')}/>
       <IbkrIndicator compact onOpen={()=>navigate('settings/connections')}/>
       <PageNavigation.Provider value={{expanded:menuOpen,open:()=>setMenuOpen(true),sections:group==='markets'?marketTabs:group==='portfolio'?portfolioTabs:null,sectionsLabel:group==='markets'?'Markets sections':'Portfolio sections',selected:section,unread:notifications.feed?.unread||0,navigate}}><main>
@@ -344,7 +364,8 @@ function SessionDesk({workspace}) {
         {section === 'briefing' && <EconomicCalendar briefing={briefing}/>}
         {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain setupAlerts={setupAlerts} key={route} actions={chainActions} pending={pendingContract} calendar={briefing.calendar} onCalendar={()=>{briefing.setCalendarPeriod('upcoming');navigate('briefing');}} alertButton={levelAlerts.button} recapButton={recapButton} focusButton={focusButton} watchlist={watchlist} explicit={route.slice(8)} primary={route.slice(8)||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}
         {section === 'daily-briefing' && <DailyBriefing sheet={sheet} archives={workspace.data.levelHistory} primarySymbol={primarySymbol}/>}
-        {section === 'ask' && <AskDeskPage chartView={marketKey?{key:marketKey,frame:timeframe}:lastOverviewChart.current} setupAlerts={setupAlerts} onReviewLevels={text=>{setDraftLevels(text);setDialog('import');}}/>}
+        {section === 'ask' && <AskDeskPage search={searchButton} openClock={()=>setDialog('market-hours')} onAccount={()=>navigate('settings/account')}
+          setupInterval={setupInterval} chartView={marketKey?{key:marketKey,frame:timeframe}:lastOverviewChart.current} setupAlerts={setupAlerts} onReviewLevels={text=>{setDraftLevels(text);setDialog('import');}}/>}
         {section === 'portfolio' && <React.Suspense fallback={<p role="status">Loading portfolios…</p>}><PortfolioManager onUseCustom={openCustomListing} route={route} onNavigate={navigate} sheet={sheet} watchlist={watchlist} setupInterval={setupInterval}/></React.Suspense>}
         {section === 'insights' && <React.Suspense fallback={<p role="status">Loading insights…</p>}><PortfolioInsights watchlist={watchlist} tab={['alerts','reports','monitor','allocation','performance','calendar','annual'].includes(route.split('/')[2])?route.split('/')[2]:'exposure'} onTab={tab=>navigate(`insights/${tab}`)} onJournal={()=>navigate('journal/broker')}/></React.Suspense>}
         {section === 'activity' && <React.Suspense fallback={<p role="status">Loading activity…</p>}><PortfolioActivity notifications={notifications} watchlist={watchlist}/></React.Suspense>}

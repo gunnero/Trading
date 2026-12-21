@@ -5,13 +5,13 @@ import {marketSession,until,MARKET_CALENDAR} from './data/market-session.mjs';
 
 import {createDisplayTime} from './data/display-time.mjs';
 
-function useMarketClock() {
+export function useMarketClock(period=1000) {
   const [now,setNow]=useState(Date.now());
   useEffect(()=>{
-    const tick=()=>{if(!document.hidden)setNow(Date.now());},timer=setInterval(tick,1000);
+    const tick=()=>{if(!document.hidden)setNow(Date.now());},timer=setInterval(tick,period);
     document.addEventListener('visibilitychange',tick);window.addEventListener('focus',tick);
     return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',tick);window.removeEventListener('focus',tick);};
-  },[]);
+  },[period]);
   // Exchange boundaries are minute-aligned. Keep second ticks local to the clock.
   const minute=Math.floor(now/60000);
   const session=useMemo(()=>marketSession(minute*60000),[minute]);
