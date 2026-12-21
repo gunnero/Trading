@@ -98,6 +98,24 @@ try{
   await page.clock.setFixedTime(new Date(at));
   await expect(countdown).toContainText('Second release');
   console.log('PASS release countdown ignores cancelled events and advances automatically');
+  await button('Split view').click();
+  const chart=page.locator('.oc-underlying');
+  await expect(chart.locator('.price-chart')).toBeVisible();
+  await expect(chart).toHaveAttribute('aria-label','QQQ underlying chart');
+  const strikeGrid=page.locator('.oc-strikes');
+  expect((await strikeGrid.boundingBox()).x).toBeGreaterThan((await chart.boundingBox()).x+280);
+  await button('SPY').click();
+  await expect(chart).toHaveAttribute('aria-label','SPY underlying chart');
+  await expect(chart.locator('.price-chart')).toBeVisible();
+  await expect(button(/^SPY 702 Call/)).toBeVisible();
+  await page.setViewportSize({width:360,height:800});
+  expect((await strikeGrid.boundingBox()).y).toBeGreaterThan((await chart.boundingBox()).y);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+  await button('Split view').click();
+  await page.setViewportSize({width:1440,height:900});
+  await button('QQQ').click();
+  await expect(button(/^QQQ 612 Call/)).toBeVisible();
+  console.log('PASS split chart follows chain symbol and stacks on phone');
   // More workflow checks
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);

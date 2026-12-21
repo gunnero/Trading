@@ -278,3 +278,18 @@
   .oc-event strong,.oc-event small { flex-basis:100%; order:1; }
   .oc-event>svg { display:none; }
 }
+.oc-chart-grid { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; }
+.oc-chart-grid .oc-underlying { display:flex; flex-direction:column; min-width:0; min-height:0; height:auto; border:0; border-radius:0; background:var(--surface); }
+.oc-underlying .compact-chart-header { display:flex; flex-direction:column; align-items:stretch; height:auto; gap:8px; padding:10px 12px; }
+.oc-underlying .compact-chart-header>.segmented { display:flex; width:100%; margin:0; overflow-x:auto; }
+.oc-underlying .segmented button { flex:1 0 auto; white-space:nowrap; }
+.oc-underlying .chart-header-left { flex-wrap:wrap; gap:6px; }
+.oc-underlying .drawing-chart-frame { flex:none; height:clamp(330px,47vh,540px); }
+.oc-underlying>small,.oc-underlying>p { padding:10px 12px; }
+.oc-strikes { min-width:0; }
+@media(min-width:1120px) {
+  .oc-chart-grid { grid-template-columns:minmax(0,46fr) minmax(0,54fr); }
+  .oc-chart-grid .oc-strikes { border-left:1px solid var(--border); --oc-strike:60px; }
+  .oc-chart-grid .oc-head div,.oc-chart-grid .oc-pair button { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .oc-chart-grid :is(.oc-head div,.oc-pair button)>span:not(.oc-small) { display:none; }
+}

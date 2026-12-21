@@ -1,3 +1,4 @@
+import {ChainChart} from './ChainChart';
 import {ChainCountdown} from './ChainCountdown';
 import {ContractAlerts} from './ContractAlerts';
 import {PositionSize} from './PositionSize';
@@ -196,6 +197,8 @@ export default function OptionsChain({calendar,onCalendar,primary,alertButton,re
   const now=Math.max(time,data.serverTime||0),clock=data.clock||chainClock(now,symbol);
   const dates=data.dates||[],expiry=data.expiry||view?.expiry||'';
   const spot=data.stock?.last,rows=data.contracts||[],strikes=data.strikes||[],window=data.window||[];
+  const splitKey='trading-desk.split.v1';
+  const [split,setSplit]=useState(()=>readView(splitKey)===true);
   const [filters,setFilters]=useState({});
   const criteria=filters[marketKey]||{};
   const parsed=validFilters(criteria);
@@ -285,10 +288,14 @@ export default function OptionsChain({calendar,onCalendar,primary,alertButton,re
               {dates.map(d=><option key={d} value={d}>{date(d)} · {dte(clock.today,d)}</option>)}
             </select>
           </div>
+          <button className="oc-date" aria-pressed={split} onClick={()=>{writeView(splitKey,!split);setSplit(!split);}}>Split view</button>
           <ContractAlerts active={active} rows={rows} clock={clock} now={now}/>
           <ContractComparison key={JSON.stringify(view)} rows={rows} selected={selected} pins={pinning.pins} clock={clock} now={now} spot={spot}/>
           <div className="oc-switch">{Object.keys(columns).map(tab=><button key={tab} aria-pressed={mode===tab} onClick={()=>setMode(tab)}>{tab}</button>)}</div>
         </div>
+        <div className={split?'oc-chart-grid':undefined}>
+        {split&&<ChainChart key={marketKey} marketKey={marketKey} entry={entry} sheet={sheet}/>}
+        <div className="oc-strikes">
         <ContractFilters key={"filters-"+marketKey} symbol={symbol} values={criteria} count={matches?.length} total={rows.length}
           change={value=>setFilters(previous=>({...previous,[marketKey]:value}))}/>
         {matches?.length===0&&<div className="oc-filter-empty">{parsed?'No live matches in this window.':'Check minimums, maximums and valid delta (0–1).'}
@@ -317,6 +324,7 @@ export default function OptionsChain({calendar,onCalendar,primary,alertButton,re
         </div>
         {rows.length>0&&<small className="oc-note">{data.cached?'Cached snapshot':rows.length+' verified contracts · '+live+' live'} · {status==='Frozen'?'Frozen quotes. ':''}
           {rows.length<window.length*2?'Partial window. Refresh to retry missing contracts. ':''}Select a call or put for details. Strikes vary by expiration. Width % uses the midpoint. DTE counts New York calendar days.</small>}
+        </div></div>
         </>:<p>Select a current watchlist listing, SPY or QQQ to review its contracts.</p>}
       </section>
       {notice&&<p role="status">{notice}</p>}
