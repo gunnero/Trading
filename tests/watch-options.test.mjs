@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createOptionFlow,normalizeTrades} from '../server/option-flow.mjs';
 import {parseSelection} from '../server/chain-feed.mjs';
 import {createWallScan} from '../server/option-walls.mjs';
-import {activeContracts,totals,volumeChanges} from '../src/data/option-flow.mjs';
+import {activeContracts,totals,volumeChanges,windowActivity} from '../src/data/option-flow.mjs';
 import {chainClock} from '../src/data/option-chain.mjs';
 import {optionListings,restoreChain} from '../src/data/option-listings.mjs';
 import {parseWatchlist} from '../src/data/market.js';
@@ -147,4 +147,24 @@ test('Volume alerts require both thresholds, new readings and a continuous five-
   const chain=stockChain();
   assert.deepEqual(activeContracts({...chain,cached:true},openAt),[]);
   assert.deepEqual(activeContracts({...chain,contracts:chain.contracts.map(c=>({...c,cached:true}))},openAt),[]);
+});
+
+test('Comparison covers all displayed strikes, including ATM and ITM, with independent fresh pairs',()=>{
+  const chain=stockChain();
+  for(const c of chain.contracts)Object.assign(c,{volume:c.right==='C'?100:200,oi:0});
+  const result=windowActivity(chain,openAt);
+  assert.deepEqual(result.volume,{calls:900,puts:1800,count:9,oldest:openAt});
+  assert.deepEqual(result.oi,{calls:0,puts:0,count:9,oldest:openAt});
+  chain.contracts[0].volumeAt=openAt-300001;
+  chain.contracts[2].oiAt=openAt+2000;
+  chain.contracts[4].mode=3;
+  chain.contracts[6].listing='wrong';
+  chain.contracts[8].expiry='wrong';
+  chain.contracts[10].volume=null;
+  chain.contracts.pop();
+  assert.deepEqual(windowActivity(chain,openAt).volume,{calls:300,puts:600,count:3,oldest:openAt});
+  assert.equal(windowActivity(chain,openAt).oi.count,4);
+  assert.equal(windowActivity({...chain,contracts:[]},openAt).volume,null);
+  assert.equal(windowActivity({...chain,cached:true},openAt),null);
+  assert.equal(windowActivity(chain,openAt+15001),null);
 });

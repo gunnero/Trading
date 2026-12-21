@@ -4,7 +4,7 @@ import {createPortal} from 'react-dom';
 import {CaretRight,Bell,X} from '@phosphor-icons/react';
 import {useDisplayTime} from './DisplayTime';
 import {optionRequest} from './useOptionChain';
-import {activeContracts,totals,volumeChanges} from './data/option-flow.mjs';
+import {activeContracts,totals,volumeChanges,windowActivity} from './data/option-flow.mjs';
 import {chainClock,contractLabel} from './data/option-chain.mjs';
 
 const dollars=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
@@ -100,6 +100,36 @@ function Connection({flow,refresh}){
   </form>;
 }
 
+function WindowComparison({chain,now}){
+  const {clockTime,zoneLabel}=useDisplayTime();
+  const summary=windowActivity(chain,now);
+  if(!chain.window?.length)return null;
+  return <section className="oc-box oc-comparison" aria-label="Calls vs puts">
+    <div className="oc-line">
+      <h2>Calls vs puts</h2>
+      <span className="muted">IBKR · {chain.symbol} · Expires {chain.expiry} · Displayed strikes</span>
+    </div>
+    {!summary?<p className="muted">Comparison unavailable without a current live window.</p>:
+      <div className="oc-splits">{[['volume','Volume'],['oi','Open interest']].map(([field,label])=>{
+        const data=summary[field];
+        if(!data)return <div key={field}><h3>{label}</h3><p className="muted">No fresh call and put pairs.</p></div>;
+        const {calls,puts,count,oldest}=data,total=calls+puts;
+        const share=total?100*calls/total:0;
+        const percent=Math.round(share*10)/10;
+        return <div key={field}>
+          <div className="oc-line"><h3>{label}</h3><small>{count}/{summary.size} paired strikes</small></div>
+          <div className="oc-line oc-counts">
+            <span><b className="green">Calls</b> {number(calls)} {total>0&&<small>({percent}%)</small>}</span>
+            <span><b className="red">Puts</b> {number(puts)} {total>0&&<small>({number(100-percent)}%)</small>}</span>
+          </div>
+          <div className="oc-split-bar" aria-hidden="true">{total>0&&<>
+            <i style={{width:share+'%'}}/><i style={{width:100-share+'%'}}/></>}</div>
+          <small>Oldest reading received {clockTime(oldest,true)} {zoneLabel}</small>
+        </div>;
+      })}</div>}
+  </section>;
+}
+
 export function OptionFlow({flow,refresh,chain,now,inspect,review}){
   const {clockTime,journalStamp,zoneLabel}=useDisplayTime();
   const activity=activeContracts(chain,now);
@@ -108,7 +138,9 @@ export function OptionFlow({flow,refresh,chain,now,inspect,review}){
   const rows=(flow.rows||[]).filter(r=>scope==='all'||r.key===current);
   const {premium,count}=totals(rows);
   const stockCutoff=chainClock(now,'stock').first,fundCutoff=chainClock(now).first;
-  return <section className="oc-box oc-flow" aria-label="Unusual options activity">
+  return <>
+  <WindowComparison chain={chain} now={now}/>
+  <section className="oc-box oc-flow" aria-label="Unusual options activity">
     <div>
       <div className="oc-line">
         <h2>Unusual options activity</h2>
@@ -152,5 +184,5 @@ export function OptionFlow({flow,refresh,chain,now,inspect,review}){
         </div>)}</div></>:<small>No matching prints in this sample.</small>}
       </>:<small>{flow.message||(flow.status==='loading'?'Checking trade feed…':'Trade feed disconnected. Connect to see individual trades and premium totals.')}</small>}
     </div>
-  </section>;
+  </section></>;
 }

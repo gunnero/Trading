@@ -45,3 +45,33 @@ export function volumeChanges(previous,activity,now){
   }
   return {samples,alerts};
 }
+
+// Match both sides at each displayed strike independently for each metric.
+// A missing put (or call) must never count as zero or bias the split.
+export function windowActivity(chain,now){
+  const strikes=[...new Set(chain?.window||[])].filter(positive);
+  const clock=chainClock(now,chain?.symbol);
+  const fresh=(at,age)=>Number.isFinite(at)&&at<=now+1000&&at>=now-age;
+  if(!strikes.length||!clock.open||chain.status!=='ready'||chain.cached||!fresh(chain.at,15000)||
+    !chain.dates?.includes(chain.expiry)||chain.expiry<clock.first)return null;
+  const legs=(chain.contracts||[]).filter(c=>c.symbol===chain.symbol&&c.listing===chain.listing&&
+    c.expiry===chain.expiry&&c.mode===1&&!c.cached&&!c.issue);
+  const pairs=[];
+  for(const strike of strikes){
+    const [calls,puts]=['C','P'].map(side=>legs.filter(c=>c.strike===strike&&c.right===side));
+    if(calls.length===1&&puts.length===1)pairs.push([calls[0],puts[0]]);
+  }
+  function sum(field){
+    const stamp=field+'At';
+    let calls=0,puts=0,count=0,oldest=Infinity;
+    for(const pair of pairs){
+      if(!pair.every(c=>Number.isSafeInteger(c[field])&&c[field]>=0&&fresh(c[stamp],MAX_OI_AGE)))continue;
+      calls+=pair[0][field];
+      puts+=pair[1][field];
+      oldest=Math.min(oldest,pair[0][stamp],pair[1][stamp]);
+      count++;
+    }
+    return count&&Number.isSafeInteger(calls+puts)?{calls,puts,count,oldest}:null;
+  }
+  return {size:strikes.length,volume:sum('volume'),oi:sum('oi')};
+}

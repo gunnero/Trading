@@ -70,6 +70,10 @@ try{
   await expect(page.locator('.oc-day')).not.toContainText('0DTE');
   await expect(page.getByRole('button',{name:'0DTE',exact:true})).toBeDisabled();
   await expect(page.locator('.oc-flow')).toContainText('Trade feed disconnected');
+  const comparison=page.getByRole('region',{name:'Calls vs puts'});
+  await expect(comparison.getByText('9/9 paired strikes')).toHaveCount(2);
+  await expect(comparison).toContainText('Calls 80,007');
+  await expect(comparison).toContainText('Puts 136,104');
   const panel=page.locator('.oc-flow');
   const calls=panel.getByRole('group',{name:'Calls'}).getByRole('button');
   const puts=panel.getByRole('group',{name:'Puts'}).getByRole('button');
@@ -81,6 +85,7 @@ try{
   for(const width of [1440,820,390,320]){
     await page.setViewportSize({width,height:1050});
     expect(await panel.locator('.oc-activity-row').evaluateAll(rows=>rows.every(r=>r.scrollWidth<=r.clientWidth))).toBe(true);
+    await comparison.screenshot({path:dir+'/comparison-'+width+'.png'});
     await panel.screenshot({path:dir+'/activity-'+width+'.png'});
   }
   const toggle=panel.getByRole('button',{name:'Volume alerts'});
