@@ -1,8 +1,10 @@
-import {useState} from 'react';
-import {CaretRight} from '@phosphor-icons/react';
+import {useEffect,useRef,useState} from 'react';
+import {readView,writeView} from './useDeskView';
+import {createPortal} from 'react-dom';
+import {CaretRight,Bell,X} from '@phosphor-icons/react';
 import {useDisplayTime} from './DisplayTime';
 import {optionRequest} from './useOptionChain';
-import {activeContracts,totals} from './data/option-flow.mjs';
+import {activeContracts,totals,volumeChanges} from './data/option-flow.mjs';
 import {chainClock,contractLabel} from './data/option-chain.mjs';
 
 const dollars=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
@@ -29,6 +31,45 @@ function ActivitySide({right,activity,inspect}){
       <CaretRight aria-hidden="true" size={14}/>
     </button>):<p className="muted">No matching {calls?'calls':'puts'}.</p>}
   </div>;
+}
+
+const alertKey='trading-desk.volume-alerts.v1';
+function VolumeAlerts({activity,now,inspect}){
+  const [enabled,setEnabled]=useState(()=>readView(alertKey)===true);
+  const [events,setEvents]=useState([]);
+  const samples=useRef(new Map());
+  const {clockTime,zoneLabel}=useDisplayTime();
+  useEffect(()=>{
+    function reset(){samples.current.clear();setEvents([]);}
+    if(!enabled){reset();return;}
+    document.addEventListener('visibilitychange',reset);
+    return ()=>document.removeEventListener('visibilitychange',reset);
+  },[enabled]);
+  useEffect(()=>{
+    if(!enabled||document.hidden)return;
+    const {samples:next,alerts}=volumeChanges(samples.current,activity,now);
+    samples.current=next;
+    if(alerts.length)setEvents(old=>[...alerts,...old.filter(e=>!alerts.some(a=>a.key===e.key))].slice(0,18));
+  },[enabled,activity,now]);
+  const recent=events.filter(e=>now-e.at<30000&&activity.some(row=>row.key===e.key));
+  return <>
+    <button type="button" className="oc-date oc-volume-toggle" aria-pressed={enabled} aria-label="Volume alerts"
+      onClick={()=>{writeView(alertKey,!enabled);setEnabled(!enabled);}}>
+      <Bell size={16} aria-hidden="true"/> Volume alerts · {enabled?'On':'Off'}
+    </button>
+    {enabled&&<small>Watching visible matches for a rise of at least 1,000 contracts and 20% within 5 minutes. One alert per contract per 5 minutes.</small>}
+    {enabled&&recent.length>0&&createPortal(<aside className="oc-volume-alert" aria-label="Volume alerts">
+      <div className="oc-line"><strong>Unusual volume increase</strong>
+        <button aria-label="Dismiss volume alerts" onClick={()=>setEvents([])}><X size={18}/></button></div>
+      <div role="status">{recent.map(event=>{
+        const row=activity.find(c=>c.key===event.key);
+        return <button key={row.key} onClick={()=>{inspect(row);setEvents(old=>old.filter(e=>e.key!==row.key));}}>
+          <strong>{contractLabel(row)} · +{number(event.delta)} (+{event.percent}%)</strong>
+          <span>Expires {row.expiry} · {clockTime(event.at,true)} {zoneLabel}</span>
+        </button>;
+      })}</div>
+    </aside>,document.body)}
+  </>;
 }
 
 function Connection({flow,refresh}){
@@ -73,7 +114,10 @@ export function OptionFlow({flow,refresh,chain,now,inspect,review}){
         <h2>Unusual options activity</h2>
         <span className="muted">IBKR{chain.symbol&&<> · <strong>{chain.symbol}</strong></>}{chain.expiry&&' · Expires '+chain.expiry}</span>
       </div>
-      <p className="oc-activity-description">Out-of-the-money contracts with volume above open interest.</p>
+      <div className="oc-line oc-activity-description">
+        <p>Out-of-the-money contracts with volume above open interest.</p>
+        <VolumeAlerts key={[current,chain.expiry,chain.clock?.today,chain.window].join('/')} activity={activity} now={now} inspect={inspect}/>
+      </div>
       {activity.length?<div className="oc-activity">
         {['C','P'].map(right=><ActivitySide key={right} right={right} activity={activity} inspect={inspect}/>)}
       </div>:<p>No verified matches in the current live window.</p>}

@@ -83,6 +83,16 @@ try{
     expect(await panel.locator('.oc-activity-row').evaluateAll(rows=>rows.every(r=>r.scrollWidth<=r.clientWidth))).toBe(true);
     await panel.screenshot({path:dir+'/activity-'+width+'.png'});
   }
+  const toggle=panel.getByRole('button',{name:'Volume alerts'});
+  await expect(toggle).toHaveAttribute('aria-pressed','false');
+  await toggle.click();
+  const alert=page.locator('.oc-volume-alert');
+  await expect(alert).toHaveCount(0);
+  Object.assign(stock.contracts.find(c=>c.right==='C'&&c.strike===612),{volume:79000,volumeAt:openAt+500});
+  await expect(alert).toContainText('NVDA 612 Call · +15,080 (+23%)');
+  await alert.getByRole('button',{name:'Dismiss volume alerts'}).click();
+  await expect(alert).toHaveCount(0);
+  await toggle.click();
   await panel.getByText('Connect Unusual Whales',{exact:true}).click();
   await expect(panel.getByLabel('Unusual Whales API token')).toBeVisible();
   await calls.first().press('Enter');

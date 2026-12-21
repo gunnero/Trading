@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createOptionFlow,normalizeTrades} from '../server/option-flow.mjs';
 import {parseSelection} from '../server/chain-feed.mjs';
 import {createWallScan} from '../server/option-walls.mjs';
-import {activeContracts,totals} from '../src/data/option-flow.mjs';
+import {activeContracts,totals,volumeChanges} from '../src/data/option-flow.mjs';
 import {chainClock} from '../src/data/option-chain.mjs';
 import {optionListings,restoreChain} from '../src/data/option-listings.mjs';
 import {parseWatchlist} from '../src/data/market.js';
@@ -122,4 +122,29 @@ test('Optional trade connection is private, deduplicates requests, clears change
   assert.equal(calls,2);
   feed.close();
   assert.equal((await feed.read(listings)).connected,false);
+});
+
+test('Volume alerts require both thresholds, new readings and a continuous five-minute window',()=>{
+  let samples=new Map();
+  function observe(seconds,volume,key='C'){
+    const now=openAt+seconds*1000;
+    const next=volumeChanges(samples,volume?[{key,volume,volumeAt:now}]:[],now);
+    samples=next.samples;
+    return next.alerts.map(a=>a.delta);
+  }
+  assert.deepEqual(observe(0,10000),[]);
+  assert.deepEqual(observe(20,11999),[]);
+  assert.deepEqual(observe(30,12000),[2000]);
+  assert.deepEqual(observe(30,12000),[]);
+  assert.deepEqual(observe(31,15000),[]);
+  assert.deepEqual(observe(332,20000),[]);
+  assert.deepEqual(observe(333,3000),[]);
+  assert.deepEqual(observe(334,3900),[]);
+  assert.deepEqual(observe(335,4000),[1000]);
+  assert.deepEqual(observe(336,10000,'P'),[]);
+  assert.deepEqual(observe(337,null),[]);
+  assert.deepEqual(observe(338,50000,'P'),[]);
+  const chain=stockChain();
+  assert.deepEqual(activeContracts({...chain,cached:true},openAt),[]);
+  assert.deepEqual(activeContracts({...chain,contracts:chain.contracts.map(c=>({...c,cached:true}))},openAt),[]);
 });
