@@ -333,3 +333,4 @@
 .oc-chart-grid[data-position=right] { grid-template-columns:minmax(0,54fr) minmax(0,46fr); }
 .oc-chart-grid:is([data-position=above],[data-position=below]) { grid-template-columns:minmax(0,1fr); }
 @media(max-width:1119px){.oc-chart-grid[data-position=right] { grid-template-columns:minmax(0,1fr); }}
+.oc-expiry .oc-switch { max-width:100%; flex-wrap:wrap; }

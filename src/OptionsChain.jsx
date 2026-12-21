@@ -1,3 +1,4 @@
+import {premiumMoves} from './data/premium-moves.mjs';
 import {TradingPanels,useTradingLayout} from './TradingLayout';
 import {FeedHealth} from './FeedHealth';
 import {SessionStats,useIntraday} from './SessionStats';
@@ -47,6 +48,7 @@ const columns={
   Quotes:['OI','Vol','IV','Δ','Last','Bid','Ask'],
   Greeks:['IV','Theta','Vega','Gamma','Delta','Bid','Ask'],
   Spread:['OI','Vol','Width','Width %','Mid','Bid','Ask'],
+  Moves:['Bid','Ask','Mid','Width %','15m','5m','1m'],
 };
 const customKey='trading-desk.chain-columns.v1';
 const available=[...new Set(Object.values(columns).flat().filter(k=>k!=='Δ'))];
@@ -85,18 +87,23 @@ function ColumnEditor({fields,apply}){
     </Modal>}
   </>;
 }
-function values(row,fields){
+function values(row,fields,moves){
   const g=row.model||{},s=spread(row);
   const data={Bid:num(row.bid),Ask:num(row.ask),Last:num(row.last),Mid:num(s?.mid,3),
     OI:num(row.oi,0),Vol:num(row.volume,0),IV:pct(g.iv),'Δ':num(g.delta,3),Delta:num(g.delta,3),
     Theta:num(g.theta,3),Vega:num(g.vega,3),Gamma:num(g.gamma,4),
     Width:num(s?.width),'Width %':s?num(s.percent,1)+'%':'—'};
+  ['1m','5m','15m'].forEach((field,i)=>{
+    const value=moves?.[i];
+    data[field]=Number.isFinite(value)?(value>0?'+':'')+num(value,1)+'%':'—';
+  });
   return fields.map(field=>data[field]);
 }
-const mobile={Quotes:[4,5,6],Greeks:[2,3,4],Spread:[2,3,4]};
+const mobile={Moves:[4,5,6],Quotes:[4,5,6],Greeks:[2,3,4],Spread:[2,3,4]};
 function Cells({right,items,mode,leg,now,fields=items}){
   function content(value,i){
     const field=fields[i];
+    if(leg&&['1m','5m','15m'].includes(field)&&value!=='—')return <b className={value.startsWith('+')?'green':value.startsWith('-')?'red':''}>{value}</b>;
     if(!leg||!['Bid','Ask','Last','Mid'].includes(field))return value;
     const at=field==='Mid'?Math.max(leg.askAt,leg.bidAt):field==='Last'?leg.tradeTime:leg[field.toLowerCase()+'At'];
     const price=field==='Mid'?spread(leg)?.mid:leg[field.toLowerCase()];
@@ -109,7 +116,7 @@ function Cells({right,items,mode,leg,now,fields=items}){
   });
   return right==='C'?cells:cells.reverse();
 }
-function Matrix({data,mode,selected,pick,clock,now,matches,custom}){
+function Matrix({moves,data,mode,selected,pick,clock,now,matches,custom}){
   const fields=mode==='Custom'?custom:columns[mode];
   const spot=data.stock?.last,atm=closest(data.strikes,spot);
   return <div className="oc-table" style={{'--count':fields.length}} aria-label="Options by strike" role="group">
@@ -127,7 +134,7 @@ function Matrix({data,mode,selected,pick,clock,now,matches,custom}){
         const status=quoteState(row,clock,now);
         const flags=liquidityFlags(row,clock,now)?.flags.join(', ');
         const description=contractLabel(row)+' · '+status+(row.issue?' '+row.issue:'')+' · '+money+(flags?' · '+flags:'');
-        const items=values(row,fields);
+        const items=values(row,fields,status==='Live'?moves.get(row.key):null);
         return <button type="button" title={description} data-strike={strike} data-side={right} data-liquidity={flags||undefined} aria-label={description+' · '+fields.map((name,i)=>name+' '+items[i]).join(', ')}
           aria-pressed={selected===row.key} className={(money==='In the money'?'oc-itm ':'')+(['Stale','Restricted','Delayed','Incomplete'].includes(status)?'oc-muted':'')}
           onClick={()=>pick(row)}><Cells right={right} items={items} mode={mode} fields={fields} leg={status==='Live'?row:null} now={now}/></button>;
@@ -298,6 +305,12 @@ export default function OptionsChain({setupAlerts,actions,pending,calendar,onCal
   const criteria=filters[marketKey]||{};
   const parsed=validFilters(criteria);
   const matches=Object.keys(criteria).length?(parsed?filterContracts(rows,parsed,clock,now):[]):null;
+  const midpoints=useRef(new Map());
+  const [moves,updateMoves]=useState(()=>new Map());
+  useEffect(()=>{
+    if(data.status==='ready'&&!document.hidden)updateMoves(premiumMoves(midpoints.current,data.contracts||[],clock,now));
+    else updateMoves(new Map());
+  },[data.contracts,data.status]);
   const pinning=usePins(listings,now,rows);
   const active=rows.find(c=>c.key===selected);
   const center=window[Math.floor(window.length/2)]||view?.center||0;
@@ -428,11 +441,13 @@ export default function OptionsChain({setupAlerts,actions,pending,calendar,onCal
         <div className={split?'oc-chart-grid':undefined} data-position={split?layout.position:undefined}>
         {split&&<ChainChart intraday={intraday} key={marketKey} marketKey={marketKey} entry={entry} roles={roles}/>}
         <div className="oc-strikes">
+        {(mode==='Moves'||mode==='Custom'&&custom.some(k=>['1m','5m','15m'].includes(k)))&&
+          <small className="oc-note">Bid/ask midpoint change over 1, 5 and 15 minutes · Observed while open · Dashes indicate a missing baseline or stale quote.</small>}
         <ContractFilters key={"filters-"+marketKey} symbol={symbol} values={criteria} count={matches?.length} total={rows.length}
           change={value=>setFilters(previous=>({...previous,[marketKey]:value}))}/>
         {matches?.length===0&&<div className="oc-filter-empty">{parsed?'No live matches in this window.':'Check minimums, maximums and valid delta (0–1).'}
           <button className="text-button" onClick={()=>setFilters(old=>({...old,[marketKey]:{}}))}>Show all contracts</button></div>}
-        {window.length>0&&matches?.length!==0&&<Matrix custom={custom} matches={matches} data={data} mode={mode} selected={selected} pick={c=>{scrollToLeg.current=true;select(c.key);}} clock={clock} now={now}/>}
+        {window.length>0&&matches?.length!==0&&<Matrix moves={moves} custom={custom} matches={matches} data={data} mode={mode} selected={selected} pick={c=>{scrollToLeg.current=true;select(c.key);}} clock={clock} now={now}/>}
         {data.status!=='ready'&&!data.cached&&<div className="oc-empty" role="status"><ChartLine size={28}/>
           <strong>{data.message||'Verifying '+symbol+' contracts with IBKR…'}</strong>
           {data.code&&<span>IBKR {data.code}</span>}

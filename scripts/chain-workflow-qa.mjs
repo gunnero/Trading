@@ -130,6 +130,12 @@ try{
   await page.clock.setFixedTime(new Date(at));
   await expect(checklist.locator('.live-count')).toContainText('00:59');
   await expect(countdown).toContainText('Second release');
+  await button('Moves').click();
+  await expect(page.locator('.oc-head div').first()).toContainText('15m5m1m');
+  await expect(page.locator('.oc-strikes')).toContainText('midpoint change');
+  await expect(button(/^QQQ 612 Call/)).toHaveAttribute('aria-label',/1m 0.0%/);
+  await button('Quotes').click();
+  console.log('PASS midpoint move after a minute of observed contract quotes');
   console.log('PASS release countdown ignores cancelled events and advances automatically');
   await button('Split view').click();
   const chart=page.locator('.oc-underlying');
