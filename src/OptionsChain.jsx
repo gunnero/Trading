@@ -1,3 +1,4 @@
+import {ChainKeys} from './ChainKeys';
 import {FeedWarning,WarningSound} from './FeedWarning';
 import {usePins,PinBar,PinButton} from './OptionPins';
 import {AwayActivity} from './AwayActivity';
@@ -60,7 +61,7 @@ function Matrix({data,mode,selected,pick,clock,now}){
         const flags=liquidityFlags(row,clock,now)?.flags.join(', ');
         const description=contractLabel(row)+' · '+status+(row.issue?' '+row.issue:'')+' · '+money+(flags?' · '+flags:'');
         const items=values(row,mode);
-        return <button type="button" title={description} data-liquidity={flags||undefined} aria-label={description+' · '+columns[mode].map((name,i)=>name+' '+items[i]).join(', ')}
+        return <button type="button" title={description} data-strike={strike} data-side={right} data-liquidity={flags||undefined} aria-label={description+' · '+columns[mode].map((name,i)=>name+' '+items[i]).join(', ')}
           aria-pressed={selected===row.key} className={(money==='In the money'?'oc-itm ':'')+(['Stale','Restricted','Delayed','Incomplete'].includes(status)?'oc-muted':'')}
           onClick={()=>pick(row)}><Cells right={right} items={items} mode={mode}/></button>;
       }
@@ -224,7 +225,7 @@ export default function OptionsChain({primary,explicit,sheet,interval,watchlist}
   }
   return <div ref={top}>
     <PageHeader title="Options Chain" description="Watchlist · SMART · USD per share" actions={
-      <div className="oc-actions"><WarningSound/><button className="button secondary" onClick={()=>reload(n=>n+1)}><ArrowClockwise size={16}/>Refresh</button></div>}/>
+      <div className="oc-actions"><ChainKeys root={top} chain={data} marketKey={marketKey} change={change}/><WarningSound/><button className="button secondary" onClick={()=>reload(n=>n+1)}><ArrowClockwise size={16}/>Refresh</button></div>}/>
     <div className="oc">
       <FeedWarning key={JSON.stringify(view)} source="options" live={clock.open&&live>0}
         loss={chainClock(now,symbol).open&&data.status!=='other'&&(data.status!=='loading'||data.cached)&&status}/>

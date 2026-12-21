@@ -222,3 +222,10 @@
 .oc-liquidity { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; padding:10px 16px; border-bottom:1px solid var(--border); }
 .oc-liquidity b { color:var(--amber); font-weight:550; }
 .oc-liquidity span { color:var(--muted); }
+
+.oc-key-help { display:flex; align-items:center; gap:5px; font-size:13px; }
+.oc-key-list { padding:18px; display:grid; gap:16px; }
+.oc-key-list p { margin:0; line-height:2; }
+.oc-key-list kbd { border:1px solid var(--border); background:var(--panel); padding:3px 7px; border-radius:5px; }
+.oc-key-list small { color:var(--muted); }
+.oc-pair button:focus-visible { outline:2px solid var(--primary); }

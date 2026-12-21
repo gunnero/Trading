@@ -63,6 +63,28 @@ try{
   await page.locator('.oc-pace').getByRole('button',{name:/5m/}).click();
   await expect(page.locator('.oc-pace [aria-pressed=true]')).toContainText('5m');
   await page.locator('.oc-pace summary').click();
+  await button('Shortcuts').click();
+  await page.keyboard.press('s');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(button(/^QQQ 612 Call/)).toBeVisible();
+  await page.keyboard.press('s');
+  await expect(button(/^SPY 702 Call/)).toBeVisible();
+  await page.keyboard.press('q');
+  await expect(button(/^QQQ 612 Call/)).toBeVisible();
+  await page.keyboard.press('a');
+  await expect(button(/^QQQ 612 Call/)).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
+  await expect(button(/^QQQ 613 Put/)).toBeFocused();
+  await page.keyboard.press('[');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.oc-detail-title')).toContainText('QQQ 612 Put');
+  await page.getByLabel('Center strike').focus();
+  await page.keyboard.press('s');
+  await expect(button(/^QQQ 612 Call/)).toBeVisible();
+  console.log('PASS keyboard symbol, ATM, strike and side navigation, dialog and input guards');
   const sound=button('IBKR disconnect sound');
   await expect(sound).toHaveAttribute('aria-pressed','false');
   await page.evaluate(()=>{
