@@ -161,7 +161,8 @@ export function createOptionsChain({db,now=Date.now,readTrades=null,watchText=()
         try{evidence?.capture(data,key=>feed.resolve(key));}catch{/* Cache failure must never block quotes. */}
         return send(200,data);
       }
-      const row=allowed.resolve(params.get('key')),frame=params.get('frame');
+      const key=params.get('key'),frame=params.get('frame');
+      const row=pins.historyLeg(key)||allowed.resolve(key);
       if(!['1m','2m','5m','15m'].includes(frame))throw fail(400,'Invalid interval.');
       const today=marketDay(now());
       const session=Array.from({length:10},(_,i)=>tradingDay(addDays(today,-i)))

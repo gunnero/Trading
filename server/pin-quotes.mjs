@@ -40,11 +40,19 @@ export function pinQuotes({store,resolve,now,listed}){
         if(next.has(key))continue;
         const row=ticks[r.id];
         if(!row){next.set(key,{reason:enabled?'Connecting':'Feed disabled'});continue;}
-        const {mode,bid,ask,bidAt,askAt,issue,model,last,tradeTime,volume,volumeAt,oi,oiAt,bidSize,askSize,bidSizeAt,askSizeAt}=row;
+        const {mode,bid,ask,bidAt,askAt,issue,model,last,tradeTime,volume,volumeAt,bidSize,askSize,bidSizeAt,askSizeAt}=row;
+        const interest=r.right==='C'?'callOI':'putOI';
+        const oi=row[interest]??row.oi,oiAt=row[interest+'At']??row.oiAt;
         next.set(key,{mode,bid,ask,bidAt,askAt,issue,model,last,tradeTime,volume,volumeAt,oi,oiAt,bidSize,askSize,bidSizeAt,askSizeAt});
       }
       current=next;
     };
   }
-  return {register,read,allocate};
+  // Read-only history may use a verified pin. Paper fills and new plans
+  // still require resolution by the current, active chain window.
+  function historyLeg(key){
+    const row=store.read().find(p=>p.key===key);
+    return row&&eligible(row)?row:null;
+  }
+  return {register,read,allocate,historyLeg};
 }

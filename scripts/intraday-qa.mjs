@@ -10,10 +10,11 @@ try{
   const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
   const errors=[],orders=[];
   page.on('pageerror',e=>errors.push(e.message));
-  page.on('request',req=>{if(req.method()!=='GET'&&!['/api/options/alerts','/api/options/plans'].includes(new URL(req.url()).pathname)&&/options|trading212/.test(req.url()))orders.push(req.url());});
+  page.on('request',req=>{if(req.method()!=='GET'&&!['/api/options/pins','/api/options/alerts','/api/options/plans'].includes(new URL(req.url()).pathname)&&/options|trading212/.test(req.url()))orders.push(req.url());});
   await page.clock.setFixedTime(new Date(openAt));
   await mockMarket(page);await mockBriefing(page);
-  await page.route('**/api/options/chain?*',route=>route.fulfill({json:sampleChain('QQQ')}));
+  await page.route('**/api/options/chain?*',route=>route.fulfill({json:sampleChain('QQQ',new URL(route.request().url()).searchParams.get('expiry')||undefined)}));
+  await page.route('**/api/options/pins*',route=>route.fulfill({json:{pins:sampleChain('QQQ').contracts}}));
   const history=['09','10','11','14'].flatMap(day=>Array.from({length:day==='14'?18:78},(_,i)=>{
     const sessionDate='2026-12-'+day,timestamp=Date.parse(sessionDate+'T14:30Z')/1000+i*300;
     return {sessionDate,timestamp,end:timestamp+300,complete:true,ohlc:[610+i,611+i,609+i,612+i],volume:day==='14'?200:100};
@@ -77,6 +78,18 @@ try{
   await button('Save layout').click();
   await expect(page.locator('.live-checks')).toBeVisible();
   console.log('PASS saved options panel visibility, ordering, chart placement and reset');
+  await page.getByRole('button',{name:/^QQQ 612 Call/}).click();
+  await button('Pin contract').click();
+  await button('1DTE').click();
+  await expect(page.getByLabel('Expiration',{exact:true})).toHaveValue('2026-12-15');
+  await page.getByRole('button',{name:/^QQQ 612 Call/}).click();
+  await button('Compare').click();
+  const comparison=page.getByRole('dialog',{name:'Compare contracts'});
+  await expect(comparison.locator('tbody')).toContainText('2026-12-14 · 0 DTE');
+  await expect(comparison.locator('tbody')).toContainText('2026-12-15 · 1 DTE');
+  await expect(comparison.locator('tbody').getByText('Live',{exact:true})).toHaveCount(2);
+  await button('Close dialog').click();
+  console.log('PASS verified pinned expiry and selected next-day contract side by side');
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);
 }finally{await browser.close();await runtime.close();}

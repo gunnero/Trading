@@ -2,7 +2,7 @@ import {PremiumComparison} from './PremiumComparison';
 import {QuoteTick} from './QuoteTick';
 import {useState} from 'react';
 import {Modal} from './DeskModal';
-import {closest,contractLabel,liquidityFlags,quoteState,spread} from './data/option-chain.mjs';
+import {daysToExpiry,chainClock,closest,contractLabel,liquidityFlags,quoteState,spread} from './data/option-chain.mjs';
 import {useDisplayTime} from './DisplayTime';
 
 const money=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format;
@@ -11,6 +11,7 @@ const fresh=(t,now,ms)=>Number.isFinite(t)&&t>=now-ms&&t<=now+1000;
 const fields=['Status','Ask × 100','Bid / ask','Spread','Volume','Open interest','Delta','Gamma','Theta','Vega','IV','Liquidity','Bid / ask received'];
 function metrics(leg,now,clock,stamp){
   if(!leg)return ['Outside window'];
+  if(leg.reason)return [leg.reason];
   const state=quoteState(leg,clock,now);
   if(state!=='Live')return [state];
   const model=fresh(leg.model?.at,now,15000)?leg.model:{};
@@ -22,23 +23,27 @@ function metrics(leg,now,clock,stamp){
     flags.flags.join(', ')||(flags.complete?'No flags':'Partial'),stamp(leg.bidAt,true)+' / '+stamp(leg.askAt,true)];
 }
 
-export function ContractComparison({rows,selected,pins,clock,now,spot}){
+export function ContractComparison({rows:windowRows,selected,pins,extra=[],clock,now,spot}){
+  const rows=[...windowRows,...pins.filter(p=>!windowRows.some(r=>r.key===p.key)).map(p=>({...p,...extra.find(r=>r.key===p.key)}))];
   const [chart,show]=useState(false);
   const [keys,set]=useState(null);
   const {clockTime,zoneLabel}=useDisplayTime();
   function start(){
     show(false);
-    const atm=closest(rows.map(r=>r.strike),spot);
-    const available=[selected,...pins.map(p=>p.key)].filter(k=>rows.some(r=>r.key===k));
+    const atm=closest(windowRows.map(r=>r.strike),spot);
+    const available=[selected,...pins.filter(p=>p.symbol===windowRows[0]?.symbol).map(p=>p.key)].filter(k=>rows.some(r=>r.key===k));
     const defaults=[...new Set([...available,...rows.filter(r=>r.strike===atm).map(r=>r.key),...rows.map(r=>r.key)])];
     set(defaults.slice(0,Math.min(4,Math.max(2,new Set(available).size))));
   }
-  const columns=keys?.map(key=>metrics(rows.find(r=>r.key===key),now,clock,clockTime));
+  const columns=keys?.map(key=>{
+    const leg=rows.find(r=>r.key===key);
+    return metrics(leg,now,chainClock(now,leg?.symbol),clockTime);
+  });
   return <>
     <button className="oc-date" onClick={start} disabled={rows.length<2}>Compare</button>
-    {keys&&<Modal wide title="Compare contracts" onClose={()=>set(null)} subtitle={'IBKR · '+(rows[0]?.expiry||'Waiting for chain')+' · '+zoneLabel}>
+    {keys&&<Modal wide title="Compare contracts" onClose={()=>set(null)} subtitle={'IBKR · Expirations in New York · Quotes in '+zoneLabel}>
       <div className="oc-compare">
-        <p>Choose 2–4 contracts from the current window. Selected and pinned contracts appear first.</p>
+        <p>Pin a contract, switch expiration and select another to compare across dates. Choose 2–4 contracts.</p>
         <div className="oc-actions">{[2,3,4].map(n=><button key={n} className="oc-date" disabled={n>rows.length}
           aria-pressed={keys.length===n} onClick={()=>set([...keys,...rows.map(r=>r.key).filter(k=>!keys.includes(k))].slice(0,n))}>{n} contracts</button>)}</div>
         {keys.length===2&&<div className="oc-actions">
@@ -49,10 +54,13 @@ export function ContractComparison({rows,selected,pins,clock,now,spot}){
           <thead><tr><th>Contract</th>{keys.map((key,i)=><th key={i}>
             <select aria-label={'Contract '+(i+1)} value={key} onChange={e=>set(keys.map((k,j)=>i===j?e.target.value:k))}>
               {!rows.some(r=>r.key===key)&&<option value={key}>Unavailable</option>}
-              {rows.map(r=><option key={r.key} value={r.key} disabled={r.key!==key&&keys.includes(r.key)}>{contractLabel(r)}</option>)}
+              {rows.map(r=><option key={r.key} value={r.key} disabled={r.key!==key&&keys.includes(r.key)}>{contractLabel(r)} · {r.expiry}</option>)}
             </select>
           </th>)}</tr></thead>
-          <tbody>{fields.map((field,i)=><tr key={field}><th scope="row">{field}</th>
+          <tbody><tr><th scope="row">Expiration</th>{keys.map(key=>{
+            const leg=rows.find(r=>r.key===key);
+            return <td key={key}>{leg?leg.expiry+' · '+daysToExpiry(clock.today,leg.expiry)+' DTE':'—'}</td>;
+          })}</tr>{fields.map((field,i)=><tr key={field}><th scope="row">{field}</th>
             {columns.map((values,j)=><td key={j} className={i===0&&values[i]==='Live'?'green':''}>{values[i]??'—'}</td>)}
           </tr>)}</tbody>
         </table></div>

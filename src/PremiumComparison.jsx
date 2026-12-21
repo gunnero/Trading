@@ -17,7 +17,7 @@ function Plot({points,frame,legs}){
   const y=n=>95-86*n/scale;
   return <>
     <div className="oc-line">{legs.map((leg,i)=><b key={leg.key} style={{color:colors[i]}}>
-      {contractLabel(leg)} · ${current.prices[i].toFixed(2)} · {percent(current.changes[i])}
+      {contractLabel(leg)} · {leg.expiry} · ${current.prices[i].toFixed(2)} · {percent(current.changes[i])}
     </b>)}</div>
     <svg viewBox="0 0 552 190" role="img" aria-label="Contract premium changes at matching candle closes">
       {[scale,0,-scale].map(n=><g key={n}>
