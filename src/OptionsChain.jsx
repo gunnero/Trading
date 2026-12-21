@@ -1,3 +1,4 @@
+import {SessionStats,useIntraday} from './SessionStats';
 import {useZoneRoles} from './ZoneRoles';
 import {LevelDistance} from './LevelDistance';
 import {LiveChecklist} from "./LiveChecklist";
@@ -280,6 +281,7 @@ export default function OptionsChain({actions,pending,calendar,onCalendar,primar
   const ledger=useOptions('paper',bookRefresh,30000);
   const book={picks:[],positions:[],...ledger};
   const {setup,instrument,sourceDate,frame,data:setupData}=useStockSetupDetails(entry||listings.get('SPY'),sheet,interval,!!entry);
+  const intraday=useIntraday(entry&&marketKey);
   const roles=useZoneRoles(instrument,sourceDate,marketKey,!!entry);
   const now=Math.max(time,data.serverTime||0),clock=data.clock||chainClock(now,symbol);
   const dates=data.dates||[],expiry=data.expiry||view?.expiry||'';
@@ -387,6 +389,7 @@ export default function OptionsChain({actions,pending,calendar,onCalendar,primar
         </div>
         {entry?<><SetupExplanation key={marketKey} symbol={symbol} result={setup}/>
         <LiveChecklist key={'checklist-'+marketKey} symbol={symbol} setup={setup} leg={active} clock={clock} now={now}/>
+        <SessionStats key={'stats-'+marketKey} data={intraday} symbol={symbol} now={now}/>
         <LevelDistance key={'distance-'+marketKey} roles={roles} stock={data.status==='ready'?data.stock:null} now={now}/>
         <ZeroDay roles={roles} key={'review-'+marketKey} marketKey={marketKey} flow={flow} symbol={symbol} chain={data} now={now} instrument={instrument} levelDate={sourceDate}
           setupData={frame==='2m'?setupData:null} onInspect={c=>{scrollToLeg.current=true;select(c.key);}}/>

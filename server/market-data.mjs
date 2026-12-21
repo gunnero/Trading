@@ -592,6 +592,20 @@ export function createMarketService({fetcher=fetch,now=()=>Date.now(),cachePath=
       return markAge(finishSetup(base,coverage,slots.through,rows,sourceRows,frame,asset,cutoff,dailyRaw,raw));
     }catch{return {...unavailable('Setup candles unavailable. Retrying automatically.'),...source,symbol,timeframe:frame,from};}
   }
+  async function intraday(symbol){
+    const base={symbol,provider:'Yahoo Finance',timeframe:'5m'};
+    if(!supportsSetup(symbol,'5m'))return {...base,...unavailable('Unsupported listing.')};
+    const asset=resolveSymbol(symbol),raw=await chartHistory(asset,'5m','1mo');
+    if(!raw.payload)return {...raw,...base};
+    try{
+      const meta=resultOf(raw.payload,asset).meta;
+      if(meta.currency!=='USD'||meta.dataGranularity!=='5m'||!validNumber(meta.regularMarketTime))throw Error();
+      const through=Math.min(now(),Date.parse(raw.fetchedAt),meta.regularMarketTime*1000);
+      const candles=parseCandles(raw.payload,asset,'5m',through,{full:true,strictTime:true})
+        .filter(c=>c.complete&&!c.partial).slice(-2000);
+      return {...base,status:raw.status,fetchedAt:raw.fetchedAt,observedThrough:through/1000,candles};
+    }catch{return {...base,...unavailable('No verified five-minute history.')};}
+  }
   async function tradeHistory(symbol,frame,from,to,extended=false){
     if(!validTradeHistory(symbol,frame,from,to)||from>marketDay(now())||to>marketDay(now()))return unavailable('Choose a supported U.S. listing and a past/current date range of at most 31 days.');
     const asset=resolveSymbol(symbol),period1=Date.parse(exchangeInstant(from,0))/1000,period2=Date.parse(exchangeInstant(addDays(to,1),0))/1000;
@@ -672,7 +686,7 @@ export function createMarketService({fetcher=fetch,now=()=>Date.now(),cachePath=
       return {status:daily.status,provider:'Yahoo Finance',symbol,currency,timeframe:'D',candles,observedThrough:dailyThrough/1000,extended:false};
     }catch{return missing('The underlying stock history could not be verified for these trade dates.');}
   }
-  return {quote,listedEquity,chart,livePrimaryChart,priceHistory,portfolioPrices,benchmarkPrices,levelHistory,setupHistory,tradeHistory,cfdStockHistory};
+  return {quote,listedEquity,chart,livePrimaryChart,priceHistory,portfolioPrices,benchmarkPrices,levelHistory,setupHistory,intraday,tradeHistory,cfdStockHistory};
 }
 let sharedMarket;
 export const defaultMarketService=()=>sharedMarket??=createMarketService({cachePath:new URL('../.cache/market-data.json',import.meta.url).pathname});
@@ -744,6 +758,11 @@ export function marketDataMiddleware(service=defaultMarketService(),{readPrimary
       const symbol=url.searchParams.get('symbol'),frame=url.searchParams.get('interval');
       if(!supportsChart(symbol,frame))return send(400,{message:'Choose a supported chart and interval. U.S. 2Y history is daily only.'});
       return send(200,await currentMarketChart(service,symbol,frame,{readPrimaryChart:url.searchParams.get('view')==='overview'?readPrimaryChart:undefined}));
+    }
+    if(url.pathname==='/api/market/intraday'){
+      const symbol=url.searchParams.get('symbol');
+      if(!supportsSetup(symbol,'5m'))return send(400,{message:'Choose a supported U.S. listing.'});
+      return send(200,await service.intraday(symbol));
     }
     if(url.pathname==='/api/market/trade-history'){
       const symbol=url.searchParams.get('symbol'),frame=url.searchParams.get('interval'),from=url.searchParams.get('from'),to=url.searchParams.get('to');

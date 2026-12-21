@@ -35,6 +35,7 @@ export function priceHistoryFixture(symbol,range){
 }
 export async function mockMarket(page){
  await authenticateTestPage(page);
+ await page.route('**/api/market/intraday?*',route=>route.fulfill({json:{symbol:new URL(route.request().url()).searchParams.get('symbol'),timeframe:'5m',status:'unavailable'}}));
  await page.route('**/api/market/price-history?*',route=>{const u=new URL(route.request().url());return route.fulfill({json:priceHistoryFixture(u.searchParams.get('symbol'),u.searchParams.get('range'))});});
  await page.route('**/api/company?*',route=>route.fulfill({json:companyFixture(new URL(route.request().url()).searchParams.get('symbol'))}));
  await page.route('**/api/market/setup?*',route=>{const u=new URL(route.request().url()),symbol=u.searchParams.get('symbol');return route.fulfill({json:{...fixtureQuote(symbol),symbol,timeframe:u.searchParams.get('interval'),from:u.searchParams.get('from'),bars:[],through:null,dailyStatus:'ok'}});});
