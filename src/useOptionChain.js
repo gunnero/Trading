@@ -20,6 +20,7 @@ export function useOptions(path,refresh,ms,claim=false){
       if(document.hidden||busy||life.signal.aborted)return;
       busy=true;
       clearTimeout(timer);
+      const started=performance.now();
       let next;
       try{
         next=await optionRequest(path+(first&&claim?'&select=1':''),life.signal);
@@ -28,15 +29,19 @@ export function useOptions(path,refresh,ms,claim=false){
       if(life.signal.aborted)return;
       busy=false;
       if(document.hidden)return;
+      const received=Date.now(),roundTrip=Math.round(performance.now()-started);
       set(previous=>{
         const last=previous.data;
+        const health=claim?{roundTrip,received,
+          lastReady:next.status==='ready'&&next.contracts?.length&&!next.cached?received:
+            previous.path===path?last?.health?.lastReady:null}:null;
         // TWS releases an idle window after 35 seconds. Keep its rows mounted
         // during reconnect, but never reuse them for another selection or day.
         if(claim&&next.status==='loading'&&previous.key===key&&last?.contracts?.length&&
            last.symbol===next.symbol&&last.listing===next.listing&&last.clock?.today&&last.clock.today===next.clock?.today&&
            (!next.expiry||next.expiry===last.expiry)){
-          if(last.cached)return previous;
-          return {key,data:{...last,status:'loading',cached:true,contracts:last.contracts.map(row=>({...row,cached:true}))}};
+          return {key,path,data:{...last,health,status:'loading',cached:true,
+            contracts:last.cached?last.contracts:last.contracts.map(row=>({...row,cached:true}))}};
         }
         // Preserve the canvas and zoom if a history refresh only changed metadata.
         if(previous.path===path&&path.startsWith('history?')&&next.candles&&last?.candles&&
@@ -44,7 +49,7 @@ export function useOptions(path,refresh,ms,claim=false){
            JSON.stringify(next.candles)===JSON.stringify(last.candles)){
           return {key,path,data:{...next,candles:last.candles}};
         }
-        return {key,path,data:next};
+        return {key,path,data:claim?{...next,health}:next};
       });
       const delay=path.split('?')[0]==='walls'?(next.poll===2000?2000:15000):
         next.status==='loading'?1000:next.status==='offline'?6000:next.reason==='busy'?3000:ms;

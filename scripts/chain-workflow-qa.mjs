@@ -32,6 +32,7 @@ try{
   const hide=value=>page.evaluate(hidden=>{
     Object.defineProperty(document,'hidden',{configurable:true,value:hidden});
     document.dispatchEvent(new Event('visibilitychange'));
+    if(!hidden)delete document.hidden;
   },value);
   await page.route('**/api/journal/ibkr/day',route=>route.fulfill({json:{
     configured:true,day:'2026-12-14',lastSuccess:at,state:'ok',
@@ -250,6 +251,20 @@ try{
   await button('Add alert').click();
   await expect(page.getByRole('dialog')).toContainText('Background · Watching');
   await button('Close dialog').click();
+  await page.route('**/api/market/ibkr-preview?*',r=>r.fulfill({json:{status:'connected',liveCount:2,trackedCount:3,lastQuoteAt:at}}));
+  await button('Feed health').click();
+  const health=page.getByRole('dialog',{name:'Live data diagnostics'});
+  await expect(health).toContainText('2 of 3 tracked symbols live');
+  await expect(health).toContainText('18 live');
+  await expect(health).toContainText(/Desk request time\d+ ms/);
+  await expect(health).toContainText('1 of 1 contract alerts watching');
+  await health.getByText('Contract coverage').click();
+  await expect(health).toContainText('SPY 702 Put · Watching');
+  await page.setViewportSize({width:360,height:800});
+  expect(await health.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  await button('Close dialog').click();
+  await page.setViewportSize({width:1440,height:900});
+  console.log('PASS quote, request time and alert diagnostics share current coverage at phone width');
   await hide(true);
   background[0].hit={at,value:5.1};
   background[0].state='Triggered';

@@ -1,3 +1,4 @@
+import {FeedHealth} from './FeedHealth';
 import {SessionStats,useIntraday} from './SessionStats';
 import {useZoneRoles} from './ZoneRoles';
 import {LevelDistance} from './LevelDistance';
@@ -255,7 +256,7 @@ function tickerState(id){
   return saved?.marketKey===id?saved:null;
 }
 
-export default function OptionsChain({actions,pending,calendar,onCalendar,primary,alertButton,recapButton,focusButton,explicit,sheet,interval,watchlist}){
+export default function OptionsChain({setupAlerts,actions,pending,calendar,onCalendar,primary,alertButton,recapButton,focusButton,explicit,sheet,interval,watchlist}){
   const listings=useMemo(()=>optionListings(watchlist),[watchlist]);
   const [requested]=useState(()=>pending.current?.marketKey===explicit?pending.current:null);
   useEffect(()=>{pending.current=null;},[pending]);
@@ -270,6 +271,8 @@ export default function OptionsChain({actions,pending,calendar,onCalendar,primar
   const [view,setView]=useState(()=>restored?.view||(listings.has(primary)?contractView(primary,listings.get(primary)):null));
   const marketKey=view?.listing||view?.symbol,entry=listings.get(marketKey);
   const [flowRefresh,reloadFlow]=useState(0);
+  const [alertRevision,reloadAlerts]=useState(0);
+  const remote=useOptions(entry?'alerts':null,alertRevision,5000);
   const flow=useOptions('flow',flowRefresh,60000);
   const [mode,setMode]=useState(restored?.mode||'Quotes'),[selected,select]=useState(restored?.selected||''),[refresh,reload]=useState(0);
   const [ticket,review]=useState(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
@@ -361,7 +364,9 @@ export default function OptionsChain({actions,pending,calendar,onCalendar,primar
   }
   return <div ref={top}>
     <PageHeader title="Options Chain" titleAccessory={focusButton} description="Watchlist · SMART · USD per share" actions={
-      <div className="oc-actions"><ChainKeys root={top} chain={data} marketKey={marketKey} change={change}/><WarningSound/>{alertButton}{recapButton}<button className="button secondary" onClick={()=>reload(n=>n+1)}><ArrowClockwise size={16}/>Refresh</button></div>}/>
+      <div className="oc-actions"><ChainKeys root={top} chain={data} marketKey={marketKey} change={change}/><WarningSound/>
+        <FeedHealth chain={data} symbol={symbol} now={now} clock={clock} status={status} remote={remote} setupAlerts={setupAlerts} intraday={intraday} active={active}/>
+        {alertButton}{recapButton}<button className="button secondary" onClick={()=>reload(n=>n+1)}><ArrowClockwise size={16}/>Refresh</button></div>}/>
     <div className="oc">
       <ChainCountdown calendar={calendar} now={time} onOpen={onCalendar}/>
       <FeedWarning key={JSON.stringify(view)} source="options" live={clock.open&&live>0}
@@ -404,7 +409,7 @@ export default function OptionsChain({actions,pending,calendar,onCalendar,primar
             </select>
           </div>
           <button className="oc-date" aria-pressed={split} onClick={()=>{writeView(splitKey,!split);setSplit(!split);}}>Split view</button>
-          <ContractAlerts active={active} rows={rows} clock={clock} now={now}/>
+          <ContractAlerts remote={remote} reload={reloadAlerts} active={active} rows={rows} clock={clock} now={now}/>
           <ContractComparison key={JSON.stringify(view)} rows={rows} selected={selected} pins={pinning.pins} clock={clock} now={now} spot={spot}/>
           <ColumnEditor fields={custom} apply={next=>{
             writeView(customKey,next);setCustom(next);setMode('Custom');

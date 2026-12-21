@@ -1,0 +1,7 @@
+.feed-health section { padding:14px; border:1px solid var(--border); border-radius:10px; margin-top:10px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.feed-health h3 { font-size:16px; }
+.feed-health p,.feed-health .monitor-status { color:var(--muted); font-size:13px; margin:6px 0; display:grid; gap:3px; }
+.feed-health dl { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); font-size:13px; gap:6px 10px; margin:10px 0 0; }
+.feed-health dt { color:var(--muted); }
+.feed-health dd { margin:0; text-align:right; font-weight:600; }
+.feed-health summary { cursor:pointer; color:var(--primary); margin-bottom:10px; }

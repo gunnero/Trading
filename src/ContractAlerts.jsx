@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {optionRequest,useOptions} from './useOptionChain';
+import {optionRequest} from './useOptionChain';
 import {useDisplayTime} from './DisplayTime';
 import {Modal} from './DeskModal';
 import {readView,writeView} from './useDeskView';
@@ -19,12 +19,11 @@ function saved(){
 }
 const describe=a=>a.label+' · '+fields[a.field]+(a.above?' ≥ ':' ≤ ')+a.target;
 
-export function ContractAlerts({active,rows,clock,now}){
+export function ContractAlerts({remote,reload,active,rows,clock,now}){
   const [alerts,set]=useState(saved),[show,open]=useState(false),[newHits,notify]=useState([]);
   const [past,showPast]=useState(false),[local,remember]=useState(localHistory);
   const [warning,warn]=useState(false);
-  const [revision,reload]=useState(0),[busy,wait]=useState(false),[error,report]=useState('');
-  const remote=useOptions('alerts',revision,5000);
+  const [busy,wait]=useState(false),[error,report]=useState('');
   const background=remote.rules||[];
   const {journalStamp,zoneLabel}=useDisplayTime();
   const [dismissed,dismiss]=useState(()=>readView('trading-desk.alerts-seen.v1')||[]);

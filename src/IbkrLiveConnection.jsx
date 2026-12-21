@@ -15,7 +15,7 @@ async function readStatus(passive=false){
 }
 
 const idle=async()=>null;
-const readPassive=()=>readStatus(true);
+export const readPassive=()=>readStatus(true);
 const StatusContext=createContext(null);
 export const useIbkrLiveStatus=()=>useContext(StatusContext);
 export function IbkrStatusProvider({active,connectionsOpen,children}){
