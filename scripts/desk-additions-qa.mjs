@@ -48,6 +48,10 @@ try{
   await field.fill('Show my saved QQQ levels');
   await button('Ask').click();
   await expect(page.getByRole('region',{name:/QQQ 612 Call/})).toContainText('Volume / open interest');
+  await button('What changed?').click();
+  await expect(page.getByRole('dialog')).toContainText('Since');
+  await expect(page.getByRole('dialog')).toContainText('SPY');
+  await button('Compare from now').click();
   assertSafe();
   function assertSafe(){expect(errors).toEqual([]);expect(orders).toEqual([]);}
   console.log('PASS contract snapshot and local sources');

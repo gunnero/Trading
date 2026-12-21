@@ -28,7 +28,7 @@ export function FloatingDesk({leg,frame,now,marketKey,desk}){
         <button title="Switch sides" aria-label="Switch sides" onClick={()=>setLeft(!left)}><ArrowsLeftRight size={18}/></button>
         <button title="Minimize" aria-label="Minimize Ask DESK" onClick={minimize}><Minus size={18}/></button>
       </div>
-      <AskDeskPage {...desk} chartView={{key:marketKey,frame}} selectedLeg={leg?()=>contractSnapshot(leg,frame,now):null} floating/>
+      <AskDeskPage {...desk} visible={open} chartView={{key:marketKey,frame}} selectedLeg={leg?()=>contractSnapshot(leg,frame,now):null} floating/>
     </aside>,document.body)}
   </>;
 }

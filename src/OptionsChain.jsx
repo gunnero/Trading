@@ -397,7 +397,7 @@ export default function OptionsChain({desk,askContract,setupAlerts,actions,pendi
   }
   return <div ref={top}>
     <PageHeader title="Options Chain" titleAccessory={focusButton} description="Watchlist · SMART · USD per share" actions={
-      <div className="oc-actions"><FloatingDesk desk={desk} marketKey={marketKey} leg={active} frame={premiumFrame} now={now}/><ChainKeys root={top} chain={data} marketKey={marketKey} change={change}/><WarningSound/>
+      <div className="oc-actions"><FloatingDesk desk={{...desk,pins:pinning.pins.map(p=>rows.find(x=>x.key===p.key)||pinning.extra.find(x=>x.key===p.key)||p)}} marketKey={marketKey} leg={active} frame={premiumFrame} now={now}/><ChainKeys root={top} chain={data} marketKey={marketKey} change={change}/><WarningSound/>
         {editor(split,(value,saved)=>{
           writeView(splitKey,value);setSplit(value);
           if(!saved)setNotice('Browser storage unavailable. Layout applies to this view only.');
