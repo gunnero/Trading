@@ -129,6 +129,20 @@ try{
   await hide(false);
   await expect(spreads).toContainText('Collecting');
   console.log('PASS observed spread movement and gap on return');
+  await page.route('**/api/journal/ibkr',route=>route.fulfill({json:{lastSuccess:at,journal:{trades:[
+    {firm:'IBKR',account:'Test',entryAt:new Date(at-60000).toISOString(),exitAt:new Date(at).toISOString(),
+      quantity:1,multiplier:100,position:'long',entryPrice:2,exitPrice:2.5,fees:1,tags:['Early exit'],review:{break:true,retest:true}}
+  ]}}}));
+  await button('Day recap').click();
+  await button('Weekly report').click();
+  const weekly=page.getByRole('dialog');
+  await expect(weekly).toContainText('Early exit');
+  await expect(weekly).toContainText('Break and retest');
+  await expect(weekly).toContainText('$49.00');
+  await button('Last full week').click();
+  await expect(weekly).toContainText('2026-12-07 – 2026-12-13');
+  await button('Close dialog').click();
+  console.log('PASS weekly comparison, saved setup and issue breakdown');
   // More workflow checks
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);
