@@ -40,11 +40,15 @@ try{
   await button('Ask').click();
   await expect(page.getByRole('region',{name:/QQQ 612 Call/})).toBeVisible();
   await expect(page.locator('.ask-contract')).toContainText('Follow-up Live');
+  const followReply=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/desk/ask'&&r.request().method()==='POST');
   await field.fill('What about now?');
   await button('Ask').click();
   const delta=page.getByRole('region',{name:'Contract follow-up'});
   await expect(delta).toContainText('Premium mid');
   await expect(delta).toContainText('+0.2');
+  const followData=(await (await followReply).json()).chat.turns.at(-1).data;
+  expect(followData.focus.symbols).toEqual(['QQQ']);
+  await expect(page.locator('.desk-chat-thread')).not.toContainText('NOW chart review');
   await page.reload();
   await expect(page.locator('.ask-contract')).toContainText('QQQ 612 Call');
   console.log('PASS exact contract follow-up');

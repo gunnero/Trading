@@ -425,3 +425,15 @@ test('a bare ticker runs the full review with the newest saved level method, and
   assert.equal(withoutLesson.draftReferences.length,0);
   assert.match(withoutLesson.sources.find(source=>source.id==='candles').message,/Save a lesson/);
 });
+
+test('temporal follow-ups keep the current symbol while explicit NOW requests still resolve',async()=>{
+  const context=createDeskContext(dependencies());
+  const {focus:previous}=await context('Show my saved QQQ levels');
+  for(const prompt of ['What about now?','How about now?','And now','now?']){
+    const next=await context(prompt,{previous});
+    assert.deepEqual(next.focus.symbols,['QQQ']);
+    assert.equal(next.topic,'levels');
+  }
+  const explicit=await context('Quote for $NOW',{previous});
+  assert.deepEqual(explicit.focus.symbols,['NOW']);
+});

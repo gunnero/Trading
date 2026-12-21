@@ -110,8 +110,10 @@ export function createDeskContext({workspace, strategy, feeds, earnings, market,
     const sheet = parseLevels(data.levelText, data.levelSourceDates);
     const watchlist = readWatchlist(data.watchText);
     const journal = data.journal?.trades || [];
-    const intent = identify(question, watchlist, sheet, journal);
-    const followUp = previous && (/^(and\b|what about\b|why\b|how about\b|same\b|show (them|those)\b|compare (them|those)\b|what now\b|any change\b|refresh\b)/i.test(question) || /\b(those|these|same|them|it)\b/i.test(question));
+    // "What about now?" requests a refresh. Keep explicit ticker syntax ($NOW, NYSE:NOW).
+    const refresh=previous&&/^(?:(?:what|how) about |(?:what|and) )?now[.!?]*$/i.test(question.trim());
+    const intent = refresh?{topic:'general',q:question.toLowerCase(),symbols:[]}:identify(question, watchlist, sheet, journal);
+    const followUp = previous && (refresh || /^(and\b|what about\b|why\b|how about\b|same\b|show (them|those)\b|compare (them|those)\b|what now\b|any change\b|refresh\b)/i.test(question) || /\b(those|these|same|them|it)\b/i.test(question));
     const topic = followUp && intent.topic === 'general' ? previous.topic : intent.topic;
     const tag = intent.tag || (followUp ? previous.tag : null);
     const q = followUp ? [intent.q, !dateScope.test(intent.q) && previous.dateScope, previous.otherScope].filter(Boolean).join(' ') : intent.q;
