@@ -25,3 +25,17 @@ test('intraday history never promotes developing bars past source observation',a
   assert.equal((await service.intraday('QQQ')).candles.length,5);
   assert.equal((await service.intraday('ES')).status,'unavailable');
 });
+
+import {openingRanges,openingBreak} from '../src/data/opening-range.mjs';
+test('range boundaries stay frozen and alerts require a new fresh crossing after arming',()=>{
+  const day=sessionRows(bars,now)[0];
+  assert.deepEqual(openingRanges(day).map(r=>[r.minutes,r.high,r.low]),[[5,12,9],[15,14,7],[30,17,4]]);
+  assert.equal(openingRanges(sessionRows(bars,now-1000)[0]).length,2);
+  const range=openingRanges(day)[1];
+  day.bars.at(-1).ohlc[1]=15;
+  assert.equal(openingBreak(day,range,now-2000,now).side,'above');
+  assert.equal(openingBreak(day,range,now,now),null);
+  assert.equal(openingBreak(day,range,now-2000,now+121000),null);
+  day.bars.at(-2).ohlc[1]=15;
+  assert.equal(openingBreak(day,range,now-2000,now),null);
+});

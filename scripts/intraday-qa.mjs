@@ -27,6 +27,20 @@ try{
   await expect(stats).toContainText('2.00×');
   await expect(stats).toContainText('3,600 shares vs 1,800 average');
   console.log('PASS same-time relative volume on the active Options listing');
+  await page.route('**/api/market/chart?*',route=>route.fulfill({json:{
+    symbol:'QQQ',timeframe:new URL(route.request().url()).searchParams.get('interval'),status:'ok',candles:history.slice(-18)
+  }}));
+  await page.getByRole('button',{name:'Split view'}).click();
+  const chart=page.locator('.oc-underlying');
+  await expect(chart.locator('.price-chart')).toHaveAttribute('data-opening-lines','6');
+  await chart.getByLabel('Opening range').selectOption('15');
+  await expect(chart.locator('.price-chart')).toHaveAttribute('data-opening-lines','2');
+  await chart.getByText('Breakout alert',{exact:true}).click();
+  await chart.getByText('Watch 15m',{exact:true}).click();
+  await expect(chart).toContainText('Watching · 15m');
+  await chart.getByText('Watching · 15m breakout · Cancel').click();
+  await page.getByRole('button',{name:'Split view'}).click();
+  console.log('PASS opening range overlays and opt-in breakout watch');
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);
 }finally{await browser.close();await runtime.close();}

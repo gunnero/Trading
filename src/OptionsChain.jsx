@@ -413,7 +413,7 @@ export default function OptionsChain({actions,pending,calendar,onCalendar,primar
           <div className="oc-switch">{[...Object.keys(columns),'Custom'].map(tab=><button key={tab} aria-pressed={mode===tab} onClick={()=>setMode(tab)}>{tab}</button>)}</div>
         </div>
         <div className={split?'oc-chart-grid':undefined}>
-        {split&&<ChainChart key={marketKey} marketKey={marketKey} entry={entry} roles={roles}/>}
+        {split&&<ChainChart intraday={intraday} key={marketKey} marketKey={marketKey} entry={entry} roles={roles}/>}
         <div className="oc-strikes">
         <ContractFilters key={"filters-"+marketKey} symbol={symbol} values={criteria} count={matches?.length} total={rows.length}
           change={value=>setFilters(previous=>({...previous,[marketKey]:value}))}/>
