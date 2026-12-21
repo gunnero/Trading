@@ -9,14 +9,15 @@ import {Sparkline} from './Sparkline';
 const empty=[];
 const labels={D:'Daily',W:'Weekly',M:'Monthly'};
 const describe=frame=>labels[frame]||frame.replace('m',' min').replace('h',' hr');
-export function ChartPicker({view,change,initial}){
+export function ChartPicker({view,change,initial,extra}){
   return <div className="ask-pickers">
     <label><select aria-label="Session ticker" value={view.key} onChange={e=>change({...view,key:e.target.value})}>
-      {[...new Set(['QQQ','SPY',initial?.key].filter(Boolean))].map(k=><option key={k} value={k}>{k.split(':').at(-1)}</option>)}
+      {[...new Set(['QQQ','SPY',initial?.key,view.key].filter(Boolean))].map(k=><option key={k} value={k}>{k.split(':').at(-1)}</option>)}
     </select><CaretDown/></label>
     <label><select aria-label="Session interval" value={view.frame} onChange={e=>change({...view,frame:e.target.value})}>
       {TIMEFRAMES.map(f=><option key={f}>{f}</option>)}
     </select><CaretDown/></label>
+    {extra}
   </div>;
 }
 

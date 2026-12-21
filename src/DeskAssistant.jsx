@@ -392,8 +392,9 @@ function ChatReply({data, id, onReviewLevels, setupChart}) {
   </div>;
 }
 
-export function AskDeskPage({contractDraft,chartView, onReviewLevels, setupAlerts,setupInterval,historyHost,openClock,setupChart}) {
+export function AskDeskPage({floating,selectedLeg,contractDraft,chartView, onReviewLevels, setupAlerts,setupInterval,historyHost,openClock,setupChart}) {
   const [attachment,attach]=useState(contractDraft);
+  const [initial]=useState(chartView);
   const [view,changeView]=useState(()=>contractDraft?{key:contractDraft.listing||contractDraft.symbol,frame:contractDraft.frame}:({key:chartView?.key||'QQQ',frame:setupInterval==='source'?chartView?.frame||'2m':setupInterval||'2m'}));
   const [tab,selectTab]=useState('Chats');
   const [sessionText,setSessionText]=useState('');
@@ -532,7 +533,12 @@ export function AskDeskPage({contractDraft,chartView, onReviewLevels, setupAlert
       onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form.requestSubmit();}}}
       placeholder={session?'Ask about '+view.key.split(':').at(-1)+' or your playbook…':chat?'Ask a follow-up…':'Enter a ticker like TSLA, or ask a question…'} required/>
     <div className="ask-actions">
-      <ChartPicker view={view} change={next=>{if(next.key!==view.key)attach(null);changeView(next);}} initial={contractDraft?{key:contractDraft.listing||contractDraft.symbol}:chartView}/>
+      <ChartPicker extra={floating&&!session&&<button type="button" className="text-button" disabled={!selectedLeg||busy} onClick={()=>{
+        const snapshot=selectedLeg();
+        attach(snapshot);
+        changeView({key:snapshot.listing||snapshot.symbol,frame:snapshot.frame});
+        if(!text.trim())fill('Review '+contractSource(snapshot).title+' with my current chart and break and retest setup.');
+      }}>{attachment?'Update snapshot':'Attach selected contract'}</button>} view={view} change={next=>{if(next.key!==view.key)attach(null);changeView(next);}} initial={contractDraft?{key:contractDraft.listing||contractDraft.symbol}:floating?initial:chartView}/>
       <button aria-label="Ask" className="button primary" type="submit" disabled={!text.trim() || busy}><ArrowRight/>{session&&'Ask'}</button>
     </div>
     <div className="desk-chat-options">

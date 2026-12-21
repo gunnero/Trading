@@ -1,3 +1,4 @@
+import {FloatingDesk} from './FloatingDesk';
 import {contractSnapshot} from './data/desk-contract.mjs';
 import {apiFetch} from './auth-client';
 import {premiumMoves} from './data/premium-moves.mjs';
@@ -267,7 +268,7 @@ function tickerState(id){
   return saved?.marketKey===id?saved:null;
 }
 
-export default function OptionsChain({askContract,setupAlerts,actions,pending,calendar,onCalendar,primary,alertButton,recapButton,focusButton,explicit,sheet,interval,watchlist}){
+export default function OptionsChain({desk,askContract,setupAlerts,actions,pending,calendar,onCalendar,primary,alertButton,recapButton,focusButton,explicit,sheet,interval,watchlist}){
   const listings=useMemo(()=>optionListings(watchlist),[watchlist]);
   const [requested]=useState(()=>pending.current?.marketKey===explicit?pending.current:null);
   useEffect(()=>{pending.current=null;},[pending]);
@@ -396,7 +397,7 @@ export default function OptionsChain({askContract,setupAlerts,actions,pending,ca
   }
   return <div ref={top}>
     <PageHeader title="Options Chain" titleAccessory={focusButton} description="Watchlist · SMART · USD per share" actions={
-      <div className="oc-actions"><ChainKeys root={top} chain={data} marketKey={marketKey} change={change}/><WarningSound/>
+      <div className="oc-actions"><FloatingDesk desk={desk} marketKey={marketKey} leg={active} frame={premiumFrame} now={now}/><ChainKeys root={top} chain={data} marketKey={marketKey} change={change}/><WarningSound/>
         {editor(split,(value,saved)=>{
           writeView(splitKey,value);setSplit(value);
           if(!saved)setNotice('Browser storage unavailable. Layout applies to this view only.');

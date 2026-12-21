@@ -1,0 +1,24 @@
+.desk-float{position:fixed;z-index:45;right:12px;bottom:12px;width:min(470px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;background:var(--bg);color:var(--text);box-shadow:0 12px 40px #0005;border:1px solid var(--border);border-radius:14px;overscroll-behavior:contain;text-align:left}
+.desk-float[data-left=true]{right:auto;left:12px}
+.desk-float-tools{display:flex;align-items:center;gap:6px;padding:3px 10px;background:var(--panel);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:2}
+.desk-float-tools span{margin-right:auto;font-size:12px;color:var(--muted)}
+.desk-float-tools button{width:34px;height:34px;color:var(--text)}
+.desk-float .ask-head{min-height:48px;padding:6px 10px;flex-wrap:wrap;gap:0}
+.desk-float .ask-head h1{font-size:18px}
+.desk-float .ask-new span,.desk-float .ask-time{display:none}
+.desk-float .ask-head .ask-new{padding:0}
+.desk-float .desk-chat-layout{width:95%}
+.desk-float .desk-chat-main{height:min(650px,calc(100dvh - 130px));padding-bottom:10px}
+.desk-float .desk-chat-thread{padding:12px 4px}
+.desk-float .desk-chat-welcome{padding:6px}
+.desk-float .desk-chat-welcome h2,.desk-float .ask-summary h2{font-size:20px}
+.desk-float .desk-ai-sources,.desk-float .desk-teach-grid,.desk-float .ask-session{grid-template-columns:minmax(0,1fr)}
+.desk-float .desk-chat-composer{padding:10px}
+.desk-float .desk-chat-history{padding:8px 14px}
+.desk-float .desk-chat-history h2{display:flex;align-items:center;gap:12px;font-size:15px}
+.desk-float .desk-chat-history button{color:var(--text)}
+.desk-float .desk-chat-list{max-height:165px;margin-top:4px}
+.desk-float .desk-chat-history-row svg{margin-right:8px}
+.desk-float .ask-pickers button{font-size:12px}
+.desk-float[hidden]{display:none}
+.desk-float .ask-head .ask-time{display:none}
