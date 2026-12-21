@@ -20,6 +20,7 @@ try{
     const chain=sampleChain(p.get('symbol'),p.get('expiry')||undefined,at,1,+p.get('center'));
     for(const c of chain.contracts){
       c.volumeAt=at;
+      if(c.strike===612&&c.right==='C')Object.assign(c,{oi:10,bidSize:1});
       if(c.strike===612&&c.right==='C')c.volume+=volume;
     }
     if(volume)chain.stock.last+=.42;
@@ -42,6 +43,8 @@ try{
   await expect(page.locator('.oc-away')).toHaveCount(0);
   console.log('PASS comparable return summary after three minutes away');
   await button(/^QQQ 612 Call/).click();
+  await expect(page.locator('.oc-liquidity')).toContainText('Low OI');
+  await expect(button(/^QQQ 612 Call/)).toHaveAttribute('data-liquidity','Thin size, Low OI');
   await button('Pin contract').click();
   const pins=page.locator('.oc-pins');
   await expect(pins).toContainText('Bid');

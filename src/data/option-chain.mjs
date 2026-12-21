@@ -38,3 +38,18 @@ export function quoteState(row,clock,now){
 export function closest(strikes,price){
   return positive(price)?strikes.reduce((best,s)=>best===null||Math.abs(s-price)<Math.abs(best-price)?s:best,null):null;
 }
+
+// Display-only thresholds. Missing fields are not evidence of low liquidity.
+export function liquidityFlags(row,clock,now){
+  if(quoteState(row,clock,now)!=='Live')return null;
+  const flags=[];
+  if(spread(row).percent>5)flags.push('Wide spread');
+  const available=(field,age)=>Number.isSafeInteger(row[field])&&row[field]>=0&&
+    Number.isFinite(row[field+'At'])&&row[field+'At']>=now-age&&row[field+'At']<=now+1000;
+  const sizes=['bidSize','askSize'];
+  if(sizes.some(field=>available(field,15000)&&row[field]<5))flags.push('Thin size');
+  const volume=available('volume',300000),oi=available('oi',300000);
+  if(volume&&row.volume<100)flags.push('Low volume');
+  if(oi&&row.oi<100)flags.push('Low OI');
+  return {flags,complete:volume&&oi&&sizes.every(field=>available(field,15000))};
+}

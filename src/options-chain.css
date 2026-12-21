@@ -209,3 +209,16 @@
   .oc-pace-row { font-size:12px; }
   .oc-pace-row b,.oc-pace summary span { display:block; margin:0; }
 }
+
+.oc-pair [data-liquidity]::after,.oc-liquidity-key summary::before {
+  content:""; display:inline-block; background:var(--amber); width:7px; height:7px; border-radius:50%;
+}
+.oc-pair [data-liquidity]::after { position:absolute; right:4px; top:4px; }
+.oc-pair [data-liquidity]:first-child::after { left:4px; right:auto; }
+.oc-liquidity-key { border-top:1px solid var(--border); padding:9px 16px; color:var(--muted); }
+.oc-liquidity-key summary { cursor:pointer; width:fit-content; }
+.oc-liquidity-key summary::before { margin:0 6px 1px 0; }
+.oc-liquidity-key small { display:block; margin-top:5px; line-height:1.65; }
+.oc-liquidity { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; padding:10px 16px; border-bottom:1px solid var(--border); }
+.oc-liquidity b { color:var(--amber); font-weight:550; }
+.oc-liquidity span { color:var(--muted); }

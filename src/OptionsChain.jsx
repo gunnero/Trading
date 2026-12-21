@@ -14,7 +14,7 @@ import {SetupExplanation} from './SetupExplanation';
 import {Modal} from './DeskModal';
 import {useOptions,optionRequest} from './useOptionChain';
 import {addDays} from './data/calendar.mjs';
-import {chainClock,contractLabel,daysToExpiry,closest,quoteState,spread,positive,fillable,moneyness} from './data/option-chain.mjs';
+import {chainClock,contractLabel,daysToExpiry,closest,quoteState,liquidityFlags,spread,positive,fillable,moneyness} from './data/option-chain.mjs';
 import './options-chain.css';
 
 const Premium=lazy(()=>import('./OptionPremium'));
@@ -57,9 +57,10 @@ function Matrix({data,mode,selected,pick,clock,now}){
         if(!row)return <div className="oc-missing">{data.status==='loading'?'…':'Unavailable'}</div>;
         const money=moneyness(row,spot);
         const status=quoteState(row,clock,now);
-        const description=contractLabel(row)+' · '+status+(row.issue?' '+row.issue:'')+' · '+money;
+        const flags=liquidityFlags(row,clock,now)?.flags.join(', ');
+        const description=contractLabel(row)+' · '+status+(row.issue?' '+row.issue:'')+' · '+money+(flags?' · '+flags:'');
         const items=values(row,mode);
-        return <button type="button" title={description} aria-label={description+' · '+columns[mode].map((name,i)=>name+' '+items[i]).join(', ')}
+        return <button type="button" title={description} data-liquidity={flags||undefined} aria-label={description+' · '+columns[mode].map((name,i)=>name+' '+items[i]).join(', ')}
           aria-pressed={selected===row.key} className={(money==='In the money'?'oc-itm ':'')+(['Stale','Restricted','Delayed','Incomplete'].includes(status)?'oc-muted':'')}
           onClick={()=>pick(row)}><Cells right={right} items={items} mode={mode}/></button>;
       }
@@ -93,6 +94,7 @@ function Selection({leg,pinning,frame,setFrame,spot,clock,now,setup,save,book,bu
   const {clockStamp,journalStamp,zoneLabel}=useDisplayTime();
   const saved=book.picks.some(p=>p.key===leg.key);
   const g=leg.model||{},s=spread(leg),state=quoteState(leg,clock,now);
+  const liquidity=liquidityFlags(leg,clock,now);
   const positions=book.positions.filter(p=>p.key===leg.key&&!p.exit);
   const alignment=setup.stage==='confirmed'?(setup.direction==='bullish')===(leg.right==='C')?'Matches':'Opposes':null;
   const fields=[['Bid × size',num(leg.bid)+' × '+num(leg.bidSize,0)],['Ask × size',num(leg.ask)+' × '+num(leg.askSize,0)],
@@ -109,6 +111,13 @@ function Selection({leg,pinning,frame,setFrame,spot,clock,now,setup,save,book,bu
           <BookmarkSimple size={17} weight={saved?'fill':'regular'}/>{saved?'Remove pick':'Save pick'}</button>
         <button className="button primary" disabled={busy||!Number.isInteger(book.revision)||!fillable(leg,'ask',1,clock,now)} onClick={()=>review({leg})}>Paper buy</button>
       </div>
+    </div>
+    <div className="oc-liquidity">
+      <strong>Liquidity</strong>
+      {!liquidity?<span>Waiting for live bid and ask</span>:<>
+        {liquidity.flags.map(flag=><b key={flag}>{flag}</b>)}
+        {!liquidity.complete?<span>Partial readings</span>:!liquidity.flags.length&&<span>No thresholds triggered</span>}
+      </>}
     </div>
     <div className="oc-split">
       <Suspense fallback={<p>Loading chart…</p>}><Premium leg={leg} frame={frame} setFrame={setFrame}/></Suspense>
@@ -260,6 +269,10 @@ export default function OptionsChain({primary,explicit,sheet,interval,watchlist}
           <small>{data.status==='loading'?'Fetching the selected expiration, open interest and quotes.':data.status==='other'?'Use Refresh to switch the active window.':'Check Trader Workstation and the DESK connection, then refresh.'}</small>
           <a href="#settings/connections">Connections</a>
         </div>}
+        {rows.length>0&&<details className="oc-liquidity-key">
+          <summary>Liquidity markers</summary>
+          <small>Amber marks a live contract with a spread above 5% of midpoint, fewer than 5 contracts at bid or ask, volume below 100, or open interest below 100. Select a contract for details. Sizes expire after 15 seconds and volume and OI after 5 minutes. Missing readings are excluded.</small>
+        </details>}
         <div className="oc-line oc-foot">
           <small><i/> In the money · ATM = nearest strike to underlying last · OI = open interest · IV = model IV</small>
           <div className="oc-actions">
