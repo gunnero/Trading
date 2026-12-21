@@ -1,3 +1,4 @@
+import {ContractAlerts} from './ContractAlerts';
 import {PositionSize} from './PositionSize';
 import {ContractFilters} from './ContractFilters';
 import {filterContracts,validFilters} from './data/contract-filters.mjs';
@@ -282,6 +283,7 @@ export default function OptionsChain({primary,alertButton,recapButton,focusButto
               {dates.map(d=><option key={d} value={d}>{date(d)} · {dte(clock.today,d)}</option>)}
             </select>
           </div>
+          <ContractAlerts active={active} rows={rows} clock={clock} now={now}/>
           <ContractComparison key={JSON.stringify(view)} rows={rows} selected={selected} pins={pinning.pins} clock={clock} now={now} spot={spot}/>
           <div className="oc-switch">{Object.keys(columns).map(tab=><button key={tab} aria-pressed={mode===tab} onClick={()=>setMode(tab)}>{tab}</button>)}</div>
         </div>

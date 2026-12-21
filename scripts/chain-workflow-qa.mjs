@@ -60,6 +60,19 @@ try{
   await expect(size).toContainText('$102.00');
   await button('Close dialog').click();
   console.log('PASS planned premium risk and size including fees');
+  await button('Contract alerts').click();
+  await page.getByLabel('Alert field').selectOption('spread');
+  await page.getByLabel('Trigger when').selectOption('below');
+  await page.getByLabel('Threshold').fill('3');
+  await button('Add alert').click();
+  await expect(page.getByRole('dialog')).toContainText('Triggered');
+  await button('Close dialog').click();
+  await expect(page.locator('.oc-threshold')).toContainText('QQQ 612 Call');
+  await page.locator('.oc-threshold button').click();
+  await button('Contract alerts · 1').click();
+  await button('Remove alert').click();
+  await button('Close dialog').click();
+  console.log('PASS one-shot spread alert, dismissal and removal');
   // More workflow checks
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);
