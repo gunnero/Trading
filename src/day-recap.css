@@ -1,0 +1,17 @@
+.day-recap .dr-body { padding:clamp(12px,3vw,24px); display:grid; gap:14px; font-variant-numeric:tabular-nums; }
+.day-recap .dr-line,.day-recap .dr-row { display:flex; align-items:center; justify-content:space-between; gap:6px 12px; }
+.day-recap .dr-line { flex-wrap:wrap; }
+.day-recap input { color:var(--text); background:var(--surface); padding:6px; border-radius:6px; border:1px solid var(--border); }
+.day-recap section { min-width:0; padding:clamp(12px,2vw,18px); background:var(--surface); border:1px solid var(--border); border-radius:10px; }
+.day-recap h3 { font-size:17px; margin:0; }
+.day-recap p,.day-recap small,.day-recap .dr-line span { font-size:13px; color:var(--muted); line-height:1.5; }
+.day-recap small { display:block; margin-top:4px; }
+.day-recap .dr-row { border-top:1px solid var(--border); padding:10px 0; overflow-wrap:anywhere; }
+.day-recap .dr-row>div:last-child { text-align:right; }
+.day-recap summary { cursor:pointer; color:var(--primary); padding:6px 0; }
+@media(max-width:550px){
+  .day-recap .dr-row { flex-direction:column; align-items:start; }
+  .day-recap .dr-row>div:last-child { text-align:left; }
+}
+.day-recap .dr-body section>p { margin:6px 0 10px; }
+.day-recap .dr-row>div { min-width:0; }

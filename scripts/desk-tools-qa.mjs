@@ -112,6 +112,22 @@ try{
   await expect(warning).toHaveCount(0,{timeout:8500});
   await sound.click();
   console.log('PASS live-to-offline IBKR warning, optional sound and automatic recovery');
+  await page.route('**/api/desk/strategy',route=>route.fulfill({json:{
+    rows:[{id:'r',symbol:'QQQ',day:'2026-12-14',direction:'bullish',frame:'2m',confirmedAt:at/1000,qualified:true,source:'IBKR'}],
+    coverage:[{day:'2026-12-14',scans:3,gaps:1}]}}));
+  await page.route('**/api/journal/ibkr',route=>route.fulfill({json:{lastSuccess:at,journal:{trades:[
+    {firm:'IBKR',account:'Test',entryAt:new Date(at-60000).toISOString(),exitAt:new Date(at).toISOString(),
+      quantity:1,multiplier:100,position:'long',entryPrice:2,exitPrice:2.5,fees:1}
+  ]}}}));
+  await button('Day recap').click();
+  const recap=page.getByRole('dialog',{name:'End-of-day recap'});
+  await expect(recap).toContainText('1 confirmed');
+  await expect(recap).toContainText('$49.00');
+  await expect(recap).toContainText('14,462 volume');
+  await recap.getByLabel('Recap date').fill('2026-12-11');
+  await expect(recap).toContainText('No matches recorded');
+  await expect(recap).not.toContainText('$49.00');
+  await recap.getByRole('button',{name:'Close dialog'}).click();
   await button('Overview').click();
   await button('Focus mode').click();
   await expect(page.locator('.page-market-context')).toBeHidden();
@@ -121,6 +137,12 @@ try{
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
   await button('Exit focus mode').click();
   await expect(page.locator('.page-market-context')).toBeVisible();
+  await button('Day recap').click();
+  await expect(recap).toContainText('14,462 volume');
+  await expect(recap).toContainText('$49.00');
+  expect(await recap.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(1);
+  await recap.getByRole('button',{name:'Close dialog'}).click();
+  console.log('PASS daily recap date, strategy, recorded contract maxima and journal results on desktop and mobile');
   console.log('PASS focus mode keeps clock, source and selected contract, and restores navigation');
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);

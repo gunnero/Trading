@@ -157,7 +157,7 @@ function Book({book,load,save,busy,now,listings}){
   </section>;
 }
 
-export default function OptionsChain({primary,focusButton,explicit,sheet,interval,watchlist}){
+export default function OptionsChain({primary,recapButton,focusButton,explicit,sheet,interval,watchlist}){
   const listings=optionListings(watchlist);
   const [restored]=useState(()=>restoreChain(readView(optionKey),listings,explicit,Date.now()));
   const [premiumFrame,setPremiumFrame]=useState(restored?.frame||'2m');
@@ -225,7 +225,7 @@ export default function OptionsChain({primary,focusButton,explicit,sheet,interva
   }
   return <div ref={top}>
     <PageHeader title="Options Chain" titleAccessory={focusButton} description="Watchlist · SMART · USD per share" actions={
-      <div className="oc-actions"><ChainKeys root={top} chain={data} marketKey={marketKey} change={change}/><WarningSound/><button className="button secondary" onClick={()=>reload(n=>n+1)}><ArrowClockwise size={16}/>Refresh</button></div>}/>
+      <div className="oc-actions"><ChainKeys root={top} chain={data} marketKey={marketKey} change={change}/><WarningSound/>{recapButton}<button className="button secondary" onClick={()=>reload(n=>n+1)}><ArrowClockwise size={16}/>Refresh</button></div>}/>
     <div className="oc">
       <FeedWarning key={JSON.stringify(view)} source="options" live={clock.open&&live>0}
         loss={chainClock(now,symbol).open&&data.status!=='other'&&(data.status!=='loading'||data.cached)&&status}/>

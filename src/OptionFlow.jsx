@@ -1,3 +1,5 @@
+import {observedActivity} from './data/activity-records.mjs';
+import {marketDay} from './data/calendar.mjs';
 import {VolumePace} from './VolumePace';
 import {useEffect,useRef,useState} from 'react';
 import {readView,writeView} from './useDeskView';
@@ -135,6 +137,11 @@ function WindowComparison({chain,now,inspect}){
 export function OptionFlow({flow,refresh,chain,now,inspect,review}){
   const {clockTime,journalStamp,zoneLabel}=useDisplayTime();
   const activity=activeContracts(chain,now);
+  useEffect(()=>{
+    if(!document.hidden&&activity.length&&marketDay(chain.at)===marketDay(now)){
+      observedActivity(marketDay(chain.at),activity,chain.at);
+    }
+  },[chain]);
   const [scope,setScope]=useState('all');
   const current=chain.listing||chain.symbol;
   const rows=(flow.rows||[]).filter(r=>scope==='all'||r.key===current);

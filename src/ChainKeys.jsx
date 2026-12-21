@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {useLayoutEffect,useRef,useState} from 'react';
 import {Keyboard} from '@phosphor-icons/react';
 import {closest,positive} from './data/option-chain.mjs';
 import {readView,writeView} from './useDeskView';
@@ -9,7 +9,7 @@ export function ChainKeys({root,chain,marketKey,change}){
   const [enabled,enable]=useState(()=>readView(key)!==false);
   const [help,show]=useState(false);
   const pending=useRef(null);
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     function focus(strike,right){
       const buttons=root.current.querySelectorAll('.oc-pair button');
       const match=[...buttons].find(b=>Number(b.dataset.strike)===strike&&b.dataset.side===right);
