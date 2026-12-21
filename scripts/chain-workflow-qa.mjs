@@ -250,6 +250,21 @@ try{
   await expect(button('Remove background alert')).toHaveCount(0);
   await button('Close dialog').click();
   console.log('PASS background contract monitoring opt-in and trigger on return');
+  await button('Edit columns').click();
+  await button('Remove Last').click();
+  await button('+ Mid').click();
+  await button('Move Mid outward').click();
+  await button('Save columns').click();
+  const header=page.locator('.oc-head div');
+  await expect(header.first().locator('span')).toHaveText(['OI','Vol','IV','Delta','Bid','Mid','Ask']);
+  await expect(header.last().locator('span')).toHaveText(['Ask','Mid','Bid','Delta','IV','Vol','OI']);
+  await page.reload();
+  await expect(header.first().locator('span')).toHaveText(['OI','Vol','IV','Delta','Bid','Mid','Ask']);
+  await page.setViewportSize({width:360,height:820});
+  await expect(header.first().locator('span:visible')).toHaveText(['Bid','Mid','Ask']);
+  await page.setViewportSize({width:1440,height:900});
+  await button('Quotes').click();
+  console.log('PASS custom mirrored columns, mobile priorities and persistence');
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);
 }finally{await browser.close();await runtime.close();}

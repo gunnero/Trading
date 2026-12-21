@@ -41,33 +41,75 @@ const columns={
   Greeks:['IV','Theta','Vega','Gamma','Delta','Bid','Ask'],
   Spread:['OI','Vol','Width','Width %','Mid','Bid','Ask'],
 };
-function values(row,mode){
+const customKey='trading-desk.chain-columns.v1';
+const available=[...new Set(Object.values(columns).flat().filter(k=>k!=='Δ'))];
+const defaults=['OI','Vol','IV','Delta','Last','Bid','Ask'];
+function readColumns(){
+  const list=readView(customKey);
+  return Array.isArray(list)&&list.length&&list.length<=7&&new Set(list).size===list.length&&
+    list.every(k=>available.includes(k))?list:defaults;
+}
+
+function ColumnEditor({fields,apply}){
+  const [draft,edit]=useState(null);
+  function move(i,d){
+    const next=draft.slice();
+    next.splice(i+d,0,...next.splice(i,1));
+    edit(next);
+  }
+  return <>
+    <button className="oc-date" onClick={()=>edit(fields)}>Edit columns</button>
+    {draft&&<Modal title="Custom chain columns" onClose={()=>edit(null)}>
+      <div className="oc-calc">
+        <p>Choose up to seven metrics, ordered from the outside toward the strike. Puts mirror calls. Narrow views keep the nearest five or three.</p>
+        <div className="oc-columns">
+          {draft.map((field,i)=><div key={field}>
+            <strong>{field}</strong>
+            <button className="oc-date" aria-label={'Move '+field+' outward'} disabled={!i} onClick={()=>move(i,-1)}>↑</button>
+            <button className="oc-date" aria-label={'Move '+field+' inward'} disabled={i===draft.length-1} onClick={()=>move(i,1)}>↓</button>
+            <button className="text-button" aria-label={'Remove '+field} onClick={()=>edit(draft.filter(k=>k!==field))}>Remove</button>
+          </div>)}
+        </div>
+        <div className="oc-actions">{available.filter(k=>!draft.includes(k)).map(k=>
+          <button className="oc-date" key={k} disabled={draft.length===7} onClick={()=>edit([...draft,k])}>+ {k}</button>)}</div>
+        <div className="oc-line"><button className="text-button" onClick={()=>edit(defaults)}>Reset columns</button>
+          <button className="button primary" disabled={!draft.length} onClick={()=>{apply(draft);edit(null);}}>Save columns</button></div>
+      </div>
+    </Modal>}
+  </>;
+}
+function values(row,fields){
   const g=row.model||{},s=spread(row);
-  const quotes=[num(row.bid),num(row.ask)];
-  if(mode==='Greeks')return [pct(g.iv),num(g.theta,3),num(g.vega,3),num(g.gamma,4),num(g.delta,3),...quotes];
-  const activity=[num(row.oi,0),num(row.volume,0)];
-  if(mode==='Spread')return [...activity,num(s?.width),s?num(s.percent,1)+'%':'—',num(s?.mid,3),...quotes];
-  return [...activity,pct(g.iv),num(g.delta,3),num(row.last),...quotes];
+  const data={Bid:num(row.bid),Ask:num(row.ask),Last:num(row.last),Mid:num(s?.mid,3),
+    OI:num(row.oi,0),Vol:num(row.volume,0),IV:pct(g.iv),'Δ':num(g.delta,3),Delta:num(g.delta,3),
+    Theta:num(g.theta,3),Vega:num(g.vega,3),Gamma:num(g.gamma,4),
+    Width:num(s?.width),'Width %':s?num(s.percent,1)+'%':'—'};
+  return fields.map(field=>data[field]);
 }
 const mobile={Quotes:[4,5,6],Greeks:[2,3,4],Spread:[2,3,4]};
-function Cells({right,items,mode,leg,now}){
+function Cells({right,items,mode,leg,now,fields=items}){
   function content(value,i){
-    if(!leg||i<4||i===4&&mode==='Greeks')return value;
-    const field=columns[mode][i];
+    const field=fields[i];
+    if(!leg||!['Bid','Ask','Last','Mid'].includes(field))return value;
     const at=field==='Mid'?Math.max(leg.askAt,leg.bidAt):field==='Last'?leg.tradeTime:leg[field.toLowerCase()+'At'];
     const price=field==='Mid'?spread(leg)?.mid:leg[field.toLowerCase()];
     return <QuoteTick key={leg.key+field} value={now-at<=15000&&at<=now+1000?price:null} at={at}>{value}</QuoteTick>;
   }
-  const cells=items.map((v,i)=><span key={i} className={'oc-col-'+i+(mobile[mode].includes(i)?' oc-small':'')}>{content(v,i)}</span>);
+  const cells=items.map((v,i)=>{
+    const pos=i+7-items.length,small=mode==='Custom'?pos>=4:mobile[mode].includes(i);
+    return <span key={fields[i]} className={'oc-col-'+pos+(small?' oc-small':'')+
+      (['Bid','Ask'].includes(fields[i])?' oc-price':'')}>{content(v,i)}</span>;
+  });
   return right==='C'?cells:cells.reverse();
 }
-function Matrix({data,mode,selected,pick,clock,now,matches}){
+function Matrix({data,mode,selected,pick,clock,now,matches,custom}){
+  const fields=mode==='Custom'?custom:columns[mode];
   const spot=data.stock?.last,atm=closest(data.strikes,spot);
-  return <div className="oc-table" aria-label="Options by strike" role="group">
+  return <div className="oc-table" style={{'--count':fields.length}} aria-label="Options by strike" role="group">
     <div className="oc-row oc-group"><span>Calls</span><span>Strike</span><span>Puts</span></div>
     <div className="oc-row oc-head">
-      <div><Cells right="C" items={columns[mode]} mode={mode}/></div><b>USD</b>
-      <div><Cells right="P" items={columns[mode]} mode={mode}/></div>
+      <div><Cells right="C" items={fields} mode={mode}/></div><b>USD</b>
+      <div><Cells right="P" items={fields} mode={mode}/></div>
     </div>
     {data.window.filter(strike=>!matches||matches.some(c=>c.strike===strike)).map(strike=>{
       function side(right){
@@ -78,10 +120,10 @@ function Matrix({data,mode,selected,pick,clock,now,matches}){
         const status=quoteState(row,clock,now);
         const flags=liquidityFlags(row,clock,now)?.flags.join(', ');
         const description=contractLabel(row)+' · '+status+(row.issue?' '+row.issue:'')+' · '+money+(flags?' · '+flags:'');
-        const items=values(row,mode);
-        return <button type="button" title={description} data-strike={strike} data-side={right} data-liquidity={flags||undefined} aria-label={description+' · '+columns[mode].map((name,i)=>name+' '+items[i]).join(', ')}
+        const items=values(row,fields);
+        return <button type="button" title={description} data-strike={strike} data-side={right} data-liquidity={flags||undefined} aria-label={description+' · '+fields.map((name,i)=>name+' '+items[i]).join(', ')}
           aria-pressed={selected===row.key} className={(money==='In the money'?'oc-itm ':'')+(['Stale','Restricted','Delayed','Incomplete'].includes(status)?'oc-muted':'')}
-          onClick={()=>pick(row)}><Cells right={right} items={items} mode={mode} leg={status==='Live'?row:null} now={now}/></button>;
+          onClick={()=>pick(row)}><Cells right={right} items={items} mode={mode} fields={fields} leg={status==='Live'?row:null} now={now}/></button>;
       }
       return <div key={strike} className={'oc-row oc-pair'+(atm===strike?' oc-atm':'')}>
         {side('C')}<strong>{strike}{atm===strike&&<small>ATM</small>}</strong>{side('P')}
@@ -238,6 +280,7 @@ export default function OptionsChain({actions,pending,calendar,onCalendar,primar
   const spot=data.stock?.last,rows=data.contracts||[],strikes=data.strikes||[],window=data.window||[];
   const splitKey='trading-desk.split.v1';
   const [split,setSplit]=useState(()=>restored&&typeof initial.split==='boolean'?initial.split:readView(splitKey)===true);
+  const [custom,setCustom]=useState(readColumns);
   const [filters,setFilters]=useState(()=>Object.fromEntries(primaryKeys.map(id=>[id,validFilters(tickerState(id)?.filters)||{}])));
   const criteria=filters[marketKey]||{};
   const parsed=validFilters(criteria);
@@ -352,7 +395,11 @@ export default function OptionsChain({actions,pending,calendar,onCalendar,primar
           <button className="oc-date" aria-pressed={split} onClick={()=>{writeView(splitKey,!split);setSplit(!split);}}>Split view</button>
           <ContractAlerts active={active} rows={rows} clock={clock} now={now}/>
           <ContractComparison key={JSON.stringify(view)} rows={rows} selected={selected} pins={pinning.pins} clock={clock} now={now} spot={spot}/>
-          <div className="oc-switch">{Object.keys(columns).map(tab=><button key={tab} aria-pressed={mode===tab} onClick={()=>setMode(tab)}>{tab}</button>)}</div>
+          <ColumnEditor fields={custom} apply={next=>{
+            writeView(customKey,next);setCustom(next);setMode('Custom');
+            if(JSON.stringify(readView(customKey))!==JSON.stringify(next))setNotice('Column changes are temporary. Browser storage is unavailable.');
+          }}/>
+          <div className="oc-switch">{[...Object.keys(columns),'Custom'].map(tab=><button key={tab} aria-pressed={mode===tab} onClick={()=>setMode(tab)}>{tab}</button>)}</div>
         </div>
         <div className={split?'oc-chart-grid':undefined}>
         {split&&<ChainChart key={marketKey} marketKey={marketKey} entry={entry} sheet={sheet}/>}
@@ -361,7 +408,7 @@ export default function OptionsChain({actions,pending,calendar,onCalendar,primar
           change={value=>setFilters(previous=>({...previous,[marketKey]:value}))}/>
         {matches?.length===0&&<div className="oc-filter-empty">{parsed?'No live matches in this window.':'Check minimums, maximums and valid delta (0–1).'}
           <button className="text-button" onClick={()=>setFilters(old=>({...old,[marketKey]:{}}))}>Show all contracts</button></div>}
-        {window.length>0&&matches?.length!==0&&<Matrix matches={matches} data={data} mode={mode} selected={selected} pick={c=>{scrollToLeg.current=true;select(c.key);}} clock={clock} now={now}/>}
+        {window.length>0&&matches?.length!==0&&<Matrix custom={custom} matches={matches} data={data} mode={mode} selected={selected} pick={c=>{scrollToLeg.current=true;select(c.key);}} clock={clock} now={now}/>}
         {data.status!=='ready'&&!data.cached&&<div className="oc-empty" role="status"><ChartLine size={28}/>
           <strong>{data.message||'Verifying '+symbol+' contracts with IBKR…'}</strong>
           {data.code&&<span>IBKR {data.code}</span>}
