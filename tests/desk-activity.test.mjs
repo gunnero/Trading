@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {openAt,sampleChain} from './fixtures/chain.mjs';
-import {awayChanges} from '../src/data/desk-activity.mjs';
+import {awayChanges,volumePace} from '../src/data/desk-activity.mjs';
 
 function snapshot(at){
   const chain=sampleChain('QQQ',undefined,at);
@@ -27,4 +27,25 @@ test('Return report compares only newer live readings of the same session and co
   for(const update of [{cached:true},{listing:'other'},{window:[607]},{status:'loading'},{at:openAt}]){
     assert.equal(awayChanges(before,{...after,...update},openAt,end,end),null);
   }
+});
+
+test('Volume pace uses complete minute boundaries, handles counter resets, gaps and switches',()=>{
+  let pace;
+  function tick(second,volume,listing){
+    const t=openAt+second*1000,chain=snapshot(t);
+    chain.listing=listing;
+    chain.contracts=[{...chain.contracts[0],volume,listing}];
+    pace=volumePace(pace,chain,t);
+    return pace.rows[0];
+  }
+  for(let second=0;second<300;second+=10)tick(second,second);
+  const row=tick(300,500);
+  assert.deepEqual(row.changes,[260,380,500]);
+  assert.equal(row.faster,true);
+  const empty=[null,null,null];
+  assert.deepEqual(tick(310,1).changes,empty);
+  assert.deepEqual(tick(370,50).changes,empty);
+  for(let second=380;second<=430;second+=10)tick(second,50);
+  assert.deepEqual(tick(440,50).changes,[0,null,null]);
+  assert.deepEqual(tick(450,80,'other').changes,empty);
 });

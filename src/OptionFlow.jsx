@@ -1,3 +1,4 @@
+import {VolumePace} from './VolumePace';
 import {useEffect,useRef,useState} from 'react';
 import {readView,writeView} from './useDeskView';
 import {createPortal} from 'react-dom';
@@ -100,7 +101,7 @@ function Connection({flow,refresh}){
   </form>;
 }
 
-function WindowComparison({chain,now}){
+function WindowComparison({chain,now,inspect}){
   const {clockTime,zoneLabel}=useDisplayTime();
   const summary=windowActivity(chain,now);
   if(!chain.window?.length)return null;
@@ -127,6 +128,7 @@ function WindowComparison({chain,now}){
           <small>Oldest reading received {clockTime(oldest,true)} {zoneLabel}</small>
         </div>;
       })}</div>}
+    <VolumePace key={[chain.listing,chain.symbol,chain.expiry,chain.window].join('/')} chain={chain} now={now} inspect={inspect}/>
   </section>;
 }
 
@@ -139,7 +141,7 @@ export function OptionFlow({flow,refresh,chain,now,inspect,review}){
   const {premium,count}=totals(rows);
   const stockCutoff=chainClock(now,'stock').first,fundCutoff=chainClock(now).first;
   return <>
-  <WindowComparison chain={chain} now={now}/>
+  <WindowComparison chain={chain} now={now} inspect={inspect}/>
   <section className="oc-box oc-flow" aria-label="Unusual options activity">
     <div>
       <div className="oc-line">

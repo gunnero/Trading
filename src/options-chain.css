@@ -196,3 +196,16 @@
 .oc-pins span { display:block; color:var(--primary); font-weight:500; }
 .oc-pins small { margin-left:6px; }
 .oc:has(.oc-pins) :is(button,select,.oc-detail) { scroll-margin-top:85px; }
+
+.oc-pace { border-top:1px solid var(--border); margin-top:12px; padding-top:10px; }
+.oc-pace summary { cursor:pointer; font-weight:550; }
+.oc-pace summary span { color:var(--primary); margin-left:6px; font-weight:500; }
+.oc-pace-row { display:grid; align-items:center; width:100%; grid-template-columns:1.6fr repeat(3,1fr); text-align:right; min-height:38px; border-bottom:1px solid var(--border); }
+.oc-pace-row>:first-child { text-align:left; }
+.oc-pace-row button { text-align:right; padding:8px 0; }
+.oc-pace-row b,.oc-pace-row button[aria-pressed=true] { color:var(--primary); font-weight:600; }
+.oc-pace p { margin-top:8px; }
+@container (max-width:420px) {
+  .oc-pace-row { font-size:12px; }
+  .oc-pace-row b,.oc-pace summary span { display:block; margin:0; }
+}

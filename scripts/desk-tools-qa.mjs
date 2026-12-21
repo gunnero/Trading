@@ -54,6 +54,11 @@ try{
   await button(/^Unpin QQQ 612 Call/).click();
   await expect(pins).toHaveCount(0);
   console.log('PASS pins survive navigation and reload without carrying old quotes');
+  await page.locator('.oc-pace summary').click();
+  await expect(page.locator('.oc-pace')).toContainText('one minute');
+  await page.locator('.oc-pace').getByRole('button',{name:/5m/}).click();
+  await expect(page.locator('.oc-pace [aria-pressed=true]')).toContainText('5m');
+  await page.locator('.oc-pace summary').click();
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);
 }finally{await browser.close();await runtime.close();}
