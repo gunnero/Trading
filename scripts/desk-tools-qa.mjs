@@ -128,6 +128,13 @@ try{
   await expect(recap.locator('.dr-map td[data-tone=gain]')).toContainText('$49.00');
   expect(await recap.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(1);
   await recap.getByRole('button',{name:'Summary'}).click();
+  await button('Daily risk').click();
+  await recap.getByLabel('Daily loss limit').fill('120');
+  await recap.getByLabel('Maximum closes').fill('1');
+  await button('Save limits').click();
+  await expect(recap).toContainText('Maximum closes reached');
+  await expect(recap).toContainText('$169.00 to');
+  await button('Summary').click();
   await recap.getByLabel('Recap date').fill('2026-12-11');
   await expect(recap).toContainText('No matches recorded');
   await expect(recap).not.toContainText('$49.00');
@@ -149,6 +156,11 @@ try{
   await recap.getByRole('button',{name:'Summary'}).click();
   await expect(recap).toContainText('$49.00');
   expect(await recap.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(1);
+  await button('Daily risk').click();
+  await expect(recap.getByLabel('Daily loss limit')).toHaveValue('120');
+  expect(await recap.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(1);
+  await recap.getByRole('button',{name:'Clear',exact:true}).click();
+  await expect(recap).not.toContainText('Maximum closes reached');
   await recap.getByRole('button',{name:'Close dialog'}).click();
   console.log('PASS daily recap date, strategy, recorded contract maxima and journal results on desktop and mobile');
   console.log('PASS focus mode keeps clock, source and selected contract, and restores navigation');

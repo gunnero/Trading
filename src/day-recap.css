@@ -32,3 +32,11 @@
 .dr-map td[data-tone=gain] { --shade:#1eb87b; }
 .dr-map td[data-tone=loss] { --shade:#eb476e; }
 .dr-map td small { margin:0; color:inherit; }
+.dr-risk .dr-controls { align-items:end; }
+.dr-risk input { min-width:0; width:100%; height:40px; }
+.dr-risk article { border-top:1px solid var(--border); padding:14px 0; overflow-wrap:anywhere; }
+.dr-risk progress { width:100%; height:10px; accent-color:var(--primary); }
+.dr-numbers { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr)); gap:10px; margin:12px 0; }
+.dr-numbers>div { padding:8px 12px; border:1px solid var(--border); border-radius:8px; }
+.dr-numbers b { font-size:18px; }
+.day-recap .dr-risk p.amber { color:var(--amber); }

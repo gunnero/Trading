@@ -58,3 +58,22 @@ export function performanceMap(trades,day,days,timeZone,filter=''){
   }
   return {cells,max,hours:[...hours].sort(),tags:[...tags].sort(),total:summary[basis],count:selected.length,basis};
 }
+
+export function riskLimits(value){
+  const loss=value?.loss,closes=value?.closes;
+  return {
+    loss:Number.isFinite(loss)&&loss>=0.01&&loss<=1e9&&Number(loss.toFixed(2))===loss?loss:null,
+    closes:Number.isInteger(closes)&&closes>0&&closes<=100000?closes:null
+  };
+}
+
+export function dailyRisk(stats,limits){
+  const {loss,closes}=riskLimits(limits);
+  const low=stats.net===null?null:stats.exits.reduce((n,p)=>Math.min(n,p.cumulativeNet),0);
+  return {
+    low,
+    hit:loss===null||low===null?null:low<=-loss,
+    distance:loss===null||low===null?null:Number((loss+stats.net).toFixed(2)),
+    closeLimit:closes===null?null:stats.closed>=closes
+  };
+}

@@ -42,3 +42,14 @@ test('Entry hours follow display time, exits follow New York and all cells use t
   assert.equal(performanceMap(trades,day,0,'America/New_York','tag:Opening').cells.get('Mon18').result,49);
   assert.equal(performanceMap(trades,day,0,'UTC','checks').count,0);
 });
+
+import {dailyRisk,riskLimits} from '../src/data/day-recap.mjs';
+test('Daily risk preserves a prior loss breach after recovery, ignores invalid limits and withholds unknown fees',()=>{
+  const limits={loss:100,closes:2};
+  const t={firm:'Test',account:'A',entryAt:day+'T15:00Z',exitAt:day+'T15:20Z',fees:1,quantity:1,multiplier:100,entryPrice:2,exitPrice:1.01};
+  const stats=recapResults(day,[t,{...t,exitAt:day+'T15:22Z',exitPrice:4}],[])[0].stats;
+  assert.deepEqual(dailyRisk(stats,limits),{low:-100,hit:true,distance:199,closeLimit:true});
+  assert.deepEqual(riskLimits({loss:-12,closes:1.3}),{loss:null,closes:null});
+  assert.deepEqual(dailyRisk(recapResults(day,[{...t,fees:null}],[])[0].stats,limits),
+    {low:null,hit:null,distance:null,closeLimit:false});
+});
