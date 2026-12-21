@@ -40,3 +40,5 @@
 .dr-numbers>div { padding:8px 12px; border:1px solid var(--border); border-radius:8px; }
 .dr-numbers b { font-size:18px; }
 .day-recap .dr-risk p.amber { color:var(--amber); }
+.day-recap .dr-message { padding:12px; background:var(--panel); border-radius:9px; margin:0 0 12px; overflow-wrap:anywhere; line-height:1.55; }
+.day-recap .dr-message p { white-space:pre-line; }

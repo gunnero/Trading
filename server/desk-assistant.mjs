@@ -343,7 +343,8 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
     const signal = controller.signal;
     try {
       const id = url.searchParams.get('id');
-      if (path === 'chats') return send(200, {chats: memory.list()});
+      if (path === 'chats') return send(200,url.searchParams.has('day')?
+        memory.timeline(url.searchParams.get('day')):{chats:memory.list()});
       if (path === 'chat') {
         if (req.method === 'GET') return send(200, {chat: memory.get(id)});
         if(req.method==='POST'){

@@ -50,7 +50,7 @@ export default function DayRecap({risk,trades,onClose,navigate}){
       <div className="dr-nav" role="group" aria-label="Recap views">
         {['Summary','Timeline','Strategy analytics','Performance heatmap','Daily risk','Scorecard','Weekly report'].map(v=><button key={v} className={'button '+(view===v?'primary':'secondary')} aria-pressed={view===v} onClick={()=>setView(v)}>{v}</button>)}
       </div>
-      {view==='Strategy analytics'?<StrategyAnalytics day={day} workspace={trades||[]} ibkr={ibkr}/>:view==='Timeline'?<DecisionTimeline key={day} day={day} strategy={strategy} ibkr={ibkr}/>:view==='Scorecard'?<Scorecard key={day} day={day} workspace={trades||[]} ibkr={ibkr}/>:view==='Weekly report'?<WeeklyReport day={day} trades={trades} ibkr={ibkr}/>:view==='Daily risk'?<DailyRisk groups={groups} ibkr={ibkr}/>:view==='Performance heatmap'?<PersonalHeatmap day={day} trades={trades} ibkr={ibkr}/>:<>
+      {view==='Strategy analytics'?<StrategyAnalytics day={day} workspace={trades||[]} ibkr={ibkr}/>:view==='Timeline'?<DecisionTimeline workspace={trades||[]} key={day} day={day} strategy={strategy} ibkr={ibkr}/>:view==='Scorecard'?<Scorecard key={day} day={day} workspace={trades||[]} ibkr={ibkr}/>:view==='Weekly report'?<WeeklyReport day={day} trades={trades} ibkr={ibkr}/>:view==='Daily risk'?<DailyRisk groups={groups} ibkr={ibkr}/>:view==='Performance heatmap'?<PersonalHeatmap day={day} trades={trades} ibkr={ibkr}/>:<>
       {session.kind==='session'&&!during&&<section>
         <h3>End-of-day report</h3>
         <ReportBody day={day} trades={trades} strategy={strategy} ibkr={ibkr}/>

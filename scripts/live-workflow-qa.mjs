@@ -1,3 +1,4 @@
+import {marketDay} from '../src/data/calendar.mjs';
 import {expect} from '@playwright/test';
 import {launchBrowser} from './qa-browser.mjs';
 import {testRuntime} from './qa-runtime.mjs';
@@ -106,6 +107,16 @@ try{
   await expect(page.locator('.setup-loss')).toContainText('lost session VWAP');
   await page.getByRole('link',{name:'Review alerts (1)'}).click();
   await expect(page.locator('.desk-setup-alerts')).toContainText('Originally confirmed');
+  await page.goto(runtime.url+'/#overview');
+  await button('Day recap').click();
+  await button('Timeline').click();
+  await page.getByLabel('Event type').selectOption('Invalidation');
+  await expect(page.getByRole('dialog')).toContainText('lost session VWAP');
+  await page.clock.setFixedTime(new Date(Date.now()+86400000));
+  await page.getByLabel('Recap date').fill(marketDay(Date.now()));
+  await page.getByLabel('Event type').selectOption('Ask DESK');
+  await button('Review message').first().click();
+  await expect(page.locator('.dr-message')).toContainText('Show my saved QQQ levels');
   assertSafe();
   function assertSafe(){expect(errors).toEqual([]);expect(orders).toEqual([]);}
   console.log('PASS live workflow');

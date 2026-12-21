@@ -1,3 +1,4 @@
+import {marketDay,validDay} from '../src/data/calendar.mjs';
 import {deskRecord} from './desk-record.mjs';
 import {randomUUID} from 'node:crypto';
 
@@ -37,6 +38,19 @@ export function createDeskMemory(db, now) {
   };
   return {
     list: () => conversations.all().map(c=>({...c,...flags.read()[c.id]})), get,
+    timeline(day){
+      if(!validDay(day))throw deskError(400,'Choose a valid session date.');
+      const messages=[];
+      for(const {id,title} of conversations.all()){
+        get(id).turns.forEach(({question,data},index)=>{
+          const at=Date.parse(data?.generatedAt);
+          if(!Number.isFinite(at)||marketDay(at)!==day)return;
+          const contract=data.sources?.find(s=>s.id==='contract'||s.id==='comparison');
+          messages.push({id,index,at,title,question:question.slice(0,160),contract:contract?.title});
+        });
+      }
+      return {day,messages:messages.sort((a,b)=>a.at-b.at).slice(-1000),truncated:messages.length>1000};
+    },
     search(query){
       if(typeof query!=='string'||query.length>100||query.trim().length<2)throw deskError(400,'Search for 2–100 characters.');
       const needle=query.trim().toLowerCase();

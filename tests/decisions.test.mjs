@@ -43,3 +43,20 @@ test('selection recording only trusts current server contract identities',async 
   assert.equal(selections[0].label,'SPY 702 Call · 2026-12-14');
   assert.ok(!selections[0].detail.includes('$20'));
 });
+
+import {createDeskMemory} from '../server/desk-memory.mjs';
+test('timeline links dated messages, losses and workspace activity on the New York day',()=>{
+  const db=new DatabaseSync(':memory:');
+  try{
+    const memory=createDeskMemory(db,()=>openAt);
+    const chat=memory.append(null,{question:'How is QQQ?',data:{generatedAt:'2026-12-15T01:00:00Z',sources:[{id:'contract',title:'QQQ 612 Call'}]}});
+    memory.append(chat,{question:'Another session',data:{generatedAt:'2026-12-15T16:00:00Z'}});
+    const {messages}=memory.timeline('2026-12-14');
+    assert.equal(messages.length,1);
+    assert.equal(messages[0].id,chat.id);
+    assert.equal(messages[0].contract,'QQQ 612 Call');
+    const rows=decisionEvents('2026-12-14',{messages,losses:[{lostAt:'2026-12-14T18:00:00Z'}],workspace:[{entryAt:'2026-12-14T17:00:00Z'}]});
+    assert.deepEqual(rows.map(r=>r.kind),['Journal','Invalidation','Ask DESK']);
+    assert.throws(()=>memory.timeline('bad'));
+  }finally{db.close();}
+});
