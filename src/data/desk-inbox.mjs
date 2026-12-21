@@ -8,7 +8,7 @@ export function inboxRows({setup,portfolio,contracts,local,events=[],now}){
     const at=typeof when==='number'?when:Date.parse(when);
     if(Number.isFinite(at))rows.push({kind,at,title,detail,route,alert});
   }
-  for(const s of setup?.alerts||[])add('Setup',s.confirmedAt,s.symbol+' · '+s.direction+' retest',s.timeframe+' · '+s.source+(s.unread?' · New':''),'ask/alerts');
+  for(const s of setup?.alerts||[])add('Setup',s.lostAt||s.confirmedAt,s.symbol+' · '+s.direction+(s.lostAt?' setup invalidated':' retest'),(s.lostAt?s.reason+' · ':'')+s.timeframe+' · '+s.source+(s.unread?' · New':''),'ask/alerts');
   for(const r of setup?.ranges||[])if(r.hit)add('Setup',r.hit.at,r.listing+' · '+r.minutes+'m opening range','Closed '+r.hit.side+' at '+r.hit.close,'options');
   for(const [list,source] of [[local,'Browser'],[contracts?.history||contracts?.rules,'Background']]){
     if(!Array.isArray(list))continue;

@@ -87,6 +87,14 @@ try{
   await button('Notification center').click();
   await button(/SPY 704 Put/).click();
   await expect(page.locator('.oc-detail-title')).toContainText('SPY 704 Put');
+  await page.route('**/api/desk/setup-alerts',r=>r.fulfill({json:{enabled:true,unread:1,alerts:[{
+    lostAt:new Date(at).toISOString(),confirmedAt:new Date(at-120000).toISOString(),symbol:'SPY',source:'Fixture',timeframe:'2m',sequence:4,
+    zone:{low:700,high:701,type:'S'},direction:'bullish',id:'loss',unread:true,reason:'lost session VWAP',day:'2026-12-14'
+  }]}}));
+  await page.reload();
+  await expect(page.locator('.setup-loss')).toContainText('lost session VWAP');
+  await page.getByRole('link',{name:'Review alerts (1)'}).click();
+  await expect(page.locator('.desk-setup-alerts')).toContainText('Originally confirmed');
   assertSafe();
   function assertSafe(){expect(errors).toEqual([]);expect(orders).toEqual([]);}
   console.log('PASS live workflow');

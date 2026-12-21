@@ -139,3 +139,5 @@
 .desk-delta small { color:var(--muted); }
 .chat-manager .chat-hit { font-size:13px; line-height:1.5; }
 .desk-chat-turn:focus { outline:2px solid var(--primary); outline-offset:-2px; border-radius:8px; }
+.notice.setup-loss { flex-wrap:wrap; font-size:14px; }
+.setup-loss span { flex:1 1 320px; }

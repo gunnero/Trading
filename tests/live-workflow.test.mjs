@@ -47,3 +47,17 @@ test('legacy alerts require an unexpired verified target and matching listing',(
   assert.ok(alertTarget({...a,listing:'SPY'},items,openAt).reason);
   assert.ok(alertTarget({...a,label:'SPY 612 Call · 2026-12-14'},items,openAt).reason);
 });
+
+import {setupLoss} from '../server/setup-loss.mjs';
+import {day,history,start} from './fixtures/strategy.mjs';
+test('expired, unclosed, stale or cross-provider readings do not invalidate setups',()=>{
+  const a={source:'Fixture',listing:'QQQ',day,timeframe:'2m',confirmedAt:new Date((start+360)*1000).toISOString(),direction:'bullish',zone:{low:100,high:101}};
+  const h=history('QQQ',4,{price:100.9});
+  const now=h.through*1000+500;
+  assert.match(setupLoss(a,h,now).reason,/lost breakout edge/);
+  assert.equal(setupLoss(a,h,now+100000),null);
+  assert.equal(setupLoss(a,{...h,provider:'Other'},now),null);
+  h.bars.at(-1).closed=false;
+  assert.equal(setupLoss(a,h,now),null);
+  assert.equal(setupLoss(a,history('QQQ',6,{price:100}),now+240000),null);
+});

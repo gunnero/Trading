@@ -1,3 +1,4 @@
+import {setupLoss} from './setup-loss.mjs';
 import {createStrategyLog,setupIdentity} from './strategy-log.mjs';
 import {marketDay} from '../src/data/calendar.mjs';
 import {marketSession} from '../src/data/market-session.mjs';
@@ -28,6 +29,7 @@ export function createDeskAlerts({db, workspace, market, feeds, archive, now=Dat
   const config=db.prepare('SELECT armed,observed FROM desk_alert_settings WHERE id=1');
   const set=db.prepare('UPDATE desk_alert_settings SET armed=? WHERE id=1');
   const show=db.prepare('SELECT rowid,detail FROM desk_setup_alerts ORDER BY rowid DESC LIMIT 50');
+  const recent=db.prepare('SELECT detail FROM desk_setup_alerts ORDER BY rowid DESC LIMIT 250');
   const count=db.prepare('SELECT COUNT(*) AS unread FROM desk_setup_alerts WHERE rowid>?');
   const insert=db.prepare('INSERT OR IGNORE INTO desk_setup_alerts VALUES (?,?)');
   const priorAlert=db.prepare('SELECT 1 FROM desk_setup_alerts WHERE id=?');
@@ -74,6 +76,14 @@ export function createDeskAlerts({db, workspace, market, feeds, archive, now=Dat
       try {
         strategy.advance(day,result.histories,captured);
         strategy.noteCoverage(coverage,captured);
+        for(const row of recent.all()){
+          const prior=JSON.parse(row.detail);
+          if(prior.lostAt||prior.day!==day||Date.parse(prior.confirmedAt)<=armed||prior.version!==(version?.id??null))continue;
+          const id='loss-'+prior.id;
+          if(priorAlert.get(id))continue;
+          const loss=setupLoss(prior,result.histories?.get(prior.listing),captured);
+          if(loss)insert.run(id,JSON.stringify({...prior,...loss,id,originalId:prior.id}));
+        }
         const candidates=result.patterns||result.confirmed||[];
         for(const match of candidates.toSorted((a,b)=>a.confirmedAt-b.confirmedAt||quoteKey(a.entry).localeCompare(quoteKey(b.entry)))){
           if(!['confirmed','indicator-conflict'].includes(match.stage??'confirmed')||
@@ -87,7 +97,7 @@ export function createDeskAlerts({db, workspace, market, feeds, archive, now=Dat
           const legacy=JSON.stringify([listing,day,timeframe,direction,zone.type,zone.low,zone.high,match.confirmedAt]);
           if(priorAlert.get(legacy))continue;
           const id=setupIdentity(match);
-          const detail={id,breakAt:match.breakAt,listing,symbol:match.entry.symbol,day,timeframe,direction,zone,
+          const detail={id,captured,version:version?.id??null,breakAt:match.breakAt,listing,symbol:match.entry.symbol,day,timeframe,direction,zone,
             confirmedAt:new Date(match.confirmedAt*1000).toISOString(),price:match.confirmClose,
             observedAt:match.quote?.observedAt || null,source:setupSource(match)};
           insert.run(id,JSON.stringify(detail));

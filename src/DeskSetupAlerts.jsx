@@ -1,3 +1,4 @@
+import {marketDay} from './data/calendar.mjs';
 import {useEffect,useRef,useState} from 'react';
 import {apiFetch} from './auth-client';
 import {useDisplayTime} from './DisplayTime';
@@ -72,7 +73,7 @@ export function DeskSetupAlerts({alerts}) {
   const {clockStamp,zoneLabel}=useDisplayTime();
   return <section className="desk-ai-card desk-setup-alerts" aria-label="DESK setup alerts">
     <header><h2>Setup alerts</h2><a className="text-button" href="#journal/strategy">Strategy history</a></header>
-    <p className="desk-ai-muted">DESK checks saved levels during the regular U.S. session and adds confirmed break-and-retest setups here. Monitoring can continue when this page is closed.</p>
+    <p className="desk-ai-muted">DESK checks saved levels during the regular U.S. session and adds confirmed break-and-retest setups here. During the three-candle confirmation window, the first observed loss of alignment creates a separate alert. Monitoring continues while this page is closed.</p>
     {error&&<p className="desk-ai-warning" role="alert">{error}</p>}
     {!feed&&!error&&<p className="desk-ai-muted" role="status">Loading setup alerts…</p>}
     {feed && <>
@@ -84,9 +85,23 @@ export function DeskSetupAlerts({alerts}) {
       </div>
       <MonitorStatus feed={feed}/>
       {feed.alerts.length ? <ul>{feed.alerts.map(item=><li key={item.id}>
-        <strong>{item.symbol} · {item.direction} retest · {item.timeframe}{item.unread?' · New':''}</strong>
-        <span>{clockStamp(item.confirmedAt)} {zoneLabel} · Zone {zoneText(item.zone)} · {item.source}</span>
+        <strong>{item.symbol} · {item.direction} {item.lostAt?'setup invalidated':'retest'} · {item.timeframe}{item.unread?' · New':''}</strong>
+        <span>{clockStamp(item.lostAt||item.confirmedAt)} {zoneLabel} · Zone {zoneText(item.zone)} · {item.source}</span>
+        {item.lostAt&&<span className="amber">{item.reason} · Originally confirmed {clockStamp(item.confirmedAt)}</span>}
       </li>)}</ul> : <p className="desk-ai-muted">{feed.enabled?'Confirmed setups will appear here.':'Setup monitoring is paused.'}</p>}
     </>}
   </section>;
+}
+
+export function SetupLossNotice({feed,now}){
+  const {clockStamp,zoneLabel}=useDisplayTime();
+  const [dismissed,dismiss]=useState(0);
+  const losses=feed?.alerts?.filter(a=>a.unread&&a.lostAt&&a.sequence>dismissed&&a.day===marketDay(now))||[];
+  if(!losses.length)return null;
+  const latest=losses[0];
+  return <aside className="notice setup-loss" role="status">
+    <span><b>{latest.symbol} · {latest.timeframe} {latest.direction} setup invalidated</b> · {latest.reason} · {clockStamp(latest.lostAt)} {zoneLabel}</span>
+    <a href="#ask/alerts" className="text-button">Review alerts ({losses.length})</a>
+    <button className="text-button" onClick={()=>dismiss(latest.sequence)}>Dismiss notice</button>
+  </aside>;
 }

@@ -235,3 +235,21 @@ test('A bearish simulation respects a gap beyond its stop and charges both sides
   assert.equal(result.exit,104*1.0005);
   assert.ok(result.net < -paper.risk);
 });
+
+test('setup invalidation follows a confirmed break once and leaves the original evidence unchanged',async t=>{
+  const {alerts,market,tick,log}=rig(t);
+  await tick(3);
+  market.setupHistory=async symbol=>{
+    const data=history(symbol,4);
+    if(symbol==='QQQ')data.bars.at(-1).indicators.vwap=102;
+    else data.status='unavailable';
+    return data;
+  };
+  await tick(4);await tick(4);
+  const feed=alerts.read();
+  assert.equal(feed.alerts.length,3);
+  assert.match(feed.alerts[0].reason,/lost session VWAP/);
+  assert.equal(feed.alerts[0].symbol,'QQQ');
+  assert.ok(feed.alerts.some(a=>a.id===feed.alerts[0].originalId));
+  assert.equal(log.read().rows.length,2);
+});

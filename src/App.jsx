@@ -20,7 +20,7 @@ import TransfersNet from './TransfersNet';
 import {PageHeader,PageNavigation} from './PageHeader';
 import {ChatCircleText,Table,ArrowsOut,ArrowsIn,Rows} from '@phosphor-icons/react';
 import {AskDeskPage,DailyBriefing} from './DeskAssistant';
-import {useDeskSetupAlerts} from './DeskSetupAlerts';
+import {SetupLossNotice,useDeskSetupAlerts} from './DeskSetupAlerts';
 import {canonicalRoute,routeView,routeGroup,marketTabs,portfolioTabs} from './data/navigation.mjs';
 import {journalRouteTab} from './data/journal-navigation.mjs';
 import {useDisplayTime} from './DisplayTime';
@@ -349,7 +349,7 @@ function SessionDesk({workspace}) {
       <MarketClock compact onOpen={()=>setDialog('market-hours')}/>
       <IbkrIndicator compact onOpen={()=>navigate('settings/connections')}/>
       <PageNavigation.Provider value={{expanded:menuOpen,open:()=>setMenuOpen(true),sections:group==='markets'?marketTabs:group==='portfolio'?portfolioTabs:null,sectionsLabel:group==='markets'?'Markets sections':'Portfolio sections',selected:section,unread:notifications.feed?.unread||0,navigate}}><main>
-        {['overview','options'].includes(section)&&<RangeInbox/>}
+        {['overview','options'].includes(section)&&<><RangeInbox/><SetupLossNotice feed={setupAlerts.feed} now={briefing.now}/></>}
         {levelAlerts.enabled&&['overview','options'].includes(section)&&
           <LevelAlerts sheet={sheet} watchlist={watchlist} quotes={quotes} options={section==='options'} roles={{QQQ:qqqRoles,SPY:spyRoles}}/>}
         <PortfolioNotice event={notifications.notice} onOpen={()=>{navigate('activity');notifications.dismiss();}} onDismiss={notifications.dismiss}/>
