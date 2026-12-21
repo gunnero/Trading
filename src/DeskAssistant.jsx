@@ -396,13 +396,14 @@ function ChatReply({data, id, onReviewLevels, setupChart}) {
   </div>;
 }
 
-export function AskDeskPage({sheet,pins,visible=true,floating,selectedLeg,contractDraft,chartView, onReviewLevels, setupAlerts,setupInterval,historyHost,openClock,setupChart}) {
+export function AskDeskPage({alertsRequested,sheet,pins,visible=true,floating,selectedLeg,contractDraft,chartView, onReviewLevels, setupAlerts,setupInterval,historyHost,openClock,setupChart}) {
   const changes=useChanges(sheet,pins,visible);
   const [image,setImage]=useState(null);
   const [attachment,attach]=useState(contractDraft);
   const [initial]=useState(chartView);
   const [view,changeView]=useState(()=>contractDraft?{key:contractDraft.listing||contractDraft.symbol,frame:contractDraft.frame}:({key:chartView?.key||'QQQ',frame:setupInterval==='source'?chartView?.frame||'2m':setupInterval||'2m'}));
   const [tab,selectTab]=useState('Chats');
+  useEffect(()=>{if(alertsRequested)selectTab('Setup alerts');},[alertsRequested]);
   const [sessionText,setSessionText]=useState('');
   const session=tab==='Session';
   const teaching=tab==='Playbook';

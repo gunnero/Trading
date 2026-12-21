@@ -90,6 +90,12 @@ try{
   await expect(button('Manage chats')).toBeVisible();
   await button('Expand sidebar').click();
   await expect(page.locator('.rail-history')).toBeVisible();
+  await button('Notification center').click();
+  await page.getByLabel('Filter notifications').selectOption('Economic');
+  await expect(page.getByRole('dialog')).toContainText('Scheduled');
+  await page.keyboard.press('Escape');
+  await page.goto(runtime.url+'/#ask/alerts');
+  await expect(page.getByRole('region',{name:'DESK setup alerts'})).toBeVisible();
   assertSafe();
   function assertSafe(){expect(errors).toEqual([]);expect(orders).toEqual([]);}
   console.log('PASS contract snapshot and local sources');

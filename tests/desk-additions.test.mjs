@@ -25,3 +25,13 @@ test('coach separates accounts, unknown checks and later entries',()=>{
   assert.match(result.rows[0].detail,/1\/1 missed vs 1\/1 missed/);
   assert.doesNotMatch(JSON.stringify(result),/private-/);
 });
+
+import {inboxRows} from '../src/data/desk-inbox.mjs';
+test('inbox orders recorded hits and separates timed releases without marking anything read',()=>{
+  const alert={confirmedAt:1000,unread:true};
+  const rows=inboxRows({now:5000,setup:{alerts:[alert]},portfolio:{items:[{kind:'price',at:2000}]},
+    local:[{label:'sample',hit:{at:3000,value:2}}],events:['estimated','cancelled'].map(status=>({impact:'High',date:new Date(6000).toISOString(),status}))});
+  assert.deepEqual(rows.recent.map(r=>r.kind),['Contract','Price','Setup']);
+  assert.equal(rows.upcoming.length,1);
+  assert.equal(alert.unread,true);
+});

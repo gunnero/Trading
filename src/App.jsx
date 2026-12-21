@@ -1,3 +1,5 @@
+import {DeskInbox} from './DeskInbox';
+import {Bell as InboxBell} from '@phosphor-icons/react';
 import {DeskRail} from './DeskRail';
 import {RangeContext,RangeInbox} from './RangeAlerts';
 import {MorningPrep} from './MorningPrep';
@@ -296,11 +298,12 @@ function SessionDesk({workspace}) {
         <SidebarRisk trades={workspace.data.journal?.trades} visible={preferences.showTradingNet!==false}
           onOpen={()=>{setMenuOpen(false);setDialog('day-risk');}}/>
   </>;
+  const inboxButton=<button className="icon-button desk-inbox-button" title="Notification center" aria-label="Notification center" onClick={()=>setDialog('inbox')}><InboxBell size={20}/></button>;
   const searchButton=<button className="desk-search-button" title="Search Trading Desk" aria-label="Search Trading Desk" aria-keyshortcuts="Meta+K Control+K"
     onClick={()=>{setMenuOpen(false);setDialog('commands');}}><MagnifyingGlass size={19}/><span>Search</span><kbd>⌘K</kbd></button>;
   return <RangeContext.Provider value={setupAlerts}><IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}><div className="app-shell" data-collapsed={desktop&&collapsed||undefined} data-section={section} data-focus={focused||undefined} data-compact={compact&&['options','overview'].includes(section)||undefined}>
     {desktop&&!focused&&<DeskRail collapsed={collapsed} toggle={()=>{writeView(railKey,!collapsed);setCollapsed(!collapsed);}} inactive={menuOpen} group={group} section={section} watchlistOpen={watchlistOpen}
-      search={searchButton} historyRef={setChatHistoryHost} navigate={navigate} openMenu={()=>setMenuOpen(true)}
+      search={<div className="rail-tools">{searchButton}{inboxButton}</div>} historyRef={setChatHistoryHost} navigate={navigate} openMenu={()=>setMenuOpen(true)}
       alerts={setupAlerts.feed?.unread} portfolioAlerts={notifications.feed?.unread}/>}
     <aside ref={sidebarRef} id="desk-navigation" role={menuOpen?'dialog':undefined} aria-modal={menuOpen||undefined} aria-label="Navigation" className={`sidebar ${menuOpen ? 'is-open' : ''}`}>
       <button className="icon-button drawer-close" aria-label="Close navigation menu" onClick={()=>setMenuOpen(false)}><X size={22}/></button><div className="desk-brand"><ChartBar size={30} weight="fill"/><span>Trading Desk</span></div><MarketClock onOpen={()=>{setMenuOpen(false);setDialog('market-hours');}}/>
@@ -326,7 +329,7 @@ function SessionDesk({workspace}) {
     </aside>
     {menuOpen && <button tabIndex={-1} className="nav-scrim" aria-label="Close navigation" onClick={() => setMenuOpen(false)}/>}
     <div className="main-shell" inert={menuOpen||undefined}>
-      <header className="desk-mobile-header"><button className="icon-button" aria-label="Open navigation" aria-expanded={menuOpen} aria-controls="desk-navigation" onClick={()=>setMenuOpen(true)}><List size={24}/></button><span className="desk-brand"><ChartBar size={28} weight="fill"/><span>Trading Desk</span></span><button className="icon-button mobile-account" aria-label="Account settings" onClick={()=>navigate('settings/account')}><UserCircle size={25}/></button></header>
+      <header className="desk-mobile-header"><button className="icon-button" aria-label="Open navigation" aria-expanded={menuOpen} aria-controls="desk-navigation" onClick={()=>setMenuOpen(true)}><List size={24}/></button><span className="desk-brand"><ChartBar size={28} weight="fill"/><span>Trading Desk</span></span>{inboxButton}<button className="icon-button mobile-account" aria-label="Account settings" onClick={()=>navigate('settings/account')}><UserCircle size={25}/></button></header>
       {toolbar&&<div className="desk-utilities">
         <MarketClock onOpen={()=>setDialog('market-hours')}/>
         <IbkrIndicator onOpen={()=>navigate('settings/connections')}/>
@@ -379,7 +382,7 @@ function SessionDesk({workspace}) {
         {section === 'briefing' && <EconomicCalendar briefing={briefing}/>}
         {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain desk={{sheet,setupChart,setupAlerts,setupInterval,openClock:()=>setDialog('market-hours'),onReviewLevels:text=>{setDraftLevels(text);setDialog('import');}}} askContract={snapshot=>{if(navigate('ask')!==false)setContractDraft(snapshot);}} setupAlerts={setupAlerts} key={route} actions={chainActions} pending={pendingContract} calendar={briefing.calendar} onCalendar={()=>{briefing.setCalendarPeriod('upcoming');navigate('briefing');}} alertButton={levelAlerts.button} recapButton={recapButton} focusButton={focusButton} watchlist={watchlist} explicit={route.slice(8)} primary={route.slice(8)||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}
         {section === 'daily-briefing' && <DailyBriefing sheet={sheet} archives={workspace.data.levelHistory} primarySymbol={primarySymbol}/>}
-        {section === 'ask' && <AskDeskPage contractDraft={contractDraft} setupChart={setupChart} historyHost={desktop&&!collapsed?chatHistoryHost:null} openClock={()=>setDialog('market-hours')}
+        {section === 'ask' && <AskDeskPage alertsRequested={route==="ask/alerts"} sheet={sheet} contractDraft={contractDraft} setupChart={setupChart} historyHost={desktop&&!collapsed?chatHistoryHost:null} openClock={()=>setDialog('market-hours')}
           setupInterval={setupInterval} chartView={marketKey?{key:marketKey,frame:timeframe}:lastOverviewChart.current} setupAlerts={setupAlerts} onReviewLevels={text=>{setDraftLevels(text);setDialog('import');}}/>}
         {section === 'portfolio' && <React.Suspense fallback={<p role="status">Loading portfolios…</p>}><PortfolioManager onUseCustom={openCustomListing} route={route} onNavigate={navigate} sheet={sheet} watchlist={watchlist} setupInterval={setupInterval}/></React.Suspense>}
         {section === 'insights' && <React.Suspense fallback={<p role="status">Loading insights…</p>}><PortfolioInsights watchlist={watchlist} tab={['alerts','reports','monitor','allocation','performance','calendar','annual'].includes(route.split('/')[2])?route.split('/')[2]:'exposure'} onTab={tab=>navigate(`insights/${tab}`)} onJournal={()=>navigate('journal/broker')}/></React.Suspense>}
@@ -401,6 +404,10 @@ function SessionDesk({workspace}) {
         <footer className="app-footer"><span>TRADING DESK <span className="footer-separator">/</span> EARLY ACCESS</span><span>IBKR · Yahoo Finance · Bitstamp · U.S. Treasury</span></footer>
       </main></PageNavigation.Provider>
     </div>
+      {dialog==='inbox'&&<DeskInbox setup={setupAlerts} portfolio={notifications} onClose={()=>setDialog(null)} navigate={route=>{
+        if(route==='markets/calendar')briefing.setCalendarPeriod('upcoming');
+        navigate(route);
+      }}/>}
       {dialog==='commands'&&<CommandPalette sections={sections} watchlist={watchlist} trades={workspace.data.journal?.trades}
         chain={chainActions} onChoose={chooseCommand} onClose={()=>setDialog(null)}/>}
       {dialog === 'grid-chart' && selectedEntry && <Modal title={`${selectedEntry.symbol} chart`} subtitle={`${selectedEntry.exchange} · full chart and saved drawing tools`} onClose={()=>setDialog(null)} wide className="market-chart-modal"><GridDetail entry={selectedEntry} sheet={sheet} interval={section==='ask'?chatFrame:gridConfig.interval} setup={section!=='ask'&&scan.byKey[quoteKey(selectedEntry)]}/></Modal>}

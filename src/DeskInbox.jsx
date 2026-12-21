@@ -1,0 +1,42 @@
+import {useState} from 'react';
+import {useOptions} from './useOptionChain';
+import {useDisplayTime} from './DisplayTime';
+import {Modal} from './DeskModal';
+import {readView} from './useDeskView';
+import {inboxRows} from './data/desk-inbox.mjs';
+import {useFeed,useMinuteClock} from './Feeds';
+import {periodRange,marketDay} from './data/calendar.mjs';
+
+export function DeskInbox({setup,portfolio,onClose,navigate}){
+  const {clockStamp,zoneLabel}=useDisplayTime();
+  const now=useMinuteClock(),[selected,select]=useState('All');
+  const calendar=useFeed('/api/calendar?'+new URLSearchParams(periodRange('upcoming',marketDay(now))));
+  const contracts=useOptions('alerts',0,5000);
+  const {recent,upcoming}=inboxRows({setup:setup.feed,portfolio:portfolio.feed,contracts,
+    local:readView('trading-desk.contract-history.v1'),events:calendar.data?.events,now});
+  function group(title,list){
+    const rows=list.filter(r=>selected==='All'||r.kind===selected);
+    return <section>
+      <h3>{title} · {rows.length}</h3>
+      {!rows.length&&<p>No matching items in the available feeds.</p>}
+      {rows.map((r,i)=><button key={i} onClick={()=>{onClose();navigate(r.route);}}>
+        <small>{r.kind} · {clockStamp(r.at)} {zoneLabel}</small>
+        <strong>{r.title}</strong><span>{r.detail}</span>
+      </button>)}
+    </section>;
+  }
+  return <Modal title="Notification center" subtitle="Opening a source keeps its original alert controls." onClose={onClose}>
+    <div className="desk-inbox">
+      <label>Filter notifications <select value={selected} onChange={e=>select(e.target.value)}>
+        {['All','Setup','Contract','Price','Economic'].map(k=><option key={k}>{k}</option>)}
+      </select></label>
+      <p>Price alerts from the latest 10 portfolio events. High-impact U.S. releases use published schedules, not confirmed results.</p>
+      {(!setup.feed||setup.error)&&<p>Setup feed pending or unavailable.</p>}
+      {(!portfolio.feed||portfolio.error)&&<p>Portfolio feed pending or unavailable.</p>}
+      {!contracts.rules&&<p>Background alerts pending or unavailable.</p>}
+      {(!calendar.data||calendar.status!=='ok'||calendar.data.partialCoverage)&&<p>Calendar loading, cached or incomplete.</p>}
+      {group('Recent',recent)}
+      {group('Scheduled',upcoming)}
+    </div>
+  </Modal>;
+}

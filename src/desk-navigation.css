@@ -80,3 +80,15 @@
   .ask-desk>.desk-chat-history h2 button{color:var(--primary);padding:6px}
   .ask-desk>.desk-chat-history .desk-chat-list{max-height:190px;margin:4px 0}
 }
+.rail-tools{display:flex;align-items:center;gap:3px}
+.rail-tools .desk-search-button{flex:1;min-width:0;padding:0 8px;gap:6px;margin-inline:0}
+.rail-tools .desk-inbox-button{width:34px;padding:0;justify-content:center;flex:none}
+[data-collapsed] .rail-tools{flex-direction:column}
+.desk-mobile-header .desk-inbox-button{margin-left:auto}
+.desk-mobile-header .desk-inbox-button+.mobile-account{margin-left:0}
+@media(max-width:370px){.desk-mobile-header .desk-brand{font-size:16px;gap:4px}.desk-mobile-header .desk-brand svg{display:none}}
+.desk-inbox section button{width:100%;display:grid;gap:5px;color:var(--text);border-top:1px solid var(--border);padding:13px 8px;text-align:left;overflow-wrap:anywhere}
+.desk-inbox section button:hover{background:var(--panel-hover)}
+.desk-inbox :is(p,span,small){font-size:13px;color:var(--muted)}
+.desk-inbox small{color:var(--primary)}
+.desk-inbox select{padding:6px 10px}
