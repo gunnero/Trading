@@ -48,6 +48,18 @@ try{
   await button('Clear filters').click();
   await page.locator('.oc-filters summary').click();
   console.log('PASS contract filters and per-symbol preset after reload');
+  await button(/^QQQ 612 Call/).click();
+  await button('Position size').click();
+  const size=page.getByRole('dialog',{name:'Position size'});
+  await size.getByLabel('Entry premium ($)').fill('2.50');
+  await size.getByLabel('Stop premium ($)').fill('2');
+  await size.getByLabel('Risk budget ($)').fill('150');
+  await expect(size.locator('output')).toHaveText('3 contracts');
+  await size.getByLabel('Round-trip fees per contract ($)').fill('1');
+  await expect(size.locator('output')).toHaveText('2 contracts');
+  await expect(size).toContainText('$102.00');
+  await button('Close dialog').click();
+  console.log('PASS planned premium risk and size including fees');
   // More workflow checks
   expect(errors).toEqual([]);
   expect(orders).toEqual([]);

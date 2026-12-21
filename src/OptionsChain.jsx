@@ -1,3 +1,4 @@
+import {PositionSize} from './PositionSize';
 import {ContractFilters} from './ContractFilters';
 import {filterContracts,validFilters} from './data/contract-filters.mjs';
 import {ProfitCalculator} from './ProfitCalculator';
@@ -121,6 +122,7 @@ function Selection({leg,stock,pinning,frame,setFrame,spot,clock,now,setup,save,b
         <small>{moneyness(leg,spot)} · {state}{leg.issue?' · IBKR '+leg.issue:''} · Last {usd(leg.last)} {leg.tradeTime?'at '+journalStamp(leg.tradeTime)+' '+zoneLabel:''}</small></div>
       <div className="oc-actions">
         <ProfitCalculator key={leg.key} leg={leg} stock={stock} clock={clock} now={now}/>
+        <PositionSize key={"size"+leg.key} leg={leg} clock={clock} now={now}/>
         <PinButton {...pinning} leg={leg}/>
         <button className="button secondary" disabled={busy||!Number.isInteger(book.revision)} onClick={()=>save({action:saved?'remove':'save',key:leg.key})}>
           <BookmarkSimple size={17} weight={saved?'fill':'regular'}/>{saved?'Remove pick':'Save pick'}</button>
@@ -283,7 +285,7 @@ export default function OptionsChain({primary,alertButton,recapButton,focusButto
           <ContractComparison key={JSON.stringify(view)} rows={rows} selected={selected} pins={pinning.pins} clock={clock} now={now} spot={spot}/>
           <div className="oc-switch">{Object.keys(columns).map(tab=><button key={tab} aria-pressed={mode===tab} onClick={()=>setMode(tab)}>{tab}</button>)}</div>
         </div>
-        <ContractFilters key={marketKey} symbol={symbol} values={criteria} count={matches?.length} total={rows.length}
+        <ContractFilters key={"filters-"+marketKey} symbol={symbol} values={criteria} count={matches?.length} total={rows.length}
           change={value=>setFilters(previous=>({...previous,[marketKey]:value}))}/>
         {matches?.length===0&&<div className="oc-filter-empty">{parsed?'No live matches in this window.':'Check minimums, maximums and valid delta (0–1).'}
           <button className="text-button" onClick={()=>setFilters(old=>({...old,[marketKey]:{}}))}>Show all contracts</button></div>}
