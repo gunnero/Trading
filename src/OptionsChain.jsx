@@ -151,7 +151,7 @@ export default function OptionsChain({primary,sheet,interval,watchlist}){
   const [bookRefresh,sync]=useState(0);
   const [time,tick]=useState(Date.now);
   const top=useRef(null),detail=useRef(null),scrollToLeg=useRef(false);
-  const symbol=entry?.symbol,{zoneLabel,journalStamp}=useDisplayTime();
+  const symbol=entry?.symbol,{zoneLabel,journalStamp,clockTime,displayDay}=useDisplayTime();
   const data=useOptions(entry?'chain?'+new URLSearchParams(view):null,refresh,2000,true);
   const ledger=useOptions('paper',bookRefresh,30000);
   const book={picks:[],positions:[],...ledger};
@@ -162,7 +162,8 @@ export default function OptionsChain({primary,sheet,interval,watchlist}){
   const active=rows.find(c=>c.key===selected);
   const left=strikes.indexOf(window[0]),right=strikes.indexOf(window.at(-1));
   const states=new Set(rows.map(row=>quoteState(row,clock,now)));
-  const status=data.cached?'Reconnecting · Cached':data.status==='loading'?'Connecting':!rows.length?'Unavailable':states.size===1?[...states][0]:'Mixed coverage';
+  const lastQuote=Math.max(0,...rows.flatMap(row=>[row.askAt||0,row.bidAt||0]));
+  const status=['offline','disabled'].includes(data.status)?'Disconnected':data.cached?'Reconnecting · Cached':data.status==='loading'?'Connecting':!rows.length?'Unavailable':states.size===1?[...states][0]:'Mixed coverage';
   const live=rows.filter(c=>quoteState(c,clock,now)==='Live').length;
   useEffect(()=>{
     const update=()=>{if(!document.hidden)tick(Date.now());};
@@ -203,7 +204,8 @@ export default function OptionsChain({primary,sheet,interval,watchlist}){
             <strong className="oc-spot">{usd(spot)}</strong>
             <small>{data.stock?.mode===2?'Frozen':data.stock?.mode>=3?'Delayed':'Underlying'} last{data.stock?.tradeTime?' · '+journalStamp(data.stock.tradeTime)+' '+zoneLabel:''}</small>
           </div>
-          <div className="oc-source"><i className={status==='Live'?'green':'amber'}/>IBKR TWS · {status}</div>
+          <div className="oc-source"><i className={status==='Live'?'green':'amber'}/>IBKR options · {status}
+            {lastQuote>0&&<small title={journalStamp(lastQuote)+' '+zoneLabel}>Quote {displayDay(lastQuote)===displayDay(now)?clockTime(lastQuote,true):journalStamp(lastQuote)} {zoneLabel}</small>}</div>
         </div>
         {entry?<><SetupExplanation key={marketKey} symbol={symbol} result={setup}/>
         <ZeroDay key={'review-'+marketKey} marketKey={marketKey} flow={flow} symbol={symbol} chain={data} now={now} instrument={instrument} levelDate={sourceDate}

@@ -145,3 +145,5 @@
   .oc-volume>span { display:none; }
   .oc-activity-head,.oc-activity-head strong { font-size:12px; }
 }
+.oc-toolbar .oc-source { display:grid; grid-template-columns:8px 1fr; gap:2px 7px; }
+.oc-toolbar .oc-source small { grid-column:2; }

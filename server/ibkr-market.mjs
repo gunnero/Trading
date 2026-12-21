@@ -225,19 +225,22 @@ export function createIbkrMarketPreview({
     if(!['/api/market/ibkr-preview','/api/market/watchlist-live'].includes(url.pathname))return next();
     res.setHeader('Cache-Control','no-store');
     if(req.method!=='GET'){res.writeHead(405,{Allow:'GET'});res.end();return;}
-    requestFeed();
-    const status=!enabled?'disabled':connected?'connected':child?'connecting':'unavailable';
+    // The global indicator may observe an existing bridge, never start or extend one.
+    const passive=url.pathname==='/api/market/ibkr-preview'&&url.searchParams.get('view')==='status'&&url.searchParams.has('passive');
+    if(!passive)requestFeed();
+    const status=!enabled?'disabled':connected?(now()-bridgeSeenAt>=heartbeatTimeout?'unavailable':'connected'):
+      child?'connecting':passive&&now()>=nextRetry?'idle':'unavailable';
     res.setHeader('Content-Type','application/json; charset=utf-8');
     if(url.pathname==='/api/market/ibkr-preview'&&url.searchParams.get('view')==='status'){
       let liveCount=0,lastQuoteAt=null;
-      if(connected)for(const listing of basket.ibkr.values()){
+      if(status==='connected')for(const listing of basket.ibkr.values()){
         const quote=watch.read(listing).quote;
         if(!quote?.live)continue;
         liveCount++;
         if(!lastQuoteAt||quote.observedAt>lastQuoteAt)lastQuoteAt=quote.observedAt;
       }
       res.end(JSON.stringify({status,connectionCode,checkedAt:new Date(now()).toISOString(),
-        liveCount,trackedCount:enabled?basket.ibkr.size:0,lastQuoteAt}));
+        liveCount,trackedCount:enabled?basket?.ibkr.size||0:0,lastQuoteAt,...(status==='connected'&&watch.health())}));
       return;
     }
     if(url.pathname==='/api/market/watchlist-live'){

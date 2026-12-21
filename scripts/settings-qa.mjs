@@ -86,6 +86,9 @@ try{
  const liveRow=page.getByRole('row').filter({has:page.getByRole('button',{name:'IBKR live data',exact:true})});
  await expect(liveRow.getByRole('status')).toHaveText('Live');
  await expect(liveRow).toContainText('2 of 5 tracked symbols live');
+ const indicator=page.locator('.ibkr-sidebar');
+ await expect(indicator).toContainText('Live 2/5');
+ await expect(indicator).toContainText('Quote 16:00:00');
  await liveToggle.click();
  const liveDetails=page.getByRole('region',{name:'IBKR live data',exact:true});
  await expect(liveDetails).toContainText('Last fresh quote');
@@ -94,6 +97,12 @@ try{
  await page.getByRole('button',{name:'Refresh status',exact:true}).click();
  await expect(liveRow.getByRole('status')).toHaveText('Connected');
  await expect(liveRow).toContainText('No fresh quotes right now.');
+ liveData={...liveData,delayed:2};
+ await page.getByRole('button',{name:'Refresh status',exact:true}).click();
+ await expect(indicator).toContainText('Delayed');
+ liveData={...liveData,delayed:0,lastTradeAt:'2026-10-26T14:59:00Z'};
+ await page.getByRole('button',{name:'Refresh status',exact:true}).click();
+ await expect(indicator).toContainText('Stale');
  liveData={...liveData,status:'unavailable',connectionCode:1100};
  await expect(liveRow.getByRole('status')).toHaveText('Disconnected',{timeout:10000});
  await expect(liveDetails).toContainText('IBKR code 1100');
@@ -123,7 +132,7 @@ try{
  mark('Account controls open inline in Settings and clear unsaved credentials on leaving; Workspace exposes time settings and a credential-free backup');
  const defaultJournalTab=page.getByLabel('Default Journal tab',{exact:true});
  await expect(defaultJournalTab).toHaveValue('trades');
- expect(await defaultJournalTab.locator('option').allTextContents()).toEqual(['Vanquish','IBKR','Trading 212','Reports','Plans','Session review','Journal Coach']);
+ expect(await defaultJournalTab.locator('option').allTextContents()).toEqual(['Vanquish','IBKR','Trading 212','Reports','Plans','Session review','Strategy','Journal Coach']);
  await defaultJournalTab.selectOption('ibkr');
  await expect.poll(async()=>(await read()).data.preferences.journalDefaultTab).toBe('ibkr');
  await page.reload();await expect(defaultJournalTab).toHaveValue('ibkr');

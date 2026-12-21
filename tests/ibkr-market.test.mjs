@@ -92,6 +92,7 @@ test('the opt-in bridge is shared, loopback-only and clears state before a bound
   }
   try{
     const statusRoute='/api/market/ibkr-preview?view=status';
+    assert.equal((await request('GET',statusRoute+'&passive=1')).value.status,'idle');
     assert.equal((await request('POST')).status,405);
     assert.equal(children.length,0);
     assert.equal((await request('GET',statusRoute)).value.status,'connecting');
@@ -100,12 +101,14 @@ test('the opt-in bridge is shared, loopback-only and clears state before a bound
     send({event:'ready'});send(spy('listing',{conId:42}));send(spy('mode',{mode:1}));send(spy('trade',{price:602,at:open+1000}));
     assert.equal((await request()).value.instruments[0].status,'live');
     assert.deepEqual((await request('GET',statusRoute)).value,{status:'connected',connectionCode:null,
-      checkedAt:new Date(now).toISOString(),liveCount:1,trackedCount:4,lastQuoteAt:new Date(open+1000).toISOString()});
+      checkedAt:new Date(now).toISOString(),liveCount:1,trackedCount:4,lastQuoteAt:new Date(open+1000).toISOString(),delayed:0,frozen:0,lastTradeAt:new Date(open+1000).toISOString()});
     assert.equal(preview.readQuotes(['SPY','NYSE:SPY']).SPY.quote.provider,'IBKR');
     assert.equal(Object.hasOwn(preview.readQuotes(['NYSE:SPY']),'NYSE:SPY'),false);
     const watchRoute='/api/market/watchlist-live?symbols=NASDAQ:NVDA';
     assert.deepEqual(Object.keys((await request('GET',watchRoute)).value.quotes),['NYSE:IBM']);
     assert.deepEqual(children[0].listings.map(item=>item.key),['SPY','QQQ','VIX','NYSE:IBM']);
+    send(spy('mode',{mode:3}));
+    assert.equal((await request('GET',statusRoute+'&passive=1')).value.delayed,1);
     send({event:'disconnected',code:1100});
     assert.deepEqual((await request()).value,{status:'unavailable',connectionCode:1100,instruments:[]});
     assert.equal((await request('GET',statusRoute)).value.liveCount,0);

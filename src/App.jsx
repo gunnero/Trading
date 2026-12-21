@@ -42,6 +42,7 @@ import {marketGroups,CONTEXT_INSTRUMENTS,CONTEXT_TITLES} from './data/market-con
 import {LEVEL_FRAMES} from './data/zone-roles.mjs';
 import {useZoneRoles,ZoneRoleStatus} from './ZoneRoles';
 import {useMarketQuotes, useMarketChart} from './useMarketData';
+import {IbkrIndicator,IbkrStatusProvider} from './IbkrLiveConnection';
 import {IbkrMarketPreview} from './IbkrMarketPreview';
 import {IbkrOrderFlow} from './IbkrOrderFlow';
 import {listingQuote,quoteKey,quotePrice,quoteChange,quoteTone,quoteDelay,quoteSourceLabel,entryState,isExtendedQuote,awaitingSessionQuote} from './data/quotes.mjs';
@@ -222,9 +223,10 @@ function SessionDesk({workspace}) {
     if(group==='funds'||!macro.some(([key])=>key===item.key)){inspect(item.entry);return;}
     setMacroSymbol(item.key);setDialog('macro-chart');
   }}/>;
-  return <div className="app-shell" data-section={section}>
+  return <IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}><div className="app-shell" data-section={section}>
     <aside ref={sidebarRef} id="desk-navigation" role={menuOpen?'dialog':undefined} aria-modal={menuOpen||undefined} aria-label="Navigation" className={`sidebar ${menuOpen ? 'is-open' : ''}`}>
       <button className="icon-button drawer-close" aria-label="Close navigation menu" onClick={()=>setMenuOpen(false)}><X size={22}/></button><div className="desk-brand"><ChartBar size={30} weight="fill"/><span>Trading Desk</span></div><MarketClock onOpen={()=>{setMenuOpen(false);setDialog('market-hours');}}/>
+      <IbkrIndicator onOpen={()=>navigate('settings/connections')}/>
       <nav aria-label="Main navigation">{sections.filter(item=>!['settings','sentiment'].includes(item.id)).map(({ id, title, icon: Icon }) => {
         const active = group === id && section !== 'news';
         return <React.Fragment key={id}>
@@ -247,6 +249,7 @@ function SessionDesk({workspace}) {
     <div className="main-shell" inert={menuOpen||undefined}>
       <header className="desk-mobile-header"><button className="icon-button" aria-label="Open navigation" aria-expanded={menuOpen} aria-controls="desk-navigation" onClick={()=>setMenuOpen(true)}><List size={24}/></button><span className="desk-brand"><ChartBar size={28} weight="fill"/><span>Trading Desk</span></span><button className="icon-button mobile-account" aria-label="Account settings" onClick={()=>navigate('settings/account')}><UserCircle size={25}/></button></header>
       <MarketClock compact onOpen={()=>setDialog('market-hours')}/>
+      <IbkrIndicator compact onOpen={()=>navigate('settings/connections')}/>
       <PageNavigation.Provider value={{expanded:menuOpen,open:()=>setMenuOpen(true),sections:group==='markets'?marketTabs:group==='portfolio'?portfolioTabs:null,sectionsLabel:group==='markets'?'Markets sections':'Portfolio sections',selected:section,unread:notifications.feed?.unread||0,navigate}}><main>
         <PortfolioNotice event={notifications.notice} onOpen={()=>{navigate('activity');notifications.dismiss();}} onDismiss={notifications.dismiss}/>
         {!user.mfaEnabled&&<div className="account-security-banner"><LockKey size={17}/><span>Protect your desk with two-step verification.</span><button className="text-button" onClick={()=>navigate('settings/account')}>Set up security <CaretRight size={15}/></button></div>}
@@ -319,7 +322,7 @@ function SessionDesk({workspace}) {
     {dialog === 'plan' && planSnapshot && <PlanDialog symbol={planSnapshot.symbol} marketKey={planSnapshot.marketKey} setup={planSnapshot.setup} context={planSnapshot.context} quote={planSnapshot.quote} onClose={() => setDialog(null)} onSave={plan => { setPlans(p => [{ ...plan, id: crypto.randomUUID(), createdAt:new Date().toISOString(), notes: '', sessionDate:planSnapshot.quote.sessionDate, priceMode:planSnapshot.quote.provider==='IBKR'?'ibkr':'yahoo', marketQuote:{price:planSnapshot.quote.price,observedAt:planSnapshot.quote.observedAt,provider:planSnapshot.quote.provider} }, ...p]); setDialog(null); navigate('journal/plans'); setToast(`${planSnapshot.symbol} draft saved to Trade journal → Plans.`); }}/ >}
     {dialog === 'instrument' && selectedEntry && (chartableEntry(selectedEntry)?<Modal title={`${selectedEntry.symbol} details`} subtitle={selectedEntry.group==='FUND'?'Fund, trading context & catalysts':'Company, trading context & catalysts'} onClose={()=>setDialog(null)} wide className="company-modal"><CompanyDetail onClose={()=>setDialog(null)} key={selectedEntry.id} entry={selectedEntry} sheet={sheet} result={listingQuote(selectedEntry,quotes)} setupInterval={setupInterval} onUseCustom={watchlist.some(entry=>entry.id===selectedEntry.id)?()=>openCustomListing(selectedEntry.id):undefined}/></Modal>:<InstrumentDialog entry={selectedEntry} sheet={sheet} result={listingQuote(selectedEntry,quotes)} onClose={() => setDialog(null)}/>)}
     {toast && <div className="toast" role="status"><Check size={19}/>{toast}<button className="icon-button" aria-label="Dismiss notification" onClick={() => setToast('')}><X size={17}/></button></div>}
-  </div>;
+  </div></IbkrStatusProvider>;
 }
 
 function WatchlistActivity({ watchlist, sheet, quotes, now, view, onView, sectorBasis, onSectorBasis, onInspect, onViewAll }) {

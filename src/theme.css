@@ -379,3 +379,13 @@ th { font-weight: 500; color: var(--muted); }
 }
 .appearance-switch[aria-checked="true"] i { justify-content: flex-end; background: #bb9aff; border-color: #bb9aff; }
 .appearance-switch[aria-checked="true"] i::before { background: #231635; }
+
+.ibkr-indicator { display:flex; flex-wrap:wrap; gap:2px 12px; align-items:center; justify-content:space-between; text-align:left; color:var(--text); font-size:12px; line-height:1.5; }
+.ibkr-indicator span { color:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; }
+.ibkr-indicator:hover { background:var(--panel-hover); }
+.sidebar .ibkr-sidebar { margin:0 18px 8px; padding:0 0 8px; border-bottom:1px solid var(--border); flex-shrink:0; }
+.ibkr-compact { display:none; }
+@media(max-width:950px){
+  .sidebar .ibkr-sidebar { display:none; }
+  .ibkr-compact { display:flex; width:100%; padding:6px 16px; border-bottom:1px solid var(--border); }
+}

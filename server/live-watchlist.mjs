@@ -137,7 +137,17 @@ export function createLiveWatchlistState(now=Date.now){
       live:true,kind,currency:index?null:'USD',price:trade.price,observedAt:iso(trade.at),...(index&&{priceSource:'stream-receipt'}),sessionDate,delayMinutes:null,...market,
       previousClose,change,changePercent:change===null?null:change/previousClose*100,trend:item.trends.map(point=>point.price)}};
   }
-  return {reset,ingest,read};
+  function health(){
+    let delayed=0,frozen=0,lastTrade=0;
+    for(const item of items.values()){
+      if(item.issue)continue;
+      if(item.mode===3||item.mode===4)delayed++;
+      else if(item.mode===2)frozen++;
+      lastTrade=Math.max(lastTrade,item.trade?.at||0);
+    }
+    return {delayed,frozen,lastTradeAt:lastTrade?iso(lastTrade):null};
+  }
+  return {reset,ingest,read,health};
 }
 
 export function createBitstampWatchlist({connect=url=>new WebSocket(url),now=Date.now}={}){
