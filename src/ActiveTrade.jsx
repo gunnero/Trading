@@ -30,9 +30,11 @@ export function useActiveTrade(){
   return [active,value=>{set(value);void saveSession('active',value);}];
 }
 
-export function ActiveTrade({briefSource,item,track,watchlist,sheet,interval,open,navigate,ask}){
+export function ActiveTrade({focused,briefSource,item,track,watchlist,sheet,interval,open,navigate,ask}){
   const {clockTime,journalStamp,zoneLabel}=useDisplayTime();
-  const [mini,minimize]=useState(false),[choice,choose]=useState(''),[verified,register]=useState(0);
+  const normalSize=useState(false),focusSize=useState(true);
+  const [mini,minimize]=focused?focusSize:normalSize;
+  const [choice,choose]=useState(''),[verified,register]=useState(0);
   const [now,setTime]=useState(Date.now);
   const marketKey=item.listing||item.symbol,entry=optionListings(watchlist).get(marketKey);
   const clock=chainClock(now,item.symbol);

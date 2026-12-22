@@ -1,0 +1,42 @@
+/* The dock reserves its own column. Keep ordinary workspace settings intact. */
+.app-shell[data-focus] .active-trade {left:12px}
+.app-shell[data-focus][data-section=options] .oc-toolbar {padding-block:9px}
+.app-shell[data-focus][data-section=options] .oc-expiry {padding-block:8px}
+.app-shell[data-focus][data-section=options] .oc-chart-grid {border-top:1px solid var(--border)}
+.app-shell[data-focus][data-section=options] .oc-monitor {background:var(--panel)}
+.app-shell[data-focus][data-section=options] .app-footer {display:none}
+@media(min-width:1360px){
+  body:has(.desk-float[data-docked=true]:not([hidden])) .app-shell[data-focus][data-section=options] .main-shell {
+    margin-right:clamp(352px,26vw,460px);
+  }
+  .desk-float[data-docked=true] {
+    right:0;top:0;bottom:0;width:clamp(352px,26vw,460px);
+    max-height:none;border:0;border-left:1px solid var(--border);border-radius:0;box-shadow:none;z-index:15;
+  }
+  .desk-float[data-docked=true] .desk-chat-main {height:calc(100dvh - 162px)}
+  .desk-float[data-docked=true] .desk-float-tools {padding-block:6px}
+  .desk-float[data-docked=true] .ask-pickers {flex-wrap:wrap}
+}
+@media(max-width:950px){
+  .app-shell[data-section=options][data-focus] .desk-mobile-header {display:none}
+}
+.oc-secondary-panels:not([hidden]) {display:contents}
+.app-shell[data-focus][data-section=options] :is(.feed-sound,.oc-key-help) {display:none}
+.app-shell[data-focus][data-section=options] header.page-header {padding-block:7px;margin-bottom:6px;gap:6px}
+.app-shell[data-focus][data-section=options] .page-header h1 {font-size:22px}
+.app-shell[data-focus][data-section=options] .oc {margin-top:6px;gap:8px}
+.app-shell[data-focus][data-section=options] .oc-expiry {justify-content:flex-start;gap:8px}
+.app-shell[data-focus][data-section=options] :is(.oc-expiry,.oc-toolbar) {padding:7px 10px}
+.app-shell[data-focus][data-section=options] .oc-toolbar .oc-actions {gap:7px}
+.app-shell[data-focus][data-section=options] .oc-health:not([open]) {padding-block:5px}
+@media(max-width:760px){
+  .app-shell[data-focus][data-section=options] .page-header-actions {max-width:100%;width:auto}
+  .app-shell[data-focus][data-section=options] .page-header-actions .oc-actions {gap:5px;justify-content:start}
+  .app-shell[data-focus][data-section=options] .page-header-actions .button {min-height:36px;padding:6px 8px}
+  .app-shell[data-focus][data-section=options] .oc-toolbar .oc-spot {font-size:17px}
+}
+@media(min-width:1120px){.oc .focus-jumps {display:none}}
+@media(max-width:1119px){
+  .app-shell[data-focus] .oc-chart-grid :is(.oc-underlying,.oc-strikes){scroll-margin-top:90px}
+  .app-shell[data-focus] .oc-expiry .focus-jumps button {font-size:12px;padding-inline:8px}
+}

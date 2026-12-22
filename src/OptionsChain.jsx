@@ -1,4 +1,5 @@
 import {ChainAlignment} from './CrossMarket';
+import './trading-focus.css';
 import {LiquidityMap} from './LiquidityMap';
 import {ContractHealth} from './ContractHealth';
 import {FloatingDesk} from './FloatingDesk';
@@ -273,7 +274,7 @@ function tickerState(id){
   return saved?.marketKey===id?saved:null;
 }
 
-export default function OptionsChain({desk,askContract,setupAlerts,actions,pending,calendar,onCalendar,primary,alertButton,recapButton,focusButton,explicit,sheet,interval,watchlist}){
+export default function OptionsChain({focused,desk,askContract,setupAlerts,actions,pending,calendar,onCalendar,primary,alertButton,recapButton,focusButton,explicit,sheet,interval,watchlist}){
   const listings=useMemo(()=>optionListings(watchlist),[watchlist]);
   const [requested]=useState(()=>pending.current?.marketKey===explicit?pending.current:null);
   useEffect(()=>{pending.current=null;},[pending]);
@@ -308,6 +309,7 @@ export default function OptionsChain({desk,askContract,setupAlerts,actions,pendi
   const dates=data.dates||[],expiry=data.expiry||view?.expiry||'';
   const spot=data.stock?.last,rows=data.contracts||[],strikes=data.strikes||[],window=data.window||[];
   const {layout,editor}=useTradingLayout();
+  const displayLayout=focused?{...layout,setup:false,context:false,order:['chain','details'],position:'left'}:layout;
   const splitKey='trading-desk.split.v1';
   const [split,setSplit]=useState(()=>restored&&typeof initial.split==='boolean'?initial.split:readView(splitKey)===true);
   const [custom,setCustom]=useState(readColumns);
@@ -409,15 +411,15 @@ export default function OptionsChain({desk,askContract,setupAlerts,actions,pendi
   }
   return <div ref={top}>
     <PageHeader title="Options Chain" titleAccessory={focusButton} description="Watchlist · SMART · USD per share" actions={
-      <div className="oc-actions"><FloatingDesk desk={{...desk,pins:pinning.pins.map(p=>rows.find(x=>x.key===p.key)||pinning.extra.find(x=>x.key===p.key)||p)}} marketKey={marketKey} leg={active} frame={premiumFrame} now={now}/><ChainKeys root={top} chain={data} marketKey={marketKey} change={change}/><WarningSound/>
-        {editor(split,(value,saved)=>{
+      <div className="oc-actions"><FloatingDesk focused={focused} desk={{...desk,pins:pinning.pins.map(p=>rows.find(x=>x.key===p.key)||pinning.extra.find(x=>x.key===p.key)||p)}} marketKey={marketKey} leg={active} frame={premiumFrame} now={now}/><ChainKeys root={top} chain={data} marketKey={marketKey} change={change}/><WarningSound/>
+        {!focused&&editor(split,(value,saved)=>{
           writeView(splitKey,value);setSplit(value);
           if(!saved)setNotice('Browser storage unavailable. Layout applies to this view only.');
         })}
         <FeedHealth chain={data} symbol={symbol} now={now} clock={clock} status={status} remote={remote} setupAlerts={setupAlerts} intraday={intraday} active={active}/>
-        {alertButton}{recapButton}<button className="button secondary" onClick={()=>reload(n=>n+1)}><ArrowClockwise size={16}/>Refresh</button></div>}/>
+        {!focused&&alertButton}{!focused&&recapButton}<button className="button secondary" onClick={()=>reload(n=>n+1)}><ArrowClockwise size={16}/>Refresh</button></div>}/>
     <div className="oc">
-      <ChainCountdown calendar={calendar} now={time} onOpen={onCalendar}/>
+      <ChainCountdown focused={focused} calendar={calendar} now={time} onOpen={onCalendar}/>
       <FeedWarning key={JSON.stringify(view)} source="options" live={clock.open&&live>0}
         loss={chainClock(now,symbol).open&&data.status!=='other'&&(data.status!=='loading'||data.cached)&&status}/>
       <PinBar {...pinning} rows={rows} clock={clock} now={now} open={p=>{
@@ -442,7 +444,7 @@ export default function OptionsChain({desk,askContract,setupAlerts,actions,pendi
           <div className="oc-source"><i className={status==='Live'?'green':'amber'}/>IBKR options · {status}
             {lastQuote>0&&<small title={journalStamp(lastQuote)+' '+zoneLabel}>Quote {displayDay(lastQuote)===displayDay(now)?clockTime(lastQuote,true):journalStamp(lastQuote)} {zoneLabel}</small>}</div>
         </div>
-        {entry?<TradingPanels layout={layout}>{{setup:<><SetupExplanation key={marketKey} symbol={symbol} result={setup}/>
+        {entry?<TradingPanels layout={displayLayout}>{{setup:<><SetupExplanation key={marketKey} symbol={symbol} result={setup}/>
         <LiveChecklist key={'checklist-'+marketKey} symbol={symbol} setup={setup} leg={active} clock={clock} now={now}/>
         </>,context:<>
         <ChainAlignment now={now}/>
@@ -461,17 +463,21 @@ export default function OptionsChain({desk,askContract,setupAlerts,actions,pendi
               {dates.map(d=><option key={d} value={d}>{date(d)} · {dte(clock.today,d)}</option>)}
             </select>
           </div>
-          <button className="oc-date" aria-pressed={split} onClick={()=>{writeView(splitKey,!split);setSplit(!split);}}>Split view</button>
+          {focused&&<div className="focus-jumps oc-switch">
+            <button onClick={()=>top.current.querySelector('.oc-underlying')?.scrollIntoView({block:'start'})}>Jump to chart</button>
+            <button onClick={()=>top.current.querySelector('.oc-strikes')?.scrollIntoView({block:'start'})}>Jump to chain</button>
+          </div>}
+          {!focused&&<button className="oc-date" aria-pressed={split} onClick={()=>{writeView(splitKey,!split);setSplit(!split);}}>Split view</button>}
           <ContractAlerts listings={listings} onOpen={target=>actions.current.open(target)} remote={remote} reload={reloadAlerts} active={active} rows={rows} clock={clock} now={now}/>
-          <ContractComparison askContract={askContract} frame={premiumFrame} extra={pinning.extra} key={JSON.stringify(view)} rows={rows} selected={selected} pins={pinning.pins} clock={clock} now={now} spot={spot}/>
-          <ColumnEditor fields={custom} apply={next=>{
+          <div className="oc-secondary-panels" hidden={focused}><ContractComparison askContract={askContract} frame={premiumFrame} extra={pinning.extra} key={JSON.stringify(view)} rows={rows} selected={selected} pins={pinning.pins} clock={clock} now={now} spot={spot}/></div>
+          {!focused&&<ColumnEditor fields={custom} apply={next=>{
             writeView(customKey,next);setCustom(next);setMode('Custom');
             if(JSON.stringify(readView(customKey))!==JSON.stringify(next))setNotice('Column changes are temporary. Browser storage is unavailable.');
-          }}/>
+          }}/>}
           <div className="oc-switch">{[...Object.keys(columns),'Custom'].map(tab=><button key={tab} aria-pressed={mode===tab} onClick={()=>setMode(tab)}>{tab}</button>)}</div>
         </div>
-        <div className={split?'oc-chart-grid':undefined} data-position={split?layout.position:undefined}>
-        {split&&<ChainChart active={active} premium={premium?.frame===premiumFrame?premium:null} intraday={intraday} key={marketKey} marketKey={marketKey} entry={entry} roles={roles}/>}
+        <div className={focused||split?'oc-chart-grid':undefined} data-position={focused||split?displayLayout.position:undefined}>
+        {(focused||split)&&<ChainChart active={active} premium={premium?.frame===premiumFrame?premium:null} intraday={intraday} key={marketKey} marketKey={marketKey} entry={entry} roles={roles}/>}
         <div className="oc-strikes">
         {(mode==='Moves'||mode==='Custom'&&custom.some(k=>['1m','5m','15m'].includes(k)))&&
           <small className="oc-note">Bid/ask midpoint change over 1, 5 and 15 minutes · Observed while open · Dashes indicate a missing baseline or stale quote.</small>}
@@ -513,10 +519,12 @@ export default function OptionsChain({desk,askContract,setupAlerts,actions,pendi
       </section>
       {notice&&<p role="status">{notice}</p>}
       {error&&!ticket&&<p role="alert">{error}</p>}
+      <div hidden={focused} className="oc-secondary-panels">
       <OptionFlow flow={flow} refresh={()=>reloadFlow(n=>n+1)} chain={data} now={now}
         inspect={c=>{inspect(c.key);select(c.key);scrollToLeg.current=true;detail.current.scrollIntoView({block:'nearest'});}}
         review={r=>{change(r.key,r.expiry,r.strike);top.current.scrollIntoView();}}/>
       <Book book={book} save={save} busy={busy} now={now} listings={listings} load={c=>{change(c.listing||c.symbol,c.expiry,c.strike,c.key);top.current.scrollIntoView();}}/>
+      </div>
     </div>
     {ticket&&<Ticket {...ticket} error={error} save={save} busy={busy||data.cached} cancel={()=>review(null)}/>}
   </div>;
