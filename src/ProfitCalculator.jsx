@@ -19,6 +19,7 @@ function Simulator({args}){
     <div className="oc-calc-fields">
       <label>Price step (%)<input type="number" step="any" value={move} onChange={e=>setMove(e.target.value)}/></label>
       <label>IV step (points)<input type="number" step="any" disabled={expiry} value={points} onChange={e=>setPoints(e.target.value)}/></label>
+      <label>Simulated time<input aria-label="Simulated hours elapsed" type="range" min="0" max={args.hours} step="any" value={elapsed} onChange={e=>setElapsed(e.target.value)}/></label>
       <label>Hours elapsed<input type="number" step="any" min="0" max={args.hours} value={elapsed} onChange={e=>setElapsed(e.target.value)}/></label>
     </div>
     <div className="oc-line">
@@ -48,7 +49,7 @@ export function ProfitCalculator({leg,stock,clock,now}){
     set({side:'long',contracts:1,entry:live?leg.ask:'',spot:stock?.mode===1&&!stock.issue&&fresh(stock.tradeTime)?stock.last??'':'',
       hours:Number.isFinite(end)?Math.max(0,(end-now)/3600000).toFixed(2):'',
       iv:live&&fresh(leg.model?.at)&&leg.model.iv>0?(100*leg.model.iv).toFixed(2):'',
-      rate:0,yieldPct:0,fees:0,at:now});
+      baseSpot:stock?.mode===1&&!stock.issue&&fresh(stock.tradeTime)?stock.last:null,rate:0,yieldPct:0,fees:0,at:now});
   }
   const args=input&&{strike:leg.strike,right:leg.right,side:input.side,
     ...Object.fromEntries(fields.map(([key])=>[key,input[key]===''?NaN:Number(input[key])]))};
@@ -63,6 +64,9 @@ export function ProfitCalculator({leg,stock,clock,now}){
         <div className="oc-calc-fields">{fields.map(([key,label])=><label key={key}>{label}
           <input type="number" step={key==='contracts'?1:'any'} value={input[key]??''} onChange={e=>set({...input,[key]:e.target.value})}/>
         </label>)}</div>
+        {input.baseSpot>0&&<label>Underlying scenario · ±20%
+          <input style={{width:'100%'}} type="range" aria-label="Simulated underlying price" min={input.baseSpot*.8} max={input.baseSpot*1.2} step=".01" value={input.spot||input.baseSpot}
+            onChange={event=>set({...input,spot:event.target.value})}/></label>}
         {result?<><div className="oc-line"><strong>Model value {usd(result.value)} per share</strong>
           <output className={tone(result.pnl)}>P/L {usd(result.pnl)}</output></div>
           <div className="oc-switch">

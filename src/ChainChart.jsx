@@ -6,7 +6,7 @@ import {PriceChart} from './Charts';
 import {useMarketChart} from './useMarketData';
 import {useDisplayTime} from './DisplayTime';
 
-export const ChainChart=memo(function ChainChart({active,premium,intraday,entry,marketKey,roles}){
+export const ChainChart=memo(function ChainChart({flow,active,premium,intraday,entry,marketKey,roles}){
   const [frame,setFrame]=useSavedTimeframe(marketKey);
   const primary=frame==='2m'&&['SPY','QQQ'].includes(marketKey);
   const history=useMarketChart(marketKey,frame,true,primary?5000:60000,{view:primary?'overview':undefined});
@@ -30,7 +30,7 @@ export const ChainChart=memo(function ChainChart({active,premium,intraday,entry,
           onChange={e=>setCursor(candles[+e.target.value].timestamp)}/>
       </>}
     </div>}
-    {last?<PriceChart onCandle={active?setCursor:undefined} intraday={intraday} symbol={entry.symbol} drawingKey={marketKey} timeframe={frame} candles={history.candles}
+    {last?<PriceChart events={flow?.status==='ready'?{prints:flow.rows,listing:marketKey,briefing:{now:flow.at,calendar:{},earnings:{},news:{}}}:null} onCandle={active?setCursor:undefined} intraday={intraday} symbol={entry.symbol} drawingKey={marketKey} timeframe={frame} candles={history.candles}
       instrument={roles.instrument} source={provider} indicators={history.indicators}/>:
       <p role="status">{history.status==='loading'?'Loading underlying chart…':history.message||'Chart unavailable'}</p>}
     {last&&<small>{history.status==='stale'?'Cached · ':''}{history.liveFallback?'IBKR unavailable · ':''}

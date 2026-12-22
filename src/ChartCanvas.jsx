@@ -46,7 +46,7 @@ export function PriceChart({ events, setup, observedAt, onCandle, opening=[], wa
   const [showEvents,setShowEvents]=useState(false);
   const contextual=useMemo(()=>events?chartEvents(candles,timeframe,symbol,events):[],
     [candles,timeframe,symbol,events?.briefing.now,events?.briefing.calendar,events?.briefing.earnings,
-      events?.briefing.news,events?.entry,events?.journal,events?.broker]);
+      events?.briefing.news,events?.entry,events?.journal,events?.broker,events?.prints,events?.listing]);
   const notes=showEvents?mergeMarkers(technical,contextual):technical;
   const [compact,setCompact]=useState(()=>window.matchMedia('(max-width: 540px)').matches);
   useEffect(()=>{
@@ -220,7 +220,7 @@ export function PriceChart({ events, setup, observedAt, onCandle, opening=[], wa
       <label><input type="checkbox" checked={showNotes} onChange={e=>toggleNotes(e.target.checked)}/> Show chart markers</label>
       {!!contextual.length&&<><label><input type="checkbox" checked={showEvents} disabled={!showNotes} onChange={e=>setShowEvents(e.target.checked)}/>
         Show {contextual.length} matching events</label>
-        <p>C schedule · N market headline · E earnings date (daily) · T journal entry or exit · + multiple markers.
+        <p>P reported print · C schedule · N market headline · E earnings date (daily) · T journal entry or exit · + multiple markers.
           Only loaded feeds and journal records are included. IBKR records appear after opening its journal. Dates match the New York session.</p></>}
       <p>Break and retest markers require matching chart and scan sources, intervals and closing prices. Times identify candle starts. X marks a quote within that candle. Volume uses the prior ten completed candles in the same session.</p>
       {notes.map(note=><div key={note.index}>{data[note.index].time} · {note.description}</div>)}

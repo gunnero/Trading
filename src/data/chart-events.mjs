@@ -4,7 +4,7 @@ import {barSeconds} from './anchored-vwap.mjs';
 import {stockEntry} from './instruments.mjs';
 import {reportWindow} from './earnings.mjs';
 
-export function chartEvents(rows,frame,symbol,{briefing,entry,journal,broker}){
+export function chartEvents(rows,frame,symbol,{briefing,entry,journal,broker,prints,listing}){
   const step=barSeconds[frame];
   if(!step&&frame!=='D')return [];
   const results=[],days=new Map();
@@ -23,6 +23,11 @@ export function chartEvents(rows,frame,symbol,{briefing,entry,journal,broker}){
     const index=frame==='D'?indices[0]:session.kind==='session'&&time<Date.parse(session.close)
       ?indices.find(i=>time>=rows[i].timestamp*1000&&time<(rows[i].timestamp+step)*1000):undefined;
     if(index!==undefined)results.push({index,label,description:clockTime(time,true)+' Skopje · '+text});
+  }
+  for(const row of prints||[]){
+    if(row.key===listing&&row.symbol===symbol&&row.premium>=45000){
+      timed('P',row.at,'Unusual Whales · '+row.expiry+' '+row.strike+' '+row.right+' · $'+row.premium.toLocaleString('en-US')+' reported premium');
+    }
   }
   const source=feed=>[feed.source?.name,feed.status==='stale'&&'Cached'].filter(Boolean).join(' · ');
   const {calendar,news,earnings}=briefing;

@@ -1,3 +1,4 @@
+import {PrintStudy,filtered} from './PrintStudy';
 import {observedActivity} from './data/activity-records.mjs';
 import {marketDay} from './data/calendar.mjs';
 import {VolumePace} from './VolumePace';
@@ -144,7 +145,8 @@ export function OptionFlow({flow,refresh,chain,now,inspect,review}){
   },[chain]);
   const [scope,setScope]=useState('all');
   const current=chain.listing||chain.symbol;
-  const rows=(flow.rows||[]).filter(r=>scope==='all'||r.key===current);
+  const [filters,change]=useState({});
+  const rows=filtered((flow.rows||[]).filter(r=>scope==='all'||r.key===current),filters);
   const {premium,count}=totals(rows);
   const stockCutoff=chainClock(now,'stock').first,fundCutoff=chainClock(now).first;
   return <>
@@ -177,6 +179,7 @@ export function OptionFlow({flow,refresh,chain,now,inspect,review}){
           </select>
         </div>
         <small>{printFilters}</small>
+        <PrintStudy filters={filters} change={change} rows={rows}/>
         <small>Prints can be delayed and don’t establish opening intent or direction. Repeats share the same ticker, expiry, strike and side.</small>
         {rows.length?<><div className="oc-actions">
           <strong>{rows.length} prints</strong>

@@ -1,3 +1,4 @@
+import {chainArchive} from './chain-archive.mjs';
 import {decisions} from './decisions.mjs';
 import {pinQuotes} from './pin-quotes.mjs';
 import {patternHistory} from '../src/data/personal-reminders.mjs';
@@ -92,6 +93,7 @@ export function createOptionsChain({db,now=Date.now,readTrades=null,reviewedTrad
   feed=createChainFeed({python,port,clientId,now}),load}){
   // Chain chart browsing must never evict the journal's stored executions or candles.
   const cache=new DatabaseSync(':memory:');
+  const archive=chainArchive(db,now);
   const history=createOptionHistory({db:cache,python,port,clientId:clientId+1,now,load,readTrades:()=>[]});
   const walls=createWallScan(feed,now),flow=createOptionFlow({now});
   const listings=()=>optionListings(parseWatchlist(watchText(),{allowEmpty:true}));
@@ -113,7 +115,7 @@ export function createOptionsChain({db,now=Date.now,readTrades=null,reviewedTrad
   const paper=createOptionPaper(db,allowed,now);
   async function middleware(req,res,next){
     const {pathname,searchParams:params}=new URL(req.url,'http://localhost');
-    if(!['/api/options/journal-patterns','/api/options/trade-notes','/api/options/strategy-spreads','/api/desk/decisions','/api/options/pins','/api/options/plan-checks','/api/options/plans','/api/options/alerts','/api/options/execution-review','/api/options/flow','/api/options/walls','/api/options/chain','/api/options/history','/api/options/paper'].includes(pathname))return next();
+    if(!['/api/options/observations','/api/options/journal-patterns','/api/options/trade-notes','/api/options/strategy-spreads','/api/desk/decisions','/api/options/pins','/api/options/plan-checks','/api/options/plans','/api/options/alerts','/api/options/execution-review','/api/options/flow','/api/options/walls','/api/options/chain','/api/options/history','/api/options/paper'].includes(pathname))return next();
     res.setHeader('Cache-Control','no-store');
     res.setHeader('Content-Type','application/json');
     function send(code,data){res.statusCode=code;res.end(JSON.stringify(data));}
@@ -203,9 +205,15 @@ export function createOptionsChain({db,now=Date.now,readTrades=null,reviewedTrad
         const selected=params.has('listing')?parseSelection(params,listings()):null;
         return send(200,walls.read(selected));
       }
+      if(pathname==='/api/options/observations'){
+        const key=params.get('listing'),day=params.get('day');
+        if(!listings().has(key)||day&&!validDay(day))throw fail(400,'Choose a current listing and session.');
+        return send(200,archive.history(key,day));
+      }
       if(pathname==='/api/options/chain'){
         const view=parseSelection(params,params.has('listing')?listings():null);
         const data={...feed.read(view,params.get('select')==='1'),clock:chainClock(now(),view.symbol),serverTime:now()};
+        try{archive.capture(data);}catch{data.archiveUnavailable=true;}
         try{evidence?.capture(data,key=>feed.resolve(key));}catch{/* Cache failure must never block quotes. */}
         return send(200,data);
       }
@@ -221,5 +229,5 @@ export function createOptionsChain({db,now=Date.now,readTrades=null,reviewedTrad
       return send(200,{...data,key:row.key,frame,day:session.day});
     }catch(error){send(error.status||500,{message:error.status?error.message:'Options service unavailable.'});}
   }
-  return {middleware,close(){alerts.close();evidence?.close();flow.close();feed.close();history.close();cache.close();}};
+  return {middleware,close(){archive.close();alerts.close();evidence?.close();flow.close();feed.close();history.close();cache.close();}};
 }

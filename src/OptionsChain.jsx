@@ -1,3 +1,5 @@
+import {ChainStudy,ExportLegs} from './ChainStudy';
+import {contractQuery,fresh as recentReading} from './data/chain-study.mjs';
 import {MetricHelp} from './MetricHelp';
 import {useRecent} from './RecentDestinations';
 import {visiblePoll} from './visiblePoll';
@@ -31,7 +33,7 @@ import {FeedWarning,WarningSound} from './FeedWarning';
 import {usePins,PinBar,PinButton} from './OptionPins';
 import {useBriefSource} from './ReturnBrief';
 import {AwayActivity} from './AwayActivity';
-import {lazy,Suspense,useEffect,useImperativeHandle,useMemo,useRef,useState} from 'react';
+import {memo,lazy,Suspense,useEffect,useImperativeHandle,useMemo,useRef,useState} from 'react';
 import {ArrowClockwise,CaretLeft,CaretRight,Crosshair,BookmarkSimple,ChartLine} from '@phosphor-icons/react';
 import {PageHeader} from './PageHeader';
 import {useDisplayTime} from './DisplayTime';
@@ -111,7 +113,7 @@ function values(row,fields,moves){
   return fields.map(field=>data[field]);
 }
 const mobile={Moves:[4,5,6],Quotes:[4,5,6],Greeks:[2,3,4],Spread:[2,3,4]};
-function Cells({right,items,mode,leg,now,fields=items}){
+const Cells=memo(function Cells({right,items,mode,leg,now,fields=items}){
   function content(value,i){
     const field=fields[i];
     if(leg&&['1m','5m','15m'].includes(field)&&value!=='—')return <b className={value.startsWith('+')?'green':value.startsWith('-')?'red':''}>{value}</b>;
@@ -126,7 +128,12 @@ function Cells({right,items,mode,leg,now,fields=items}){
       (['Bid','Ask'].includes(fields[i])?' oc-price':'')}>{content(v,i)}</span>;
   });
   return right==='C'?cells:cells.reverse();
-}
+},(a,b)=>{
+  if(a.mode!==b.mode||a.right!==b.right||a.fields!==b.fields||a.items.length!==b.items.length||
+     a.items.some((value,i)=>value!==b.items[i])||a.leg?.key!==b.leg?.key)return false;
+  if(!a.leg)return true;
+  return ['askAt','bidAt','tradeTime'].every(k=>a.leg[k]===b.leg[k]&&recentReading(a.leg[k],a.now)===recentReading(b.leg[k],b.now));
+});
 function Matrix({moves,data,mode,selected,pick,clock,now,matches,custom}){
   const fields=mode==='Custom'?custom:columns[mode];
   const spot=data.stock?.last,atm=closest(data.strikes,spot);
@@ -200,6 +207,7 @@ function ContractMonitor({leg,clock,now,onOpen}){
 
 function Selection({desk,askContract,onHistory,leg,stock,pinning,frame,setFrame,spot,clock,now,setup,save,book,busy,review}){
   const {clockStamp,journalStamp,zoneLabel}=useDisplayTime();
+  const [section,choose]=useState('All');
   const saved=book.picks.some(p=>p.key===leg.key);
   const g=leg.model||{},s=spread(leg),state=quoteState(leg,clock,now);
   const liquidity=liquidityFlags(leg,clock,now);
@@ -213,7 +221,8 @@ function Selection({desk,askContract,onHistory,leg,stock,pinning,frame,setFrame,
     <div className="oc-line oc-detail-title">
       <div><h2>{contractLabel(leg)} <span>· {date(leg.expiry)}</span></h2>
         <small>{moneyness(leg,spot)} · {state}{leg.issue?' · IBKR '+leg.issue:''} · Last {usd(leg.last)} {leg.tradeTime?'at '+journalStamp(leg.tradeTime)+' '+zoneLabel:''}</small></div>
-      <div className="oc-actions">
+      <div className="oc-actions" hidden={!['All','Actions'].includes(section)}>
+        <ExportLegs legs={[leg]} now={now}/>
         <button className="button secondary" onClick={()=>askContract(contractSnapshot(leg,frame,now))}>Ask about this contract</button>
         <ProfitCalculator key={leg.key} leg={leg} stock={stock} clock={clock} now={now}/>
         <PositionSize key={"size"+leg.key} leg={leg} clock={clock} now={now}/>
@@ -225,19 +234,22 @@ function Selection({desk,askContract,onHistory,leg,stock,pinning,frame,setFrame,
         <button className="button primary" disabled={busy||!Number.isInteger(book.revision)||!fillable(leg,'ask',1,clock,now)} onClick={()=>review({leg})}>Paper buy</button>
       </div>
     </div>
-    <div className="oc-liquidity">
+    <div className="oc-switch contract-sections" role="group" aria-label="Contract sections">
+      {['All','Pricing','Greeks','Liquidity','Chart','Analysis','Actions'].map(label=><button type="button" aria-label={"Contract "+label} aria-pressed={section===label} key={label} onClick={()=>choose(label)}>{label}</button>)}
+    </div>
+    <div className="oc-liquidity" hidden={!['All','Liquidity'].includes(section)}>
       <strong>Liquidity</strong>
       {!liquidity?<span>Waiting for live bid and ask</span>:<>
         {liquidity.flags.map(flag=><b key={flag}>{flag}</b>)}
         {!liquidity.complete?<span>Partial readings</span>:!liquidity.flags.length&&<span>No thresholds triggered</span>}
       </>}
     </div>
-    <div className="oc-split">
-      <Suspense fallback={<p>Loading chart…</p>}><Premium onHistory={onHistory} leg={leg} frame={frame} setFrame={setFrame}/></Suspense>
-      <div className="oc-stats">
-        <SpreadHistory key={leg.key} leg={leg} clock={clock} now={now}/>
-        <dl>{fields.map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
-        <small>{alignment?alignment+' the confirmed '+setup.direction+' setup for '+setup.sessionDate+'.':'No confirmed underlying setup.'} The setup uses underlying candles. Model inputs can differ from the last underlying trade.</small>
+    <div className={'oc-split'+(section==='All'?'':' single-pane')}>
+      {['All','Chart'].includes(section)&&<Suspense fallback={<p>Loading chart…</p>}><Premium onHistory={onHistory} leg={leg} frame={frame} setFrame={setFrame}/></Suspense>}
+      <div className="oc-stats" hidden={section==='Chart'}>
+        {['All','Liquidity'].includes(section)&&<SpreadHistory key={leg.key} leg={leg} clock={clock} now={now}/>}
+        <dl>{fields.map(([name,value],i)=><div hidden={section!=='All'&&section!==(i<4?'Pricing':i<6?'Liquidity':'Greeks')} key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+        <small hidden={!['Analysis','All'].includes(section)}>{alignment?alignment+' the confirmed '+setup.direction+' setup for '+setup.sessionDate+'.':'No confirmed underlying setup.'} The setup uses underlying candles. Model inputs can differ from the last underlying trade.</small>
         <small>IBKR · {zoneLabel} · Bid received {leg.bidAt?journalStamp(leg.bidAt):'—'} · Ask {leg.askAt?journalStamp(leg.askAt):'—'} · Model {g.at?clockStamp(g.at):'—'} · OI {leg.oiAt?clockStamp(leg.oiAt):'—'}</small>
         {!fillable(leg,'ask',1,clock,now)&&<small>Paper fills require live bid, ask and sufficient size received within 15 seconds during option hours.</small>}
         {positions.map(p=><button key={p.id} className="button secondary" disabled={busy||!Number.isInteger(book.revision)||!fillable(leg,'bid',p.entry.quantity,clock,now)} onClick={()=>review({leg,position:p})}>
@@ -297,6 +309,8 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
   const remote=useOptions(entry?'alerts':null,alertRevision,5000);
   const flow=useOptions('flow',flowRefresh,60000);
   const [mode,setMode]=useState(restored?.mode||'Quotes'),[selected,select]=useState(restored?.selected||''),[refresh,reload]=useState(0);
+  const [query,typeQuery]=useState(''),target=useRef(null);
+  const [monitor,monitorOnly]=useState(false);
   const [ticket,review]=useState(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
   const [bookRefresh,sync]=useState(0);
   const [time,tick]=useState(Date.now);
@@ -312,7 +326,7 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
   const dates=data.dates||[],expiry=data.expiry||view?.expiry||'';
   const spot=data.stock?.last,rows=data.contracts||[],strikes=data.strikes||[],window=data.window||[];
   const {layout,editor}=useTradingLayout();
-  const displayLayout=focused?{...layout,setup:false,context:false,order:['chain','details'],position:'left'}:layout;
+  const displayLayout=focused||monitor?{...layout,setup:false,context:false,order:['chain','details'],position:'left'}:layout;
   const splitKey='trading-desk.split.v1';
   const [split,setSplit]=useState(()=>restored&&typeof initial.split==='boolean'?initial.split:readView(splitKey)===true);
   const [custom,setCustom]=useState(readColumns);
@@ -359,6 +373,7 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
     if(data.status==='ready'&&entry&&expiry){
       const snapshot={marketKey,expiry,center,mode,frame:premiumFrame,selected,split};
       writeView(optionKey,snapshot);
+      if(active)writeView(optionKey+'.selection.'+marketKey+'.'+expiry,{...snapshot,center:active.strike});
       if(primaryKeys.includes(marketKey)&&parsed)writeView(optionKey+'.'+marketKey,{...snapshot,filters:parsed});
     }
   },[data.status,!!entry,marketKey,expiry,center,mode,premiumFrame,selected,filters,split]);
@@ -383,6 +398,12 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
     if(!listings.has(id))return;
     if(explicit&&id!==explicit)history.replaceState(history.state,'','#options');
     if(id===marketKey&&!expiry&&!center&&!key)return;
+    target.current=null;
+    if(expiry&&!center&&!key){
+      const stored=readView(optionKey+'.selection.'+id+'.'+expiry);
+      const candidate=restoreChain(stored,listings,id,Date.now());
+      if(candidate?.view.expiry===expiry&&candidate.selected){center=candidate.view.center;key=candidate.selected;}
+    }
     const saved=tickerState(id);
     const previous=restoreChain(saved,listings,id,Date.now());
     if(id!==marketKey){
@@ -397,6 +418,34 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
     pendingSelection.current=key||null;
     select(resume?previous.selected:key);scrollToLeg.current=!!key;
     setError('');setNotice('');reload(n=>n+1);
+  }
+  function findContract(event){
+    event.preventDefault();
+    const intent=contractQuery(query,listings,clock.today);
+    if(!intent||intent.expiry<chainClock(now,listings.get(intent.listing)?.symbol).first){
+      setNotice('Enter a unique listed symbol, unexpired date, strike and side, such as QQQ 2027-01-15 670 C.');return;
+    }
+    change(intent.listing,intent.expiry,intent.strike);
+    target.current=intent;
+  }
+  useEffect(()=>{
+    const request=target.current;
+    if(!request||marketKey!==request.listing||data.status!=='ready'||data.cached)return;
+    const exact=rows.find(row=>row.expiry===request.expiry&&row.strike===request.strike&&row.right===request.right&&
+      (row.listing||row.symbol)===request.listing);
+    target.current=null;
+    if(!exact){setNotice('Exact contract unavailable in the verified chain.');return;}
+    select(exact.key);scrollToLeg.current=true;inspect(exact.key);
+  },[marketKey,data.status,data.cached,data.contracts]);
+  function restorePreset(p){
+    if(!dates.includes(p.expiry)||!strikes.includes(p.center)&&expiry===p.expiry||!validFilters(p.filters)||
+       ![...Object.keys(columns),'Custom'].includes(p.mode)||!Array.isArray(p.custom)||!p.custom.length||p.custom.length>7||
+       !p.custom.every(k=>available.includes(k))||!Number.isFinite(p.center)||p.center<=0||p.center>=100000){
+      setNotice('Preset unavailable. Check listed dates, strike and columns.');return;
+    }
+    setMode(p.mode);setSplit(!!p.split);setCustom(p.custom);
+    setFilters(old=>({...old,[marketKey]:p.filters}));
+    change(marketKey,p.expiry,p.center);
   }
   useImperativeHandle(actions,()=>({contracts:rows,open(target){
     if(rows.some(c=>c.key===target.selected)){
@@ -423,7 +472,12 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
         })}
         <FeedHealth chain={data} symbol={symbol} now={now} clock={clock} status={status} remote={remote} setupAlerts={setupAlerts} intraday={intraday} active={active}/>
         {!focused&&alertButton}{!focused&&recapButton}<button className="button secondary" onClick={()=>reload(n=>n+1)}><ArrowClockwise size={16}/>Refresh</button></div>}/>
-    <div className="oc">
+    <div className={'oc'+(monitor?' oc-monitor-mode':'')}>
+      <form className="chain-find" onSubmit={findContract}>
+        <input aria-label="Find contract" placeholder="QQQ 2027-01-15 670 C" maxLength={70} value={query} onChange={e=>typeQuery(e.target.value)}/>
+        <button type="submit" className="oc-date">Find contract</button>
+        <button type="button" className="oc-date" aria-pressed={monitor} onClick={()=>monitorOnly(!monitor)}>{monitor?'Exit compact chain':'Compact chain'}</button>
+      </form>
       <ChainCountdown focused={focused} calendar={calendar} now={time} onOpen={onCalendar}/>
       <FeedWarning key={JSON.stringify(view)} source="options" live={clock.open&&live>0}
         loss={chainClock(now,symbol).open&&data.status!=='other'&&(data.status!=='loading'||data.cached)&&status}/>
@@ -474,16 +528,20 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
           </div>}
           {!focused&&<button className="oc-date" aria-pressed={split} onClick={()=>{writeView(splitKey,!split);setSplit(!split);}}>Split view</button>}
           <ContractAlerts listings={listings} onOpen={target=>actions.current.open(target)} remote={remote} reload={reloadAlerts} active={active} rows={rows} clock={clock} now={now}/>
-          <div className="oc-secondary-panels" hidden={focused}><ContractComparison askContract={askContract} frame={premiumFrame} extra={pinning.extra} key={JSON.stringify(view)} rows={rows} selected={selected} pins={pinning.pins} clock={clock} now={now} spot={spot}/></div>
+          <div className="oc-secondary-panels" hidden={focused||monitor}><ContractComparison askContract={askContract} frame={premiumFrame} extra={pinning.extra} key={JSON.stringify(view)} rows={rows} selected={selected} pins={pinning.pins} clock={clock} now={now} spot={spot}/></div>
           {!focused&&<ColumnEditor fields={custom} apply={next=>{
             writeView(customKey,next);setCustom(next);setMode('Custom');
             if(JSON.stringify(readView(customKey))!==JSON.stringify(next))setNotice('Column changes are temporary. Browser storage is unavailable.');
           }}/>}
           <div className="oc-switch">{[...Object.keys(columns),'Custom'].map(tab=><button key={tab} aria-pressed={mode===tab} onClick={()=>setMode(tab)}>{tab}</button>)}</div>
         </div>
-        <div className={focused||split?'oc-chart-grid':undefined} data-position={focused||split?displayLayout.position:undefined}>
-        {(focused||split)&&<ChainChart active={active} premium={premium?.frame===premiumFrame?premium:null} intraday={intraday} key={marketKey} marketKey={marketKey} entry={entry} roles={roles}/>}
+        <div className={!monitor&&(focused||split)?'oc-chart-grid':undefined} data-position={!monitor&&(focused||split)?displayLayout.position:undefined}>
+        {!monitor&&(focused||split)&&<ChainChart flow={flow} active={active} premium={premium?.frame===premiumFrame?premium:null} intraday={intraday} key={marketKey} marketKey={marketKey} entry={entry} roles={roles}/>}
         <div className="oc-strikes">
+        {entry&&<ChainStudy key={marketKey} listing={marketKey} rows={data.cached?[]:matches||rows} chain={data} active={active} now={now} clock={clock}
+          settings={{expiry,center,mode,custom,filters:parsed,split}} restore={restorePreset}
+          go={c=>{if(dates.includes(c.expiry))change(marketKey,c.expiry,c.strike,c.key);else setNotice('This favorite has no listed expiration.');}}
+          pick={c=>{scrollToLeg.current=true;inspect(c.key);select(c.key);}}/>}
         {(mode==='Moves'||mode==='Custom'&&custom.some(k=>['1m','5m','15m'].includes(k)))&&
           <small className="oc-note">Bid/ask midpoint change over 1, 5 and 15 minutes · Observed while open · Dashes indicate a missing baseline or stale quote.</small>}
         <ContractFilters key={"filters-"+marketKey} symbol={symbol} values={criteria} count={matches?.length} total={rows.length}
@@ -524,7 +582,7 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
       </section>
       {notice&&<p role="status">{notice}</p>}
       {error&&!ticket&&<p role="alert">{error}</p>}
-      <div hidden={focused} className="oc-secondary-panels">
+      <div hidden={focused||monitor} className="oc-secondary-panels">
       <OptionFlow flow={flow} refresh={()=>reloadFlow(n=>n+1)} chain={data} now={now}
         inspect={c=>{inspect(c.key);select(c.key);scrollToLeg.current=true;detail.current.scrollIntoView({block:'nearest'});}}
         review={r=>{change(r.key,r.expiry,r.strike);top.current.scrollIntoView();}}/>

@@ -1,0 +1,30 @@
+.oc .oc-pair,.oc .oc-stats,.chain-study{font-variant-numeric:tabular-nums}
+.oc .oc-pair button span{letter-spacing:0;font-weight:500}
+.oc .oc-pair button .oc-price{font-weight:700}
+.oc .oc-pair button[aria-pressed=true]{outline:2px solid var(--primary);outline-offset:-2px}
+.oc .oc-pair:focus-within{background:var(--selection)}
+.chain-study{font-size:13px;line-height:1.5;color:var(--text);padding:10px 0;min-width:0;border-block:1px solid var(--border)}
+.chain-study summary{cursor:pointer;font-weight:650}
+.chain-study[open] summary,.chain-study p,.chain-study .oc-actions{margin-bottom:10px}
+.chain-study p{color:var(--muted);margin-top:7px}
+.chain-study .oc-switch,.oc .contract-sections{display:flex;flex-wrap:wrap;gap:4px}
+.chain-study .oc-actions{flex-wrap:wrap}
+.chain-study .chain-scroll{overflow:auto;max-height:370px}
+.chain-study table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:right}
+.chain-study td,.chain-study th{padding:7px 11px;border-bottom:1px solid var(--border);text-align:right}
+.chain-study tr>*:first-child{text-align:left}
+.chain-study thead th{position:sticky;top:0;background:var(--panel);text-transform:capitalize}
+.chain-study figure{max-width:700px;margin:12px auto}
+.chain-study svg{width:100%;fill:var(--text);font-size:12px}
+.chain-study .study-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:18px}
+.study-metrics h3{font-size:18px;margin:5px 0}
+.study-spark{display:flex;gap:1px;align-items:end;height:42px;overflow:hidden}
+.study-spark span{flex:1;background:var(--primary);max-width:16px}
+.oc [hidden]{display:none!important}
+.oc .chain-find{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.oc .chain-find input,.chain-study input{font:inherit;color:inherit;border:1px solid var(--border);border-radius:5px;background:var(--panel);padding:7px;max-width:100%}
+.oc .oc-detail .oc-split.single-pane{grid-template-columns:minmax(0,1fr)}
+.oc.oc-monitor-mode{position:fixed;inset:0;overflow:auto;background:var(--bg);z-index:40;padding:14px;display:block}
+.oc-monitor-mode .chain-find{position:sticky;top:-14px;z-index:10;background:var(--bg);padding-block:10px}
+.oc-monitor-mode .oc-box{margin-top:8px;padding:10px}
+.oc-monitor-mode .oc-pair button{min-height:32px}

@@ -1,0 +1,53 @@
+import {expect} from '@playwright/test';
+import {launchBrowser} from './qa-browser.mjs';
+import {testRuntime} from './qa-runtime.mjs';
+import {mockMarket} from '../tests/fixtures/market.mjs';
+import {mockBriefing} from '../tests/fixtures/briefing.mjs';
+import {openAt,sampleChain} from '../tests/fixtures/chain.mjs';
+
+const runtime=await testRuntime(),browser=await launchBrowser();
+try{
+  const page=await browser.newPage({viewport:{width:1440,height:1000}});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.clock.setFixedTime(new Date(openAt));
+  await mockMarket(page);await mockBriefing(page);
+  const button=name=>page.getByRole('button',{name,exact:true});
+  expect((await fetch(runtime.url+'/api/options/observations?listing=QQQ')).status).toBe(401);
+  await page.route('**/api/options/chain?*',route=>{
+    const q=new URL(route.request().url()).searchParams;
+    const chain=sampleChain(q.get('symbol'),q.get('expiry')||undefined,openAt,1,+q.get('center'));
+    for(const c of chain.contracts)c.volumeAt=openAt;
+    return route.fulfill({json:chain});
+  });
+  await page.goto(runtime.url+'/#options/QQQ');
+  await expect(page.locator('.oc-pair')).toHaveCount(9);
+  await page.getByLabel('Find contract',{exact:true}).fill('qqq 2026-12-14 612c');
+  await button('Find contract').click();
+  await expect(page.locator('.oc-detail-title')).toContainText('QQQ 612 Call');
+  await button('Contract Greeks').click();
+  await expect(page.locator('.oc-stats').getByText('Gamma',{exact:true})).toBeVisible();
+  await button('Contract All').click();
+  const download=page.waitForEvent('download');await button('Export CSV').click();
+  expect((await download).suggestedFilename()).toBe('contract-readings.csv');
+  await page.getByLabel('Expiration',{exact:true}).selectOption('2026-12-15');
+  await expect(page.locator('.oc-detail-title')).toHaveCount(0);
+  await page.getByLabel('Expiration',{exact:true}).selectOption('2026-12-14');
+  await expect(page.locator('.oc-detail-title')).toContainText('QQQ 612 Call');
+  await page.getByText('Chain analysis & history',{exact:true}).click();
+  await expect(page.locator('.study-metrics')).toContainText('18/18');
+  await button('Greeks & skew').click();
+  await expect(page.getByRole('img',{name:'Model IV by strike'})).toBeVisible();
+  await button('Presets & groups').click();
+  await page.getByLabel('Preset or group name').fill('Morning');
+  await button('Save preset').click();await button('Add selected to group').click();
+  await expect(button('Apply Morning')).toBeVisible();
+  await expect(button('2026-12-14 · 612 C')).toBeVisible();
+  await button('Recorded windows').click();
+  await expect(page.getByText('No recorded windows yet.')).toBeVisible();
+  await button('Compact chain').click();
+  await page.setViewportSize({width:390,height:844});
+  await expect(button('Exit compact chain')).toBeVisible();
+  await button('Exit compact chain').click();
+  expect(errors).toEqual([]);
+  console.log('PASS Exact search, CSV, detail tabs, expiry recall, model coverage, groups, presets and compact mode');
+}finally{await browser.close();await runtime.close();}

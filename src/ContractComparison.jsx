@@ -1,3 +1,4 @@
+import {ExportLegs} from './ChainStudy';
 import {contractSnapshot} from './data/desk-contract.mjs';
 import {PremiumComparison} from './PremiumComparison';
 import {QuoteTick} from './QuoteTick';
@@ -44,6 +45,7 @@ export function ContractComparison({askContract,frame,rows:windowRows,selected,p
     <button className="oc-date" onClick={start} disabled={rows.length<2}>Compare</button>
     {keys&&<Modal wide title="Compare contracts" onClose={()=>set(null)} subtitle={'IBKR · Expirations in New York · Quotes in '+zoneLabel}>
       <div className="oc-compare">
+        <ExportLegs legs={keys.map(key=>rows.find(r=>r.key===key)).filter(Boolean)} now={now}/>
         <p>Pin a contract, switch expiration and select another to compare across dates. Choose 2–4 contracts.</p>
         <div className="oc-actions">{[2,3,4].map(n=><button key={n} className="oc-date" disabled={n>rows.length}
           aria-pressed={keys.length===n} onClick={()=>set([...keys,...rows.map(r=>r.key).filter(k=>!keys.includes(k))].slice(0,n))}>{n} contracts</button>)}
