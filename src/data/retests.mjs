@@ -54,6 +54,7 @@ export function evaluateRetest(instrument,sheetDate,data,now=Date.now(),{breakFr
   const bars=ordered.filter(b=>b.sessionDate===sheetDate),prior=ordered.filter(b=>b.sessionDate<sheetDate).at(-1);
   const patterns=[],latest=bars.at(-1),reference=latest?.indicators||{};
   base.barCount=bars.length;
+  base.lastClosedPrice=latest?.end===data.through?latest?.close:undefined;
   base.dailyStatus=data.dailyStatus;base.indicators=reference;
   for(const zone of instrument.zones.filter(z=>z.type!=='G')){
     const active=zonePattern(zone,bars,prior?.close,breakFrom);

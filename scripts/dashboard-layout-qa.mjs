@@ -10,6 +10,11 @@ try{
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await mockMarket(page);await mockBriefing(page);
+  await page.clock.setFixedTime(new Date('2026-10-27T13:00:00Z'));
+  await page.route('**/api/news?*',route=>route.fulfill({json:{status:'ok',source:{name:'Test feed'},data:{articles:[
+    {id:'a',title:'Before the bell',url:'https://example.org/',publishedAt:'2026-10-27T12:50:00Z'},
+    {id:'b',title:'Before the close',url:'https://example.org/',publishedAt:'2026-10-26T18:00:00Z'}
+  ]}}}));
   await page.goto(runtime.url+'/#overview');
   const click=name=>page.getByRole('button',{name,exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'Customize Overview'});
@@ -17,7 +22,97 @@ try{
   const order=()=>page.locator('.desk-panels>[data-panel]').evaluateAll(nodes=>nodes.map(n=>n.dataset.panel));
   const fits=async()=>expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
   await expect(chart).toBeVisible();
+  await page.getByText("Watchlist breadth",{exact:true}).click();
+  await expect(page.getByText("Above VWAP",{exact:true})).toBeVisible();
+  await page.getByText('Opportunity board',{exact:true}).click();
+  const filters=page.getByRole('group',{name:'Filter opportunities'});
+  const expired=filters.getByRole('button',{name:/^Expired/});
+  await expired.click();
+  await expect(expired).toHaveAttribute('aria-pressed','true');
+  await page.getByText('Opportunity board',{exact:true}).click();
+  const summary=page.getByRole('region',{name:'Session summary'});
+  await expect(summary.getByRole('progressbar',{name:'Session progress'})).toHaveAttribute('aria-valuetext',/Pre-market/);
+  await expect(summary).toContainText('May be delayed');
+  await expect(summary).toContainText('Yahoo Finance');
+  await click('Inspect SPY quote');
+  await expect(page.getByRole('dialog',{name:'SPY details'})).toBeVisible();
+  await click('Close dialog');
+  await click('Morning prep');
+  const morning=page.getByRole('dialog',{name:'Morning prep'});
+  await expect(morning).toContainText('Before the bell');
+  await expect(morning).not.toContainText('Before the close');
+  await expect(morning).toContainText('NVIDIA Corporation');
+  await click('Close dialog');
+  await page.clock.setFixedTime(new Date('2026-10-27T14:30:00Z'));
+  const observedAt='2026-10-27T14:30:00Z';
+  let calls=0;
+  await page.route('**/api/market/chart?*',route=>{
+    const params=new URL(route.request().url()).searchParams;
+    if(params.get('interval')!=='5m')return route.fallback();
+    const symbol=params.get('symbol'),delta=symbol==='SPY'?.05:.06;
+    calls++;
+    return route.fulfill({json:{status:'ok',symbol,timeframe:'5m',fetchedAt:observedAt,
+      quote:{observedAt,sessionDate:'2026-10-27',provider:'Test source'},
+      candles:Array.from({length:12},(_,i)=>{
+        const a=100+i*delta,b=a+delta;
+        return {timestamp:Date.parse(observedAt)/1000-3600+i*300,ohlc:[a,b,a,b],partial:false};
+      })}});
+  });
+  const conditions=page.locator('details').filter({has:page.getByText('Market conditions',{exact:true})}).last();
+  expect(calls).toBe(0);
+  await conditions.locator('summary').first().click();
+  await expect(conditions).toContainText('Trending up');
+  await expect(conditions).toContainText('Path efficiency 100%');
+  expect(calls).toBe(2);
+  const timeline=page.getByRole('slider',{name:'Compare at time'});
+  await expect(timeline).toHaveAttribute('aria-valuetext',/QQQ minus SPY \+0\.12 pp/);
+  await timeline.press('Home');
+  await expect(timeline).toHaveAttribute('aria-valuetext',/QQQ minus SPY 0\.00 pp/);
+  await page.setViewportSize({width:320,height:850});
+  await fits();
+  await page.setViewportSize({width:1440,height:1000});
   const original=await order();
+  await click('Fullscreen dashboard');
+  await expect(page.locator('.desk-rail')).toBeHidden();
+  expect(await order()).toEqual(original);
+  await click('Exit fullscreen dashboard');
+  await expect(page.locator('.desk-rail')).toBeVisible();
+  await page.evaluate(()=>Object.defineProperty(document,'fullscreenEnabled',{value:false,configurable:true}));
+  await click('Fullscreen dashboard');
+  await expect(page.locator('.desk-rail')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.desk-rail')).toBeVisible();
+  await click('Customize');
+  await click('Arrange on dashboard');
+  // Make both handles visible before beginning a real mouse drag.
+  await page.getByText('Market conditions',{exact:true}).click();
+  await page.getByText('Watchlist breadth',{exact:true}).click();
+  await page.locator('.panel-order-save').scrollIntoViewIfNeeded();
+  await page.getByTitle('Drag Daily move',{exact:true}).dragTo(page.getByTitle('Drag Market ticker',{exact:true}));
+  expect((await order()).slice(0,2)).toEqual(['move','markets']);
+  await page.getByLabel('Chart and order flow size').selectOption('tall');
+  await expect(page.locator('[data-panel="chart"]')).toHaveAttribute('data-size','tall');
+  await click('Move Daily move down');
+  expect(await order()).toEqual(original);
+  await click('Cancel changes');
+  await expect(page.locator('[data-panel="chart"]')).toHaveAttribute('data-size','standard');
+  await click('Customize');
+  await click('Morning preparation');
+  await expect(dialog.locator('.layout-option').first()).toContainText('Session briefing');
+  await click('After-hours review');
+  await expect(dialog.locator('.layout-option').first()).toContainText('Watchlist activity');
+  await click('Active trading');
+  await click('Cancel');
+  expect(await order()).toEqual(original);
+  await click('Customize');
+  await click('Active trading');
+  await click('Save layout');
+  await page.reload();
+  await expect(chart).toBeVisible();
+  expect(await order()).toEqual(['chart','setup','move','markets','watch']);
+  await click('Customize');
+  await click('Restore defaults');
+  await click('Save layout');
   await click('Customize');
   await click('Move Daily move up');
   await dialog.getByLabel('Session briefing',{exact:true}).uncheck();
@@ -41,6 +136,7 @@ try{
   await click('Save layout');
   await expect(chart).toHaveCount(0);
   await click('Focus mode');
+  await expect(summary).toBeHidden();
   await expect(chart).toBeVisible();
   await click('Exit focus mode');
   await expect(chart).toHaveCount(0);
@@ -49,6 +145,17 @@ try{
   await click('Save layout');
   await expect(chart).toBeVisible();
   expect(await order()).toEqual(original);
+  await page.getByText('Daily objectives',{exact:true}).click();
+  const goal=page.getByLabel('Respected planned risk',{exact:true});
+  await goal.check();
+  await expect(page.locator('.goal-list')).toBeVisible();
+  await expect(page.locator('.workspace-save-status')).toContainText('Workspace saved');
+  await page.reload();
+  await page.getByText('Daily objectives',{exact:true}).click();
+  await expect(goal).toBeChecked();
+  await click('Open today’s review');
+  await expect(page).toHaveURL(/journal\/review\/2026-10-27/);
+  await expect(goal).toBeChecked();
   expect(errors).toEqual([]);
   console.log('PASS six Overview panels, order, visibility, widths, chart height, movers count, saved layout, focus and restore from 320 to 1440px');
 }finally{await browser.close();await runtime.close();}

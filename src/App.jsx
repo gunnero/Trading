@@ -1,3 +1,10 @@
+import {DailyObjectives} from './DailyObjectives';
+import {MonitorMode} from './MonitorMode';
+import {OpportunityBoard} from './OpportunityBoard';
+import {WatchBreadth} from './WatchBreadth';
+import {SessionConditions} from './SessionConditions';
+import {SessionHeader} from './SessionHeader';
+import {optionListings} from './data/option-listings.mjs';
 import {useDensity} from './DeskDensity';
 import {useRecent,RecentProvider} from './RecentDestinations';
 import {useNavigationGroups} from './NavigationSettings';
@@ -131,7 +138,7 @@ function SessionDesk({workspace}) {
     onClick={()=>setFocused(!focused)}>
     {focused?<ArrowsIn size={20}/>:<ArrowsOut size={20}/>}
   </button><button className="icon-button desk-focus-button" title="Compact mode" aria-label="Compact mode" aria-pressed={compact}
-    onClick={()=>setDensity(compact?'comfortable':'compact')}><Rows size={20}/></button></>;
+    onClick={()=>setDensity(compact?'comfortable':'compact')}><Rows size={20}/></button>{section==='overview'&&!focused&&<MonitorMode/>}</>;
   const [conflictDismissed,setConflictDismissed]=useState(false);
   useEffect(()=>{if(workspace.status!=='conflict')setConflictDismissed(false);},[workspace.status]);
   const saveNeedsAttention=workspace.status==='error'||workspace.status==='conflict';
@@ -170,6 +177,14 @@ function SessionDesk({workspace}) {
   const chainActions=useRef(null),pendingContract=useRef(null);
   const levelAlerts=useLevelAlerts();
   const dashboard=useDashboardLayout();
+  const [arrangement,arrange]=useState(null);
+  useEffect(()=>{arrange(null);},[section,focused]);
+  function saveDashboard(rows){
+    if(!rows.find(r=>r.id==='chart').visible)setOrderFlowSymbol(null);
+    if(!dashboard.save(rows))setToast('Storage unavailable. Layout applies until reload.');
+    arrange(null);
+    setDialog(null);
+  }
   const recapButton=<button className="button secondary" onClick={()=>setDialog('day-recap')}>Day recap</button>;
   const [draftLevels,setDraftLevels]=useState('');
   useEffect(()=>{if(!user.mfaEnabled)navigate('settings/account');},[]);
@@ -388,11 +403,19 @@ function SessionDesk({workspace}) {
         {!user.mfaEnabled&&<div className="account-security-banner"><LockKey size={17}/><span>Protect your desk with two-step verification.</span><button className="text-button" onClick={()=>navigate('settings/account')}>Set up security <CaretRight size={15}/></button></div>}
 
         {section === 'overview' && <>
-          <PageHeader title="Overview" titleAccessory={focusButton} description="Market context, your levels and setups for the U.S. session." actions={<><button className="button secondary" onClick={()=>setDialog('morning')}>Morning prep</button>{levelAlerts.button}{recapButton}<button className="button secondary" onClick={()=>setDialog('layout')}>Customize</button><button className="button secondary" onClick={()=>navigate('markets/session')}><CalendarBlank size={18}/>Daily briefing</button><button className="button primary" onClick={()=>navigate('levels')}><SlidersHorizontal size={18}/>Key levels</button></>}/>
+          <PageHeader title="Overview" titleAccessory={focusButton} description="U.S. session"
+            beforeNavigation={!focused&&<SessionHeader quotes={quotes} briefing={briefing} openHours={()=>setDialog('market-hours')}
+              openChart={symbol=>inspect(optionListings(watchlist).get(symbol))}
+              openCalendar={()=>{briefing.setCalendarPeriod('upcoming');navigate('markets/calendar');}}/>} actions={<><button className="button secondary" onClick={()=>setDialog('morning')}>Morning prep</button>{levelAlerts.button}{recapButton}<button className="button secondary" onClick={()=>setDialog('layout')}>Customize</button><button className="button secondary" onClick={()=>navigate('markets/session')}><CalendarBlank size={18}/>Daily briefing</button><button className="button primary" onClick={()=>navigate('levels')}><SlidersHorizontal size={18}/>Key levels</button></>}/>
           {!focused&&<ClosingReport now={briefing.now} trades={workspace.data.journal?.trades} onOpen={()=>setDialog('day-recap')}/>}
           {quote && instrument && !matchedDate && <div className="notice"><WarningCircle size={20}/><span>{awaitingSessionQuote(sourceDate,quote)?`Today's levels are ready. Waiting for today's ${symbol} price; the last regular-session quote is from ${formatDate(quote.sessionDate)}. No new level import is needed.`:<>{instrument.carriedForward?'Carried-forward levels':'Levels'} dated {formatDate(sourceDate)}; {symbol} quote session {formatDate(quote.sessionDate)}. The chart remains available; zone comparisons are paused until dates match.</>}</span></div>}
-          <DashboardLayout layout={dashboard.layout} focused={focused}>{{
-            markets:<>{marketContext}<CrossMarket quotes={quotes} now={Date.now()}/></>,
+          {arrangement&&<div className="panel-order panel-order-save">
+            <strong>Drag a panel name or use the arrows</strong>
+            <button className="button" onClick={()=>arrange(null)}>Cancel changes</button>
+            <button className="button primary" onClick={()=>saveDashboard(arrangement)}>Save layout</button>
+          </div>}
+          <DashboardLayout layout={arrangement||dashboard.layout} arrange={arrangement?arrange:null} focused={focused}>{{
+            markets:<>{marketContext}<div className="session-research"><CrossMarket quotes={quotes} now={Date.now()}/><SessionConditions/><WatchBreadth watchlist={watchlist} quotes={quotes} scan={scan} now={Date.now()} interval={setupInterval}/><OpportunityBoard scan={scan} onInspect={inspect}/><DailyObjectives workspace={workspace} now={briefing.now} review={day=>navigate("review/"+day)}/></div></>,
             move:<DailyMove extra={extra} stockRoles={stockRoles} walls={walls} quotes={quotes} sheet={sheet} roles={{SPY:spyRoles,QQQ:qqqRoles}} scan={scan} interval={setupInterval}/>,
             chart:<>
           <FocusTabs focus={focus} onFocus={setFocus} quotes={quotes} qqqRoles={qqqRoles} spyRoles={spyRoles} sheet={sheet} scan={scan} customEntry={customEntry}/>
@@ -420,7 +443,7 @@ function SessionDesk({workspace}) {
             </>,
             setup:<div className="overview-setup">{!['custom','hot'].includes(focus)&&<SetupControls focus={focus} watchlist={watchlist} customKey={customKey} onCustom={setCustom} interval={setupInterval} onInterval={setSetupInterval} scan={scan} sheetDate={sheet.date}/>}<RetestPanel symbol={symbol} result={setup} canPlan={!!context&&!!(context.supply||context.demand||setup.zone)} onPlan={startPlan}/></div>,
             briefing:<section className="overview-briefing" aria-label="Session briefing"><h2>Session briefing</h2><BriefingStrip briefing={briefing} watchlist={watchlist} onOpen={() => navigate('briefing')} onNews={() => navigate('news')} onEarnings={()=>navigate('earnings')} onSentiment={()=>navigate('sentiment')}/></section>,
-            watch:<WatchlistActivity count={Number(dashboard.layout.find(p=>p.id==='watch').size)} watchlist={watchlist} sheet={currentSheet} quotes={quotes} now={briefing.now} view={watchlistView} onView={setWatchlistView} sectorBasis={sectorBasis} onSectorBasis={setSectorBasis} onInspect={inspect} onViewAll={() => navigate('settings/watchlist')}/>
+            watch:<WatchlistActivity count={Number((arrangement||dashboard.layout).find(p=>p.id==='watch').size)} watchlist={watchlist} sheet={currentSheet} quotes={quotes} now={briefing.now} view={watchlistView} onView={setWatchlistView} sectorBasis={sectorBasis} onSectorBasis={setSectorBasis} onInspect={inspect} onViewAll={() => navigate('settings/watchlist')}/>
           }}</DashboardLayout>
         </>}
         {section === 'briefing' && <EconomicCalendar briefing={briefing}/>}
@@ -459,17 +482,14 @@ function SessionDesk({workspace}) {
     {dialog === 'level-setup' && selectedEntry && <Modal title={`${selectedEntry.symbol} ${levelView?.historical?'historical levels':'setup'}`} subtitle={levelView?.historical?`Saved list · ${formatDate(viewedSheet.date)}`:"Your levels, chart and break & retest checks"} onClose={()=>setDialog(null)} wide className="level-setup-modal"><LevelSetup key={selectedEntry.id} entry={selectedEntry} sheet={viewedSheet} historical={!!levelView?.historical} result={listingQuote(selectedEntry,quotes)} initialInterval={setupInterval} onPlan={snapshot=>{setPlanSnapshot(snapshot);setDialog('plan');}}/></Modal>}
     {dialog === 'level-link' && selectedLevel && <LevelLinkDialog instrument={selectedLevel} destination={levelDestination(selectedLevel,watchlist)} historical={!!levelView?.historical} onChoose={openLevelSetup} onAdd={()=>setDialog('level-add')} onClose={()=>setDialog(null)}/>}
     {dialog === 'level-add' && selectedLevel && <AddSymbolDialog watchlist={watchlist} initialSymbol={selectedLevel.symbol} onClose={()=>setDialog(null)} onAdd={entry=>{workspace.update(current=>addWatchEntry(current,entry));openLevelSetup(entry);setToast(`${entry.id} added to your watchlist.`);}}/>}
-    {dialog==='layout'&&<LayoutEditor layout={dashboard.layout} onClose={()=>setDialog(null)} onSave={rows=>{
-      if(!rows.find(r=>r.id==='chart').visible)setOrderFlowSymbol(null);
-      if(!dashboard.save(rows))setToast('Storage unavailable. Layout applies until reload.');
-      setDialog(null);
-    }}/>}
+    {dialog==='layout'&&<LayoutEditor layout={arrangement||dashboard.layout} onClose={()=>setDialog(null)}
+      onArrange={rows=>{setDialog(null);arrange(rows);}} onSave={saveDashboard}/>}
     {(dialog==='day-recap'||dialog==='day-risk')&&<React.Suspense fallback={<p role="status">Opening recap…</p>}>
       <DayRecap risk={dialog==='day-risk'} trades={workspace.data.journal?.trades} navigate={navigate} onClose={()=>setDialog(null)}/>
     </React.Suspense>}
     {dialog === 'market-data' && <Modal title="Market data" subtitle="Source and session details" onClose={()=>setDialog(null)}><div className="market-source-details"><p>Current prices prefer fresh trades from your Mac’s IBKR connection and fall back to Yahoo Finance per symbol. Bitstamp supplies its spot crypto pairs and the U.S. Treasury publishes the 2-year yield. Quote labels show the source and the observation time in {zoneLabel}.</p><p>SPY and QQQ Overview 2-minute candles also prefer IBKR. Other chart history and the daily context for indicators come from Yahoo Finance. The chart footer identifies the candle source.</p><p>Yahoo fallback for U.S. stocks and ETFs uses available pre-market and after-hours chart prices during those sessions. Those timestamps are source bar times; changes compare with the last regular close. If no extended-hours observation is available, the last regular-session quote stays labeled with its original date.</p><p>IBKR futures quotes show the verified dated contract. Yahoo selects its own futures contracts and delays ES/NQ by 10 minutes. Yahoo delays VIX and the 10-year yield by 15 minutes. Yahoo stock delivery varies.</p><p>The 2-year rate is the U.S. Treasury’s daily par yield, refreshed hourly. It is a daily reference, not an intraday quote.</p><p>The main charts use regular-session candles. Zone flips use Yahoo regular-session candles. Intraday break-and-retest checks prefer IBKR trades and candles for each verified listing, with a Yahoo Finance fallback. Pre-market prices provide level context; strategy confirmation starts at the regular open. 4-hour candles aggregate actual hourly bars from the U.S. session open; the final bar is shorter. W/M aggregate daily history. Cached readings are labeled; unavailable symbols stay blank. Options bid/ask and Greeks come from IBKR for verified SPY, QQQ and watchlist contracts. Expiration availability varies by listing. Individual options prints require a separate Unusual Whales connection.</p><a className="text-button" href="https://help.yahoo.com/kb/SLN2310.html" target="_blank" rel="noopener noreferrer">Yahoo data sources & delays<ArrowUpRight size={16}/></a><IbkrMarketPreview/></div></Modal>}
     {dialog === 'market-hours' && <Modal title={`Session hours · ${displayTime.timeZone}`} className="market-hours-modal" onClose={()=>setDialog(null)}><MarketHours/></Modal>}
-    {dialog==='morning'&&<MorningPrep roles={{QQQ:qqqRoles,SPY:spyRoles}} quotes={quotes} calendar={briefing.calendar} now={briefing.now} onClose={()=>setDialog(null)}/>}
+    {dialog==='morning'&&<MorningPrep watchlist={watchlist} news={briefing.news} earnings={briefing.earnings} roles={{QQQ:qqqRoles,SPY:spyRoles}} quotes={quotes} calendar={briefing.calendar} now={briefing.now} onClose={()=>setDialog(null)}/>}
     {dialog === 'tradingview' && <TradingViewDialog symbol={symbol||primarySymbol} marketKey={marketKey} timeframe={timeframe} levelText={levelText} sheet={sheet} onClose={() => setDialog(null)}/>}
     {dialog === 'import' && <ImportDialog kind="levels" initial={levelText} sourceDates={levelSourceDates} draftText={draftLevels} onClose={() => {setDialog(null);setDraftLevels('');}} onImport={(merged,text) => { workspace.update(current=>importLevelList(current,text)); setDialog(null); setDraftLevels(''); setToast(`${merged.updated.length} updated · ${merged.added.length} added · ${merged.carried.length} carried forward for ${formatDate(merged.date)}.`); }}/ >}
     {dialog === 'watch-add' && <AddSymbolDialog watchlist={watchlist} onClose={()=>setDialog(null)} onAdd={addSymbol}/>}

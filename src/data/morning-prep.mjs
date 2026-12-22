@@ -25,3 +25,22 @@ export function premarketChange(reading,day,now){
   }
   return null;
 }
+
+// The overnight window starts at the preceding regular close, including
+// early closes and intervening weekends. Never include post-open developments.
+export function overnightNews(articles,day,now){
+  if(!day)return null;
+  for(let i=1;i<=10;i++){
+    const prior=tradingDay(addDays(day.day,-i));
+    if(prior.kind==='unknown')break;
+    if(prior.kind!=='session')continue;
+    const start=Date.parse(prior.close),end=Math.min(now,Date.parse(day.open));
+    if(end<start)return null;
+    const items=articles.filter(article=>{
+      const time=Date.parse(article.publishedAt);
+      return time>=start&&time<=end&&time<Date.parse(day.open)&&article.title&&/^https:\/\//i.test(article.url);
+    }).sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt));
+    return {start,end,items};
+  }
+  return null;
+}

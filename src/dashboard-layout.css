@@ -28,3 +28,13 @@
 .app-shell .desk-panels>:is([data-size=short],[data-size=tall]) .workspace-grid .drawing-chart-frame {
   height:var(--chart-height); min-height:var(--chart-height); flex:none;
 }
+.panel-order{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:8px;background:var(--selection);color:var(--text);border-radius:8px;margin:8px 0;font-size:14px}
+.panel-order span,.panel-order strong{margin-right:auto}
+.panel-order span{display:flex;align-items:center;gap:6px;cursor:grab;padding:8px 0;user-select:none}
+.panel-order select{color:inherit;background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:6px}
+.panel-order-save{position:sticky;top:8px;z-index:12;border:1px solid var(--accent-border)}
+.desk-panels>[data-drop]{outline:2px dashed var(--primary);outline-offset:2px}
+.app-shell:has(.dashboard-monitor[aria-pressed=true]) :is(.desk-rail,.desk-mobile-header,.desk-utilities){display:none}
+.app-shell:has(.dashboard-monitor[aria-pressed=true]) .main-shell{margin-left:0;width:100%}
+.app-shell:has(.dashboard-monitor[aria-pressed=true]) .page-header-actions{display:none}
+.app-shell:has(.dashboard-monitor[aria-pressed=true]) .page-header-description{display:none}
