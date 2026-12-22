@@ -1,0 +1,6 @@
+.storage-report dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));margin:10px 0;gap:0 20px}
+.storage-report dl div{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)}
+.storage-report dt{color:var(--muted)}
+.storage-report dd{margin:0;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
+.retention-controls .record-line label{max-width:100%;min-width:0;white-space:normal;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.retention-controls .record-line select{max-width:100%}

@@ -36,7 +36,7 @@ export function ExecutionReview({trade}){
           <small>Observed {clockTime(q.observed,true)} {zoneLabel} · Oldest side {((Date.parse(trade[side+'At'])-Math.min(q.bidAt,q.askAt))/1000).toFixed(2)}s before fill</small>
         </div>;
       })}
-    <small>Active IBKR chain observations only · 7-day cache. Both sides must be received within 5 seconds before the recorded fill. Difference covers this matched quantity before fees. The midpoint may not have been available to trade.</small>
+    <small>Active IBKR chain observations only · Quote recordings last up to 7 days, as set in Workspace. Both sides must be received within 5 seconds before the recorded fill. Difference covers this matched quantity before fees. The midpoint may not have been available to trade.</small>
     {!!result?.notes?.length&&<details><summary>Contract notes during this trade</summary><NoteList notes={result.notes}/></details>}
     {result&&<PlanComparison plans={result.plans} trade={trade}/>}
   </section>;

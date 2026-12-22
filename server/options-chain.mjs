@@ -104,7 +104,7 @@ export function createOptionsChain({db,policy,now=Date.now,readTrades=null,revie
     return row;
   }};
   const evidence=readTrades&&executionReview(process.env.NODE_ENV==='test'&&process.env.OPENING_BELL_DATA_DIR?
-    process.env.OPENING_BELL_DATA_DIR+'/execution-cache':new URL('../.cache/execution-review/',import.meta.url).pathname,now);
+    process.env.OPENING_BELL_DATA_DIR+'/execution-cache':new URL('../.cache/execution-review/',import.meta.url).pathname,now,policy);
   const pins=pinQuotes({store:deskRecord(db,'verified-pins',[]),now,resolve:key=>allowed.resolve(key),
     listed:r=>listings().get(r.listing)?.symbol===r.symbol});
   const notes=tradeNotes({store:deskRecord(db,'trade-notes',[]),resolve:key=>pins.historyLeg(key),now});
@@ -237,5 +237,5 @@ export function createOptionsChain({db,policy,now=Date.now,readTrades=null,revie
       return send(200,{...data,key:row.key,frame,day:session.day});
     }catch(error){send(error.status||500,{message:error.status?error.message:'Options service unavailable.'});}
   }
-  return {middleware,close(){archive.close();alerts.close();evidence?.close();flow.close();feed.close();history.close();cache.close();}};
+  return {middleware,flowStatus:flow.status,close(){archive.close();alerts.close();evidence?.close();flow.close();feed.close();history.close();cache.close();}};
 }

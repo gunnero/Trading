@@ -19,7 +19,7 @@ export function useBriefing({manual,setManual,section='overview',searchOpen=fals
   const range=periodRange('upcoming',marketDay(now));
   const calendar=useFeed(`/api/calendar?${new URLSearchParams(range)}`,['overview','markets'].includes(section)||section==='options'||section==='briefing'||connectionsOpen);
   const [calendarPeriod,setCalendarPeriod]=useState('week');
-  const earnings=useFeed(`/api/earnings?${new URLSearchParams(range)}`,['overview','markets'].includes(section));
+  const earnings=useFeed(`/api/earnings?${new URLSearchParams(range)}`,['overview','markets'].includes(section)||connectionsOpen);
   return {sentiment,calendar,news,manual,setManual,now,calendarPeriod,setCalendarPeriod,earnings};
 }
 export function SidebarSentiment({briefing,active,onOpen}) {

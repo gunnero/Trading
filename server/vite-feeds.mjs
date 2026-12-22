@@ -1,3 +1,4 @@
+import {providerStatus} from './provider-status.mjs';
 import {ownerControls} from './owner-controls.mjs';
 import {deskRecord} from './desk-record.mjs';
 import {scanRules} from './scan-rules.mjs';
@@ -68,6 +69,7 @@ export function marketFeeds() {
       readTrades:journal=>journal==='ibkr'?ibkr.optionTrades():(store.read().data.journal?.trades||[]),
     });
     const optionChain=createOptionsChain({policy:aiPolicy,db:account.db,readTrades:()=>ibkr.optionTrades(),reviewedTrades:()=>[...ibkr.read().journal.trades,...(store.read().data.journal?.trades||[])],lastSync:()=>ibkr.status().lastSuccess,watchText:()=>store.read().data.watchText});
+    server.middlewares.use(providerStatus({portfolios,optionChain,massive,assistant}));
     server.middlewares.use(optionChain.middleware);
     server.httpServer?.once('close',optionChain.close);
     server.middlewares.use(options.middleware);

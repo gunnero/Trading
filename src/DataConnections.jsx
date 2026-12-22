@@ -1,3 +1,4 @@
+import {observedStatus,providerRows,useProviderStatus} from './ProviderStatus';
 import {Fragment,useState} from 'react';
 import {ArrowSquareOut,ArrowsClockwise,CaretDown,CaretRight,Circle,SlidersHorizontal,Warning} from '@phosphor-icons/react';
 import {useMarketChart} from './useMarketData';
@@ -37,7 +38,7 @@ function marketSource(source,feed,display){
     scopeLabel:'Checked series',scopeNote:hasData?(treasury?`${count} daily observations`:`${count} bars · 15m history`):null};
 }
 
-function connectionRows({sentiment,calendar,news,now},charts,display){
+function connectionRows({sentiment,calendar,earnings,news,now},charts,display){
   const state=sentimentDisplay(sentiment,now),reading=sentiment.data;
   const cnnHealth=sourceHealth(sentiment,Number.isFinite(reading?.score),{outdated:state.outdated,backup:sentiment.source?.delivery==='daily'});
   const cnn={id:'cnn',name:'CNN Fear & Greed',description:'Market sentiment index (0–100)',feed:sentiment,health:cnnHealth,cadence:'Every 10 minutes',
@@ -50,6 +51,10 @@ function connectionRows({sentiment,calendar,news,now},charts,display){
     id:'calendar',name:'Economic calendar',description:'Key U.S. economic events and releases',feed:calendar,health:sourceHealth(calendar,Array.isArray(events),{partial:calendar.data?.partialCoverage}),cadence:'Every 10 minutes',
     observationLabel:'Scheduled events',observation:Array.isArray(events)?String(events.length):'—',observationNote:'Next 14 days',scopeLabel:'Coverage',scope:ranged?`${calendar.data.coverageStart} – ${calendar.data.coverageEnd}`:'—',
     provider:calendar.source?.name||'—',url:calendar.source?.url,
+  },{
+    id:'earnings',name:'Earnings calendar',description:'Company report schedule',feed:earnings,health:sourceHealth(earnings,Array.isArray(earnings.data?.events),{partial:earnings.data?.incomplete}),cadence:'Every 10 minutes',
+    observationLabel:'Scheduled reports',observation:Array.isArray(earnings.data?.events)?String(earnings.data.events.length):'—',observationNote:'Next 14 days',
+    scopeLabel:'Coverage',scope:earnings.data?.incomplete?'Partial schedule':'Published events only',provider:earnings.source?.name||'—',url:earnings.source?.url,
   },{
     id:'headlines',name:'Yahoo headlines',description:'Market and company news headlines',feed:news,health:sourceHealth(news,Array.isArray(articles)),cadence:'Every 10 minutes',
     observationLabel:'Latest headline',observation:articles?.[0]?.title||(Array.isArray(articles)?'No headlines':'—'),observationNote:articles?.[0]?.publishedAt?display.stamp(articles[0].publishedAt):null,
@@ -85,6 +90,9 @@ export function DataConnections({briefing,settingsOpen,onSettings}){
   const ibkr=useIbkrConnectionStatus(expanded==='ibkr'?3000:30000);
   const ibkrLive=useIbkrLiveStatus();
   const massive=useMassiveConnectionStatus();
+  const providers=useProviderStatus();
+  const candles=observedStatus(providers,'massive');
+  const history=massive.state?.configured&&!massive.error&&candles.state!=='disconnected';
   const stock=useMarketChart('NASDAQ:AAPL','15m'),future=useMarketChart('NQ','15m'),yieldHistory=useMarketChart('US2Y','D',true,60*minute);
   const {clockDate,clockTime,settings,zoneLabel}=useDisplayTime();
   const when=value=>Number.isFinite(Date.parse(value))?`${clockDate(value)}, ${clockTime(value)}`:'—';
@@ -92,40 +100,43 @@ export function DataConnections({briefing,settingsOpen,onSettings}){
   const feeds=connectionRows(briefing,{stocks:stock,futures:future,treasury:yieldHistory},{stamp});
   const rows=[feeds[0],{
     id:'ibkr-live',name:'IBKR live data',description:'Market quotes via Mac TWS',cadence:'Every 5 seconds',
-    health:ibkrLiveHealth(ibkrLive),updated:ibkrLive.state?.checkedAt,
-    details:<IbkrLiveConnection connection={ibkrLive}/>,
+    health:ibkrLiveHealth(ibkrLive),updated:ibkrLive.state?.lastQuoteAt,
+    details:<><IbkrLiveConnection connection={ibkrLive}/><p className="connection-note">Live counts cover observed quotes only. Option contracts and exchange permissions must be checked separately in Options Chain. TICK, ADD and TRIN have no verified feed.</p></>,
   },{
     id:'ibkr',name:'IBKR journal connection',description:'Option executions via IBKR Flex',cadence:'Every 15 minutes',
     health:managedHealth(ibkr,'Automatic journal sync'),updated:ibkr.state?.lastSuccess,
     details:<IbkrConnectionDetails connection={ibkr}/>,
   },{
     id:'massive',name:'Massive Options history',description:'U.S. option premium candles',cadence:'On demand',
-    health:managedHealth(massive,'Historical candles'),details:<MassiveOptionsConnection connection={massive}/>,
-  },...feeds.slice(1)];
+    health:history&&candles.state!=='configured'?candles.health:managedHealth(massive,'Historical access unverified'),
+    updated:history?candles.updated:null,
+    details:<><MassiveOptionsConnection connection={massive}/><p className="connection-note">Reference data access and historical candle coverage can differ. Last success covers history requests since service start.</p></>,
+  },...feeds.slice(1),...providerRows(providers,stamp)];
   const busy=feeds.some(({feed})=>feed.status==='loading'||feed.refreshing);
   function refresh(){
     feeds.forEach(({feed})=>feed.refresh());
     ibkrLive.refresh();
     ibkr.refresh();
     massive.refresh();
+    providers.refresh();
   }
   return <section className="data-connections" aria-labelledby="data-connections-title">
-    <header className="connections-heading"><div><h2 id="data-connections-title">Data connections</h2><p>Source health and automatic refresh.</p></div>
+    <header className="connections-heading"><div><h2 id="data-connections-title">Data connections</h2><p>Last successful reads and access limits. Expand a source for details.</p></div>
       <div className="connection-actions"><button type="button" className="button outline" disabled={busy} onClick={refresh}><ArrowsClockwise size={18}/>{busy?'Checking status…':'Refresh status'}</button>
         <button type="button" className="button primary" aria-expanded={settingsOpen} aria-controls={settingsOpen?'connection-settings':undefined} onClick={()=>onSettings(!settingsOpen)}><SlidersHorizontal size={18}/>Connection settings</button></div>
     </header>
     {settingsOpen&&<section id="connection-settings" className="connection-settings-card"><h3>CNN API connection</h3><SentimentConnection embedded onChange={briefing.sentiment.refresh}/></section>}
     <div className="connection-table"><table aria-label="Data source status">
       <colgroup><col className="con-source"/><col className="con-status"/><col className="con-updated"/><col/></colgroup>
-      <thead><tr>{['Source','Status','Last updated','Refresh cadence'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
+      <thead><tr>{['Source','Status','Last success','Refresh cadence'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
       <tbody>{rows.map(row=>{
-        const open=expanded===row.id,detailId='connection-detail-'+row.id,updated=row.updated||row.feed?.fetchedAt;
+        const open=expanded===row.id,detailId='connection-detail-'+row.id,updated=row.updated||(row.feed?.data||row.feed?.quote?row.feed.fetchedAt:null);
         const tone=row.health.tone||(row.health.label==='Available'?'good':['Checking','Unavailable','Connected','Disconnected','Syncing'].includes(row.health.label)?'neutral':'warn');
         return <Fragment key={row.id}>
           <tr className={'connection-row'+(open?' expanded':'')}>
             <th scope="row"><button type="button" aria-expanded={open} aria-controls={open?detailId:undefined} aria-label={row.name} onClick={()=>setExpanded(open?null:row.id)}>{open?<CaretDown/>:<CaretRight/>}<span><strong>{row.name}</strong><small>{row.description}</small></span></button></th>
             <td className="con-health"><span className="connection-badge" data-tone={tone} role={row.details?'status':undefined}><Circle weight="fill" size={10}/>{row.health.label}</span><small>{row.health.message}</small></td>
-            <td className="con-time"><span className="con-mobile-label">Last updated</span>{when(updated)}{updated&&<small>{settings.timeZone}</small>}</td>
+            <td className="con-time"><span className="con-mobile-label">Last success</span>{when(updated)}{updated&&<small>{settings.timeZone}</small>}</td>
             <td className="con-cadence"><span className="con-mobile-label">Refresh cadence</span>{row.cadence}</td>
           </tr>
           {open&&<tr id={detailId} className="connection-detail-row"><td colSpan={4}>{row.details?

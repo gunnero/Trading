@@ -8,7 +8,7 @@ const categories={
   setup:['Setup','Based on saved break and retest checks and the Discretionary tag.'],
   time:['Entry time','Grouped by hour of entry in New York time.'],
   expiry:['Days to expiry','Calendar days from the New York entry date to contract expiration.'],
-  spread:['Entry spread','IBKR only. Bid–ask width as a percentage of midpoint from an exact contract quote observed within 5 seconds before entry. Quote history lasts 7 days.'],
+  spread:['Entry spread','IBKR only. Bid–ask width as a percentage of midpoint from an exact contract quote observed within 5 seconds before entry. Quote recordings last up to 7 days, as set in Workspace.'],
   market:['Market conditions','QQQ and SPY compared with their regular opens at the last completed 5m interval by entry. Yahoo Finance history is limited and may be delayed.']
 };
 const valid=data=>Array.isArray(data?.spreads);

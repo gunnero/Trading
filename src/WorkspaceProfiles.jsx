@@ -2,9 +2,12 @@ import {useState} from 'react';
 import {readView,writeView} from './useDeskView';
 import {useDensity} from './DeskDensity';
 import {saveReport} from './DeskLibrary';
-import {readMenu,restoreMenu,normalizeMenu} from './NavigationSettings';
+import {useAppearance,useColors,saveColors,setAppearance} from './appearance';
+import {displayProfile,profiles} from './data/display-profile.mjs';
+import {useDisplayTime} from './DisplayTime';
+import {readMenu,restoreMenu} from './NavigationSettings';
 
-const profiles=['Trading','Research','Portfolio'];
+const shortcutsKey='trading-desk.shortcuts.v1';
 const key=name=>'trading-desk.layout-profile.v1.'+name;
 function read(name){
   const data=readView(key(name));
@@ -12,10 +15,54 @@ function read(name){
   return null;
 }
 
-export function WorkspaceProfiles({dashboard}){
+export function WorkspaceProfiles({dashboard,workspace}){
+  const theme=useAppearance(),colors=useColors(),{settings}=useDisplayTime();
+  const [includeTime,include]=useState(false);
   const [density,change]=useDensity();
   const [message,set]=useState('');
   const [confirm,ask]=useState(null);
+  function download(){
+    try{
+      const menu=readMenu();
+      const saved=Object.fromEntries(profiles.map(name=>[name,read(name)]).filter(([,profile])=>profile));
+      const portable=displayProfile({format:2,menu,density,layout:dashboard.layout,theme,colors,
+        profiles:saved,shortcuts:readView(shortcutsKey)??{commands:'K'},
+        ...(includeTime&&{displayTime:settings})},menu.order);
+      saveReport(JSON.stringify(portable),'desk-display.json','application/json');
+    }catch{set('Check the saved layouts and shortcuts before exporting.');}
+  }
+  async function upload(event){
+    const file=event.target.files?.[0];event.target.value='';
+    if(!file)return;
+    let data;
+    try{
+      if(file.size>32768)throw Error();
+      data=displayProfile(JSON.parse(await file.text()),readMenu().order);
+    }catch{set('Choose a valid display settings export.');return;}
+    const modern=data.format===2;
+    const description=modern?'Replace the menu, spacing, Overview layout, theme, colors, shortcuts and included profiles on this device?':
+      'Replace the menu, spacing and Overview layout on this device?';
+    if(!window.confirm(description))return;
+    if(!dashboard.save(data.layout)||!restoreMenu(data.menu)){set('Some settings could not be saved. Check browser storage.');return;}
+    change(data.density);
+    ask(null);
+    if(modern){
+      setAppearance(data.theme);
+      saveColors(data.colors);
+      writeView(shortcutsKey,data.shortcuts);
+      window.dispatchEvent(new Event('desk:shortcuts'));
+      for(const [name,profile] of Object.entries(data.profiles))writeView(key(name),profile);
+      const matches=(id,value)=>JSON.stringify(readView(id))===JSON.stringify(value);
+      if(!matches(shortcutsKey,data.shortcuts)||!matches('trading-desk.colors.v1',data.colors)||
+          !Object.entries(data.profiles).every(([name,profile])=>matches(key(name),profile))){
+        set('Some changes apply only to this visit. Check browser storage.');return;
+      }
+    }
+    if(data.displayTime&&window.confirm('Also change your saved workspace clock on all devices to '+data.displayTime.timeZone+' and '+(data.displayTime.hourCycle==='h23'?'24':'12')+'-hour time?')){
+      workspace.update(current=>({...current,displayTime:data.displayTime}));
+      set('Display settings imported. Check the workspace save indicator for the clock change.');
+    }else set('Display settings imported.');
+  }
   function save(name){
     if(read(name)&&confirm!==name){ask(name);set('Save again to replace the '+name+' layout.');return;}
     const profile={density,menu:readMenu(),layout:dashboard.layout};
@@ -41,21 +88,11 @@ export function WorkspaceProfiles({dashboard}){
         {confirm===name?'Confirm save':read(name)?'Update':'Save'}</button>
       <button type="button" className="button" aria-label={'Apply '+name+' layout'} disabled={!read(name)} onClick={()=>apply(name)}>Apply</button>
     </div>)}
+    <p className="workspace-note">Move layouts, theme colors and keyboard shortcuts to another browser. Files exclude credentials, account data and private records.</p>
+    <label className="record-line"><input type="checkbox" checked={includeTime} onChange={e=>include(e.target.checked)}/> Include time zone and clock format</label>
     <div className="record-line">
-      <button type="button" className="text-button" onClick={()=>saveReport(JSON.stringify({format:1,menu:readMenu(),density,layout:dashboard.layout}),'desk-display.json','application/json')}>Export display settings</button>
-      <label>Import display settings <input type="file" accept="application/json" onChange={async e=>{
-        const file=e.target.files?.[0];e.target.value='';
-        if(!file)return;
-        try{
-          if(file.size>32768)throw Error();
-          const data=JSON.parse(await file.text());
-          if(data?.format!==1||!['comfortable','compact','extra'].includes(data.density)||!Array.isArray(data.layout)||
-            !data.menu||!Array.isArray(data.menu.order)||!Array.isArray(data.menu.pinned))throw Error();
-          if(!window.confirm('Replace the menu, spacing and Overview layout on this device?'))return;
-          const ok=dashboard.save(data.layout)&&restoreMenu(normalizeMenu(data.menu));change(data.density);
-          set(ok?'Display settings imported.':'Some settings could not be saved.');
-        }catch{set('Choose a valid display settings export.');}
-      }}/></label>
+      <button type="button" className="text-button" onClick={download}>Export display settings</button>
+      <label>Import display settings <input type="file" accept="application/json" onChange={upload}/></label>
     </div>
     <div className="workspace-note" role="status">{message}</div>
   </section>;

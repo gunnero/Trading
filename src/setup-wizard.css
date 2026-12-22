@@ -1,0 +1,5 @@
+.settings-find .setup-wizard[open]{flex-basis:100%}
+.setup-wizard section{max-width:680px;margin-top:10px;padding:14px;border:1px solid var(--border);border-radius:9px;background:var(--panel)}
+.setup-wizard section p{line-height:1.5;color:var(--muted);margin:4px 0 10px}
+.setup-wizard section>div:last-child{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.setup-wizard .button{min-height:38px}

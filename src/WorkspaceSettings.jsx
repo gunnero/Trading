@@ -106,7 +106,7 @@ export function WorkspaceSettings({workspace,dashboard}) {
     <SessionDisplay update={workspace.update}/>
     <DeskGuide/>
     <ServiceHealth/>
-    <WorkspaceProfiles dashboard={dashboard}/>
+    <WorkspaceProfiles dashboard={dashboard} workspace={workspace}/>
     <DeskDensity/>
     <ThemeChoices/>
     <NavigationSettings/>

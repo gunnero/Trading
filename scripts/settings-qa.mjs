@@ -110,7 +110,7 @@ try{
  await expect(liveDetails).toContainText('IBKR code 1100');
  await statusTable.getByRole('button',{name:'CNN Fear & Greed',exact:true}).click();
  mark('IBKR live data distinguishes fresh quotes, an idle TWS connection, and automatic disconnect detection');
- await expect(statusTable.getByRole('rowheader')).toHaveCount(9);
+ await expect(statusTable.getByRole('rowheader')).toHaveCount(15);
  await expect(statusTable.getByRole('button',{name:'CNN Fear & Greed',exact:true})).toHaveAttribute('aria-expanded','true');
  await expect(openKey).toHaveCount(0);await setupButton.click();await openKey.fill('isolated-unsaved-key-fixture');
  await settingsNav.getByRole('link',{name:'Account & security',exact:true}).click();await settingsNav.getByRole('link',{name:'Connections'}).click();

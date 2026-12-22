@@ -1,0 +1,7 @@
+.owner-controls .recovery-panel{border-block:1px solid var(--border);margin:16px 0;padding:14px 0;max-width:100%}
+.recovery-panel h3{font-size:15px;margin:0}
+.recovery-panel details{margin-block:10px 0}
+.recovery-panel input{display:block;margin-top:6px;font:inherit}
+.recovery-panel .recovery-item{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;padding:9px 0;border-bottom:1px solid var(--border)}
+.recovery-panel .recovery-item:last-child{border-bottom:0}
+.recovery-panel .recovery-item span{color:var(--muted)}

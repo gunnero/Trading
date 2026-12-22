@@ -238,6 +238,12 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
   const library=deskLibrary(db);
   const budget = key ? createDeskBudget(db) : null;
   const pendingChats = new Set();
+  let lastSuccess=null,providerError=null;
+  function providerStatus(){
+    if(dependencies.aiPolicy?.read().block)return {state:'blocked'};
+    if(!key)return {state:'disconnected'};
+    return {state:providerError||(lastSuccess?'observed':'configured'),lastSuccess};
+  }
   let busy = false, videoBusy = false, cache = null, retryAt = 0, retryMessage = '';
 
   async function upstream(url, payload, signal, options = {}) {
@@ -249,6 +255,7 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
     const reserved = options.reserved || reservation;
     if (!budget.reserve(month, reserved)) throw error(429, 'DESK reached its monthly AI budget. Source records remain available.');
     busy = true;
+    let failure='failed';
     try {
       const multipart = payload instanceof FormData, timeout = AbortSignal.timeout(options.timeout || 35_000);
       const response = await fetcher(url, {
@@ -260,7 +267,8 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
         const detail = await responseJson(response).catch(() => null);
         if (response.status < 500) budget.release(month, reserved);
         retryAt = now() + 60_000;
-        retryMessage = [401, 403, 404].includes(response.status) ? 'Check the OpenAI key and project model access.'
+        failure=[401,403,404].includes(response.status)?'denied':response.status===429?'limited':'failed';
+        retryMessage = failure==='denied' ? 'Check the OpenAI key and project model access.'
           : response.status === 429 ? (['credit_balance_exhausted', 'insufficient_quota'].includes(detail?.error?.code)
             ? 'The OpenAI project has no available API credit. DESK source lookups still work.' : 'OpenAI is limiting requests or the project has no available quota.')
             : 'OpenAI is temporarily unavailable.';
@@ -268,7 +276,12 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
       }
       const output = await responseJson(response);
       if (!options.fixedCost) budget.settle(month, output.usage, reserved);
+      lastSuccess=new Date(now()).toISOString();
+      providerError=null;
       return output;
+    } catch(err) {
+      if(!signal?.aborted)providerError=failure;
+      throw err;
     } finally { busy = false; }
   }
 
@@ -503,5 +516,5 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
       if (!signal.aborted) return send(err.status || 503, {message: err.status ? err.message : 'DESK could not complete this request. Try again shortly.'});
     }
   }
-  return Object.assign(deskAssistant,{close(){ranges.close();setupAlerts.close();}});
+  return Object.assign(deskAssistant,{providerStatus,close(){ranges.close();setupAlerts.close();}});
 }

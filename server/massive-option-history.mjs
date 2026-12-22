@@ -49,6 +49,8 @@ export function createMassiveOptions(account,{fetcher=fetch,now=Date.now}={}){
   const backoff=db.prepare('UPDATE massive_options_control SET retry_at=? WHERE id=1');
   const configured=()=>!!connection.get();
   let calls=[],changing=false,revision=0;
+  let observed={state:'configured'};
+  function providerStatus(){return configured()?observed:{state:'disconnected'};}
   const resolved=new Map();
 
   async function request(path,params,key){
@@ -101,6 +103,8 @@ export function createMassiveOptions(account,{fetcher=fetch,now=Date.now}={}){
       db.prepare('INSERT INTO massive_options_connection VALUES(1,?) ON CONFLICT(id) DO UPDATE SET credential=excluded.credential').run(account.encrypt(key,purpose));
       revision++;
       resolved.clear();
+      // Reference access does not establish historical candle permissions.
+      observed={state:'configured'};
       return {configured:true};
     }catch(error){throw error.reason?error:failure('archive-unavailable');}
     finally{changing=false;}
@@ -133,8 +137,16 @@ export function createMassiveOptions(account,{fetcher=fetch,now=Date.now}={}){
       if(data.ticker!==ticker||data.adjusted!==false||data.next_url||data.results?.length>=50_000||
         !Array.isArray(data.results??[])||(data.results??[]).length!==data.resultsCount)throw failure('archive-unavailable');
       const bars=(data.results??[]).map(row=>[row.t/1000,row.o,row.c,row.l,row.h,row.v]);
-      return revision===generation?{status:bars.length?'ok':'archive-empty',bars}:{status:'archive-disconnected'};
-    }catch(error){return {status:error.reason||'archive-unavailable'};}
+      if(revision!==generation)return {status:'archive-disconnected'};
+      observed={state:bars.length?'observed':'no-data',lastSuccess:new Date(now()).toISOString()};
+      return {status:bars.length?'ok':'archive-empty',bars};
+    }catch(error){
+      if(revision===generation)observed={...observed,state:({
+        'archive-auth':'denied','archive-entitlement':'denied','archive-limit':'limited',
+        'archive-contract':'no-data','archive-ambiguous':'no-data'
+      })[error.reason]||'failed'};
+      return {status:error.reason||'archive-unavailable'};
+    }
   }
 
   async function middleware(req,res,next){
@@ -172,5 +184,5 @@ export function createMassiveOptions(account,{fetcher=fetch,now=Date.now}={}){
     }
   }
 
-  return {configured,load,middleware};
+  return {configured,load,middleware,providerStatus};
 }

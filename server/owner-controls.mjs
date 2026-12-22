@@ -1,40 +1,13 @@
 import {randomUUID} from 'node:crypto';
-import {DatabaseSync,backup} from 'node:sqlite';
 import {join} from 'node:path';
-import {mkdtemp,readFile,rm,readdir,stat} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import {readFile} from 'node:fs/promises';
 import {deskRecord} from './desk-record.mjs';
+import {rehearse} from './recovery-check.mjs';
+import {mergeReceipts} from '../src/data/recovery-receipts.mjs';
+import {storageReport,retentionUpdate} from './storage-report.mjs';
+import {streamExport} from './workspace-export.mjs';
 
-async function usage(root){
-  const result={databases:0,documents:0,recordFiles:0};
-  async function visit(directory){
-    for(const entry of await readdir(directory,{withFileTypes:true})){
-      const file=join(directory,entry.name);
-      if(entry.isDirectory()&&directory===root&&entry.name.startsWith('records-'))await visit(file);
-      if(!entry.isFile())continue;
-      const type=/\.sqlite(?:-wal|-shm)?$/.test(entry.name)?'databases':entry.name.endsWith('.json')?'recordFiles':directory!==root?'documents':null;
-      if(type)result[type]+=(await stat(file).catch(()=>null))?.size||0;
-    }
-  }
-  await visit(root);return result;
-}
-
-// Reopen a disposable online copy. No original file or managed backup is replaced.
-export async function rehearse(filename){
-  const dir=await mkdtemp(join(tmpdir(),'desk-check-'));
-  const file=join(dir,'copy.sqlite');
-  try{
-    const source=new DatabaseSync(filename,{readOnly:true});
-    try{await backup(source,file);}finally{source.close();}
-    const copy=new DatabaseSync(file,{readOnly:true});
-    try{
-      if(copy.prepare('PRAGMA integrity_check').get().integrity_check!=='ok')throw Error();
-      const {document,revision}=copy.prepare('SELECT document,revision FROM workspace WHERE id=1').get();
-      if(!JSON.parse(document)?.preferences)throw Error();
-      return {revision,checked:Date.now()};
-    }finally{copy.close();}
-  }finally{await rm(dir,{recursive:true,force:true});}
-}
+export {rehearse};
 
 async function exportRecords(account,workspace){
   const include=['contract-plans','trade-notes','desk-library','chat-flags','decision-log','plan-fill-links','range-alerts',
@@ -51,6 +24,7 @@ async function exportRecords(account,workspace){
 export function ownerControls(account,workspace,policy){
   const {db,now}=account,devices=new Map();
   const checks=deskRecord(db,'workspace-check',null);
+  const receipts=deskRecord(db,'backup-receipts',[]);
   let checking=false;
   return async function controls(req,res,next){
     const current=req.auth?.session;
@@ -73,9 +47,16 @@ export function ownerControls(account,workspace,policy){
       const sessions=db.prepare('SELECT id,created,active,expires FROM sessions WHERE expires>? ORDER BY active DESC').all(now());
       for(const s of sessions)if(!devices.has(s.id))devices.set(s.id,{ref:randomUUID(),agent:'Browser not seen since restart'});
       if(req.method==='POST'){
-        let body='';
-        for await(const chunk of req){body+=chunk;if(body.length>1024)return send(413,{});}
-        const action=JSON.parse(body);
+        const chunks=[];
+        let size=0,action;
+        for await(const chunk of req){
+          size+=chunk.length;
+          if(size>256*1024)return send(413,{});
+          chunks.push(chunk);
+        }
+        try{action=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{return send(400,{});}
+        if(!action||typeof action.type!=='string')return send(400,{});
+        if(action.type!=='receipts'&&size>1024)return send(413,{});
         if(action.type==='revoke'){
           const target=sessions.find(s=>devices.get(s.id)?.ref===action.ref);
           if(!target||target.id===current.id)return send(409,{});
@@ -83,13 +64,27 @@ export function ownerControls(account,workspace,policy){
           devices.delete(target.id);account.event('session_revoked');
         }else if(action.type==='privacy'&&typeof action.block==='boolean'){
           policy.save({...policy.read(),block:action.block});account.event(action.block?'external_ai_blocked':'external_ai_permitted');
-        }else if(action.type==='retention'&&[0,1,7,30,null].includes(action.days)&&[0,30,90,180].includes(action.archiveDays)){
-          policy.save({...policy.read(),days:action.days,archiveDays:action.archiveDays});account.event('history_preferences_changed');
+        }else if(action.type==='retention'){
+          const next=retentionUpdate(policy.read(),action);
+          if(!next)return send(400,{});
+          policy.save(next);account.event('history_preferences_changed');
+        }else if(action.type==='receipts'){
+          const merged=mergeReceipts(receipts.read(),action.items);
+          if(!merged||merged.length>5000)return send(400,{message:'Check the release receipts. The import must contain valid, consistent backup confirmations.'});
+          receipts.save(merged);
+          account.event('backup_receipts_imported');
         }else if(action.type==='check'){
-          if(checking||checks.read()?.checked>Date.now()-60000)return send(429,{message:'Try again in one minute.'});
+          const previous=checks.read();
+          if(checking||previous?.checked>Date.now()-60000)return send(429,{message:'Try again in one minute.'});
           checking=true;
-          try{checks.save(await rehearse(workspace.filename));}finally{checking=false;}
-          account.event('workspace_copy_verified');
+          try{
+            const latest=await rehearse(workspace.filename);
+            const history=previous?[previous,...previous.history||[]].slice(0,11).map(({history,...check})=>check):[];
+            checks.save({...latest,history});
+            account.event(latest.failed?'workspace_copy_check_failed':'workspace_copy_verified');
+          }finally{checking=false;}
+        }else if(action.type==='archive'){
+          return await streamExport(account,workspace,res);
         }else if(action.type==='export'){
           const result=await exportRecords(account,workspace);
           account.event('private_records_exported');return send(200,result);
@@ -98,7 +93,7 @@ export function ownerControls(account,workspace,policy){
       return send(200,{
         sessions:sessions.filter(s=>devices.has(s.id)).map(({id,...row})=>({...row,...devices.get(id),current:id===current.id})),
         events:db.prepare('SELECT at,event FROM events ORDER BY id DESC LIMIT 100').all(),
-        storage:await usage(account.directory),privacy:policy.read(),rehearsal:checks.read()
+        storage:await storageReport(account),privacy:policy.read(),rehearsal:checks.read(),receipts:receipts.read()
       });
     }catch{return send(500,{message:'Unable to complete the account operation.'});}
   };

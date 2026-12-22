@@ -645,9 +645,18 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
     </div>
     {useAi&&capabilities.aiAvailable&&<p className="desk-ai-muted">Shares your message, any attached contract snapshots, relevant chart and company data, the lesson used for the review, and recent OpenAI messages in this chat. Strategy history, journal, holdings, plans, drawings and transfers use private lookup.</p>}
   </form>;
+  function removeChat(item) {
+    if (busy || !window.confirm('Delete this conversation?')) return;
+    setLoading(true);
+    void chatAction(async signal => {
+      const {chats: next} = await request('chat?id=' + encodeURIComponent(item.id), null, signal, 'DELETE');
+      setChats(next);
+      if (item.id === chat?.id) newChat();
+    });
+  }
   const recentChats=chats.filter(c=>!c.archived).sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned));
   const recent=<aside className="desk-chat-history" aria-label="Chat history">
-    <h2>Recent chats<ChatManager lookup={request} chats={chats} busy={busy} openChat={openChat} update={async params=>{
+    <h2>Recent chats<ChatManager removeChat={removeChat} lookup={request} chats={chats} busy={busy} openChat={openChat} update={async params=>{
       setLoading(true);
       try{
         const result=await request('chat',params);
@@ -659,15 +668,7 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
       {!recentChats.length && !loading && <p className="desk-ai-muted">Your conversations will appear here.</p>}
       {recentChats.map(item => <div key={item.id} className="desk-chat-history-row">
         <button type="button" disabled={loading || !!pending} aria-current={item.id === chat?.id ? 'true' : undefined} title={item.title} onClick={() => openChat(item.id)}><ChatCircle weight={item.pinned?'fill':'regular'}/><span>{item.pinned?'Pinned · ':''}{item.title}</span></button>
-        <button type="button" disabled={loading || !!pending} aria-label={'Delete chat ' + item.title} onClick={() => {
-          if (!window.confirm('Delete this conversation?')) return;
-          setLoading(true);
-          void chatAction(async signal => {
-            const {chats: next} = await request('chat?id=' + encodeURIComponent(item.id), null, signal, 'DELETE');
-            setChats(next);
-            if (item.id === chat?.id) newChat();
-          });
-        }}><Trash size={15}/></button>
+        <button type="button" disabled={loading || !!pending} aria-label={'Delete chat ' + item.title} onClick={() => removeChat(item)}><Trash size={15}/></button>
       </div>)}
     </div>
   </aside>;

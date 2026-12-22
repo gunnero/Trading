@@ -77,10 +77,11 @@ export function createOptionFlow({now=Date.now,request=fetch}={}){
     if(!current.pending&&now()>=current.next){
       const signal=AbortSignal.any([current.controller.signal,AbortSignal.timeout(10000)]);
       current.pending=snapshot(keys,current.token,request,signal,now).then(result=>{
-        if(current.scope===scope)current.result=result;
+        if(current.scope===scope){current.result=result;current.lastSuccess=result.at;current.problem=null;}
         current.next=now()+55000;
       }).catch(error=>{
         const denied=[401,403].includes(error.status),limited=error.status===429;
+        current.problem=denied?'denied':limited?'limited':'failed';
         current.next=denied?Infinity:now()+(limited?300000:60000);
         current.result={connected:true,status:'unavailable',message:denied?'Access denied. Check the API token and option trades entitlement.':
           limited?'Provider rate limit reached. Retrying in five minutes.':'Trade feed unavailable. Retrying automatically.'};
@@ -91,5 +92,11 @@ export function createOptionFlow({now=Date.now,request=fetch}={}){
     if(current.scope!==scope||!current.result)return {connected:true,status:'loading'};
     return current.result;
   }
-  return {configure,read,close:()=>configure({disconnect:true})};
+  function status(){
+    if(!session)return {state:'disconnected'};
+    const lastSuccess=session.lastSuccess;
+    return {state:session.problem||(lastSuccess?'observed':'configured'),
+      lastSuccess:Number.isFinite(lastSuccess)?new Date(lastSuccess).toISOString():null};
+  }
+  return {configure,read,status,close:()=>configure({disconnect:true})};
 }

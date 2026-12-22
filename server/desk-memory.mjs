@@ -38,10 +38,12 @@ export function createDeskMemory(db, now, policy) {
   };
   return {
     list(){
-      const days=policy?.read().archiveDays;
+      const {archiveDays:days,reviewDays}=policy?.read()||{};
+      const at=now();
       return conversations.all().map(c=>{
         const item={...c,...flags.read()[c.id]};
-        if(days&&!item.pinned&&item.archived===undefined&&Date.parse(c.updatedAt)<now()-days*86400000)item.archived=true;
+        if(days&&!item.pinned&&item.archived===undefined&&Date.parse(c.updatedAt)<at-days*86400000)item.archived=true;
+        if(reviewDays&&!item.pinned&&Date.parse(c.updatedAt)<at-reviewDays*86400000)item.reviewDue=true;
         return item;
       });
     }, get,
