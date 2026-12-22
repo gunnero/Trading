@@ -72,3 +72,20 @@ test('a hidden feed sleeps through reconnects and resumes once with the latest c
   t.mock.timers.tick(60000);
   assert.equal(calls,3);
 });
+
+test('Returning to a completed scan keeps its deadline, while an expired or interrupted scan starts immediately',t=>{
+  browser(t);
+  let calls=0;
+  const start=(previous,complete=true)=>visiblePoll(()=>calls++,60000,()=>complete,previous);
+  const stop=start(2000);
+  assert.equal(calls,0);
+  t.mock.timers.tick(51999);
+  assert.equal(calls,0);
+  t.mock.timers.tick(1);
+  assert.equal(calls,1);
+  stop();
+  start(59999)();
+  start(61000,false)();
+  start(63000)();
+  assert.equal(calls,4);
+});

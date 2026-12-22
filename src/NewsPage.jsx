@@ -17,7 +17,7 @@ function NewsQuotes({quotes,onOpen}){
   return <section className="news-quotes" aria-label="Market context">{['NQ','ES','VIX'].map(symbol=>{
     const result=quotes[symbol],q=result?.quote,percent=q?.changePercent;
     const detail=q?`${quoteSourceLabel(result)} · ${quoteDelay(q)} · ${quoteStamp(q)}${result.status==='stale'?' · Cached / old quote':''}`:result?.message||'Source reading unavailable';
-    return <button key={symbol} aria-label={`Open ${symbol} chart`} aria-haspopup="dialog" title={detail} onClick={()=>onOpen(symbol)}><strong>{symbol}</strong><span>{quotePrice(q)}</span><b className={quoteTone(q)}>{Number.isFinite(percent)?`${percent>=0?'+':''}${percent.toFixed(2)}%`:'—'}</b>{(!q||result.status==='stale')&&<small className="amber">{q?'Cached':result?.status==='loading'?'Loading…':'Unavailable'}</small>}<span className="sr-only">{detail}</span></button>;
+    return <button key={symbol} aria-label={`Open ${symbol} chart`} aria-describedby={`news-price-${symbol} news-change-${symbol} news-source-${symbol}`} aria-haspopup="dialog" title={detail} onClick={()=>onOpen(symbol)}><strong>{symbol}</strong><span id={`news-price-${symbol}`}>{quotePrice(q)}</span><b id={`news-change-${symbol}`} className={quoteTone(q)}>{Number.isFinite(percent)?`${percent>=0?'+':''}${percent.toFixed(2)}%`:'—'}</b>{(!q||result.status==='stale')&&<small className="amber">{q?'Cached':result?.status==='loading'?'Loading…':'Unavailable'}</small>}<span id={`news-source-${symbol}`} className="sr-only">{detail}</span></button>;
   })}</section>;
 }
 function Article({article,lead=false}){

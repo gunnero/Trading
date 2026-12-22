@@ -1,4 +1,4 @@
-import {createContext,useContext,useEffect,useMemo,useState} from 'react';
+import {createContext,useContext,useEffect,useMemo,useState,useId} from 'react';
 import {apiFetch} from './auth-client';
 import {useDisplayTime} from './DisplayTime';
 import {marketDay} from './data/calendar.mjs';
@@ -70,6 +70,7 @@ export function RiskOverview({proposed}){
 }
 
 export function SidebarRisk({visible,onOpen}){
+  const id=useId();
   const {groups,status,issue,now,sync}=useContext(RiskContext);
   const loss=groups.find(g=>g.hit),count=groups.find(g=>g.closeLimit);
   const first=loss||count||groups.find(g=>g.streakLimit||g.entryLimit||g.minutes)||groups.find(g=>g.stats.closed)||groups[0],stats=first?.stats;
@@ -79,11 +80,11 @@ export function SidebarRisk({visible,onOpen}){
     first?.minutes>0&&'Cooldown · '+first.minutes+'m',first?.stats.closed>0&&first.stats.net===null&&'Fees missing',
     groups.some(g=>g!==first&&(g.hit||g.closeLimit||g.entryLimit||g.streakLimit||g.minutes||g.stats.closed&&g.stats.net===null))&&'Other account alerts'
   ].filter(Boolean).join(' · ');
-  return <button className="sidebar-risk" aria-label="Open daily risk" onClick={onOpen}>
-    <span>Today · {stats?.closed?(stats.net===null?'gross':'net')+' USD':'Closed P/L'}</span>
-    <strong className={amount<0?'red':amount>0?'green':''}>{amount===null?'—':visible?money(amount):'Hidden'}</strong>
-    {first&&<span>{first.source}{visible&&groups.length>1?' · …'+String(first.account).slice(-3):''}{groups.length>1?' · +'+(groups.length-1)+' more':''}</span>}
-    {warning&&<b className="amber">{warning}</b>}
-    <span className={issue||now-sync>30*60000?'amber':''}>{status}</span>
+  return <button className="sidebar-risk" aria-label="Open daily risk" aria-describedby={[id,id+"-total",first&&id+"-account",warning&&id+"-warning",id+"-status"].filter(Boolean).join(" ")} onClick={onOpen}>
+    <span id={id}>Today · {stats?.closed?(stats.net===null?'gross':'net')+' USD':'Closed P/L'}</span>
+    <strong id={id+"-total"} className={amount<0?'red':amount>0?'green':''}>{amount===null?'—':visible?money(amount):'Hidden'}</strong>
+    {first&&<span id={id+"-account"}>{first.source}{visible&&groups.length>1?' · …'+String(first.account).slice(-3):''}{groups.length>1?' · +'+(groups.length-1)+' more':''}</span>}
+    {warning&&<b id={id+"-warning"} className="amber">{warning}</b>}
+    <span id={id+"-status"} className={issue||now-sync>30*60000?'amber':''}>{status}</span>
   </button>;
 }

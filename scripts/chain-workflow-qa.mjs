@@ -112,13 +112,14 @@ try{
   await expect(page.getByRole('dialog')).toContainText('Triggered');
   await button('Close dialog').click();
   await expect(page.locator('.oc-threshold')).toContainText('QQQ 612 Call');
-  await page.locator('.oc-threshold button').click();
+  await page.locator('.oc-threshold').getByRole('button',{name:'Dismiss',exact:true}).click();
   await button('Contract alerts · 1').click();
   await button('Remove alert').click();
   await button('Close dialog').click();
   console.log('PASS one-shot spread alert, dismissal and removal');
   const risk=button('Open daily risk');
   await expect(risk).toContainText('-$42.00');
+  await expect(risk).toHaveAccessibleDescription(/-\$42\.00/);
   await risk.click();
   await page.getByLabel('Daily loss limit').fill('40');
   await page.getByLabel('Maximum entries').fill('2');
@@ -325,7 +326,7 @@ try{
   background[0].state='Triggered';
   await hide(false);
   await expect(page.locator('.oc-threshold')).toContainText('SPY 702 Put');
-  await page.locator('.oc-threshold button').click();
+  await page.locator('.oc-threshold').getByRole('button',{name:'Dismiss',exact:true}).click();
   await button('Contract alerts · 1').click();
   await button('Alert history · 2').click();
   await expect(page.locator('.oc-alert-log')).toContainText('Observed $5.10');

@@ -43,6 +43,7 @@ try{
  await newsShortcut.focus();await page.keyboard.press('Enter');await expect(page).toHaveURL(/#markets\/news$/);
  await expect(page.getByRole('navigation',{name:'Markets sections'}).getByRole('button',{name:'News',exact:true})).toHaveAttribute('aria-current','page');
  mark('News sits immediately below Markets and opens directly by keyboard. Markets opens the markets overview');
+ await expect(page.getByRole('button',{name:'Open NQ chart',exact:true})).toHaveAccessibleDescription(/Yahoo Finance/);
  await page.getByRole('button',{name:'Open NQ chart',exact:true}).click();await expect(page.getByRole('dialog')).toBeVisible();await page.keyboard.press('Escape');await expect(page.getByRole('button',{name:'Open NQ chart',exact:true})).toBeFocused();
  const count=requests.length;await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Overview',exact:true}).click();await expect(page.locator('.overview-news strong')).toHaveText(titles[0]);await page.getByRole('button',{name:'Open News',exact:true}).click();await expect(page.locator('.news-lead h3')).toHaveText(titles[0]);expect(requests.length).toBe(count);
  await page.getByLabel('News symbol').selectOption('NVDA');await expect(page.getByRole('button',{name:'My watchlist',exact:true})).toHaveAttribute('aria-pressed','true');await expect(page.locator('.news-article')).toHaveCount(1);await expect(page.locator('.news-lead')).toContainText('NVIDIA ticker fixture');expect(requests.at(-1)).toBe('NVDA');

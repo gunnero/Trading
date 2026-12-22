@@ -1,7 +1,8 @@
 import {useScanRules} from './ScanRules';
-import {visiblePoll} from './visiblePoll';
+import {visiblePoll,sameScanMinute} from './visiblePoll';
 import {marketRead} from './market-read';
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {sessionToken} from './auth-client';
 import {chartableEntry,stockEntry} from './data/instruments.mjs';
 import {matchingInstrument} from './data/market.js';
 import {LEVEL_FRAMES} from './data/zone-roles.mjs';
@@ -19,13 +20,32 @@ export function useRetestScan(watchlist,sheet,interval,customKey,active=true){
     return [...new Map(list.map(e=>[quoteKey(e),e])).values()];
   },[watchlist,customKey]);
   const key=JSON.stringify([entries.map(e=>[e.id,e.group]),sheet,interval,rules,version?.id]),[state,setState]=useState({key:null,status:'loading',results:[]});
+  // Overview and Watchlist share one mounted scanner. Keep only its last
+  // complete cycle during navigation, never individual prices or failed reads.
+  const cycle=useRef(null);
+  useEffect(()=>{
+    const reset=()=>{cycle.current=null;};
+    const events=['offline','online','opening-bell:session-expired','opening-bell:session-restored'];
+    for(const event of events)window.addEventListener(event,reset);
+    return ()=>{
+      reset();
+      for(const event of events)window.removeEventListener(event,reset);
+    };
+  },[key]);
   useEffect(()=>{
     if(!active){setState({key:null,status:'paused',results:[]});return;}
     if(!ready)return;
-    let cancelled=false,busy=false,complete=false;const controller=new AbortController();
+    const session=sessionToken(),prior=cycle.current;
+    const resume=prior?.result&&prior.session===session&&prior.key===key&&!document.hidden&&
+      sameScanMinute(prior.started);
+    if(resume)setState(prior.result);
+    let cancelled=false,busy=false,complete=!!resume;const controller=new AbortController();
     async function refresh(){
       if(busy||document.hidden)return;busy=true;complete=false;
-      const primaryData={},results=[],eligible=entries.filter(e=>matchingInstrument(e,sheet));
+      const pending={};
+      cycle.current=pending;
+      const started=Date.now(),primaryData={},results=[],eligible=entries.filter(e=>matchingInstrument(e,sheet));
+      let reusable=true;
       if(!cancelled)setState(s=>s.key===key?{...s,refreshing:true}:{key,status:'loading',results:[],progress:0,total:eligible.length});
       let index=0;
       async function worker(){
@@ -38,6 +58,7 @@ export function useRetestScan(watchlist,sheet,interval,customKey,active=true){
               data=await marketRead('/api/market/setup?'+new URLSearchParams({symbol,interval:frame,from:sourceDate}),{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])});
               if(data.symbol!==symbol||data.timeframe!==frame||data.from!==sourceDate)throw Error();
             }catch{data={status:'unavailable',timeframe:frame};}
+            if(data.status!=='ok')reusable=false;
           }
           if (frame === '2m' && ['SPY','QQQ'].includes(symbol) && data) {
             primaryData[symbol] = data;
@@ -49,10 +70,14 @@ export function useRetestScan(watchlist,sheet,interval,customKey,active=true){
       }
       await Promise.all([worker(),worker(),worker()]);
       complete=!cancelled&&!document.hidden&&results.length===entries.length;
-      if(complete)setState({key,status:'ready',results,primaryData,updatedAt:new Date().toISOString(),total:eligible.length,progress:eligible.length,refreshing:false});
+      if(complete){
+        const result={key,status:'ready',results,primaryData,updatedAt:new Date().toISOString(),total:eligible.length,progress:eligible.length,refreshing:false};
+        setState(result);
+        if(reusable&&cycle.current===pending&&session&&session===sessionToken())cycle.current={key,session,started,result};
+      }
       busy=false;
     }
-    const stop=visiblePoll(refresh,60000,()=>complete);
+    const stop=visiblePoll(refresh,60000,()=>complete,resume?prior.started:undefined);
     return()=>{cancelled=true;controller.abort();stop();};
   },[key,active,ready]);
   const current=state.key===key?state:{status:'loading',results:[]},stocks=current.results.filter(r=>stockEntry(r.entry));
