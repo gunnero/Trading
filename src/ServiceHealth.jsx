@@ -1,3 +1,5 @@
+import {currentBuild} from './build-status';
+import {diagnostics} from './data/diagnostics.mjs';
 import {apiFetch} from './auth-client';
 import {useConnectionStatus} from './useConnectionStatus';
 
@@ -5,6 +7,17 @@ async function readHealth(){
   const response=await apiFetch('/api/service/health',{signal:AbortSignal.timeout(8000)});
   if(!response.ok)throw Error('Service status unavailable.');
   return response.json();
+}
+
+function download(info){
+  const report=diagnostics({build:currentBuild,info,online:navigator.onLine,agent:navigator.userAgent,
+    navigation:performance.getEntriesByType('navigation')[0]});
+  const file=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(file);
+  link.download='desk-diagnostics-'+report.generatedAt.slice(0,10)+'.json';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),10000);
 }
 
 export function ServiceHealth(){
@@ -24,6 +37,10 @@ export function ServiceHealth(){
       </dl>
       <p className="workspace-note">Response times cover the last {info.samples} requests. Counts reset on restart. Release backup checks are recorded separately on the server.</p>
     </>}
-    <button className="button" type="button" onClick={refresh}>Refresh status</button>
+    <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+      <button className="button" type="button" onClick={refresh}>Refresh status</button>
+      <button className="button" type="button" onClick={()=>download(error?null:info)}>Download diagnostics</button>
+    </div>
+    <p className="workspace-note">The JSON file includes the time, app build, browser family, connection status, page load time and available service metrics. It stays on your device.</p>
   </section>;
 }

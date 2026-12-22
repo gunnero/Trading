@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises';
 import {expect} from '@playwright/test';
 import {launchBrowser} from './qa-browser.mjs';
 import {testRuntime} from './qa-runtime.mjs';
@@ -20,5 +21,12 @@ try{
   const response=await next;
   expect(response.headers()['cache-control']).toBe('no-store');
   expect((await response.json()).completed).toBeGreaterThan(0);
+  const downloaded=page.waitForEvent('download');
+  await region.getByText('Download diagnostics').click();
+  const file=await downloaded;
+  const report=JSON.parse(await readFile(await file.path(),'utf8'));
+  expect(report.server.completed).toBeGreaterThan(0);
+  expect(report.build).toBeTruthy();
+  expect(Object.keys(report).sort()).toEqual(['browser','build','format','generatedAt','loadMs','online','server']);
   console.log('PASS private health metrics and refresh');
 }finally{await browser?.close();await runtime.close();}
