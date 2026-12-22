@@ -39,6 +39,7 @@ try{
   await page.route('**/api/market/quotes?*',route=>{
     const keys=new URL(route.request().url()).searchParams.get('symbols').split(',');
     const quotes=Object.fromEntries(keys.map(k=>[k,fixtureQuote(k)]));
+    if(quotes.QQQ)quotes.QQQ.fetchedAt=new Date(at).toISOString();
     if(quotes.QQQ)Object.assign(quotes.QQQ.quote,{price:611.25,live:true,provider:'IBKR',sessionType:'regular',sessionDate:'2026-12-14',observedAt:new Date(at).toISOString()});
     return route.fulfill({json:{quotes}});
   });

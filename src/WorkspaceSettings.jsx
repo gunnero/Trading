@@ -1,3 +1,4 @@
+import {DeskDensity} from './DeskDensity';
 import {DeskShortcuts} from './DeskShortcuts';
 import {NavigationSettings} from './NavigationSettings';
 import {ServiceHealth} from './ServiceHealth';
@@ -100,6 +101,7 @@ export function WorkspaceSettings({workspace}) {
     </section>
     <SessionDisplay update={workspace.update}/>
     <ServiceHealth/>
+    <DeskDensity/>
     <NavigationSettings/>
     <DeskShortcuts/>
     <section className="workspace-panel workspace-backup" aria-labelledby="workspace-backup-heading">

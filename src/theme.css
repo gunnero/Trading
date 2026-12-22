@@ -509,3 +509,20 @@ button.feed-sound { display:inline-flex; align-items:center; gap:6px; font-size:
   .app-shell:not([data-focus],[data-compact]) .main-shell main header.page-header{padding-block:12px;margin-bottom:12px}
 }
 .app-shell[data-section]:is([data-focus],[data-compact]){--page-title-size:22px}
+.desk-spacing{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.app-shell .desk-spacing [aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--primary);background:var(--selection);color:var(--text)}
+.app-shell[data-compact]{--desk-control-gap:6px;--desk-pad:12px;--desk-cell:8px}
+.app-shell[data-density=extra]{--desk-control-gap:4px;--desk-pad:8px;--desk-cell:5px}
+.app-shell[data-compact] .main-shell main :is(.workspace-panel,.section-heading,.news-article){padding-block:var(--desk-pad)}
+.app-shell[data-density=extra] .main-shell main header.page-header{padding-block:6px;margin-bottom:5px}
+@media(min-width:951px) and (pointer:fine){
+  .app-shell[data-compact] .desk-rail{--rail-gap:15px;--rail-row:36px}
+  .app-shell[data-density=extra] .desk-rail{--rail-gap:10px;--rail-row:30px}
+  .app-shell[data-compact] .ask-desk{--head:54px;--inset:18px}
+  .app-shell[data-density=extra] .ask-desk{--head:48px;--inset:14px}
+  .app-shell[data-compact] .main-shell main :is(td,th,.section-tabs>button,.journal-page-tabs>button){padding-block:var(--desk-cell)}
+  .app-shell[data-compact] .main-shell main .button{min-height:32px;padding-block:var(--desk-cell)}
+  .app-shell[data-density=extra] .oc-pair button{min-height:25px}
+  .app-shell[data-density=extra] .oc-activity-row{min-height:27px}
+  .app-shell[data-density=extra] .oc{gap:5px}
+}

@@ -1,3 +1,4 @@
+import {useDensity} from './DeskDensity';
 import {useRecent,RecentProvider} from './RecentDestinations';
 import {useNavigationGroups} from './NavigationSettings';
 import {UpdateNotice,lazyPage} from './UpdateNotice';
@@ -123,14 +124,14 @@ function SessionDesk({workspace}) {
   const primaryGroups=useNavigationGroups();
   const railKey='trading-desk.rail-collapsed.v1';
   const [collapsed,setCollapsed]=useState(()=>readView(railKey)===true);
-  const densityKey='trading-desk.compact.v1';
-  const [compact,setCompact]=useState(()=>readView(densityKey)===true);
+  const [density,setDensity]=useDensity();
+  const compact=density!=='comfortable';
   const focusButton=<><button className="icon-button desk-focus-button" aria-pressed={focused}
     title={focused?'Exit focus mode (Esc)':'Focus mode'} aria-label={focused?'Exit focus mode':'Focus mode'}
     onClick={()=>setFocused(!focused)}>
     {focused?<ArrowsIn size={20}/>:<ArrowsOut size={20}/>}
   </button><button className="icon-button desk-focus-button" title="Compact mode" aria-label="Compact mode" aria-pressed={compact}
-    onClick={()=>{writeView(densityKey,!compact);setCompact(!compact);}}><Rows size={20}/></button></>;
+    onClick={()=>setDensity(compact?'comfortable':'compact')}><Rows size={20}/></button></>;
   const [conflictDismissed,setConflictDismissed]=useState(false);
   useEffect(()=>{if(workspace.status!=='conflict')setConflictDismissed(false);},[workspace.status]);
   const saveNeedsAttention=workspace.status==='error'||workspace.status==='conflict';
@@ -332,7 +333,7 @@ function SessionDesk({workspace}) {
   const inboxButton=<button className="icon-button desk-inbox-button" title="Notification center" aria-label="Notification center" onClick={()=>setDialog('inbox')}><InboxBell size={20}/></button>;
   const searchButton=<button className="desk-search-button" title="Search Trading Desk" aria-label="Search Trading Desk" aria-keyshortcuts={shortcut.aria}
     onClick={()=>{setMenuOpen(false);setDialog('commands');}}><MagnifyingGlass size={19}/><span>Search</span>{shortcut.hint&&<kbd>{shortcut.hint}</kbd>}</button>;
-  return <RangeContext.Provider value={setupAlerts}><IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}><div className="app-shell" data-collapsed={desktop&&collapsed||undefined} data-section={section} data-focus={focused||undefined} data-compact={compact&&['options','overview'].includes(section)||undefined}>
+  return <RangeContext.Provider value={setupAlerts}><IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}><div className="app-shell" data-collapsed={desktop&&collapsed||undefined} data-section={section} data-focus={focused||undefined} data-density={density} data-compact={compact||undefined}>
     {desktop&&!focused&&<DeskRail groups={primaryGroups} collapsed={collapsed} toggle={()=>{writeView(railKey,!collapsed);setCollapsed(!collapsed);}} inactive={menuOpen} group={group} section={section} watchlistOpen={watchlistOpen}
       search={<div className="rail-tools">{searchButton}{floatingButton}{inboxButton}</div>} historyRef={setChatHistoryHost} navigate={navigate} openMenu={()=>setMenuOpen(true)}
       alerts={setupAlerts.feed?.unread} portfolioAlerts={notifications.feed?.unread}/>}

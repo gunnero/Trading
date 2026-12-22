@@ -70,6 +70,16 @@ try{
   await page.goto(runtime.url+'/#settings/workspace');
   await page.getByText('Restore shortcuts').click();
   await expect(searchKey).toHaveValue('K');
+  const shell=page.locator('.app-shell');
+  const railHeight=async()=> (await nav.locator('.rail-section button').first().boundingBox()).height;
+  const comfortable=await railHeight();
+  await page.getByRole('button',{name:'Compact',exact:true}).click();
+  const compact=await railHeight();
+  expect(compact).toBeLessThan(comfortable);
+  await page.getByRole('button',{name:'Extra compact',exact:true}).click();
+  await page.reload();
+  await expect(shell).toHaveAttribute('data-density','extra');
+  expect(await railHeight()).toBeLessThan(compact);
   await page.setViewportSize({width:390,height:844});
   for(const name of ['Watchlist','Ask DESK','News']){
     await page.getByRole('button',{name:'Open navigation',exact:true}).click();
