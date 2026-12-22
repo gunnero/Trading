@@ -21,3 +21,12 @@ test('no estimated P/L on a missing basis, stale, delayed, or different contract
     assert.equal(activeMark({...shot,...bad},leg,basis).gross,null);
   assert.equal(activeMark(shot,leg,null).gross,null);
 });
+
+import {materialChanges} from '../src/data/active-trade.mjs';
+test('follow notices use comparable live quotes and ignore small moves',()=>{
+  const move={...shot,ask:shot.ask+1,bid:shot.bid+1};
+  assert.match(materialChanges(shot,move)[0],/Premium mid/);
+  assert.match(materialChanges(shot,{...shot,ask:shot.ask+.5}).join(' '),/Spread/);
+  for(const bad of [shot,{...move,mode:2},{...move,key:'other'},{...move,askAt:shot.askAt-1}])
+    assert.deepEqual(materialChanges(shot,bad),[]);
+});

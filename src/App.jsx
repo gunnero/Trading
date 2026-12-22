@@ -3,6 +3,7 @@ import {FloatingDesk} from './FloatingDesk';
 import {ClosingReport} from './ClosingReport';
 import {DeskInbox} from './DeskInbox';
 import {Bell as InboxBell} from '@phosphor-icons/react';
+import {TradeContext} from './TradeUpdates';
 import {ActiveTrade,useActiveTrade} from './ActiveTrade';
 import {DeskRail} from './DeskRail';
 import {RangeContext,RangeInbox} from './RangeAlerts';
@@ -354,7 +355,7 @@ function SessionDesk({workspace}) {
       </div>}
       <MarketClock compact onOpen={()=>setDialog('market-hours')}/>
       <IbkrIndicator compact onOpen={()=>navigate('settings/connections')}/>
-      <PageNavigation.Provider value={{expanded:menuOpen,open:()=>setMenuOpen(true),sections:group==='markets'?marketTabs:group==='portfolio'?portfolioTabs:null,sectionsLabel:group==='markets'?'Markets sections':'Portfolio sections',selected:section,unread:notifications.feed?.unread||0,navigate}}><main>
+      <TradeContext.Provider value={{active:tracked?.key,track}}><PageNavigation.Provider value={{expanded:menuOpen,open:()=>setMenuOpen(true),sections:group==='markets'?marketTabs:group==='portfolio'?portfolioTabs:null,sectionsLabel:group==='markets'?'Markets sections':'Portfolio sections',selected:section,unread:notifications.feed?.unread||0,navigate}}><main>
         {['overview','options'].includes(section)&&<><RangeInbox/><SetupLossNotice feed={setupAlerts.feed} now={briefing.now}/></>}
         {levelAlerts.enabled&&['overview','options'].includes(section)&&
           <LevelAlerts sheet={sheet} watchlist={watchlist} quotes={quotes} options={section==='options'} roles={{QQQ:qqqRoles,SPY:spyRoles}}/>}
@@ -420,7 +421,7 @@ function SessionDesk({workspace}) {
           </div>
         </div>}
         <footer className="app-footer"><span>TRADING DESK <span className="footer-separator">/</span> EARLY ACCESS</span><span>IBKR · Yahoo Finance · Bitstamp · U.S. Treasury</span></footer>
-      </main></PageNavigation.Provider>
+      </main></PageNavigation.Provider></TradeContext.Provider>
     </div>
       {dialog==='inbox'&&<DeskInbox watchlist={watchlist} openContract={contract=>chooseCommand({contract})} setup={setupAlerts} portfolio={notifications} onClose={()=>setDialog(null)} navigate={route=>{
         if(route==='markets/calendar')briefing.setCalendarPeriod('upcoming');

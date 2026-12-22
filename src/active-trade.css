@@ -26,3 +26,8 @@
 .at-actions summary {cursor:pointer}
 .main-shell:has(.active-trade) {padding-bottom:70px}
 @media print {.active-trade{display:none}}
+.at-updates details {font-size:12px;color:var(--muted)}
+.at-updates summary {cursor:pointer;color:var(--primary);font-weight:600}
+.at-updates label,.at-updates p {display:block;margin:7px 0}
+.at-signal span {display:block;color:var(--primary);padding:0 14px 7px;font-size:12px;font-weight:650}
+.at-signal {max-width:360px}

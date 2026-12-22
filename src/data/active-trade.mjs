@@ -15,3 +15,15 @@ export function activeMark(snapshot,identity,basis){
   return {quote,mid,percent:move==null?null:100*move/basis.entry,
     gross:move==null?null:100*move*basis.quantity};
 }
+
+export function materialChanges(a,b){
+  if(!sameContract(a,b)||b.at<a.at||b.bidAt<a.bidAt||b.askAt<a.askAt)return [];
+  const start=contractReading(a),end=contractReading(b);
+  if(!start||!end)return [];
+  const pct=100*(end['Premium mid']/start['Premium mid']-1);
+  const spread=end['Spread %']-start['Spread %'];
+  const messages=[];
+  if(Math.abs(pct)>=5-1e-9)messages.push('Premium mid '+(pct>0?'+':'')+pct.toFixed(1)+'%');
+  if(spread>=2&&b.ask-b.bid>a.ask-a.bid)messages.push('Spread widened to '+end['Spread %'].toFixed(2)+'%');
+  return messages;
+}

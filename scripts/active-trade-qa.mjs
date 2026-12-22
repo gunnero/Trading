@@ -75,6 +75,16 @@ try{
   await expect(page.getByText('Plan saved · View plans')).toBeVisible();
   expect(submitted.key).toBe(freshLeg.key);
   expect(submitted.discussion.index).toBe(0);
+  await button('Follow in Active trade').click();
+  await expect(panel).toContainText('Live');
+  await button('Minimize active trade').click();
+  freshLeg.bid+=1;freshLeg.ask+=1;
+  await expect(panel.locator('.at-signal')).toContainText('Premium mid +',{timeout:8500});
+  await button('Expand active trade').click();
+  await expect(panel.locator('.at-updates')).toContainText('Premium mid +');
+  await button('Clear updates').click();
+  await expect(panel.locator('.at-signal')).toBeEmpty();
+  await button('Stop tracking contract').click();
   expect(errors).toEqual([]);expect(orders).toEqual([]);
   console.log('PASS active trade');
 }finally{await browser.close();await runtime.close();}
