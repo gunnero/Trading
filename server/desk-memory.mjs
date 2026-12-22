@@ -14,7 +14,7 @@ export function lessonFields(value) {
   }));
 }
 
-export function createDeskMemory(db, now) {
+export function createDeskMemory(db, now, policy) {
   db.exec(`CREATE TABLE IF NOT EXISTS desk_conversations (
     id TEXT PRIMARY KEY, title TEXT NOT NULL, updated_at TEXT NOT NULL, turns TEXT NOT NULL
   ); CREATE TABLE IF NOT EXISTS desk_lessons (
@@ -37,7 +37,14 @@ export function createDeskMemory(db, now) {
     return {...item, turns: JSON.parse(item.turns)};
   };
   return {
-    list: () => conversations.all().map(c=>({...c,...flags.read()[c.id]})), get,
+    list(){
+      const days=policy?.read().archiveDays;
+      return conversations.all().map(c=>{
+        const item={...c,...flags.read()[c.id]};
+        if(days&&!item.pinned&&item.archived===undefined&&Date.parse(c.updatedAt)<now()-days*86400000)item.archived=true;
+        return item;
+      });
+    }, get,
     timeline(day){
       if(!validDay(day))throw deskError(400,'Choose a valid session date.');
       const messages=[];

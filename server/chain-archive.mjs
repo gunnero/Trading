@@ -5,7 +5,7 @@ import {quoteState,chainClock,positive} from '../src/data/option-chain.mjs';
 
 // Separate bounded observations. Capture only a verified, live window already
 // requested by the owner. No extra market subscriptions or broker requests.
-export function chainArchive(owner,now){
+export function chainArchive(owner,now,policy){
   let db;
   const last=new Map();
   function store(){
@@ -20,6 +20,8 @@ export function chainArchive(owner,now){
     const time=now(),clock=chainClock(time,data.symbol),listing=data.listing||data.symbol;
     if(data.status!=='ready'||data.cached||!clock.open||!data.dates?.includes(data.expiry)||data.expiry<clock.first||
       !Number.isFinite(data.at)||data.at>time+1000||data.at<time-15000||!listing||!Array.isArray(data.contracts)||!data.contracts.length)return;
+    const days=policy?.read().days;
+    if(days===0)return;
     const slot=[listing,data.expiry].join('/');
     if(data.at-last.get(slot)<60000)return;
     const fresh=t=>Number.isFinite(t)&&t>=time-15000&&t<=time+1000;
@@ -40,6 +42,7 @@ export function chainArchive(owner,now){
     store().prepare('INSERT INTO samples(listing,day,expiry,stamp,snapshot) VALUES(?,?,?,?,?)')
       .run(listing,clock.today,data.expiry,data.at,JSON.stringify({spot,rows}));
     store().prepare('DELETE FROM samples WHERE id <= (SELECT MAX(id) FROM samples)-2500').run();
+    if([1,7,30].includes(days))store().prepare('DELETE FROM samples WHERE stamp < ?').run(time-days*86400000);
     last.set(slot,data.at);
     if(last.size>300)last.delete(last.keys().next().value);
   }

@@ -74,3 +74,20 @@ test('premium estimates use IV points and elapsed days and keep width separate',
   assert.equal(contractDelta(a,{...b,modelAt:openAt}).drivers.residual,null);
   assert.equal(contractDelta(a,{...b,mode:3}).drivers,undefined);
 });
+
+test('automatic chat archiving preserves pinned, restored and historical messages',()=>{
+  const db=new DatabaseSync(':memory:');
+  try{
+    let time=openAt;
+    const memory=createDeskMemory(db,()=>time,{read:()=>({archiveDays:30})});
+    const {id}=memory.append(null,{question:'test',data:{}});
+    time+=31*86400000;
+    assert.equal(memory.list()[0].archived,true);
+    memory.manage({id,action:'pin',value:true});
+    assert.ok(!memory.list()[0].archived);
+    memory.manage({id,action:'pin',value:false});
+    memory.manage({id,action:'archive',value:false});
+    assert.equal(memory.list()[0].archived,false);
+    assert.equal(memory.get(id).turns[0].question,'test');
+  }finally{db.close();}
+});

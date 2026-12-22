@@ -67,7 +67,7 @@ export function marketFeeds() {
       db:account.db,massive,
       readTrades:journal=>journal==='ibkr'?ibkr.optionTrades():(store.read().data.journal?.trades||[]),
     });
-    const optionChain=createOptionsChain({db:account.db,readTrades:()=>ibkr.optionTrades(),reviewedTrades:()=>[...ibkr.read().journal.trades,...(store.read().data.journal?.trades||[])],lastSync:()=>ibkr.status().lastSuccess,watchText:()=>store.read().data.watchText});
+    const optionChain=createOptionsChain({policy:aiPolicy,db:account.db,readTrades:()=>ibkr.optionTrades(),reviewedTrades:()=>[...ibkr.read().journal.trades,...(store.read().data.journal?.trades||[])],lastSync:()=>ibkr.status().lastSuccess,watchText:()=>store.read().data.watchText});
     server.middlewares.use(optionChain.middleware);
     server.httpServer?.once('close',optionChain.close);
     server.middlewares.use(options.middleware);

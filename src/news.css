@@ -64,3 +64,4 @@
 .story-response,.news-digest{font-size:13px;line-height:1.55;padding:12px;background:var(--panel-hover);border-radius:6px}
 .news-digest a{color:var(--primary)}
 @media(max-width:760px){.story-actions button{min-height:38px}.news-page .news-controls .segmented button{padding-inline:7px}}
+.news-page .news-lead .news-meta{color:color-mix(in srgb,var(--text) 40%,var(--muted))}

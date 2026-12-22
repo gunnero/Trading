@@ -38,6 +38,12 @@ try{
   await page.locator('.settings-find').getByRole('link',{name:'Workspace',exact:true}).click();
   await page.getByText('Verify workspace copy',{exact:true}).click();
   await expect(page.locator('.owner-controls')).toContainText('Copy verified');
+  await page.getByText('History preferences',{exact:true}).click();
+  await page.getByLabel('Chain observations',{exact:true}).selectOption('0');
+  await expect(page.getByLabel('Chain observations',{exact:true})).toHaveValue('0');
+  const stored=await (await testFetch(endpoint)).json();
+  expect(stored.privacy.block).toBe(true);
+  expect(stored.privacy.days).toBe(0);
   for(const width of [1280,820,390,320]){
     await page.setViewportSize({width,height:820});
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);

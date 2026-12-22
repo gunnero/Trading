@@ -47,6 +47,24 @@ export function OwnerControls({storage=false}){
       <p>Checks a temporary copy of the workspace database. Managed release backups are kept separately on the server.</p>
       <button className="button secondary" disabled={busy} onClick={()=>request({type:'check'})}>Verify workspace copy</button>
       {data.rehearsal&&<p>Copy verified · revision {data.rehearsal.revision} · {journalStamp(data.rehearsal.checked)} {zoneLabel}</p>}
+      <details>
+        <summary>History preferences</summary>
+        <p>At most 2,500 chain samples are kept. Shorter windows remove older samples on the next live capture. Pausing keeps existing samples. Release backups are unaffected.</p>
+        <div className="record-line">
+          <label>Chain observations <select aria-label="Chain observations" disabled={busy} value={data.privacy.days??'default'} onChange={e=>{
+            const days=e.target.value==='default'?null:Number(e.target.value);
+            if(days&&!confirm('Remove samples older than '+days+' days at the next capture?'))return;
+            request({type:'retention',days,archiveDays:data.privacy.archiveDays||0});
+          }}>
+            <option value="default">Count limit only</option><option value="0">Pause capture</option>
+            {[1,7,30].map(d=><option key={d} value={d}>{d} day{d===1?'':'s'}</option>)}
+          </select></label>
+          <label>Auto-archive inactive chats <select aria-label="Auto-archive inactive chats" disabled={busy} value={data.privacy.archiveDays||0} onChange={e=>request({type:'retention',days:data.privacy.days??null,archiveDays:Number(e.target.value)})}>
+            <option value="0">Off</option>{[30,90,180].map(d=><option key={d} value={d}>{d} days</option>)}
+          </select></label>
+        </div>
+        <p>Pinned or manually restored chats stay visible. Archiving keeps messages and uses a chat slot. Temporary lesson video files are removed after processing.</p>
+      </details>
       <p>Private JSON includes the saved workspace, local journal, reviews, plans, lessons and chats. Download attachments and broker and bank reports separately.</p>
       <button className="text-button" disabled={busy} onClick={()=>{if(confirm('Save private records to this device as an unencrypted file?'))request({type:'export'});}}>Download private records</button>
     </div>:<div>

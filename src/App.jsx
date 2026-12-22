@@ -368,7 +368,7 @@ function SessionDesk({workspace}) {
     desk={{sheet,setupChart,setupAlerts,setupInterval,openClock:()=>setDialog('market-hours'),onReviewLevels:text=>{setDraftLevels(text);setDialog('import');}}}/>;
   const inboxButton=<button className="icon-button desk-inbox-button" title="Notification center" aria-label="Notification center" onClick={()=>setDialog('inbox')}><InboxBell size={20}/></button>;
   const searchButton=<button className="desk-search-button" title="Search Trading Desk" aria-label="Search Trading Desk" aria-keyshortcuts={shortcut.aria}
-    onClick={()=>{setMenuOpen(false);setDialog('commands');}}><MagnifyingGlass size={19}/><span>Search</span>{shortcut.hint&&<kbd>{shortcut.hint}</kbd>}</button>;
+    onClick={()=>{setMenuOpen(false);setDialog('commands');}}><MagnifyingGlass size={19}/><span>Search</span>{shortcut.hint&&<kbd aria-hidden="true">{shortcut.hint}</kbd>}</button>;
   return <RiskProvider trades={workspace.data.journal?.trades}><RangeContext.Provider value={setupAlerts}><IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}><div className="app-shell" data-collapsed={desktop&&collapsed||undefined} data-section={section} data-focus={focused||undefined} data-density={density} data-compact={compact||undefined}>
     {desktop&&!focused&&<DeskRail groups={primaryGroups} collapsed={collapsed} toggle={()=>{writeView(railKey,!collapsed);setCollapsed(!collapsed);}} inactive={menuOpen} group={group} section={section} watchlistOpen={watchlistOpen}
       search={<div className="rail-tools">{searchButton}{floatingButton}{inboxButton}</div>} historyRef={setChatHistoryHost} navigate={navigate} openMenu={()=>setMenuOpen(true)}

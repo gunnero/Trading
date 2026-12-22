@@ -41,7 +41,7 @@ export function IbkrIndicator({compact,onOpen}){
   const time=at?(quote?'Quote ':'Check ')+clockTime(at,true):'';
   const detail=message+(at?' · '+journalStamp(at)+' '+zoneLabel:'');
   return <button className={'ibkr-indicator '+(compact?'ibkr-compact':'ibkr-sidebar')} onClick={onOpen}
-    title={detail} aria-label={'IBKR market feed · '+label+' · '+detail+'. Open connections'}>
+    title={detail}><span className="sr-only">IBKR market feed · Open connections</span>
     <strong className={tone==='good'?'green':tone==='warn'?'amber':''}>IBKR · {label}{label==='Live'?' '+state.liveCount+'/'+state.trackedCount:''}</strong>
     {time&&<span>{time}</span>}
   </button>;

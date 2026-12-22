@@ -43,3 +43,19 @@ test('Archive deduplicates a minute, separates exact listings and dates, rejects
    assert.equal(archive.history('SPY','2026-12-13').records.length,0);
  }finally{archive.close();owner.close();}
 });
+
+test('pausing chain capture preserves history and a shorter retention window applies at the next capture',()=>{
+  let days=0,time=openAt;
+  const db=new DatabaseSync(':memory:'),archive=chainArchive(db,()=>time,{read:()=>({days})});
+  try{
+    archive.capture(sampleChain());
+    assert.deepEqual(archive.history('SPY').dates,[]);
+    days=1;archive.capture(sampleChain());
+    assert.equal(archive.history('SPY').records.length,1);
+    days=0;time+=2*86400000;
+    archive.capture(sampleChain('SPY','2026-12-18',time));
+    assert.deepEqual(archive.history('SPY').dates,['2026-12-14']);
+    days=1;archive.capture(sampleChain('SPY','2026-12-18',time));
+    assert.deepEqual(archive.history('SPY').dates,['2026-12-16']);
+  }finally{archive.close();db.close();}
+});

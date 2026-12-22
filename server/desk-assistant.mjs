@@ -230,7 +230,7 @@ function modelAnswer(result, context) {
 export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch, now = Date.now,
   videoAvailable = !!key && deskVideoAvailable(), decodeVideo = readDeskVideo, decodeVideoLink = readDeskVideoLink,
   monitorSetups = false, ...dependencies}) {
-  const memory = createDeskMemory(db, now);
+  const memory = createDeskMemory(db, now, dependencies.aiPolicy);
   const practice = createDeskPractice({db,market:dependencies.market,now});
   const setupAlerts = createDeskAlerts({db,workspace:dependencies.workspace,market:dependencies.market,feeds:dependencies.feeds,archive:dependencies.archive,now,background:monitorSetups});
   const ranges=rangeAlerts({store:deskRecord(db,'range-alerts',[]),now,workspace:dependencies.workspace,market:dependencies.market,background:monitorSetups});

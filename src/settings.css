@@ -111,3 +111,6 @@
 .owner-controls{margin-top:16px;padding:16px;border:1px solid var(--border);border-radius:8px;font-size:13px;overflow-wrap:anywhere}
 .owner-controls p,.owner-controls .record-line{margin:10px 0;line-height:1.5}
 .workspace-panel .record-line label:has(input[type=file]),.workspace-panel .record-line input[type=file]{display:block;width:100%;max-width:100%;min-width:0}
+.desk-guide summary{cursor:pointer;color:var(--primary);padding:7px 0}
+.desk-guide :is(p,li){font-size:13px;line-height:1.6;margin:7px 0}
+.desk-guide ul{padding-left:19px}

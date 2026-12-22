@@ -53,7 +53,8 @@ const options=createOptionHistory({
   db:account.db,massive,background:process.env.NODE_ENV!=='test',
   readTrades:journal=>journal==='ibkr'?ibkrJournal.optionTrades():(store.read().data.journal?.trades||[]),
 });
-const optionChain=createOptionsChain({db:account.db,readTrades:()=>ibkrJournal.optionTrades(),reviewedTrades:()=>[...ibkrJournal.read().journal.trades,...(store.read().data.journal?.trades||[])],lastSync:()=>ibkrJournal.status().lastSuccess,watchText:()=>store.read().data.watchText});
+const aiPolicy=deskRecord(account.db,'sharing-policy',{block:false});
+const optionChain=createOptionsChain({policy:aiPolicy,db:account.db,readTrades:()=>ibkrJournal.optionTrades(),reviewedTrades:()=>[...ibkrJournal.read().journal.trades,...(store.read().data.journal?.trades||[])],lastSync:()=>ibkrJournal.status().lastSuccess,watchText:()=>store.read().data.watchText});
 const brokerTrades=()=>ibkrJournal.read().journal.trades;
 const capture=reviewEvidence(account.db,store,brokerTrades);
 const snapshots=process.env.NODE_ENV!=='test'&&entryMonitor({store,brokerTrades,market,capture});
@@ -62,7 +63,6 @@ const rules=scanRules(dirname(store.filename));
 const chartJournal=journalCharts(dirname(store.filename));
 const journalDrafts=journalDraftsMiddleware(dirname(store.filename));
 const trading212Cfd=openTrading212Cfd(dirname(store.filename),{stockHistory:market.cfdStockHistory});
-const aiPolicy=deskRecord(account.db,'sharing-policy',{block:false});
 const controls=ownerControls(account,store,aiPolicy);
 const assistant=createDeskAssistant({aiPolicy,archive:store.archive,workspace:()=>store.read().data,feeds:feedService,earnings:earningsService,market,company:defaultCompanyService(),
   filings:process.env.NODE_ENV==='test'?null:createDeskFilings(),monitorSetups:process.env.NODE_ENV!=='test',

@@ -1,3 +1,4 @@
+import {DeskGuide} from './DeskGuide';
 import {useColors,saveColors} from './appearance';
 import {choices} from './data/theme-colors.mjs';
 import {WorkspaceProfiles} from './WorkspaceProfiles';
@@ -103,6 +104,7 @@ export function WorkspaceSettings({workspace,dashboard}) {
       </div>
     </section>
     <SessionDisplay update={workspace.update}/>
+    <DeskGuide/>
     <ServiceHealth/>
     <WorkspaceProfiles dashboard={dashboard}/>
     <DeskDensity/>

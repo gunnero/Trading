@@ -87,14 +87,14 @@ async function body(req){
   throw fail(400,'Invalid options request.');
 }
 
-export function createOptionsChain({db,now=Date.now,readTrades=null,reviewedTrades=()=>[],lastSync=()=>null,watchText=()=>'',
+export function createOptionsChain({db,policy,now=Date.now,readTrades=null,reviewedTrades=()=>[],lastSync=()=>null,watchText=()=>'',
   python=process.env.NODE_ENV==='test'?undefined:process.env.OPENING_BELL_IBKR_MARKET_PYTHON,
   port=process.env.OPENING_BELL_IBKR_MARKET_PORT||'4001',
   clientId=Number(process.env.OPENING_BELL_IBKR_MARKET_CLIENT_ID||71)+4,
   feed=createChainFeed({python,port,clientId,now}),load}){
   // Chain chart browsing must never evict the journal's stored executions or candles.
   const cache=new DatabaseSync(':memory:');
-  const archive=chainArchive(db,now);
+  const archive=chainArchive(db,now,policy);
   const history=createOptionHistory({db:cache,python,port,clientId:clientId+1,now,load,readTrades:()=>[]});
   const walls=createWallScan(feed,now),flow=createOptionFlow({now});
   const listings=()=>optionListings(parseWatchlist(watchText(),{allowEmpty:true}));

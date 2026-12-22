@@ -1,4 +1,4 @@
-import {entryState,listingQuote} from './quotes.mjs';
+import {entryState,listingQuote,quoteKey} from './quotes.mjs';
 import {starterSector} from './watchlist-sectors.mjs';
 export const defaultFilter={text:'',group:'',sector:'',setup:'',move:'',price:'',volume:'',distance:''};
 export function boardRow(entry,sheet,quotes,scan){
@@ -6,7 +6,7 @@ export function boardRow(entry,sheet,quotes,scan){
   const q=result?.status==='ok'?quote:null;
   const zone=entryState(entry,sheet,result).location?.zone;
   const distance=zone&&q?.price>0?100*Math.max(0,zone.low-q.price,q.price-zone.high)/q.price:null;
-  return {id:entry.id,group:entry.group,sector:starterSector(entry)||'Unclassified',setup:scan.byKey[entry.id]?.stage||'unknown',
+  return {id:entry.id,group:entry.group,sector:starterSector(entry)||'Unclassified',setup:scan.byKey[quoteKey(entry)]?.stage||'unknown',
     price:q?.price,move:q?.changePercent,volume:q?.volume,distance,entry,quote,result};
 }
 export function matchesBoard(row,filter){

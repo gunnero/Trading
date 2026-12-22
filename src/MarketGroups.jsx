@@ -41,11 +41,11 @@ export function MarketGroups({groups,quotes,onOpen}){
         {group.items.map(item=>{
           const {key,label,entry}=item,result=quotes[key],q=result?.quote;
           const metadata=`${readingStatus(result)} · ${q?quoteStamp(q):entry?.id||'Awaiting source'}`;
-          return <button type="button" className="market-ticker-quote" key={entry?.id||key} aria-label={`Open ${label} ${CONTEXT_INSTRUMENTS.some(([value])=>value===key)?'chart':'details'}`} aria-haspopup="dialog" title={`${label} · ${metadata}`} onClick={()=>onOpen(group.id,item)}>
+          return <button type="button" className="market-ticker-quote" key={entry?.id||key} aria-describedby={detailsId+'-quote-'+key} aria-label={`Open ${label} ${CONTEXT_INSTRUMENTS.some(([value])=>value===key)?'chart':'details'}`} aria-haspopup="dialog" title={`${label} · ${metadata}`} onClick={()=>onOpen(group.id,item)}>
             <span className="market-ticker-values"><strong className="market-ticker-symbol">{label}</strong><span className="market-ticker-price">{quotePrice(q)}</span><span className={`market-ticker-change ${quoteTone(q)}`}>{q?quoteChange(q):result?.status==='loading'?'Loading…':'Unavailable'}</span></span>
             {q?.trend?.length>1&&<Sparkline tone={quoteTone(q)} data={q.trend}/>}
             {q&&result.status==='stale'&&<span className="market-ticker-stale">Cached / old</span>}
-            <span className="sr-only">{metadata}</span>
+            <span id={detailsId+'-quote-'+key} className="sr-only">{quotePrice(q)} · {quoteChange(q)} · {metadata}</span>
           </button>;
         })}
         {!group.items.length&&<p className="market-ticker-empty">Add {group.id==='funds'?'funds or ETFs':'futures'} to your watchlist to see them here.</p>}

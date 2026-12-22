@@ -82,7 +82,9 @@ export function ownerControls(account,workspace,policy){
           db.prepare('DELETE FROM sessions WHERE id=?').run(target.id);
           devices.delete(target.id);account.event('session_revoked');
         }else if(action.type==='privacy'&&typeof action.block==='boolean'){
-          policy.save({block:action.block});account.event(action.block?'external_ai_blocked':'external_ai_permitted');
+          policy.save({...policy.read(),block:action.block});account.event(action.block?'external_ai_blocked':'external_ai_permitted');
+        }else if(action.type==='retention'&&[0,1,7,30,null].includes(action.days)&&[0,30,90,180].includes(action.archiveDays)){
+          policy.save({...policy.read(),days:action.days,archiveDays:action.archiveDays});account.event('history_preferences_changed');
         }else if(action.type==='check'){
           if(checking||checks.read()?.checked>Date.now()-60000)return send(429,{message:'Try again in one minute.'});
           checking=true;
