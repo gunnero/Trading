@@ -174,3 +174,5 @@
 .shortcut-settings {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:6px 24px;margin:12px 0}
 .shortcut-settings label {display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:14px}
 .shortcut-settings select {padding:6px;background:var(--panel);color:var(--text);border-radius:6px;border:1px solid var(--border);max-width:60%}
+.profile-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-block:6px;border-bottom:1px solid var(--border)}
+.profile-line strong{margin-right:auto;font-size:14px}

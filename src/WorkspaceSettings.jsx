@@ -1,3 +1,4 @@
+import {WorkspaceProfiles} from './WorkspaceProfiles';
 import {DeskDensity} from './DeskDensity';
 import {DeskShortcuts} from './DeskShortcuts';
 import {NavigationSettings} from './NavigationSettings';
@@ -65,7 +66,7 @@ function SessionDisplay({update}) {
   </section>;
 }
 
-export function WorkspaceSettings({workspace}) {
+export function WorkspaceSettings({workspace,dashboard}) {
   function setTradingNet(showTradingNet) {
     workspace.update(current => ({...current, preferences: {...current.preferences, showTradingNet}}));
   }
@@ -101,6 +102,7 @@ export function WorkspaceSettings({workspace}) {
     </section>
     <SessionDisplay update={workspace.update}/>
     <ServiceHealth/>
+    <WorkspaceProfiles dashboard={dashboard}/>
     <DeskDensity/>
     <NavigationSettings/>
     <DeskShortcuts/>

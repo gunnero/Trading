@@ -8,7 +8,7 @@ import {DataConnections} from './DataConnections';
 
 import './settings.css';
 
-export function SettingsPage({briefing,connectionSettingsOpen,onConnectionSettings,category,transfersContent,watchlistContent,workspace}){
+export function SettingsPage({dashboard,briefing,connectionSettingsOpen,onConnectionSettings,category,transfersContent,watchlistContent,workspace}){
   const {settings,saveDefaults}=useChartSettingsStore();
   const navigation=useSectionNavigation(category);
   const isWorkspace=category==='workspace';
@@ -28,7 +28,7 @@ export function SettingsPage({briefing,connectionSettingsOpen,onConnectionSettin
           {category==='charts'&&<GlobalChartSettings initial={settings.defaults} setups={settings.charts} onSave={saveDefaults} embedded/>}
           {category==='connections'&&<DataConnections briefing={briefing} settingsOpen={connectionSettingsOpen} onSettings={onConnectionSettings}/>}
           {category==='account'&&<AccountSettings workspace={workspace}/>}
-          {isWorkspace&&<WorkspaceSettings workspace={workspace}/>}
+          {isWorkspace&&<WorkspaceSettings dashboard={dashboard} workspace={workspace}/>}
         </div>
       </div>
     </div>

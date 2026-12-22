@@ -6,20 +6,25 @@ import {primaryGroups} from './DeskRail';
 const key='trading-desk.navigation.v1';
 const all=primaryGroups.flatMap(([,links])=>links);
 const identifiers=all.map(([id])=>id);
-function read(){
-  const saved=readView(key);
+export function normalizeMenu(saved){
   const valid=Array.isArray(saved?.order)&&saved.order.length===all.length&&
     identifiers.every(id=>saved.order.includes(id))&&Array.isArray(saved.pinned);
-  return valid?saved:{order:identifiers,pinned:[]};
+  return valid?{order:saved.order,pinned:identifiers.filter(id=>saved.pinned.includes(id))}:{order:identifiers,pinned:[]};
+}
+export function readMenu(){return normalizeMenu(readView(key));}
+export function restoreMenu(value){
+  const menu=normalizeMenu(value);
+  save(menu);
+  return JSON.stringify(menu)===JSON.stringify(readMenu());
 }
 function save(value){
   writeView(key,value);
   window.dispatchEvent(new Event('desk:navigation'));
 }
 function usePreferences(){
-  const [value,set]=useState(read);
+  const [value,set]=useState(readMenu);
   useEffect(()=>{
-    const update=e=>{if(!e.key||e.key===key)set(read());};
+    const update=e=>{if(!e.key||e.key===key)set(readMenu());};
     window.addEventListener('desk:navigation',update);
     window.addEventListener('storage',update);
     return ()=>{window.removeEventListener('desk:navigation',update);window.removeEventListener('storage',update);};

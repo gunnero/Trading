@@ -80,6 +80,19 @@ try{
   await page.reload();
   await expect(shell).toHaveAttribute('data-density','extra');
   expect(await railHeight()).toBeLessThan(compact);
+  const profiles=page.getByRole('region',{name:'Workspace profiles'});
+  await profiles.getByRole('button',{name:'Save Trading layout'}).click();
+  await page.getByRole('button',{name:'Comfortable',exact:true}).click();
+  await settings.getByRole('button',{name:'Pin News',exact:true}).click();
+  await profiles.getByRole('button',{name:'Save Research layout'}).click();
+  await page.reload();
+  await profiles.getByRole('button',{name:'Apply Trading layout'}).click();
+  await expect(shell).toHaveAttribute('data-density','extra');
+  await expect(nav.locator('.rail-section button').first()).toHaveText('Overview');
+  await profiles.getByRole('button',{name:'Apply Research layout'}).click();
+  await expect(shell).toHaveAttribute('data-density','comfortable');
+  await expect(nav.locator('.rail-section button').first()).toHaveText('News');
+  await profiles.getByRole('button',{name:'Apply Trading layout'}).click();
   await page.setViewportSize({width:390,height:844});
   for(const name of ['Watchlist','Ask DESK','News']){
     await page.getByRole('button',{name:'Open navigation',exact:true}).click();
