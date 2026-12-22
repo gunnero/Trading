@@ -29,6 +29,7 @@ try{
       const s=getComputedStyle(el);
       return {font:s.fontFamily,weight:s.fontWeight,size:parseFloat(s.fontSize),overflow:document.documentElement.scrollWidth-innerWidth};
     });
+    expect(style.size,name).toBe(26);
     expect(style.font,name).toContain('Inter');
     expect(style.weight,name).toBe('700');
     expect(style.overflow,name).toBeLessThanOrEqual(1);

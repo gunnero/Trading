@@ -489,3 +489,23 @@ button.feed-sound { display:inline-flex; align-items:center; gap:6px; font-size:
 .app-shell :is(.workspace-note,.modal-header small){font-size:var(--desk-label);line-height:1.5;color:var(--muted)}
 .app-shell :is(.workspace-panel,.modal-header) :is(label,dt){font-weight:500}
 .app-shell :is(.section-tabs,.journal-page-tabs){margin-bottom:var(--desk-section-gap)}
+
+/* A single page title scale, independent of monitor height and route CSS. */
+.app-shell[data-section]{--page-title-size:26px}
+.app-shell[data-section] .main-shell main header.page-header h1,
+.app-shell[data-section] .main-shell main .ask-head h1{
+  font-size:var(--page-title-size);line-height:1.2;letter-spacing:-.03em;overflow-wrap:anywhere
+}
+.app-shell:not([data-focus],[data-compact]) .main-shell main header.page-header{
+  min-height:0;padding-block:16px;margin-bottom:16px;row-gap:10px
+}
+.app-shell[data-section] .main-shell main .ask-summary h2{font-size:23px}
+.app-shell[data-section] .desk-rail{font-size:15px}
+.app-shell[data-section] .rail-brand{font-size:20px}
+.app-shell[data-section] .sentiment-value>strong{font-size:38px}
+@media(max-width:760px){
+  .app-shell[data-section]{--page-title-size:22px}
+  .app-shell[data-section] .main-shell main .ask-head h1{font-size:19px}
+  .app-shell:not([data-focus],[data-compact]) .main-shell main header.page-header{padding-block:12px;margin-bottom:12px}
+}
+.app-shell[data-section]:is([data-focus],[data-compact]){--page-title-size:22px}

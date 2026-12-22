@@ -26,7 +26,7 @@ try{
    const commonKeys=['x','y','width','titleX','titleY','font','size','weight','line','tracking','color','background','subtitle'];
    const keys=['sentiment','settings/watchlist','settings/charts','settings/connections','settings/account','settings/workspace'].includes(route)?sharedTypography:marketHeader||['journal/trades','journal/plans','review'].includes(route)?[...sharedTypography,'tracking']:commonKeys;
    for(const key of keys)if(metric[key]!==baseline[key])layoutIssues.push({route,width,key,actual:metric[key],expected:baseline[key]});
-   const titleSize=['settings/watchlist','settings/charts','settings/connections','settings/account','settings/workspace'].includes(route)&&width>760?'36px':['journal/plans','review'].includes(route)&&width>740?'36px':route==='sentiment'?(width<=600?'30px':'38px'):width<=600?'27px':marketHeader?'28px':'30px';
+   const titleSize=width<=760?'22px':'26px';
    expect(metric.size,route+' at '+width).toBe(titleSize);
    if(route==='settings/workspace'){
     const navSize=await page.locator('.settings-nav a[aria-current="page"]').evaluate(el=>getComputedStyle(el).fontSize);
