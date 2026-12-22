@@ -39,3 +39,11 @@ export function levelRoleRows(imported,roles,reference=null){
     return {zone,type:current.type,label:current.type==='D'?'Support (demand)':'Supply (resistance)',status:roles.status==='stale'?'Cached confirmation':flip?'Role changed':'Role confirmed',evidence};
   });
 }
+
+export function byDistance(zones,price){
+  if(!Number.isFinite(price)||price<=0)return [];
+  return zones.map(zone=>{
+    const distance=zoneDistance(zone,price);
+    return {zone,distance,percent:100*distance/price,location:distance===0?'Inside':zone.low>price?'Above':'Below'};
+  }).sort((a,b)=>a.distance-b.distance||a.zone.low-b.zone.low);
+}

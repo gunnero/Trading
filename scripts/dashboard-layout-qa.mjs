@@ -55,7 +55,7 @@ try{
       quote:{observedAt,sessionDate:'2026-10-27',provider:'Test source'},
       candles:Array.from({length:12},(_,i)=>{
         const a=100+i*delta,b=a+delta;
-        return {timestamp:Date.parse(observedAt)/1000-3600+i*300,ohlc:[a,b,a,b],partial:false};
+        return {date:'2026-10-27',timestamp:Date.parse(observedAt)/1000-3600+i*300,ohlc:[a,b,a,b],partial:false,volume:100};
       })}});
   });
   const conditions=page.locator('details').filter({has:page.getByText('Market conditions',{exact:true})}).last();
@@ -71,6 +71,44 @@ try{
   await page.setViewportSize({width:320,height:850});
   await fits();
   await page.setViewportSize({width:1440,height:1000});
+  await page.getByText('Linked charts',{exact:true}).click();
+  await expect(page.locator('.linked-plot svg')).toHaveCount(4);
+  const cursor=page.getByRole('slider',{name:'Synchronized chart cursor'});
+  await cursor.press('Home');
+  await expect(cursor).toHaveValue('0');
+  await page.locator('.linked-plot svg').last().hover({position:{x:120,y:40}});
+  await expect(cursor).not.toHaveValue('0');
+  await page.locator('.linked-controls').getByText('Zoom in',{exact:true}).click();
+  await expect(cursor).toHaveAttribute('max','9');
+  await page.setViewportSize({width:320,height:850});
+  await fits();
+  await page.setViewportSize({width:1440,height:1000});
+  await page.getByText('Linked charts',{exact:true}).click();
+  const frames=page.getByText('Compare confirmations',{exact:true});
+  await frames.click();
+  const comparisons=page.locator('.chart-panel .cross-list').first();
+  await expect(comparisons.locator('b')).toHaveText(['2m','5m','15m','1h','4h']);
+  await frames.click();
+  await expect(comparisons).toBeHidden();
+  await page.route('**/api/market/trade-history?*',route=>{
+    const params=new URL(route.request().url()).searchParams;
+    const day=params.get('from');
+    return route.fulfill({json:{from:day,to:day,status:'ok',symbol:params.get('symbol'),timeframe:'5m',
+      provider:'Yahoo Finance',fetchedAt:observedAt,candles:[
+        {sessionType:'pre',timestamp:Date.parse(day+'T12:00Z')/1000,date:day,ohlc:[100,101,99,101],volume:20},
+        {sessionType:'regular',timestamp:Date.parse(day+'T13:30Z')/1000,date:day,ohlc:[101,102,100,103],volume:100}
+      ]}});
+  });
+  const extended=page.getByText('Extended hours · 5m',{exact:true});
+  await extended.click();
+  await page.getByLabel('Pre-market',{exact:true}).check();
+  const before=page.getByRole('region',{name:'Pre-market candles'});
+  await expect(before.locator('.grid-mini-chart')).toHaveAttribute('data-candle-count','1');
+  await page.getByLabel('After-hours',{exact:true}).check();
+  await expect(page.getByRole('region',{name:'After-hours candles'})).toContainText('No candles');
+  await page.getByLabel('Pre-market',{exact:true}).uncheck();
+  await expect(before).toBeHidden();
+  await extended.click();
   const original=await order();
   await click('Fullscreen dashboard');
   await expect(page.locator('.desk-rail')).toBeHidden();
@@ -145,10 +183,23 @@ try{
   await click('Save layout');
   await expect(chart).toBeVisible();
   expect(await order()).toEqual(original);
+  await click('5m');
+  await click('Indicators');
+  const anchor=page.getByLabel('VWAP anchor',{exact:true});
+  await anchor.selectOption({index:1});
+  await expect(page.getByText(/Anchored VWAP 100/)).toBeVisible();
+  await anchor.selectOption('');
+  await page.getByText('Volume profile · Candle estimate',{exact:true}).click();
+  await click('Latest session');
+  await expect(page.getByText(/1,200 shares · 12 bars/)).toBeVisible();
+  await click('Visible candles');
+  await expect(page.locator('.volume-bins')).toBeVisible();
+  await fits();
+  await click('Indicators');
   await page.getByText('Daily objectives',{exact:true}).click();
   const goal=page.getByLabel('Respected planned risk',{exact:true});
   await goal.check();
-  await expect(page.locator('.goal-list')).toBeVisible();
+  await expect(goal).toBeVisible();
   await expect(page.locator('.workspace-save-status')).toContainText('Workspace saved');
   await page.reload();
   await page.getByText('Daily objectives',{exact:true}).click();

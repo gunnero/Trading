@@ -209,3 +209,6 @@ button,a,input,select,summary{ -webkit-tap-highlight-color:transparent }
 }
 
 }
+
+/* Keep full touch targets even on narrow chart panels. */
+.compact-chart-header .chart-header-icons {max-width:100%;flex-wrap:wrap}

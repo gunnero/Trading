@@ -484,7 +484,7 @@ export function createMarketService({fetcher=fetch,now=()=>Date.now(),cachePath=
       const cutoff=Math.min(now(),Date.parse(raw.fetchedAt)-(asset.delayMinutes||0)*60000,Date.parse(quote.observedAt)+1000);
       const rows=parseCandles(raw.payload,asset,frame,cutoff,{full:true});
       const covered=rows[0].sessionDate<=from&&(frame==='D'||rows[0].sessionDate<from||rows[0].timestamp===rows[0].start);
-      const bars=rows.filter(row=>row.complete&&row.sessionDate>=from).map(row=>({timestamp:row.timestamp,end:row.end,sessionDate:row.sessionDate,close:row.ohlc[1],closed:true}));
+      const bars=rows.filter(row=>row.complete&&row.sessionDate>=from).map(row=>({timestamp:row.timestamp,end:row.end,sessionDate:row.sessionDate,low:row.ohlc[2],high:row.ohlc[3],close:row.ohlc[1],closed:true}));
       const result={status:covered?raw.status:'insufficient',message:covered?raw.message:'Source history does not reach the start of this level sheet. Imported roles shown.',fetchedAt:raw.fetchedAt,symbol,timeframe:frame,from,quote,bars:covered?bars:[],through:covered?(bars.at(-1)?.end??null):null};
       return covered?markAge(result):result;
     }catch{return unavailable('Closed-candle history unavailable. Imported roles shown.');}

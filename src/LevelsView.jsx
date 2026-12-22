@@ -1,10 +1,11 @@
+import {LevelJourney,LevelReplay} from './LevelJourney';
 import {PageHeader} from './PageHeader';
 import {useMemo,useState} from 'react';
 import {UploadSimple,Info,MagnifyingGlass,CaretRight,CaretDown,ArrowRight,ArrowSquareOut,Clock,FileText,Square} from '@phosphor-icons/react';
 import {formatDate,formatPrice,parseLevels,zoneText,zoneName} from './data/market';
 import {levelDestination} from './data/level-listings.mjs';
-import {levelSnapshots,compareLevelInstruments,LEVEL_HISTORY_DAYS} from './data/level-history.mjs';
-import {FOCUS_SYMBOLS,CONTEXT_SYMBOLS,levelChartKey,nearestLevelZones,zoneDistance,levelRoleRows} from './data/level-focus.mjs';
+import {levelSnapshots,timeframeOverlaps,possibleLevelMoves,compareLevelInstruments,LEVEL_HISTORY_DAYS} from './data/level-history.mjs';
+import {FOCUS_SYMBOLS,CONTEXT_SYMBOLS,levelChartKey,nearestLevelZones,byDistance,zoneDistance,levelRoleRows} from './data/level-focus.mjs';
 import {quotePrice,quoteSourceLabel,quoteDelay,entryState,isExtendedQuote} from './data/quotes.mjs';
 import {useDisplayTime} from './DisplayTime';
 import {useMarketChart,useMarketQuotes} from './useMarketData';
@@ -16,6 +17,20 @@ import './levels.css';
 const diffLabels={added:'Added instrument',removed:'Missing from selected list',changed:'Levels changed',unchanged:'Levels unchanged'};
 function ZoneRow({zone,change}){
   return <div className={`level-row ${change==='Removed'?'level-zone-removed':''}`}><span className={zone.type==='S'?'red':zone.type==='D'?'green':'amber'}>{zoneName(zone.type)}</span><div>{change&&<small className="level-zone-change">{change}</small>}<strong>{zoneText(zone)}</strong></div></div>;
+}
+function Proximity({instrument,price}){
+  const ranked=byDistance(instrument.zones,price);
+  const [all,toggle]=useState(false);
+  if(!ranked.length)return null;
+  return <section className="level-proximity" aria-label="Closest levels by distance">
+    <strong>Closest to {formatPrice(price)}</strong>
+    {ranked.slice(0,all?ranked.length:3).map(({zone,distance,percent,location},i)=>
+      <div key={i}><span>{zoneName(zone.type)} · {zoneText(zone)}</span>
+        <b>{location}{distance>0&&' · '+formatPrice(distance)+' pts · '+(percent<0.01?'<0.01':percent.toFixed(2))+'%'}</b>
+      </div>)}
+    {ranked.length>3&&<button type="button" className="text-button" aria-expanded={all} onClick={()=>toggle(!all)}>
+      {all?'Show nearest three':'Rank all '+ranked.length+' levels'}</button>}
+  </section>;
 }
 function NearZones({instrument,type,price}){
   const zones=nearestLevelZones(instrument.zones,type,price),tone=type==='S'?'supply':type==='D'?'demand':'gap';
@@ -49,6 +64,10 @@ function LevelFocus({item,old,sheet,previous,historical,destination,onSelect}){
   const instrument=isExtendedQuote(quote)?imported:roles?.instrument||imported;
   const {quoteStamp,zoneLabel}=useDisplayTime();
   const diff=previous?compareLevelInstruments(item,old):null;
+  const overlaps=useMemo(()=>timeframeOverlaps(item,old),[item,old]);
+  const moves=possibleLevelMoves(diff);
+  const from=new Map(moves.map(move=>[move.zone,move.from]));
+  const paired=new Set(from.values());
 
   const context=historical?{label:'Historical reference',reason:'Original roles · setup checks use your latest list.',tone:'muted'}:!item?{label:'Comparison only',reason:'Not in the selected list.',tone:'muted'}:imported.futures?{label:'Futures reference',reason:'Contract basis may differ from your levels.',tone:'muted'}:!marketKey?{label:'Listing needed',reason:'Choose an exact exchange to connect a chart.',tone:'muted'}:entryState(destination.entry,{...sheet,instruments:{...sheet.instruments,[item.symbol]:instrument}},quoteResult);
   const distancePrice=context.location&&quoteResult?.status==='ok'?quote?.price:null;
@@ -69,18 +88,30 @@ function LevelFocus({item,old,sheet,previous,historical,destination,onSelect}){
       <div className="chart-footnote"><span>{history.status==='stale'?'Cached / old history · ':''}{timeframe==='4h'?'4h from hourly bars · ':''}{zoneLabel} time · partial bars marked</span><span>{imported.futures?'Yahoo contract history':'Yahoo regular-session candles'}</span></div>
     </section>:<div className="level-focus-unavailable" role="status"><Info size={28}/><h3>{!item?'Instrument missing from this list':destination.kind==='choose'?'Choose a listing for this symbol':'Chart not connected'}</h3><p>{!item?'The zones below belong to the comparison list.':imported.futures?'No verified chart mapping is available for this instrument. Your supplied levels are shown below.':'Use the listing action above to choose the exact exchange. Your supplied levels are shown below.'}</p></div>}
     <section className="level-zone-details" aria-label={`${imported.symbol} zone details`}>
+    <Proximity instrument={instrument} price={distancePrice}/>
     <div className="level-nearest">{['S','D','G'].map(type=><NearZones key={type} instrument={instrument} type={type} price={distancePrice}/>)}</div>
     {!Number.isFinite(distancePrice)&&<p className="level-focus-note">Distances paused · reference levels remain visible.</p>}
     {roles?.status==='stale'&&<p className="level-focus-note amber" role="status">Cached confirmation · {roles.message||'Showing the last confirmed roles.'}</p>}
     <RoleTable imported={imported} roles={confirmation} reference={historical?'Historical reference':!item?'Comparison only':isExtendedQuote(quote)?'Extended-session reference':null}/>
+    {item&&<LevelJourney instrument={item} roles={roles}/>}
+    {item&&old&&marketKey&&item.futures===old.futures&&<LevelReplay item={item} old={old} current={roles} date={sheet.date} prior={previous.date} marketKey={marketKey}/>}
     <details className="level-sheet-details" open={diff?true:undefined}>
       <summary><FileText size={18}/><span>Sheet source &amp; import changes</span><CaretDown size={16}/></summary>
       <section className="level-exact-zones" id="level-exact-zones" aria-label={`${imported.symbol} exact imported levels`}>
       <p className="level-sheet-source">List: {formatDate(sheet.date)} · Source timeframe: {imported.timeframe} · {imported.zones.length} zones</p>
       <div className={`level-card-date ${imported.carriedForward?'carried':''}`}><span>Levels updated <time dateTime={sourceDate}>{formatDate(sourceDate)}</time></span>{imported.carriedForward&&<strong>Carried forward</strong>}</div>
       {diff&&<div className="level-diff-heading"><strong>{diffLabels[diff.status]}</strong><span>{old?`Compared with ${formatDate(previous.date)} · levels updated ${formatDate(old.sourceDate)} · ${old.timeframe}${old.futures?' · Futures':''}`:'Not in the comparison list'}</span>{diff.metadataChanged&&<span>Timeframe or asset type changed</span>}</div>}
+      {item&&old&&item.timeframe!==old.timeframe&&item.futures===old.futures&&<div className="cross-market">
+        <strong>{overlaps.length} overlaps · {item.timeframe} and {old.timeframe}</strong>
+        <p>Original references from {item.sourceDate} and {old.sourceDate}. Different dates do not establish simultaneous confirmation.</p>
+        {overlaps.map((match,i)=><div key={i}>
+          <b>{zoneText(match)}</b> · {zoneName(match.selected)} ({item.timeframe}) / {zoneName(match.comparison)} ({old.timeframe})
+          {match.low===match.high?' · Shared edge':match.selected===match.comparison?' · Same role':' · Different roles'}
+        </div>)}
+      </div>}
       <p className="level-focus-note">Original imported prices and roles{roles?.status==='ok'?' · chart colors follow confirmed flips':''}.</p>
-      {item?.zones.map((zone,index)=><ZoneRow key={index} zone={zone} change={diff?(diff.added.includes(zone)?'Added':'Unchanged'):null}/>)}{diff?.removed.map((zone,index)=><ZoneRow key={`removed-${index}`} zone={zone} change="Removed"/>)}
+      {!!moves.length&&<p className="level-focus-note">Possible moves pair uniquely overlapping zones of the same type and timeframe. The sheet has no permanent zone IDs.</p>}
+      {item?.zones.map((zone,index)=><ZoneRow key={index} zone={zone} change={from.has(zone)?'Possibly moved from '+zoneText(from.get(zone)):diff?(diff.added.includes(zone)?'Added':'Unchanged'):null}/>)}{diff?.removed.filter(zone=>!paired.has(zone)).map((zone,index)=><ZoneRow key={`removed-${index}`} zone={zone} change="Removed"/>)}
       <p className="level-focus-note">Confirmed closes use completed Yahoo candles on the source timeframe. A changed role shows its latest flip; an unchanged role shows the latest checked close. Gaps retain their imported role. Dates refer to the instrument’s original sheet date.</p>
       {!diff&&<p className="level-focus-note">Choose a saved date under Compare with to see exact additions, removals and timeframe changes.</p>}
       </section>

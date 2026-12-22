@@ -42,3 +42,35 @@ export function compareLevelInstruments(selected,previous){
   const metadataChanged=!!selected&&!!previous&&(selected.timeframe!==previous.timeframe||selected.futures!==previous.futures);
   return {status:!previous?'added':!selected?'removed':added.length||removed.length||metadataChanged?'changed':'unchanged',added,removed,metadataChanged};
 }
+
+// Imported rows carry no zone IDs. Only describe a possible move when each
+// changed zone overlaps exactly one counterpart of the same original type.
+export function possibleLevelMoves(diff){
+  if(!diff||diff.metadataChanged)return [];
+  const matching=(zone,candidates)=>{
+    let result=null;
+    for(const other of candidates){
+      if(zone.type!==other.type||other.low>=zone.high||zone.low>=other.high)continue;
+      if(result)return null;
+      result=other;
+    }
+    return result;
+  };
+  return diff.added.flatMap(zone=>{
+    const from=matching(zone,diff.removed);
+    return from&&matching(from,diff.added)===zone?[{zone,from}]:[];
+  });
+}
+
+export function timeframeOverlaps(current,other){
+  if(!current||!other||current.symbol!==other.symbol||current.futures!==other.futures||
+     current.timeframe===other.timeframe)return [];
+  const matches=[];
+  for(const a of current.zones){
+    for(const b of other.zones){
+      const low=Math.max(a.low,b.low),high=Math.min(a.high,b.high);
+      if(low<=high)matches.push({low,high,selected:a.type,comparison:b.type});
+    }
+  }
+  return matches;
+}

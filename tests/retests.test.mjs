@@ -178,3 +178,20 @@ test('Hourly backfill preserves the shortened 4h closing bar and its hourly VWAP
  assert.equal(four.bars[0].volume,hours.bars.reduce((vol,b)=>vol+b.volume,0));
  assert.equal(four.bars[0].indicators.vwap,hours.bars.at(-1).indicators.vwap);
 });
+
+test('Personal confirmation, retest freshness, distance and optional indicator requirements stay independent',async()=>{
+ const {defaultRules,checkedRules,versionAt}=await import('../src/data/scan-rules.mjs');
+ const run=(bars,options)=>evaluateRetest(instrument,date,data(bars),NOW,{rules:checkedRules({...defaultRules,...options})});
+ const more=[...bull(),bar(3,101.3,101.2,101.5)];
+ assert.equal(run(bull(),{confirm:2}).stage,'retesting');
+ assert.equal(run(more,{confirm:2}).stage,'confirmed');
+ assert.equal(run(more,{fresh:1}).stage,'expired');
+ assert.equal(run(bull(),{widths:.25}).stage,'extended');
+ const conflict=bull().map(b=>({...b,indicators:{}}));
+ assert.equal(run(conflict,{}).stage,'indicators-unavailable');
+ assert.equal(run(conflict,{ema:false,vwap:false}).stage,'confirmed');
+ for(const invalid of [{widths:Infinity},{confirm:2,window:1},{ema:0},{fresh:.5}])assert.throws(()=>checkedRules({...defaultRules,...invalid}));
+ const versions=[{id:1,at:'2026-10-27T12:00:00Z'},{id:2,at:'2026-10-28T12:00:00Z'}];
+ assert.equal(versionAt(versions,'2026-10-26T12:00:00Z'),undefined);
+ assert.equal(versionAt(versions,'2026-10-28T11:59:59Z').id,1);
+});

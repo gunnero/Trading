@@ -21,12 +21,17 @@ try{
  await pick('NQ');await expect(focus()).toContainText('Timeframe or asset type changed');await pick('TESTX');await expect(focus()).toContainText('Added instrument');
  await page.getByLabel('Search levels').fill('');await page.getByRole('button',{name:'Select QQQ levels',exact:true}).click();await page.screenshot({path:'docs/qa/level-history-desktop.png'});
  mark('Imports retain dated snapshots and carried source dates; comparison preserves exact added/removed zones and timeframe changes');
+ await focus().getByText('Replay both saved sessions',{exact:true}).click();
+ await expect(focus().locator('.level-replay-pair section')).toHaveCount(2);
+ await expect(focus().locator('.level-replay-pair')).toContainText('2026-10-23');
+ await expect(focus().locator('.level-replay-pair')).toContainText('2026-10-27');
+ await focus().getByText('Replay both saved sessions',{exact:true}).click();
  await page.getByLabel('Level list date').selectOption('2026-10-26');await expect(page.locator('.level-comparison-summary')).toContainText('1 changed · 39 unchanged · 1 added');
  await page.getByLabel('Level list date').selectOption('2026-10-23');await expect(page.getByLabel('Compare levels with')).toHaveValue('');await expect(page.locator('.level-history-notice')).toContainText('Historical levels are read-only');
  await page.getByLabel('Compare levels with').selectOption('2026-10-26');await pick('TESTX');await expect(focus()).toContainText('Missing from selected list');await expect(focus().locator('.level-row')).toHaveCount(1);await expect(focus().locator('.level-focus-open')).toHaveCount(0);await expect(focus().locator('.price-chart')).toHaveCount(0);
  await page.getByLabel('Compare levels with').selectOption('');await pick('QQQ');await expect(focus().locator('.price-chart')).toBeVisible();await expect(focus()).toContainText('Historical reference');
  const automated=()=>requests.filter(u=>u.pathname.endsWith('/setup')||u.pathname.endsWith('/level-history')).length,count=automated();
- await pick('NQ');await expect(focus().getByRole('img',{name:/NQ Yahoo Finance 4h/})).toBeVisible();await focus().getByRole('button',{name:'Open reference for NQ'}).click();await expect(dialog()).toContainText('historical level reference');await close();
+ await pick('NQ');await expect(focus().getByRole('img',{name:/NQ Yahoo Finance 4h/})).toBeVisible();await focus().getByRole('button',{name:'Open reference for NQ'}).click();await expect(dialog()).toContainText('Historical level sheet');await close();
  await pick('QQQ');await focus().getByRole('button',{name:'Open reference for QQQ'}).click();await expect(dialog()).toContainText('original supplied roles');await expect(dialog().locator('.retest-panel')).toHaveCount(0);await expect(dialog().getByLabel('Level setup confirmation interval')).toHaveCount(0);await close();
  expect(automated()).toBe(count);expect(await read()).toEqual(current);
  mark('Historical and comparison-only entries remain references; archive charts and dialogs run no setup or auto-flip requests and make no writes');

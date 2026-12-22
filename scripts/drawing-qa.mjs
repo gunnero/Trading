@@ -19,7 +19,28 @@ const shapes=region=>region.locator('.drawing-shape');
 try{
  await setup(page);await page.goto(base);const main=page.getByRole('region',{name:'QQQ chart',exact:true}),chart=main.locator('.price-chart');
  await expect(main.getByRole('button',{name:'Drawing tools',exact:true})).toBeVisible();await expect(main.locator('.drawing-overlay')).toHaveCount(1);expect((await saved()).revision).toBe(before.revision);mark('Reading charts makes no workspace writes');
+ await openPanel(main,'Drawing tools');
+ for(const variant of ['fib','channel','measure','arrow','position']){
+   await main.getByLabel('Advanced drawing tool',{exact:true}).selectOption(variant);
+   await plot(main,.2,.4);await plot(main,.7,.53);
+   await expect(main.locator('[data-drawing-type='+variant+']')).toHaveCount(1);
+   await main.getByRole('button',{name:'Undo drawing',exact:true}).click();
+   await expect(shapes(main)).toHaveCount(0);
+ }
+ mark('All five advanced tools support two-point placement and undo');
  await draw(main,'Horizontal level',[[.2,.25]]);await expect(shapes(main)).toHaveCount(1);await main.getByRole('spinbutton',{name:'Drawing level price'}).fill('712.25');await main.getByRole('spinbutton',{name:'Drawing level price'}).press('Enter');await expect.poll(async()=>(await items('QQQ|4h'))[0]?.points[0].price).toBe(712.25);
+ await main.getByLabel('Drawing group',{exact:true}).selectOption('1');
+ await main.getByRole('button',{name:'Lock drawing',exact:true}).click();
+ await expect(main.getByRole('button',{name:'Delete selected drawing'})).toBeDisabled();
+ await chart.focus();await page.keyboard.press('Delete');await expect(shapes(main)).toHaveCount(1);
+ await main.getByLabel('Copy drawing to timeframe').selectOption('30m');
+ await expect.poll(async()=>(await items('QQQ|30m'))[0]?.points[0]?.price).toBe(712.25);
+ await main.getByRole('button',{name:'Unlock drawing'}).click();
+ await main.getByRole('button',{name:'Duplicate drawing'}).click();
+ await expect(shapes(main)).toHaveCount(2);
+ await main.getByRole('button',{name:'Delete selected drawing'}).click();
+ await expect(shapes(main)).toHaveCount(1);
+ mark('Lock blocks deletion, copies retain anchors and can be edited independently');
  await draw(main,'Trend line',[[.22,.7],[.55,.42]]);await expect(shapes(main)).toHaveCount(2);
  await draw(main,'Rectangle',[[.32,.3],[.6,.52]]);await expect(shapes(main)).toHaveCount(3);
  await draw(main,'Text note',[[.2,.13]]);await main.getByRole('textbox',{name:'Drawing note text'}).fill('Wait for the retest');await main.getByRole('textbox',{name:'Drawing note text'}).press('Enter');await main.getByRole('textbox',{name:'Drawing note text'}).fill('Discard this edit');await main.getByRole('textbox',{name:'Drawing note text'}).press('Escape');await expect(main.getByRole('textbox',{name:'Drawing note text'})).toHaveValue('Wait for the retest');

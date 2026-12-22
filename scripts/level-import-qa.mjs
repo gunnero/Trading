@@ -23,7 +23,12 @@ try{
   await page.route('**/api/market/setup?*',route=>{const u=new URL(route.request().url()),symbol=u.searchParams.get('symbol'),result=fixtureQuote(symbol);if(result.quote)result.quote.sessionDate='2026-10-26';return route.fulfill({json:{...result,symbol,timeframe:u.searchParams.get('interval'),from:u.searchParams.get('from'),bars:[]}});});
   await page.route('**/api/briefing/**',route=>route.fulfill({status:503,json:{status:'unavailable',message:'Isolated QA'}}));
   await page.goto(runtime.url+'/#levels');await expect(page.getByRole('heading',{name:'Key levels',exact:true})).toBeVisible();const before=await read();
-  await openImport(monday);await expect(page.getByLabel('Level import preview')).toContainText('1 updated · 1 added · 39 carried forward');
+  await openImport(monday+'|D 64-65|S 64.5-66');
+  await expect(page.getByLabel('Level import preview')).toContainText('duplicate zone');
+  await expect(page.getByLabel('Level import preview')).toContainText('overlaps');
+  await page.getByLabel('Level sheet').fill(monday);
+  await expect(page.getByLabel('Level import preview')).not.toContainText('duplicate zone');
+await expect(page.getByLabel('Level import preview')).toContainText('1 updated · 1 added · 39 carried forward');
   await page.getByText('Instruments kept from earlier lists',{exact:true}).click();await expect(page.getByLabel('Level import preview')).toContainText('NQ · FUT');
   expect((await read()).revision).toBe(before.revision);await page.getByRole('dialog').screenshot({path:'docs/qa/level-import-preview.png'});
   await submit();await saved();let current=await read(),sheet=parseLevels(current.data.levelText,current.data.levelSourceDates);

@@ -1,3 +1,5 @@
+import {scanRules} from './scan-rules.mjs';
+import {journalCharts} from './journal-charts.mjs';
 import {entryMonitor} from './entry-snapshots.mjs';
 import {createOptionsChain} from './options-chain.mjs';
 import {reviewEvidence} from './review-evidence.mjs';
@@ -41,6 +43,8 @@ export function marketFeeds() {
     server.middlewares.use(portfolios.middleware);
     const ibkr=globalThis[Symbol.for('opening-bell.ibkr-journal')] ||= createIbkrJournal(account,{background:process.env.NODE_ENV!=='test'});
     server.middlewares.use(ibkr.middleware);
+    server.middlewares.use(scanRules(dirname(store.filename)));
+    server.middlewares.use(journalCharts(dirname(store.filename)));
     server.middlewares.use(journalDraftsMiddleware(dirname(store.filename)));
     const cfd=openTrading212Cfd(dirname(store.filename),{stockHistory:market.cfdStockHistory});
     const assistant=createDeskAssistant({archive:store.archive,workspace:()=>store.read().data,feeds:service,earnings,market,company:defaultCompanyService(),

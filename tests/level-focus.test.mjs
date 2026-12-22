@@ -48,3 +48,11 @@ test('nearest zones measure the nearest edge, including zero distance inside a z
  assert.deepEqual(nearestLevelZones(zones,'S',null),[zones[1],zones[0]]);assert.deepEqual(nearestLevelZones(zones,'D',null),[zones[2],zones[3]]);
  assert.deepEqual(zones,original);
 });
+
+test('Price proximity ranks all original zones independently of type without sorting the sheet',async()=>{
+ const {byDistance}=await import('../src/data/level-focus.mjs');
+ const zones=[{type:'S',low:103,high:104},{type:'G',low:96,high:98},{type:'D',low:99,high:100}];
+ assert.deepEqual(byDistance(zones,100).map(item=>[item.location,item.percent]),[['Inside',0],['Below',2],['Above',3]]);
+ assert.equal(zones[0].type,'S');
+ assert.deepEqual(byDistance(zones,null),[]);
+});

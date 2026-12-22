@@ -1,3 +1,4 @@
+import {JournalCharts} from './JournalCharts';
 import {useRecent} from './RecentDestinations';
 import {ContractPlans} from './ContractPlans';
 import {lazy} from 'react';
@@ -190,6 +191,7 @@ export default function TradeJournal({workspace,tab='trades',tradeId:encodedId,o
       <button key={id} aria-current={tab===id?'page':undefined} onClick={()=>openTab(id)}>
         {label}{id==='plans'&&tab!=='plans'&&tab!=='review'&&<span title="Setup drafts">{workspace.data.plans.length}</span>}
       </button>)}
+    <JournalCharts/>
   </nav>;
   if(tab==='reports')return <JournalReports key={tradeId} workspace={workspace} nav={nav} onTab={onTab} initialBroker={tradeId}/>;
   if(tab==='strategy')return <StrategyJournal workspace={workspace} nav={nav}/>;

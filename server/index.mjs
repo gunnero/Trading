@@ -1,3 +1,5 @@
+import {scanRules} from './scan-rules.mjs';
+import {journalCharts} from './journal-charts.mjs';
 import {serviceHealth} from './service-health.mjs';
 import {gracefulServer} from './shutdown.mjs';
 import {entryMonitor} from './entry-snapshots.mjs';
@@ -54,6 +56,8 @@ const brokerTrades=()=>ibkrJournal.read().journal.trades;
 const capture=reviewEvidence(account.db,store,brokerTrades);
 const snapshots=process.env.NODE_ENV!=='test'&&entryMonitor({store,brokerTrades,market,capture});
 const markets=marketDataMiddleware(market,{capture,readPrimaryChart:ibkrMarket.primaryChart});
+const rules=scanRules(dirname(store.filename));
+const chartJournal=journalCharts(dirname(store.filename));
 const journalDrafts=journalDraftsMiddleware(dirname(store.filename));
 const trading212Cfd=openTrading212Cfd(dirname(store.filename),{stockHistory:market.cfdStockHistory});
 const assistant=createDeskAssistant({archive:store.archive,workspace:()=>store.read().data,feeds:feedService,earnings:earningsService,market,company:defaultCompanyService(),
@@ -80,7 +84,7 @@ const health=serviceHealth(dirname(store.filename));
 server.on('request',health.observe);
 const close=gracefulServer(server,async(req,res)=>{
     if(clientBuild&&req.url.startsWith('/api/'))res.setHeader('X-Desk-Build',clientBuild);
-    const handlers=[health.middleware,optionChain.middleware,assistant,ibkrJournal.middleware,sentimentConnection.middleware,massive.middleware,workspace,nlb.middleware,portfolios.middleware,journalDrafts,trading212Cfd.middleware,ibkrMarket.middleware,options.middleware,markets,companies,earnings,feeds,assets];
+    const handlers=[health.middleware,optionChain.middleware,assistant,ibkrJournal.middleware,sentimentConnection.middleware,massive.middleware,workspace,nlb.middleware,portfolios.middleware,rules,chartJournal,journalDrafts,trading212Cfd.middleware,ibkrMarket.middleware,options.middleware,markets,companies,earnings,feeds,assets];
     const dispatch=index=>handlers[index](req,res,()=>dispatch(index+1));
     await auth(req,res,()=>dispatch(0));
 },async()=>{

@@ -1,3 +1,4 @@
+import {levelWarnings} from './data/level-warnings.mjs';
 import {useMemo,useRef,useState} from 'react';
 import {ArrowCounterClockwise,CheckCircle,DownloadSimple,FileText,UploadSimple,WarningCircle,X} from '@phosphor-icons/react';
 import {Modal} from './DeskModal';
@@ -17,7 +18,7 @@ function buildPreview(isLevels,initial,text,sourceDates){
           for(const zone of item.zones)rows.push({item,zone,status});
         }
       }
-      return {merged,rows};
+      return {merged,rows,warnings:levelWarnings(text,merged)};
     }
     const rows=[],duplicates=new Set();
     const entries=parseWatchlist(text,{onRow:(entry,duplicate)=>{
@@ -104,6 +105,11 @@ export function ImportDialog({kind,initial,sourceDates,draftText='',onClose,onIm
         {issue&&<p className="edit-error" role="alert"><WarningCircle size={18}/>{issue}</p>}
         {preview?.rows&&<section className="import-preview" aria-label={isLevels?'Level import preview':'Watchlist import preview'}>
           <h3>Preview <small>({preview.rows.length} {preview.rows.length===1?'row':'rows'})</small></h3>
+          {!!preview.warnings?.length&&<details open className="import-carried">
+            <summary>Review before saving · {preview.warnings.length} warnings</summary>
+            <ul>{preview.warnings.slice(0,50).map((warning,i)=><li key={i}>{warning}</li>)}</ul>
+            {preview.warnings.length>50&&<p>First 50 shown. Review a smaller list for more detail.</p>}
+          </details>}
           <PreviewTable preview={preview} page={Math.min(page,Math.floor((preview.rows.length-1)/pageSize))} onPage={setPage}/>
           {isLevels?<><p className="import-status" role="status"><CheckCircle size={18}/>{preview.merged.updated.length} updated · {preview.merged.added.length} added · {preview.merged.carried.length} carried forward</p>
             {!!preview.merged.carried.length&&<details className="import-carried"><summary>Instruments kept from earlier lists</summary><ul>{preview.merged.carried.map(item=><li key={item.symbol}><strong>{item.symbol}{item.futures?' · FUT':''}</strong><span>{item.sourceDate} · {item.timeframe} · {item.zones.length} zones</span></li>)}</ul></details>}</>:

@@ -16,7 +16,19 @@ const hoverVisible=()=>page.locator('.chart-hover-details').evaluateAll(nodes=>n
 try{
  await setup(page);await page.goto(base);await expect(chart).toBeVisible();await expect(main.locator('.drawing-toolbar')).toHaveCount(0);await expect(main.locator('.chart-overlay-controls')).toHaveCount(0);await expect(main.locator('.zone-role-status')).toHaveCount(0);await expect(main.locator('.chart-navigation')).toHaveCount(0);
  const header=main.locator('.compact-chart-header');expect((await header.boundingBox()).height).toBeLessThan(80);await hover();await expect.poll(hoverVisible).toBe(false);expect((await read()).revision).toBe(before.revision);await main.screenshot({path:'docs/qa/chart-compact-desktop.png'});mark('Default chart has a compact icon header, no expanded strips or hover card, and reading it makes no writes');
- await panel(main,'Indicators');await expect(main.locator('.chart-indicator-options')).toBeVisible();await hover();await expect.poll(hoverVisible).toBe(true);await expect(page.locator('.chart-hover-details').last()).toContainText('9 EMA');await main.getByRole('checkbox',{name:/9 \/ 21 EMA ribbon/}).uncheck();await main.getByRole('checkbox',{name:'Fit indicators',exact:true}).check();await main.getByRole('button',{name:'Indicators',exact:true}).click();await hover();await expect.poll(hoverVisible).toBe(false);mark('Indicators reveals hover values only while open; closing it immediately hides the card');
+ await panel(main,'Indicators');await expect(main.locator('.chart-indicator-options')).toBeVisible();await hover();await expect.poll(hoverVisible).toBe(true);await expect(page.locator('.chart-hover-details').last()).toContainText('9 EMA');await main.getByRole('checkbox',{name:/9 \/ 21 EMA ribbon/}).uncheck();await main.getByRole('checkbox',{name:'Fit indicators',exact:true}).check();
+ await main.getByText('Chart templates',{exact:true}).click();
+ const template=main.getByLabel('Chart template',{exact:true});
+ await template.selectOption('Research');
+ await main.getByRole('button',{name:'Save current as Research'}).click();
+ await template.selectOption('Analysis');
+ await main.getByRole('button',{name:'Apply template'}).click();
+ await expect(main.getByRole('checkbox',{name:/9 \/ 21 EMA ribbon/})).toBeChecked();
+ await template.selectOption('Research');
+ await main.getByRole('button',{name:'Apply template'}).click();
+ await expect(main.getByRole('checkbox',{name:/9 \/ 21 EMA ribbon/})).not.toBeChecked();
+ await main.getByText('Chart templates',{exact:true}).click();
+ await main.getByRole('button',{name:'Indicators',exact:true}).click();await hover();await expect.poll(hoverVisible).toBe(false);mark('Indicators reveals hover values only while open; closing it immediately hides the card');
  await panel(main,'Levels');await expect(main.locator('.zone-role-status')).toBeVisible();await main.getByRole('checkbox',{name:'Show imported levels'}).uncheck();await main.getByRole('button',{name:'Levels',exact:true}).click();
  await panel(main,'Drawing tools');await main.getByRole('combobox',{name:'Drawing color',exact:true}).selectOption('#73b8ff');await main.getByRole('button',{name:'Horizontal level',exact:true}).click();await chart.scrollIntoViewIfNeeded();let b=await chart.boundingBox();await page.mouse.click(b.x+b.width*.4,b.y+b.height*.3);await expect(main.locator('.drawing-shape')).toHaveCount(1);await main.getByRole('button',{name:'Hide drawings',exact:true}).click();
  await panel(main,'Chart navigation');await main.getByRole('button',{name:'Zoom in',exact:true}).click();await chart.focus();await page.keyboard.press('ArrowUp');await expect(chart).toHaveAttribute('data-price-scale','manual');await main.getByRole('button',{name:'Chart navigation',exact:true}).click();await save();

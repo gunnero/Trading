@@ -59,7 +59,11 @@ export function useMarketQuotes(watchlist,full=false,extra=[],active=true,includ
   return Object.fromEntries(keys.map(key=>[key,state[key]||empty]));
 }
 
-export function useMarketChart(symbol,timeframe,active=true,pollMs=60000,{view}={}){
+let drawingEngine;
+function warmChart(){
+  if(!drawingEngine)drawingEngine=import('./ChartCanvas').catch(()=>{drawingEngine=null;});
+}
+export function useMarketChart(symbol,timeframe,active=true,pollMs=60000,{view,preload=false}={}){
   const key=`${symbol}:${timeframe}:${view||''}`;
   const [state,setState]=useState({key:null,status:'loading'}),manualRefresh=useRef(null);
   useEffect(()=>{
@@ -71,6 +75,7 @@ export function useMarketChart(symbol,timeframe,active=true,pollMs=60000,{view}=
       busy=true;
       if(manual)setState(previous=>({...previous,refreshing:true}));
       try{
+        if(preload)warmChart();
         const body=await marketRead(`/api/market/chart?${new URLSearchParams({symbol,interval:timeframe,...(view?{view}:{})})}`,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])});
         if(!cancelled)setState({...chartSnapshot(symbol,timeframe,body),key});
       }catch{
@@ -83,7 +88,7 @@ export function useMarketChart(symbol,timeframe,active=true,pollMs=60000,{view}=
     manualRefresh.current=()=>refresh(true);
     const stop=visiblePoll(automatic,pollMs);
     return()=>{cancelled=true;manualRefresh.current=null;controller.abort();stop();};
-  },[key,active,pollMs]);
+  },[key,active,pollMs,preload]);
   return useMemo(()=>{
     const result=!symbol?{status:'unavailable',message:'Choose an instrument to open its chart.'}:state.key===key?state:{status:'loading'};
     return {...result,refresh:()=>manualRefresh.current?.()};

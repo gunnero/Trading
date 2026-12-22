@@ -1,3 +1,8 @@
+import {validateDrawings as validateChartScope} from './data/drawings.mjs';
+const DetachedChart=React.lazy(()=>import('./DetachedChart').then(module=>({default:module.DetachedChart})));
+import {ExtendedCandles} from './ExtendedCandles';
+import {SetupFrames} from './SetupFrames';
+import {SessionGrid} from './SessionGrid';
 import {DailyObjectives} from './DailyObjectives';
 import {MonitorMode} from './MonitorMode';
 import {OpportunityBoard} from './OpportunityBoard';
@@ -105,6 +110,14 @@ function Empty({ title, children, icon: Icon = MagnifyingGlass }) { return <div 
 export function App() {
   const workspace=useWorkspace();
   if(!workspace.data) return <div className="workspace-loading"><ChartBar size={36} weight="fill"/><h1>Trading Desk</h1><p>{workspace.status==='loading'?'Loading your saved workspace…':workspace.error}</p>{workspace.status!=='loading'&&<button className="button primary" onClick={workspace.retry}>Retry connection</button>}</div>;
+  if(location.hash.startsWith('#chart-window?')){
+    const params=new URLSearchParams(location.hash.split('?')[1]),key=params.get('symbol'),interval=params.get('interval');
+    try{validateChartScope({[key+'|'+interval]:[]});}
+    catch{return <p>Invalid chart or timeframe.</p>;}
+    return <DisplayTimeProvider workspace={workspace}><React.Suspense fallback={<p>Loading independent chart…</p>}>
+      <DetachedChart marketKey={key} interval={interval} initial={workspace.data}/>
+    </React.Suspense></DisplayTimeProvider>;
+  }
   return <DisplayTimeProvider workspace={workspace}><ChartSettingsProvider workspace={workspace}><DrawingProvider workspace={workspace}><RecentProvider><SessionDesk workspace={workspace}/></RecentProvider></DrawingProvider></ChartSettingsProvider></DisplayTimeProvider>;
 }
 function SessionDesk({workspace}) {
@@ -265,7 +278,7 @@ function SessionDesk({workspace}) {
     ...(sectorsOpen&&sectorBasis==='etfs'?SECTOR_ETF_KEYS:[]),
   ],quotesActive,true,{view:sectorsOpen?'sectors':section==='overview'?'overview':undefined});
   const preferLiveChart=timeframe==='2m'&&['SPY','QQQ'].includes(marketKey);
-  const chart=useMarketChart(marketKey,timeframe,section==='overview'&&!gridActive,preferLiveChart?5000:60000,{view:preferLiveChart?'overview':undefined});
+  const chart=useMarketChart(marketKey,timeframe,section==='overview'&&!gridActive,preferLiveChart?5000:60000,{view:preferLiveChart?'overview':undefined,preload:focused||dashboard.layout.some(row=>row.id==='chart'&&row.visible)});
   const quoteResult=quotes[marketKey],quote=quoteResult?.quote;
   const ibkrChart=chart.provider==='IBKR';
   const setup=scan.byKey[marketKey]||{stage:scan.status==='loading'?'loading':symbol?'no-levels':'waiting-break',timeframe:setupInterval};
@@ -415,7 +428,7 @@ function SessionDesk({workspace}) {
             <button className="button primary" onClick={()=>saveDashboard(arrangement)}>Save layout</button>
           </div>}
           <DashboardLayout layout={arrangement||dashboard.layout} arrange={arrangement?arrange:null} focused={focused}>{{
-            markets:<>{marketContext}<div className="session-research"><CrossMarket quotes={quotes} now={Date.now()}/><SessionConditions/><WatchBreadth watchlist={watchlist} quotes={quotes} scan={scan} now={Date.now()} interval={setupInterval}/><OpportunityBoard scan={scan} onInspect={inspect}/><DailyObjectives workspace={workspace} now={briefing.now} review={day=>navigate("review/"+day)}/></div></>,
+            markets:<>{marketContext}<div className="session-research"><CrossMarket quotes={quotes} now={Date.now()}/><SessionConditions/><SessionGrid/><WatchBreadth watchlist={watchlist} quotes={quotes} scan={scan} now={Date.now()} interval={setupInterval}/><OpportunityBoard scan={scan} onInspect={inspect}/><DailyObjectives workspace={workspace} now={briefing.now} review={day=>navigate("review/"+day)}/></div></>,
             move:<DailyMove extra={extra} stockRoles={stockRoles} walls={walls} quotes={quotes} sheet={sheet} roles={{SPY:spyRoles,QQQ:qqqRoles}} scan={scan} interval={setupInterval}/>,
             chart:<>
           <FocusTabs focus={focus} onFocus={setFocus} quotes={quotes} qqqRoles={qqqRoles} spyRoles={spyRoles} sheet={sheet} scan={scan} customEntry={customEntry}/>
@@ -432,9 +445,12 @@ function SessionDesk({workspace}) {
           <div className={`workspace-grid${orderFlowSymbol?' order-flow-open':''}`}>
             <section className="chart-panel" aria-label={`${symbol||'Stock'} chart`}><ChartHeader symbol={symbol} quote={quote} marketKey={marketKey} timeframe={timeframe} onTimeframe={setTimeframe} quoteResult={quoteResult} roles={roles}/>
               {symbol&&<SetupExplanation key={marketKey} symbol={symbol} result={setup}/>}
+              {marketKey&&<div className="session-research"><SetupFrames rules={scan.profile.rules} key={marketKey} listing={marketKey} day={sheet.date} selected={setup}
+                instrument={selectedStock?matchingInstrument(selectedStock,sheet):sheet.instruments[marketKey]}/>
+                <ExtendedCandles listing={marketKey} timeframe={timeframe} now={briefing.now}/></div>}
               {walls[marketKey]&&<WallBar view={walls[marketKey]}/>}
               <ChartLevels scope={`${marketKey}|${timeframe}`} instrument={instrument} date={sheet.date} roles={roles} quoteDate={quote?.sessionDate} onTradingView={()=>setDialog('tradingview')}/>
-              {chart.candles?.length ? <PriceChart walls={walls[marketKey]?.lines} symbol={symbol} drawingKey={marketKey} instrument={validInstrument?instrument:null} timeframe={timeframe} candles={chart.candles} price={quote?.price} indicators={chart.indicators} source={ibkrChart?'IBKR':'Yahoo Finance'}/> : <Empty icon={Clock} title={!symbol?(focus==='hot'?'No qualifying setup':'Choose a watchlist stock'):chart.status==='loading'?'Loading chart…':'Chart unavailable'}>{!symbol?(focus==='hot'?'The automatic scan waits for your break-and-retest rules and indicator alignment. Open Scan details to see each stock’s status.':'Use the Watchlist stock selector above.'):chart.status==='loading'?'Fetching actual regular-session candles.':chart.message}</Empty>}
+              {chart.candles?.length ? <PriceChart events={{briefing,entry:selectedStock,journal:workspace.data.journal,broker:workspace.ibkrReview.current}} setup={setup} observedAt={chart.status==='ok'?chart.quote?.observedAt:null} walls={walls[marketKey]?.lines} symbol={symbol} drawingKey={marketKey} instrument={validInstrument?instrument:null} timeframe={timeframe} candles={chart.candles} price={quote?.price} indicators={chart.indicators} source={ibkrChart?'IBKR':'Yahoo Finance'}/> : <Empty icon={Clock} title={!symbol?(focus==='hot'?'No qualifying setup':'Choose a watchlist stock'):chart.status==='loading'?'Loading chart…':'Chart unavailable'}>{!symbol?(focus==='hot'?'The automatic scan waits for your break-and-retest rules and indicator alignment. Open Scan details to see each stock’s status.':'Use the Watchlist stock selector above.'):chart.status==='loading'?'Fetching actual regular-session candles.':chart.message}</Empty>}
               <div className="chart-footnote"><span>{chart.status==='stale'?'Cached / old history · ':''}{ibkrChart?'IBKR candles · Yahoo daily indicators':timeframe==='4h'?'Yahoo history · 4h from hourly bars':chart.liveFallback?'Yahoo history · fallback':'Yahoo history'}</span><span>Regular session · partial bars marked</span></div>
             </section>
             {orderFlowSymbol&&<IbkrOrderFlow extra={extra} symbol={orderFlowSymbol.includes(':')?extra?.id||primarySymbol:orderFlowSymbol} onSymbol={setOrderFlowSymbol} onClose={closeOrderFlow}/>}

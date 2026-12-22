@@ -1,3 +1,4 @@
+import {ScanRules} from './ScanRules';
 import {useDisplayTime} from './DisplayTime';
 import {CaretRight,FileText} from '@phosphor-icons/react';
 import {chartableEntry,SETUP_INTERVALS} from './data/instruments.mjs';
@@ -20,20 +21,24 @@ export function SetupControls({focus,watchlist,customKey,onCustom,interval,onInt
   const {clockStamp,zoneLabel}=useDisplayTime();
   const day=marketDay(Date.now()),session=tradingDay(day),live=session.kind==='session'&&Date.now()>=Date.parse(session.open)&&Date.now()<Date.parse(session.close),date=scan.top?.sessionDate||scan.byKey.QQQ?.sessionDate||scan.byKey.SPY?.sessionDate;
   const incomplete=scan.stocks.filter(r=>r.stage==='insufficient').length;
+  const profile=scan.profile,rules=profile?.rules;
+  const indicators=rules?[rules.ema&&'EMA 9/21',rules.vwap&&'VWAP'].filter(Boolean).join(' + ')||'Price only':'EMA 9/21 + VWAP';
   const unavailable=scan.stocks.filter(r=>['unavailable','stale','indicators-unavailable'].includes(r.stage)).length;
   return <div className="setup-controls">
-    <div className="setup-control-row"><span><strong>Break & retest</strong><small>Bullish + bearish · EMA 9/21 + VWAP</small></span><label>Confirm on<select aria-label="Setup confirmation interval" value={interval} onChange={e=>onInterval(e.target.value)}>{SETUP_INTERVALS.map(value=><option key={value} value={value}>{value==='source'?'Level timeframe':value}</option>)}</select></label>
+    <div className="setup-control-row"><span><strong>Break & retest</strong><small>Bullish + bearish · {indicators}{profile?.version&&' · v'+profile.version.id}</small></span><label>Confirm on<select aria-label="Setup confirmation interval" value={interval} onChange={e=>onInterval(e.target.value)}>{SETUP_INTERVALS.map(value=><option key={value} value={value}>{value==='source'?'Level timeframe':value}</option>)}</select></label>
       {focus==='custom'&&<label>Watchlist stock<select aria-label="Custom watchlist stock" value={watchlist.some(e=>e.id===customKey&&chartableEntry(e))?customKey:''} onChange={e=>onCustom(e.target.value)}><option value="">Choose a symbol</option>{watchlist.filter(chartableEntry).toSorted((a,b)=>a.symbol.localeCompare(b.symbol)).map(e=><option key={e.id} value={e.id}>{e.symbol} · {e.exchange}</option>)}</select></label>}
       <small className="scan-state">{scan.status==='loading'?`Scanning ${scan.progress||0}/${scan.total||0}…`:date?`${live&&date===day?'Today':'Last regular session'} · ${date}`:'Session data unavailable'}{scan.refreshing?' · Updating…':''}</small>
     </div>
+    {profile?.error&&<p role="alert">{profile.error}</p>}
     <details className="scan-details"><summary>Scan details &amp; rules{scan.status==='ready'&&<>
       {` · ${scan.eligible}/${scan.stocks.length} stocks have levels`}
       {incomplete>0&&` · ${incomplete} with missing candles`}
       {unavailable>0&&` · ${unavailable} with stale or unavailable data`}
     </>}</summary>
+      {profile&&<ScanRules key={profile.version?.id||0} profile={profile}/>}
       <p>A completed candle closes above the full zone for a bullish break, or below for a bearish break. A later candle must touch the zone and close back on the breakout side. The break candle cannot count as its own retest.</p>
-      <p>Bullish alignment: EMA 9 above EMA 21, with the candle close and latest quote above EMA 21 and session VWAP. Bearish alignment reverses these checks. Confirmation requires alignment on both the retest candle and the latest completed candle. Missing or conflicting readings exclude a Top/Hot pick. Previous-day levels and daily SMAs provide context, not extra votes.</p>
-      <p>Wait up to {RETEST_WINDOW} candles for a retest; confirmed setups stay current for {CONFIRMATION_WINDOW} candles. Picks must remain within one zone width of the broken edge (minimum width 0.1% of price). Ranking: confirmed retest first, then retesting, then waiting; newest event, nearest edge, then symbol. This is a rule match, not a probability or market-wide ranking.</p>
+      {profile?.version?<p>Require {rules.confirm} consecutive closes starting with the retest. Check {indicators} at confirmation and on the latest closed candle.</p>:<p>Bullish alignment: EMA 9 above EMA 21, with the candle close and latest quote above EMA 21 and session VWAP. Bearish alignment reverses these checks. Confirmation requires alignment on both the retest candle and the latest completed candle. Missing or conflicting readings exclude a Top/Hot pick. Previous-day levels and daily SMAs provide context, not extra votes.</p>}
+      <p>Wait up to {rules?.window??RETEST_WINDOW} candles for a retest; confirmed setups stay current for {rules?.fresh??CONFIRMATION_WINDOW} candles. Picks must remain within {rules?.widths??1} zone widths of the broken edge (minimum width {rules?.floorPct??0.1}% of price). Ranking: confirmed retest first, then retesting, then waiting; newest event, nearest edge, then symbol. This is a rule match, not a probability or market-wide ranking.</p>
       <p>Scans your U.S. watchlist stocks and ADRs that have same-session levels. Refreshes each minute while visible. Intraday checks use IBKR when the listing has a fresh regular-session trade, complete candles and indicator history. Yahoo Finance supplies fallback checks and daily references. Chart interval and zone-flip timeframe remain independent. Options spreads, liquidity and Greeks are not assessed.</p>
       <a href="https://www.fidelity.com/learning-center/trading-investing/technical-analysis/support-and-resistance" target="_blank" rel="noopener noreferrer">Support/resistance background · Fidelity ↗</a>
       {scan.updatedAt&&<p>Scan finished {clockStamp(scan.updatedAt)} · {zoneLabel}</p>}
