@@ -132,3 +132,10 @@ button.ledger-status:hover {text-decoration:underline}
  .ledger-table th:nth-child(2) {width:28%}
  .ledger-table th:nth-child(4) {width:13%}
 }
+.expense-review{padding:16px;overflow-wrap:anywhere;font-size:13px;line-height:1.55;min-width:0}
+.expense-review summary{cursor:pointer;font-weight:600}
+.expense-review p,.expense-review .record-line{margin:10px 0}
+.expense-review :is(input,select,label,details){max-width:100%;min-width:0}
+.expense-scroll{overflow:auto;max-height:270px;margin:12px 0}
+.expense-scroll>div{border-bottom:1px solid var(--border);padding-block:8px}
+.expense-scroll button{margin-left:10px}

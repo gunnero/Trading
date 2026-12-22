@@ -38,13 +38,13 @@ export function marketFeeds() {
     const market=withIbkrMarket(defaultMarketService(),ibkrMarket);
     server.middlewares.use(workspaceMiddleware(store));
     const nlb=globalThis[Symbol.for('opening-bell.nlb-connection')] ||= createNlbConnection(dirname(store.filename));
+    server.middlewares.use(journalCharts(dirname(store.filename)));
     server.middlewares.use(nlb.middleware);
     const portfolios=globalThis[Symbol.for('opening-bell.portfolios')] ||= createPortfolioService(account,dirname(store.filename),{background:process.env.NODE_ENV!=='test',workspace:()=>store.read().data});
     server.middlewares.use(portfolios.middleware);
     const ibkr=globalThis[Symbol.for('opening-bell.ibkr-journal')] ||= createIbkrJournal(account,{background:process.env.NODE_ENV!=='test'});
     server.middlewares.use(ibkr.middleware);
     server.middlewares.use(scanRules(dirname(store.filename)));
-    server.middlewares.use(journalCharts(dirname(store.filename)));
     server.middlewares.use(journalDraftsMiddleware(dirname(store.filename)));
     const cfd=openTrading212Cfd(dirname(store.filename),{stockHistory:market.cfdStockHistory});
     const assistant=createDeskAssistant({archive:store.archive,workspace:()=>store.read().data,feeds:service,earnings,market,company:defaultCompanyService(),

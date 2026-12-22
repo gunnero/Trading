@@ -3,7 +3,7 @@ import {join} from 'node:path';
 import {mkdir,readFile,writeFile,readdir,unlink,rename} from 'node:fs/promises';
 
 const maxFile=3*1024*1024;
-const scopes=new Map([['/api/journal/reviews','journal'],['/api/journal/practice','practice'],['/api/watchlist/boards','watchlists'],['/api/investment-goals','goals'],['/api/saved-news','news']]);
+const scopes=new Map([['/api/journal/reviews','journal'],['/api/journal/practice','practice'],['/api/watchlist/boards','watchlists'],['/api/investment-goals','goals'],['/api/saved-news','news'],['/api/transfers/costs','costs']]);
 const extensions={png:'89504e470d0a1a0a',jpg:'ffd8ff',pdf:'255044462d'};
 const validKey=value=>typeof value==='string'&&value.length>0&&value.length<=1000;
 export function reviewFiles(directory){
@@ -53,7 +53,7 @@ export function reviewFiles(directory){
       if(!validKey(key))return send(400,{});
       await mkdir(base,{recursive:true,mode:0o700});
       if(upload){
-        if(scope!=='journal'||!Object.hasOwn(extensions,upload)||total>maxFile||
+        if(!['journal','costs'].includes(scope)||!Object.hasOwn(extensions,upload)||total>maxFile||
           !raw.toString('hex',0,8).startsWith(extensions[upload])||!label||label.length>120)
           return send(400,{message:'Choose a PNG, JPEG or PDF up to 3 MB.'});
         if(state.files.length>=100||(await readdir(base)).length>102)return send(409,{message:'Attachment limit reached.'});
