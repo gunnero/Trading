@@ -1,3 +1,4 @@
+import {useRecords} from './PrivateRecords';
 import {useEffect,useState} from 'react';
 import {Modal} from './DeskModal';
 import {useDisplayTime} from './DisplayTime';
@@ -25,7 +26,7 @@ function ReplayChart({bars,entry}){
   </svg>;
 }
 
-function Round({day}){
+function Round({day,save}){
   const [count,setCount]=useState(1),[playing,play]=useState(false),[speed,setSpeed]=useState(1);
   const [entry,enter]=useState(null),[closed,record]=useState([]);
   const {clockTime,zoneLabel}=useDisplayTime();
@@ -62,7 +63,47 @@ function Round({day}){
         [1,-1].map(sign=><button className="button outline" disabled={end} key={sign} onClick={()=>{enter({sign,price,at});play(false);}}>Practice {sign===1?'long':'short'}</button>)}
       <strong>Realized {money(closed.reduce((sum,c)=>sum+c.result,0))} USD</strong>
     </div>
+    {closed.length>0&&<button className="button secondary" onClick={()=>save(closed)}>Save practice round</button>}
     {closed.map((c,i)=><p key={i}>{c.sign===1?'Long':'Short'} · {c.at}–{c.until} · {money(c.price)} → {money(c.exit)} · {money(c.result)} USD</p>)}
+  </>;
+}
+
+function PracticeLog({snapshot,symbol,index,select}){
+  const records=useRecords('/api/journal/practice');
+  const [round,restart]=useState(0);
+  const [blind,hide]=useState(false),[challenge,choose]=useState('any');
+  const day=snapshot.days[index];
+  function random(kind){
+    const choices=snapshot.days.flatMap(({bars},i)=>{
+      const move=Math.abs(bars.at(-1).ohlc[1]/bars[0].ohlc[0]-1);
+      return kind==='any'||(kind==='large'?move>=.01:move<.01)?[i]:[];
+    });
+    if(!choices.length)return;
+    restart(n=>n+1);hide(true);select(choices[Math.floor(Math.random()*choices.length)]);
+  }
+  return <>
+    <div className="record-line">
+      <select aria-label="Practice challenge" disabled={blind} value={challenge} onChange={e=>choose(e.target.value)}>
+        <option value="any">Any session</option><option value="large">Absolute move ≥ 1%</option><option value="small">Absolute move below 1%</option>
+      </select>
+      {blind?<button className="text-button" onClick={()=>hide(false)}>Reveal session</button>:
+        <button className="text-button" disabled={!snapshot.days.some(({bars})=>challenge==='any'||(Math.abs(bars.at(-1).ohlc[1]/bars[0].ohlc[0]-1)>=.01)===(challenge==='large'))}
+          onClick={()=>random(challenge)}>Blind replay</button>}
+      {!blind&&<label>Session (New York) <select value={index} onChange={e=>select(+e.target.value)}>
+        {snapshot.days.map((day,i)=><option key={day.date} value={i}>{day.date}</option>)}
+      </select></label>}
+    </div>
+    <small>Changing session or starting blind clears unsaved practice trades.</small>
+    <Round key={index+'-'+round} day={day} save={closed=>{
+      const net=closed.reduce((sum,c)=>sum+c.result,0);
+      records.change('round-'+crypto.randomUUID(),{symbol,day:day.date,count:String(closed.length),gross:money(net),
+        trades:closed.map(c=>(c.sign===1?'Long':'Short')+' '+c.at+'–'+c.until+' '+c.price+' → '+c.exit).join(' · ')});
+    }}/>
+    {records.error&&<p role="alert">{records.error}</p>}
+    <details><summary>Practice only · {records.entries.length} saved rounds</summary>
+      {records.entries.map(({key,value})=><p key={key}>{value.symbol} · {!blind&&value.day} · {value.count} trades · Gross {value.gross} USD
+        {!blind&&' · '+value.trades} <button className="text-button" disabled={records.busy} onClick={()=>{if(confirm('Remove practice round?'))records.change(key,null);}}>Remove</button></p>)}
+    </details>
   </>;
 }
 
@@ -72,12 +113,8 @@ export function PracticeReplay({data,symbol}){
   return <>
     <button className="text-button" disabled={!days.length} title="Requires one complete regular session" onClick={()=>{select(0);set({days,cached:data.status!=='ok'});}}>Practice replay</button>
     {snapshot&&<Modal wide className="practice-replay" title={symbol+' practice replay'} onClose={()=>set(null)}
-      subtitle={'Yahoo Finance · '+(snapshot.cached?'Cached · ':'')+'5m historical shares · One simulated share at each selected close. No fees, slippage, saved trades or orders.'}>
-      <label>Session (New York) <select value={index} onChange={e=>select(+e.target.value)}>
-        {snapshot.days.map((day,i)=><option key={day.date} value={i}>{day.date}</option>)}
-      </select></label>
-      <small> Changing session clears practice trades.</small>
-      <Round key={index} day={snapshot.days[index]}/>
+      subtitle={'Yahoo Finance · '+(snapshot.cached?'Cached · ':'')+'5m historical shares · One simulated share at each selected close. Gross only. No fees, slippage or orders.'}>
+      <PracticeLog {...{snapshot,symbol,index,select}}/>
     </Modal>}
   </>;
 }

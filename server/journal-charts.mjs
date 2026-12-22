@@ -1,3 +1,4 @@
+import {reviewFiles} from './review-files.mjs';
 import {randomUUID} from 'node:crypto';
 import {mkdir,readdir,readFile,unlink,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -12,6 +13,7 @@ export function chartImageValid(bytes){
     bytes.toString('hex',bytes.length-12)==='0000000049454e44ae426082';
 }
 export function journalCharts(directory){
+  const records=reviewFiles(directory);
   const folder=join(directory,'journal-charts');
   let busy=false;
   async function list(){
@@ -25,7 +27,7 @@ export function journalCharts(directory){
   }
   return async(req,res,next)=>{
     const {pathname,searchParams}=new URL(req.url,'http://localhost');
-    if(pathname!==root)return next();
+    if(pathname!==root)return records(req,res,next);
     const send=(status,data)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
     if(!req.auth?.session)return send(401,{});
     const write=req.method!=='GET';

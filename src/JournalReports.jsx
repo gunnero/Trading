@@ -1,3 +1,4 @@
+import {JournalCenter} from './JournalCenter';
 import {RecordTable} from './RecordTable';
 import {visiblePoll} from './visiblePoll';
 import {lazy,Suspense,useEffect,useMemo,useState} from 'react';
@@ -499,7 +500,7 @@ export default function JournalReports({workspace,nav,onTab,initialBroker}) {
   const openTrade=['trades','ibkr'].includes(broker)?id=>onTab(broker+'/'+encodeURIComponent(id)):undefined;
   return <div className="journal-page jt-page jr-page">
     <PageHeader title="Reports" description="Analyze the trades recorded in your journal."
-      actions={<button className="button outline jr-no-print" disabled={sourceUnavailable||!(isCompare?comparisonRows.length:isCalendar?calendarRows.length:rows.length)} onClick={()=>window.print()}><Printer size={16}/>Print / save PDF</button>}/>
+      actions={<><JournalCenter workspace={workspace}/><button className="button outline jr-no-print" disabled={sourceUnavailable||!(isCompare?comparisonRows.length:isCalendar?calendarRows.length:rows.length)} onClick={()=>window.print()}><Printer size={16}/>Print / save PDF</button></>}/>
     {nav}
     <div className="jr-scope jr-no-print">
       <label className="jr-inline-field">Journal <select aria-label="Report journal" value={broker} onChange={event=>selectBroker(event.target.value)}>

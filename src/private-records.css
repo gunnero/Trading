@@ -1,0 +1,12 @@
+.record-panel{display:grid;gap:12px;font-size:14px;line-height:1.5;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;min-width:0}
+.record-panel :is(input,textarea,select){max-width:100%;min-width:0}
+.record-panel article,.record-panel details{border:1px solid var(--border);padding:12px;border-radius:10px}
+.record-panel summary{cursor:pointer;font-weight:600}
+.record-panel .muted,.record-panel small{color:var(--muted)}
+.record-line{display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap;margin-block:8px}
+.record-line label{display:grid;gap:4px;min-width:0;max-width:100%}
+.record-panel table{font-size:13px;width:100%;border-collapse:collapse}
+.record-panel :is(td,th){padding:7px;text-align:right;border-bottom:1px solid var(--border)}
+.record-panel :is(td,th):first-child{text-align:left}
+.record-panel .record-table{overflow:auto}
+.record-panel textarea{width:100%}

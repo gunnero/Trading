@@ -1,3 +1,4 @@
+import {ExtraReview} from './JournalCenter';
 import {ExecutionReview} from './ExecutionReview';
 import {EntrySnapshot} from './EntrySnapshot';
 import {lazy,Suspense,useRef} from 'react';
@@ -67,6 +68,7 @@ export default function JournalTradeReview({trade,replay,form,edit,view,onView,o
         {!details&&onEdit&&<button type="button" className="text-button review-edit" onClick={onEdit}><NotePencil size={15}/>Edit execution details</button>}
       </aside>
     </div>
+    <ExtraReview key={trade.id} trade={trade}/>
     <section className="review-fills"><header><h3>Executions <small>(saved journal)</small></h3>
       {details&&onEdit&&<button type="button" className="button outline" onClick={onEdit}><NotePencil size={15}/>Edit execution details</button>}</header>
       {details&&<dl className="review-contract-facts">

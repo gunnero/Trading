@@ -71,7 +71,11 @@ export function executionReview(directory,now=Date.now){
     const spreads=[];
     for(const trade of eligible.slice(0,200)){
       const sample=compare(trade,false);
-      if(sample)spreads.push({id:trade.id,percent:100*(sample.ask-sample.bid)/sample.mid});
+      if(sample){
+        const close=compare(trade,true);
+        spreads.push({id:trade.id,percent:100*(sample.ask-sample.bid)/sample.mid,
+          entryCost:sample.cost,exitCost:close?.cost??null});
+      }
       await new Promise(resolve=>setImmediate(resolve));
     }
     return {spreads,truncated:eligible.length>200};
