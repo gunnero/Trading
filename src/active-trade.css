@@ -31,3 +31,8 @@
 .at-updates label,.at-updates p {display:block;margin:7px 0}
 .at-signal span {display:block;color:var(--primary);padding:0 14px 7px;font-size:12px;font-weight:650}
 .at-signal {max-width:360px}
+.premium-drivers {font-size:13px;margin:9px 0;overflow-wrap:anywhere}
+.premium-drivers summary {cursor:pointer;color:var(--primary);font-weight:600}
+.premium-drivers dl {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0}
+.premium-drivers dd {font-variant-numeric:tabular-nums;margin:0;font-weight:650}
+.premium-drivers dt,.premium-drivers small {color:var(--muted)}

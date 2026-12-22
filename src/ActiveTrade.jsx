@@ -3,7 +3,8 @@ import {CaretDown,CaretUp,X} from '@phosphor-icons/react';
 import {TradeUpdates,useTradeUpdates} from './TradeUpdates';
 import {readSession,saveSession} from './desk-session';
 import {chainClock,contractLabel,quoteState} from './data/option-chain.mjs';
-import {contractSource,contractSnapshot,sameContract} from './data/desk-contract.mjs';
+import {PremiumDrivers} from './PremiumDrivers';
+import {contractDelta,contractSource,contractSnapshot,sameContract} from './data/desk-contract.mjs';
 import {optionListings} from './data/option-listings.mjs';
 import {activeMark} from './data/active-trade.mjs';
 import {setupChecklist} from './data/setup-checklist.mjs';
@@ -85,6 +86,7 @@ export function ActiveTrade({item,track,watchlist,sheet,interval,open,navigate,a
       {basis&&<small>{lot?'Open at last Flex sync · '+(ledger.lastSync?journalStamp(ledger.lastSync):'time unknown'):'Hypothetical plan'} · {money(gross)} at mid before fees. {lot?'Position may have changed.':'No fill assumed.'}</small>}
       {ledger.status==='error'&&<small>Plans and fills unavailable. Reopen the contract to verify.</small>}
       <div className="at-checks">{checks.map(c=><span key={c.name} data-tone={c.tone}>{c.name} · {c.label}</span>)}</div>
+      {quote&&<PremiumDrivers drivers={contractDelta(item,snapshot)?.drivers}/>}
       <TradeUpdates feed={updates}/>
       <div className="at-actions">
         {ask&&eligible&&<button className="button primary" onClick={()=>{minimize(true);ask(quote?snapshot:item);}}>Ask DESK</button>}

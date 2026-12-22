@@ -51,7 +51,7 @@ export function contractDelta(before,after){
     const model=!['Premium mid','Spread %'].includes(label);
     return {label,old:first[label],value:model&&after.modelAt<before.modelAt?null:last[label]};
   });
-  return {rows,at:before.at};
+  return {rows,at:before.at,drivers:premiumDrivers(before,after,first,last)};
 }
 export const readingText=v=>Number.isFinite(v)?String(+v.toFixed(4)):'—';
 
@@ -68,4 +68,21 @@ export function comparisonSource(items){
   return {id:'comparison',title:'Contract comparison · '+items.length,source:'IBKR · browser snapshots',route:'options',
     status:items.every(contractReading)?'ok':'partial',asOf:new Date(Math.min(...items.map(c=>c.at))).toISOString(),
     message:'At capture only. Premium per share, spread as % of midpoint. Volume and open interest are reported totals. Dashes indicate missing or stale model data.',rows};
+}
+
+// Local Taylor approximation around the earlier quote. Never infer a driver
+// from missing model data or count the spread as another midpoint component.
+function premiumDrivers(a,b,first,last){
+  const move=last['Premium mid']-first['Premium mid'];
+  const elapsed=Math.min(b.bidAt,b.askAt)-Math.min(a.bidAt,a.askAt);
+  const ordered=b.modelAt>=a.modelAt;
+  const known=(...v)=>v.every(Number.isFinite);
+  const ds=last.Underlying-first.Underlying;
+  const spot=ordered&&known(first.Underlying,last.Underlying,first.Delta,first.Gamma)?
+    first.Delta*ds+first.Gamma*ds*ds/2:null;
+  const volatility=ordered&&known(first.Vega,first['IV %'],last['IV %'])?
+    first.Vega*(last['IV %']-first['IV %']):null;
+  const time=known(first.Theta)?first.Theta*elapsed/86400000:null;
+  const residual=known(spot,volatility,time)?move-spot-volatility-time:null;
+  return {move,spot,volatility,time,residual,minutes:elapsed/60000,width:(b.ask-b.bid)-(a.ask-a.bid)};
 }

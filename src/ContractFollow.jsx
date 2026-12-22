@@ -1,3 +1,4 @@
+import {PremiumDrivers} from './PremiumDrivers';
 import {useEffect} from 'react';
 import {optionRequest,useOptions} from './useOptionChain';
 import {contractReading,contractSnapshot,readingText,sameContract} from './data/desk-contract.mjs';
@@ -36,6 +37,7 @@ export function ContractDelta({delta}){
         return <tr key={label}><th>{label}</th><td>{readingText(old)}</td><td>{readingText(value)}</td>
           <td>{diff>0?'+':''}{readingText(diff)}</td></tr>;
       })}</tbody></table>}
+    <PremiumDrivers drivers={delta.drivers}/>
     <small>Underlying and Greeks use the IBKR model. Percentage changes are in points. Dashes mean unavailable.</small>
   </section>;
 }

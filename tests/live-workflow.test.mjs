@@ -61,3 +61,16 @@ test('expired, unclosed, stale or cross-provider readings do not invalidate setu
   assert.equal(setupLoss(a,h,now),null);
   assert.equal(setupLoss(a,history('QQQ',6,{price:100}),now+240000),null);
 });
+
+test('premium estimates use IV points and elapsed days and keep width separate',()=>{
+  const a={...contractSnapshot(sampleChain().contracts[0],'2m',openAt),delta:.5,gamma:.1,vega:.2,theta:-2.4,iv:.2};
+  const at=openAt+3600000;
+  const b={...a,at,bidAt:at,askAt:at,modelAt:at,underlying:a.underlying+2,ask:a.ask+2,iv:.21};
+  const d=contractDelta(a,b).drivers;
+  assert.equal(d.spot,1.2);
+  assert.ok(Math.abs(d.volatility-.2)<1e-8);
+  assert.ok(Math.abs(d.time+.1)<1e-8);
+  assert.ok(Math.abs(d.residual+.3)<1e-8);
+  assert.equal(contractDelta(a,{...b,modelAt:openAt}).drivers.residual,null);
+  assert.equal(contractDelta(a,{...b,mode:3}).drivers,undefined);
+});

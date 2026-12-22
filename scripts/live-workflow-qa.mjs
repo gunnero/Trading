@@ -46,6 +46,8 @@ try{
   const delta=page.getByRole('region',{name:'Contract follow-up'});
   await expect(delta).toContainText('Premium mid');
   await expect(delta).toContainText('+0.2');
+  await delta.getByText(/Explain premium move/).click();
+  await expect(delta).toContainText('Unexplained');
   const followData=(await (await followReply).json()).chat.turns.at(-1).data;
   expect(followData.focus.symbols).toEqual(['QQQ']);
   await expect(page.locator('.desk-chat-thread')).not.toContainText('NOW chart review');
