@@ -42,6 +42,9 @@ try {
   const before = await revision();
   const page = await openDesk(context);
   const canvas = page.locator('.price-chart canvas').first();
+  const more=tab=>tab.locator('.desk-rail').getByRole('button',{name:'More',exact:true}).click();
+  const close=tab=>tab.getByRole('button',{name:'Close navigation menu'}).click();
+  await more(page);
   await expect(toggle(page)).not.toBeChecked();
   await expect(page.locator('body')).toHaveCSS('background-color','rgb(244, 242, 250)');
   await expect.poll(() => chartInk(canvas, [113,59,221])).toBe(true);
@@ -51,8 +54,17 @@ try {
   await expect(toggle(page)).toBeFocused();
   await expect(page.locator('body')).toHaveCSS('background-color','rgb(23, 21, 30)');
   await expect.poll(() => chartInk(canvas, [187,154,255])).toBe(true);
+  await close(page);
   await page.reload();
+  await more(page);
   await expect(toggle(page)).toBeChecked();
+  await close(page);
+  const palette=await openDesk(context,'#settings/workspace');
+  await palette.getByLabel('Accent color',{exact:true}).selectOption('Ocean');
+  await expect.poll(()=>chartInk(canvas,[145,202,255])).toBe(true);
+  await palette.getByText('Restore theme colors').click();
+  await expect.poll(()=>chartInk(canvas,[187,154,255])).toBe(true);
+  await palette.close();
 
   await page.getByRole('button',{name:'NVDA',exact:true}).click();
   const dialog = page.getByRole('dialog');
@@ -62,10 +74,12 @@ try {
     await expect(dialog.getByRole('tab',{name,exact:true})).toHaveCSS('color','rgb(187, 154, 255)');
   }
   const other = await openDesk(context, '#settings/workspace');
+  await more(other);
   await expect(toggle(other)).toBeChecked();
   await toggle(other).click();
   await expect(dialog).toHaveCSS('background-color','rgb(244, 242, 250)');
   await expect(dialog.getByRole('tab',{name:'News',exact:true})).toHaveAttribute('aria-selected','true');
+  await close(other);
   await other.setViewportSize({width:390,height:740});
   await other.getByRole('button',{name:'Open navigation',exact:true}).click();
   await toggle(other).click();
@@ -85,6 +99,7 @@ try {
   const blocked = await browser.newContext();
   await blocked.addInitScript(() => Object.defineProperty(window,'localStorage',{get(){throw new Error('Storage unavailable');}}));
   const restricted = await openDesk(blocked);
+  await more(restricted);
   await toggle(restricted).click();
   await expect(toggle(restricted)).toBeChecked();
   await blocked.close();

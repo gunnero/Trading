@@ -93,6 +93,14 @@ try{
   await expect(shell).toHaveAttribute('data-density','comfortable');
   await expect(nav.locator('.rail-section button').first()).toHaveText('News');
   await profiles.getByRole('button',{name:'Apply Trading layout'}).click();
+  const accent=page.getByLabel('Accent color',{exact:true});
+  await accent.selectOption('Ocean');
+  await page.reload();
+  await expect(accent).toHaveValue('Ocean');
+  const color=()=>page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--primary').trim());
+  expect(await color()).toBe('#91caff');
+  await page.getByText('Restore theme colors').click();
+  expect(await color()).toBe('#bb9aff');
   await page.setViewportSize({width:390,height:844});
   for(const name of ['Watchlist','Ask DESK','News']){
     await page.getByRole('button',{name:'Open navigation',exact:true}).click();

@@ -1,3 +1,5 @@
+import {useColors,saveColors} from './appearance';
+import {choices} from './data/theme-colors.mjs';
 import {WorkspaceProfiles} from './WorkspaceProfiles';
 import {DeskDensity} from './DeskDensity';
 import {DeskShortcuts} from './DeskShortcuts';
@@ -104,6 +106,7 @@ export function WorkspaceSettings({workspace,dashboard}) {
     <ServiceHealth/>
     <WorkspaceProfiles dashboard={dashboard}/>
     <DeskDensity/>
+    <ThemeChoices/>
     <NavigationSettings/>
     <DeskShortcuts/>
     <section className="workspace-panel workspace-backup" aria-labelledby="workspace-backup-heading">
@@ -113,4 +116,19 @@ export function WorkspaceSettings({workspace,dashboard}) {
       <p className="workspace-note">Bank ledger and portfolio records have their own exports. Credentials are excluded.</p>
     </section>
   </>;
+}
+
+function ThemeChoices(){
+  const colors=useColors();
+  return <section className="workspace-panel" aria-labelledby="desk-colors">
+    <h2 id="desk-colors">Theme colors</h2>
+    <p className="workspace-note">Choose colors for charts and desk controls. Each shade adjusts for light and dark mode.</p>
+    <div className="shortcut-settings">{Object.entries(choices).map(([id,[label,options]])=><label key={id}>
+      <span style={{color:'var(--'+id+')'}}>● {label}</span>
+      <select value={colors[id]} aria-label={label+' color'} onChange={e=>saveColors({...colors,[id]:e.target.value})}>
+        <option value="">Default</option>{Object.keys(options).map(name=><option key={name}>{name}</option>)}
+      </select>
+    </label>)}</div>
+    <button type="button" className="button" onClick={()=>saveColors(null)}>Restore theme colors</button>
+  </section>;
 }

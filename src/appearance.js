@@ -1,3 +1,4 @@
+import {choices,normalizeColors} from './data/theme-colors.mjs';
 import {useSyncExternalStore} from 'react';
 
 const key = 'trading-desk.appearance';
@@ -8,7 +9,35 @@ const subscribe = listener => {
 };
 const getTheme = () => document.documentElement.dataset.theme || 'light';
 const printMedia = window.matchMedia('print');
-const getChartTheme = () => printMedia.matches ? 'light' : getTheme();
+const colorKey='trading-desk.colors.v1';
+let colors=normalizeColors(null);
+const getChartTheme = () => printMedia.matches ? 'print' : getTheme()+JSON.stringify(colors);
+export const useColors=()=>useSyncExternalStore(subscribe,()=>colors);
+
+function applyColors(){
+  const root=document.documentElement;
+  const index=getTheme()==='dark'?1:0;
+  for(const [id,[,options]] of Object.entries(choices)){
+    const value=printMedia.matches?null:options[colors[id]]?.[index];
+    const apply=(key,alpha='')=>value?root.style.setProperty('--'+key,value+alpha):root.style.removeProperty('--'+key);
+    apply(id);
+    if(id==='primary')apply('primary-hover');
+    if(id==='green')apply('chart-volume-up','42');
+    if(id==='red')apply('chart-volume-down','48');
+  }
+  palettes.clear();
+  notify();
+}
+
+function readColors(){
+  try{colors=normalizeColors(JSON.parse(localStorage.getItem(colorKey)));}catch{colors=normalizeColors(null);}
+  applyColors();
+}
+export function saveColors(value){
+  colors=normalizeColors(value);
+  try{localStorage.setItem(colorKey,JSON.stringify(colors));}catch{/* This visit only. */}
+  applyColors();
+}
 
 function notify() {
   for (const listener of listeners) listener();
@@ -18,15 +47,17 @@ function applyTheme(value) {
   const theme = value === 'dark' ? 'dark' : 'light';
   if (document.documentElement.dataset.theme === theme) return;
   document.documentElement.dataset.theme = theme;
-  notify();
+  applyColors();
 }
 
 export function initializeAppearance() {
   let saved;
   try { saved = window.localStorage.getItem(key); } catch { /* Storage can be disabled. */ }
   applyTheme(saved);
-  printMedia.addEventListener('change', notify);
+  readColors();
+  printMedia.addEventListener('change', applyColors);
   window.addEventListener('storage', event => {
+    if(event.key===colorKey||event.key===null)readColors();
     if (event.key === key || event.key === null) {
       try {
         if (event.storageArea === window.localStorage) applyTheme(window.localStorage.getItem(key));
