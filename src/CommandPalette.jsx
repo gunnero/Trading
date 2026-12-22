@@ -15,19 +15,6 @@ import {contractLabel,chainClock} from './data/option-chain.mjs';
 import {validDay} from './data/calendar.mjs';
 import './command-palette.css';
 
-export function usePaletteKey(open){
-  useEffect(()=>{
-    function handle(e){
-      if(e.defaultPrevented||e.isComposing||e.repeat||!(e.metaKey||e.ctrlKey)||e.key.toLowerCase()!=='k'||e.altKey||e.shiftKey||
-        document.querySelector('dialog[open],[aria-modal=true]')||e.target.isContentEditable||
-        e.target.closest?.('input,textarea,select,[role=textbox]'))return;
-      e.preventDefault();open('commands');
-    }
-    window.addEventListener('keydown',handle);
-    return ()=>window.removeEventListener('keydown',handle);
-  },[open]);
-}
-
 function useRecords(url){
   const [data,set]=useState(null);
   useEffect(()=>{

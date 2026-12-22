@@ -14,7 +14,8 @@ import {ActiveTrade,useActiveTrade} from './ActiveTrade';
 import {DeskRail,activeDestination} from './DeskRail';
 import {RangeContext,RangeInbox} from './RangeAlerts';
 import {MorningPrep} from './MorningPrep';
-import {CommandPalette,usePaletteKey} from './CommandPalette';
+import {useDeskShortcuts} from './DeskShortcuts';
+import {CommandPalette} from './CommandPalette';
 import {SidebarRisk} from './SidebarRisk';
 import {DashboardLayout,LayoutEditor,useDashboardLayout} from './DashboardLayout';
 import {useLevelAlerts,LevelAlerts} from './LevelAlerts';
@@ -166,7 +167,6 @@ function SessionDesk({workspace}) {
   const [contractDraft,setContractDraft]=useState(null);
   useEffect(()=>{if(section!=='ask')setContractDraft(null);},[section]);
   const chainActions=useRef(null),pendingContract=useRef(null);
-  usePaletteKey(setDialog);
   const levelAlerts=useLevelAlerts();
   const dashboard=useDashboardLayout();
   const recapButton=<button className="button secondary" onClick={()=>setDialog('day-recap')}>Day recap</button>;
@@ -286,6 +286,7 @@ function SessionDesk({workspace}) {
   const navigate = destination => { const next=canonicalRoute(destination);
     if(next!==currentRoute()&&!window.dispatchEvent(new Event('desk:before-navigation',{cancelable:true})))return false;
     window.location.hash = next; setRoute(next); setMenuOpen(false); window.scrollTo(0, 0); };
+  const shortcut=useDeskShortcuts(navigate,setDialog);
   const inspect = entry => { recent.visit('Chart-'+entry.id);setSelectedEntry(entry); setDialog('instrument'); };
   function chooseCommand(item){
     setDialog(null);
@@ -329,8 +330,8 @@ function SessionDesk({workspace}) {
   const floatingButton=pageContext&&<FloatingDesk key={topic} context={{...pageContext,topic}} marketKey={marketKey||primarySymbol} frame={timeframe}
     desk={{sheet,setupChart,setupAlerts,setupInterval,openClock:()=>setDialog('market-hours'),onReviewLevels:text=>{setDraftLevels(text);setDialog('import');}}}/>;
   const inboxButton=<button className="icon-button desk-inbox-button" title="Notification center" aria-label="Notification center" onClick={()=>setDialog('inbox')}><InboxBell size={20}/></button>;
-  const searchButton=<button className="desk-search-button" title="Search Trading Desk" aria-label="Search Trading Desk" aria-keyshortcuts="Meta+K Control+K"
-    onClick={()=>{setMenuOpen(false);setDialog('commands');}}><MagnifyingGlass size={19}/><span>Search</span><kbd>⌘K</kbd></button>;
+  const searchButton=<button className="desk-search-button" title="Search Trading Desk" aria-label="Search Trading Desk" aria-keyshortcuts={shortcut.aria}
+    onClick={()=>{setMenuOpen(false);setDialog('commands');}}><MagnifyingGlass size={19}/><span>Search</span>{shortcut.hint&&<kbd>{shortcut.hint}</kbd>}</button>;
   return <RangeContext.Provider value={setupAlerts}><IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}><div className="app-shell" data-collapsed={desktop&&collapsed||undefined} data-section={section} data-focus={focused||undefined} data-compact={compact&&['options','overview'].includes(section)||undefined}>
     {desktop&&!focused&&<DeskRail groups={primaryGroups} collapsed={collapsed} toggle={()=>{writeView(railKey,!collapsed);setCollapsed(!collapsed);}} inactive={menuOpen} group={group} section={section} watchlistOpen={watchlistOpen}
       search={<div className="rail-tools">{searchButton}{floatingButton}{inboxButton}</div>} historyRef={setChatHistoryHost} navigate={navigate} openMenu={()=>setMenuOpen(true)}

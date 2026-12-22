@@ -52,6 +52,24 @@ try{
   await expect(nav.locator('.rail-section button')).toHaveCount(8);
   await settings.getByText('Restore menu order').click();
   await expect(nav.locator('.rail-section button').first()).toHaveText('Overview');
+  const searchKey=page.getByLabel('Search shortcut',{exact:true});
+  await searchKey.selectOption('1');
+  const newsKey=page.getByLabel('News shortcut');
+  await expect(newsKey.locator('option[value="1"]')).toHaveJSProperty('disabled',true);
+  await newsKey.selectOption('2');
+  await page.reload();
+  await expect(searchKey).toHaveValue('1');
+  await page.keyboard.press('Control+Shift+1');
+  const search=page.getByRole('combobox',{name:'Search the desk'});
+  await expect(search).toBeFocused();
+  await page.keyboard.press('Control+Shift+2');
+  await expect(search).toBeFocused();
+  await search.press('Escape');
+  await page.keyboard.press('Control+Shift+2');
+  await expect(page.locator('main h1:visible').first()).toContainText('News');
+  await page.goto(runtime.url+'/#settings/workspace');
+  await page.getByText('Restore shortcuts').click();
+  await expect(searchKey).toHaveValue('K');
   await page.setViewportSize({width:390,height:844});
   for(const name of ['Watchlist','Ask DESK','News']){
     await page.getByRole('button',{name:'Open navigation',exact:true}).click();
