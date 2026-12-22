@@ -1,5 +1,5 @@
-const aliases={briefing:'markets/calendar',earnings:'markets/earnings',news:'markets/news',insights:'portfolio/insights',activity:'portfolio/activity',review:'journal/review',transfers:'settings/transfers',watchlist:'settings/watchlist'};
-const roots=new Set(['overview','options','levels','markets','portfolio','journal','sentiment','settings','ask']);
+const aliases={briefing:'markets/calendar',earnings:'markets/earnings',news:'markets/news',insights:'portfolio/insights',activity:'portfolio/activity',review:'journal/review',transfers:'settings/transfers'};
+const roots=new Set(['watchlist','overview','options','levels','markets','portfolio','journal','sentiment','settings','ask']);
 
 export function canonicalRoute(value=''){
   const route=value.replace(/^#/,''),root=route.split(/[/?]/)[0];

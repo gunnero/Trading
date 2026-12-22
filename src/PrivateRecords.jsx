@@ -39,7 +39,7 @@ export function useRecords(path='/api/journal/reviews',request=apiFetch){
       setTimeout(()=>URL.revokeObjectURL(link.href),1000);
     }catch{report('Unable to download attachment.');}
   }
-  return {ready:!!state,busy:busy||!state,error,entries:state?.entries||[],files:state?.files||[],change,download};
+  return {ready:!!state,busy:busy||!state,error,entries:state?.entries||[],history:state?.history||[],files:state?.files||[],change,download};
 }
 
 export function Attachments({records,scope}){

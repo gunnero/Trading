@@ -1,0 +1,14 @@
+.watch-boards {grid-template-columns:minmax(0,1fr)}
+.watch-boards .record-line {margin:0}
+.watch-boards input[type=number]{width:120px}
+.board-grid {display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+.board-grid article {display:grid;align-items:center;gap:10px;grid-template-columns:1.1fr 1.3fr 110px 1fr 1fr auto;background:var(--panel)}
+.board-grid small{display:block;font-size:12px}
+.watch-trend{width:100px;min-width:0}
+.watch-trend canvas{width:100px;height:36px}
+.layout-Heatmap,.layout-Compare{grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));align-items:start}
+.layout-Heatmap article,.layout-Compare article{grid-template-columns:1fr}
+.layout-Heatmap article[data-tone=green]{background:color-mix(in srgb,var(--green) var(--move),var(--panel))}
+.layout-Heatmap article[data-tone=red]{background:color-mix(in srgb,var(--red) var(--move),var(--panel))}
+@media(max-width:1130px){.layout-Table article{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.layout-Table article{grid-template-columns:repeat(2,minmax(0,1fr))}}

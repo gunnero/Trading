@@ -100,7 +100,8 @@ import {WATCH_GROUPS, WATCH_EXCHANGES, filterWatchlist, readWatchlist, newWatchE
 import './watchlist-activity.css';
 import {WatchlistSectors} from './WatchlistSectors';
 import {SECTOR_ETF_KEYS} from './data/sector-etfs.mjs';
-const SettingsWatchlist=lazyPage(pages.watchlist);
+const WatchlistPage=lazyPage(pages.watchlist);
+const SettingsWatchlist=lazyPage(()=>import('./SettingsWatchlist').then(m=>({default:m.SettingsWatchlist})));
 import {DrawingProvider} from './ChartDrawings';
 import {ChartSettingsProvider,ChartHeader,ChartLevels,useSavedTimeframe} from './ChartSettings';
 
@@ -126,7 +127,7 @@ function SessionDesk({workspace}) {
   const {quoteStamp,zoneLabel,settings:displayTime}=useDisplayTime();
   const recent=useRecent();
   const [route, setRoute] = useState(()=>startPage()||currentRoute());
-  const section=routeView(route),group=routeGroup(route),category=settingsCategory(route),watchlistOpen=section==='settings'&&category==='watchlist';
+  const section=routeView(route),group=routeGroup(route),category=settingsCategory(route),watchlistOpen=section==='watchlist'||section==='settings'&&category==='watchlist';
   useDeskScroll(section);
   useEffect(()=>{
     if(route.startsWith('journal/reports'))recent.visit('Page-journal/reports');
@@ -254,7 +255,7 @@ function SessionDesk({workspace}) {
   const briefing = useBriefing({manual:manualSentiment,setManual,section,searchOpen:dialog==='commands',connectionsOpen:section==='settings'&&category==='connections'});
   const customEntry=watchlist.find(e=>e.id===customKey&&chartableEntry(e));
   const contextGroups=useMemo(()=>marketGroups(watchlist),[watchlist]);
-  const scan=useRetestScan(watchlist,sheet,setupInterval,customKey,section==='overview');
+  const scan=useRetestScan(watchlist,sheet,setupInterval,customKey,section==='overview'||section==='watchlist');
   const selectedStock=focus==='hot'?scan.top?.entry:focus==='custom'?customEntry:null;
   const symbol=['QQQ','SPY'].includes(focus)?focus:selectedStock?.symbol;
   const [orderFlowSymbol,setOrderFlowSymbol]=useState(null);
@@ -461,7 +462,7 @@ function SessionDesk({workspace}) {
             </>,
             setup:<div className="overview-setup">{!['custom','hot'].includes(focus)&&<SetupControls focus={focus} watchlist={watchlist} customKey={customKey} onCustom={setCustom} interval={setupInterval} onInterval={setSetupInterval} scan={scan} sheetDate={sheet.date}/>}<RetestPanel symbol={symbol} result={setup} canPlan={!!context&&!!(context.supply||context.demand||setup.zone)} onPlan={startPlan}/></div>,
             briefing:<section className="overview-briefing" aria-label="Session briefing"><h2>Session briefing</h2><BriefingStrip briefing={briefing} watchlist={watchlist} onOpen={() => navigate('briefing')} onNews={() => navigate('news')} onEarnings={()=>navigate('earnings')} onSentiment={()=>navigate('sentiment')}/></section>,
-            watch:<WatchlistActivity count={Number((arrangement||dashboard.layout).find(p=>p.id==='watch').size)} watchlist={watchlist} sheet={currentSheet} quotes={quotes} now={briefing.now} view={watchlistView} onView={setWatchlistView} sectorBasis={sectorBasis} onSectorBasis={setSectorBasis} onInspect={inspect} onViewAll={() => navigate('settings/watchlist')}/>
+            watch:<WatchlistActivity count={Number((arrangement||dashboard.layout).find(p=>p.id==='watch').size)} watchlist={watchlist} sheet={currentSheet} quotes={quotes} now={briefing.now} view={watchlistView} onView={setWatchlistView} sectorBasis={sectorBasis} onSectorBasis={setSectorBasis} onInspect={inspect} onViewAll={() => navigate('watchlist')}/>
           }}</DashboardLayout>
         </>}
         <MarketReminders now={briefing.now}/>
@@ -477,6 +478,7 @@ function SessionDesk({workspace}) {
         {section === 'sentiment' && <React.Suspense fallback={<p role="status">Loading sentiment…</p>}><SentimentPage briefing={briefing} onSettings={()=>navigate('settings/connections/cnn')}/></React.Suspense>}
         {section === 'earnings' && <React.Suspense fallback={<p role="status">Loading earnings…</p>}><EarningsPage watchlist={watchlist} sheet={sheet} now={briefing.now} onInspect={inspect} onLevels={item=>openLevel(item,sheet,false)} onBoard={()=>navigate('levels')}/></React.Suspense>}
         {section === 'journal' && <React.Suspense fallback={<p role="status">Loading trade journal…</p>}><TradeJournal workspace={workspace} tab={journalRouteTab(route,workspace.data)} tradeId={route.split('/')[1]==='review'?undefined:route.split('/')[2]} reviewDay={route.split('/')[2]} onReviewDay={day=>navigate(`journal/review/${day}`)} onTab={tab=>navigate(`journal/${tab}`)} onClearTrade={()=>navigate('journal/'+journalRouteTab(route,workspace.data))} onNewPlan={()=>navigate('overview')} onReview={day=>navigate(day?`review/${day}`:'review')}/></React.Suspense>}
+        {section==='watchlist'&&<React.Suspense fallback={<p>Loading watchlist…</p>}><WatchlistPage watchlist={watchlist} sheet={currentSheet} quotes={quotes} scan={scan} onInspect={inspect} manage={()=>navigate('settings/watchlist')}/></React.Suspense>}
         {section === 'settings' && <React.Suspense fallback={<p role="status">Loading settings…</p>}><SettingsPage dashboard={dashboard} briefing={briefing} connectionSettingsOpen={route==='settings/connections/cnn'} onConnectionSettings={open=>navigate(open?'settings/connections/cnn':'settings/connections')} transfersContent={<React.Suspense fallback={<p role="status">Loading transfers…</p>}><TransfersPage/></React.Suspense>} category={category} watchlistContent={<SettingsWatchlist watchlist={watchlist} sheet={currentSheet} quotes={quotes} onInspect={inspect} onImport={() => setDialog('watch-import')} onAdd={()=>setDialog('watch-add')} onRemove={removeSymbol} removedEntry={removedEntry} onUndoRemove={undoRemove} onDismissRemove={()=>setRemovedEntry(null)}/>} workspace={workspace}/></React.Suspense>}
         {section === 'news' && <React.Suspense fallback={<p role="status">Loading headlines…</p>}><NewsPage watchlist={watchlist} marketFeed={briefing.news} quotes={quotes} onOpenMarket={symbol=>{setLevelView(null);setMacroSymbol(symbol);setDialog('macro-chart');}}/></React.Suspense>}
         {section === 'levels' && <React.Suspense fallback={<p role="status">Loading levels…</p>}><LevelsView workspace={workspace.data} watchlist={watchlist} onImport={() => setDialog('import')} onSelect={openLevel} onBack={()=>navigate('overview')}/ ></React.Suspense>}

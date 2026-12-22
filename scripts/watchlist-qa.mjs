@@ -21,6 +21,8 @@ async function add(symbol,exchange='NASDAQ',group='STOCKS'){
 }
 try{
   await mockMarket(page);await page.route('**/api/briefing/**',route=>route.fulfill({status:503,json:{status:'unavailable',message:'Isolated test'}}));await page.goto(base+'/#watchlist');
+  await expect(page.locator('h1')).toHaveText('Watchlist');
+  await page.getByRole('button',{name:'Manage symbols'}).click();
   await expect(page.getByRole('heading',{name:/^Watchlist · \d+ symbols?$/})).toBeVisible();await expect(page).toHaveURL(base+'/#settings/watchlist');
   const settingsNav=page.getByRole('navigation',{name:'Settings sections'});
   await expect(page.locator('.sidebar-settings')).toHaveAttribute('aria-current','page');await expect(settingsNav.getByRole('link',{name:'Watchlist',exact:true})).toHaveAttribute('aria-current','page');
@@ -28,7 +30,7 @@ try{
   await page.reload();await expect(page).toHaveURL(base+'/#settings/watchlist');await expect(row('NASDAQ:NVDA')).toContainText(fixtureQuote('NASDAQ:NVDA').quote.price.toFixed(2));
   await settingsNav.getByRole('link',{name:'Charts',exact:true}).click();await expect(page.getByRole('heading',{name:'Chart defaults',exact:true})).toBeVisible();await page.goBack();await expect(settingsNav.getByRole('link',{name:'Watchlist',exact:true})).toHaveAttribute('aria-current','page');await page.goForward();await expect(page.getByRole('heading',{name:'Chart defaults',exact:true})).toBeVisible();
   await page.clock.install();const marketRequests=[];page.on('request',request=>{if(request.url().includes('/api/market/'))marketRequests.push(request.url());});await page.clock.runFor(61000);expect(marketRequests).toEqual([]);await navigate();await expect.poll(()=>marketRequests.length).toBeGreaterThan(0);await page.clock.resume();
-  mark('Watchlist is nested in Settings, legacy links redirect, refresh and browser history retain it, and quote polling stops on other settings');
+  mark('Watchlist opens independently, symbol management stays in Settings, refresh and browser history retain it, and quote polling stops on other settings');
   await expect(page.locator('.sidebar-footer')).toHaveCount(0);await expect(page.getByRole('button',{name:'Add symbol',exact:true})).toBeVisible();expect((await read()).revision).toBe(before.revision);mark('Watchlist has add/import controls and the sidebar imported-count footer is removed');
   const funds=page.getByRole('button',{name:'Funds',exact:true});
   await funds.click();await expect(funds).toHaveAttribute('aria-pressed','true');
@@ -170,7 +172,7 @@ try{
   await page.reload();await navigate();await row('NYSE:KO').getByRole('button',{name:'Remove NYSE:KO from watchlist'}).click();await expect(page.getByRole('heading',{name:'Your watchlist is empty'})).toBeVisible();await save();await page.reload();await navigate();await expect(page.getByRole('heading',{name:'Your watchlist is empty'})).toBeVisible();
   await page.goto(base+'/#overview');await tabs.getByRole('button',{name:'Sectors'}).click();await marketButton.click();await expect(etfRows).toHaveCount(11);
   await tabs.getByRole('button',{name:'Movers'}).click();await navigate();await add('KO','NYSE');await save();await expect(row('NYSE:KO')).toHaveCount(1);mark('The final symbol can be removed, sector ETFs remain available with an empty watchlist, and symbols can be added again');
-  await page.goto(base+'#overview');await expect(row('NYSE:KO')).toContainText('100.00');await page.locator('.watchlist-panel').getByRole('button',{name:'View all',exact:true}).click();await expect(page).toHaveURL(base+'/#settings/watchlist');await expect(row('NYSE:KO')).toContainText('100.00');mark('Overview retains the saved watchlist and View all opens Settings → Watchlist');
+  await page.goto(base+'#overview');await expect(row('NYSE:KO')).toContainText('100.00');await page.locator('.watchlist-panel').getByRole('button',{name:'View all',exact:true}).click();await expect(page).toHaveURL(base+'/#watchlist');await expect(page.locator('.board-grid')).toContainText('100.00');await page.getByRole('button',{name:'Manage symbols'}).click();await expect(row('NYSE:KO')).toContainText('100.00');mark('Overview retains the saved watchlist and View all opens Watchlist with a link to symbol settings');
   for(const width of [320,390,820,1024,1488]){
     await page.setViewportSize({width,height:980});await expect(settingsNav.getByRole('link',{name:'Watchlist',exact:true})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
     await page.screenshot({path:`docs/qa/watchlist-settings-${width}.png`,fullPage:true});

@@ -8,7 +8,7 @@ test('legacy destinations retain their exact detail under the consolidated navig
     ['briefing','markets/calendar','briefing','markets'],['earnings','markets/earnings','earnings','markets'],['news','markets/news','news','markets'],
     ['insights/monitor','portfolio/insights/monitor','insights','portfolio'],['activity','portfolio/activity','activity','portfolio'],
     ['review/2026-11-03','journal/review/2026-11-03','journal','journal'],['levels','levels','levels','overview'],
-    ['watchlist','settings/watchlist','settings','settings'],['transfers','settings/transfers','settings','settings'],
+    ['watchlist','watchlist','watchlist','watchlist'],['transfers','settings/transfers','settings','settings'],
   ]){assert.equal(canonicalRoute(before),after);assert.equal(canonicalRoute(after),after);assert.equal(routeView(after),view);assert.equal(routeGroup(after),group);}
 });
 test('navigation preserves account/order and encoded trade identities without fallback',()=>{
