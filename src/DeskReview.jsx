@@ -54,6 +54,8 @@ function ReviewChart({chart,source,symbol,day,inputs,onEdit,onReset,onReviewLeve
   const {clockStamp,zoneLabel}=useDisplayTime();
   const [selected,setSelected] = useState(0);
   const [fitLevels,setFitLevels] = useState(true);
+  const [inspect,highlight]=useState('');
+  const bar=chart.candles.find(row=>row.at===inspect);
   const {candles,indicators} = useMemo(()=>chartReviewSeries(chart),[chart]);
   const zones = inputs.flatMap((input,index)=> {
     const zone=reviewZone(input);
@@ -70,8 +72,13 @@ function ReviewChart({chart,source,symbol,day,inputs,onEdit,onReset,onReviewLeve
   return <div className="desk-review-body">
     <p className="desk-ai-muted">{source?.message || chart.provider} · Candles captured with this review.</p>
     {zones.length>0 && <label className="desk-ai-checkbox"><input type="checkbox" checked={fitLevels} onChange={event=>setFitLevels(event.target.checked)}/> Fit draft zones</label>}
+    <label>Highlight candle <select value={inspect} onChange={e=>highlight(e.target.value)}>
+      <option value="">Draft anchors</option>
+      {[...chart.candles].reverse().map(row=><option key={row.at} value={row.at}>{clockStamp(row.at)} {zoneLabel}</option>)}
+    </select></label>
+    {bar&&<p>{bar.status} · Close {bar.close} · EMA 9 {bar.indicators?.ema9??'—'} · EMA 21 {bar.indicators?.ema21??'—'} · VWAP {bar.indicators?.vwap??'—'}</p>}
     <GridChart symbol={symbol} timeframe={chart.frame} provider={chart.provider} candles={candles} indicators={indicators}
-      instrument={{zones}} fitLevels={fitLevels} focusZone={focusZone} anchorTimes={anchorTimes}
+      instrument={{zones}} fitLevels={fitLevels} focusZone={focusZone} anchorTimes={bar?[bar.at]:anchorTimes}
       onZoneSelect={zone=>setSelected(zone.index)}/>
     {canEdit && <>
       <div className="desk-review-toolbar" role="group" aria-label="Draft zones">

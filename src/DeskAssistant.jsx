@@ -1,6 +1,8 @@
+import {DeskLibrary} from './DeskLibrary';
+import {SourceChecks,SessionDigest} from './DeskEvidence';
 import {MetricHelp} from './MetricHelp';
 import {readSession,saveSession} from './desk-session';
-import {ContractDelta,useContractFollow} from './ContractFollow';
+import {ContractDelta,useContractFollow,useComparisonFollow} from './ContractFollow';
 import {ChatManager} from './ChatManager';
 import {DeskScreenshot} from './DeskScreenshot';
 import {Changes,useChanges} from './DeskChanges';
@@ -154,6 +156,7 @@ export function DailyBriefing({sheet, archives, primarySymbol}) {
             <p className="desk-ai-muted"><Clock size={14}/> Updated {clockStamp(data.generatedAt)} {zoneLabel}</p>
           </div>
         </section>}
+      {data&&<SessionDigest data={data}/>}
       <EventPlaybook sheet={sheet} archives={archives} primarySymbol={primarySymbol} refreshVersion={calendarRefresh}/>
       {data && <>
         <AiSummary data={data}/>
@@ -394,6 +397,7 @@ function ChatReply({data, id, onReviewLevels, setupChart}) {
     </div>}
     {!!data.sources.length && <div className="ask-evidence">
       {setup&&setupChart(setup)}
+      <SourceChecks data={data}/>
       <details className="desk-chat-evidence" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
         <summary>Sources ({data.sources.length}) {data.generatedAt&&<span> · {clockStamp(data.generatedAt)} {zoneLabel}</span>}</summary>
         <SourceCards sources={data.sources} prefix={prefix}/>
@@ -413,6 +417,8 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
   useEffect(()=>{if(alertsRequested)selectTab('Setup alerts');},[alertsRequested]);
   const [sessionText,setSessionText]=useState('');
   const session=tab==='Session';
+  const [library,showLibrary]=useState(null),[style,setStyle]=useState('concise');
+  const basket=useComparisonFollow(comparison,visible&&tab==='Chats');
   const following=useContractFollow(attachment,visible&&tab==='Chats');
   const teaching=tab==='Playbook';
   const {zoneLabel,clockTime,settings}=useDisplayTime();
@@ -514,7 +520,7 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
 
   function restoreContract(item){
     void changes.restore(item.id);
-    compare(null);
+    compare(item.turns.at(-1)?.data.trackedComparison||null);
     const snapshot=item.turns.at(-1)?.data.trackedContract;
     attach(snapshot||null);
     if(snapshot)changeView({key:snapshot.listing||snapshot.symbol,frame:snapshot.frame});
@@ -565,10 +571,10 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
         const prior=chat?.turns.at(-1)?.data.trackedContract;
         const follow=!session&&attachment?.key&&prior?.key===attachment.key;
         const current=follow?following.read():attachment;
-        const {chat: next,chats:updated} = await request('ask', {chatId: session?null:chat?.id || null, question: prompt, ...(image&&{screenshot:image.url,shareImage:image.share}), comparison:session?undefined:comparison||undefined,contract:session?undefined:current||undefined,missingContract:follow&&!current?attachment.key:undefined, ai: capabilities.aiAvailable && useAi, lessonId, chartView:view}, signal);
+        const {chat: next,chats:updated} = await request('ask', {chatId: session?null:chat?.id || null, question: prompt, style, ...(image&&{screenshot:image.url,shareImage:image.share}), comparison:session?undefined:basket.read()||undefined,contract:session?undefined:current||undefined,missingContract:follow&&!current?attachment.key:undefined, ai: capabilities.aiAvailable && useAi, lessonId, chartView:view}, signal);
         setImage(null);
         changes.remember(next.id,snapshot);
-        compare(null);
+        compare(next.turns.at(-1)?.data.trackedComparison||null);
         attach(next.turns.at(-1)?.data.trackedContract||null);
         setChat(next);
         setChats(items => updated||[next, ...items.filter(item => item.id !== next.id)].map(({id, title, updatedAt}) => ({id, title, updatedAt})));
@@ -588,7 +594,8 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
   const composer=<form className={session?'ask-box':'desk-ai-composer desk-ai-card desk-chat-composer'} onSubmit={ask}>
     {!session&&comparison&&<details className="ask-contract">
       <summary>Compare {comparison.length} contracts · {clockTime(comparison[0].at,true)} {zoneLabel}</summary>
-      {comparisonSource(comparison).rows.map(r=><p key={r.title}>{r.title} · {r.detail}</p>)}
+      <p>{basket.fresh} refreshed · Remaining readings are snapshots at capture only.</p>
+      {comparisonSource(basket.readings).rows.map(r=><p key={r.title}>{r.title} · {r.detail}</p>)}
       <button type="button" className="text-button" onClick={()=>compare(null)}>Remove comparison</button>
     </details>}
     {!session&&attachment&&<details className="ask-contract">
@@ -615,6 +622,11 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
       <button aria-label="Ask" className="button primary" type="submit" disabled={!text.trim() || busy || !!image&&(!image.share||!useAi)}><ArrowRight/>{session&&'Ask'}</button>
     </div>
     <div className="desk-chat-options">
+      <button type="button" className="text-button" disabled={busy} onClick={()=>showLibrary({})}>Library</button>
+      {library&&<DeskLibrary request={request} chat={!session&&chat} initial={library.entry} fill={fill} close={()=>showLibrary(null)}/>}
+      {useAi&&<select aria-label="Answer style" value={style} onChange={e=>setStyle(e.target.value)}>
+        {['concise','detailed','technical','beginner-friendly'].map(v=><option key={v}>{v}</option>)}
+      </select>}
       {!session&&<Changes changes={changes} id={chat?.id}/>}
       {!session&&<button type="button" className="text-button" disabled={busy||!!image} onClick={()=>{
         setUseAi(false);
@@ -675,6 +687,7 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
       <div className="ask-work">
         <div className="ask-date">{date}</div>
         <h2>Review your setup</h2>
+        <SessionDigest request={request}/>
         {composer}
         {error&&<p role="alert" className="desk-ai-warning">{error}</p>}
         <QuickReviews view={view} fill={fill}/>
@@ -700,6 +713,8 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
               {chat?.turns.map(({question: prompt, data}, index) => <article tabIndex={-1} className="desk-chat-turn" key={chat.id + '-' + index}>
                 <p className="desk-chat-user">{prompt}</p>
                 <ChatReply setupChart={setupChart} data={data} id={chat.id + '-' + index} onReviewLevels={onReviewLevels}/>
+                <button className="text-button" onClick={()=>showLibrary({entry:{kind:'Conclusion',title:prompt.slice(0,100),
+                  text:(data.answer?.text||data.sources.map(s=>[s.title,s.message,s.rows[0]?.detail].filter(Boolean).join(' · ')).join('\n')||prompt).slice(0,6000)}})}>Pin conclusion</button>
                 {index===chat.turns.length-1&&data.trackedContract?.key&&attachment?.key===data.trackedContract.key&&
                   <div className="at-actions"><CreateContractPlan leg={attachment} read={following.read} question={prompt} discussion={{id:chat.id,index}}/><FollowTrade item={attachment}/></div>}
               </article>)}

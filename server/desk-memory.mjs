@@ -79,6 +79,9 @@ export function createDeskMemory(db, now) {
       get(id);
       if(action==='rename'&&typeof value==='string'&&value.trim()&&value.length<=100){
         rename.run(value.trim(),id);
+      }else if(action==='folder'&&typeof value==='string'&&value.length<=50){
+        const records=flags.read();
+        flags.save({...records,[id]:{...records[id],folder:value.trim()}});
       }else if(['pin','archive'].includes(action)&&typeof value==='boolean'){
         const records=flags.read();
         flags.save({...records,[id]:{...records[id],[action==='pin'?'pinned':'archived']:value}});

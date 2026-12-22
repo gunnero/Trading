@@ -41,3 +41,25 @@ export function ContractDelta({delta}){
     <small>Underlying and Greeks use the IBKR model. Percentage changes are in points. Dashes mean unavailable.</small>
   </section>;
 }
+
+export function useComparisonFollow(items,visible){
+  const keys=items?.every(r=>r.key)?items.map(r=>r.key):[];
+  const path=visible&&keys.length?new URLSearchParams(keys.map(k=>['key',k])).toString():'';
+  useEffect(()=>{
+    if(!path)return;
+    const life=new AbortController();
+    for(const key of new URLSearchParams(path).getAll('key'))
+      void optionRequest('pins',life.signal,{key}).catch(()=>{});
+    return ()=>life.abort();
+  },[path]);
+  const feed=useOptions(path?'pins?'+path:null,0,3000);
+  function read(){
+    return items?.map(item=>{
+      const fresh=feed.pins?.find(row=>sameContract(item,row));
+      const result=fresh&&contractSnapshot(fresh,item.premiumFrame,Date.now());
+      return contractReading(result)?result:item;
+    });
+  }
+  const readings=read();
+  return {read,readings,fresh:readings?.filter((row,i)=>row!==items[i]).length};
+}

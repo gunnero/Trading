@@ -116,3 +116,10 @@
     .desk-chat-welcome .desk-ai-suggestions { gap: 6px; }
   }
 }
+.desk-library,.desk-library form{display:grid;gap:12px;line-height:1.45}
+.desk-library{padding:18px;overflow:auto;overflow-wrap:anywhere}
+.desk-library article{border-top:1px solid var(--border);padding-block:12px}
+.desk-library p{white-space:pre-wrap;margin:8px 0}
+.desk-library input,.desk-library textarea,.desk-library select,.desk-chat-options select{max-width:100%;min-width:0}
+.desk-library summary{cursor:pointer}
+.desk-chat-reply .desk-verification{font-size:13px;color:var(--muted);line-height:1.5}

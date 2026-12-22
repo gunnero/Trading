@@ -44,7 +44,7 @@ try {
   await page.getByRole('button', {name: 'Daily briefing', exact: true}).click();
   await expect(page.getByRole('heading', {name: 'Daily Session Briefing'})).toBeVisible();
   await expect(page.getByText('Cached or incomplete')).toBeVisible();
-  await expect(page.getByText('Time TBA · Estimated')).toBeVisible();
+  await expect(page.getByText('Time TBA · Estimated',{exact:true})).toBeVisible();
   await page.getByRole('button', {name: 'Summarize with OpenAI'}).click();
   await expect(page.getByRole('region', {name: 'OpenAI summary'})).toContainText('The release is estimated');
   await page.getByRole('button', {name: 'Economic events', exact: true}).click();

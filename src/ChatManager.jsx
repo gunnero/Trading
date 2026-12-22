@@ -6,6 +6,7 @@ import {useDisplayTime} from './DisplayTime';
 
 export function ChatManager({chats,busy,update,openChat,lookup}){
   const [open,show]=useState(false),[query,search]=useState(''),[archive,filter]=useState(false);
+  const [folder,choose]=useState('');
   const [edit,editing]=useState(null),[error,report]=useState('');
   const {clockStamp}=useDisplayTime();
   async function change(id,action,value){
@@ -28,12 +29,16 @@ export function ChatManager({chats,busy,update,openChat,lookup}){
     },300);
     return ()=>{clearTimeout(timer);controller.abort();};
   },[open,needle,lookup,chats]);
-  const rows=chats.filter(item=>!!item.archived===archive&&(item.title.toLowerCase().includes(needle)||hits[item.id]));
+  const rows=chats.filter(item=>(!folder||item.folder===folder)&&!!item.archived===archive&&(item.title.toLowerCase().includes(needle)||hits[item.id]));
   return <>
     <button aria-label="Manage chats" title="Search and manage chats" onClick={()=>show(true)}><MagnifyingGlass/></button>
     {open&&createPortal(<Modal title="Manage chats" subtitle="Search messages, sources and dates · 50 chats including archives" initialFocus="#chat-filter" onClose={()=>{show(false);editing(null);report('');}}>
       <section className="chat-manager">
         <input id="chat-filter" type="search" maxLength={100} aria-label="Search chat titles and messages" value={query} placeholder="Ticker, strike, words or YYYY-MM-DD" onChange={e=>search(e.target.value)}/>
+        <select aria-label="Filter folder" value={folder} onChange={e=>choose(e.target.value)}>
+          <option value="">All folders</option>
+          {[...new Set(chats.map(c=>c.folder).filter(Boolean))].map(f=><option key={f}>{f}</option>)}
+        </select>
         <label><input type="checkbox" checked={archive} onChange={e=>{filter(e.target.checked);editing(null);}}/> Show archived chats</label>
         {error&&<p role="alert">{error}</p>}
         {waiting&&<small role="status">Searching messages…</small>}
@@ -46,7 +51,11 @@ export function ChatManager({chats,busy,update,openChat,lookup}){
             <button type="button" className="text-button" onClick={()=>editing(null)}>Cancel</button>
           </form>:<>
             {archive?<strong>{c.title}</strong>:<button className="text-button" disabled={busy} onClick={()=>{show(false);openChat(c.id);}}>{c.title}</button>}
-            <small>{clockStamp(c.updatedAt)}</small>
+            <small>{clockStamp(c.updatedAt)} {c.folder&&' · '+c.folder}</small>
+            <button className="text-button" disabled={busy} onClick={()=>{
+              const next=prompt('Folder name, ticker, date or strategy. Clear to remove.',c.folder||'');
+              if(next!==null){choose('');change(c.id,'folder',next.trim());}
+            }}>Move to folder</button>
             {hits[c.id]?.map(match=>archive?<small key={match.index}>{match.text}</small>:
               <button type="button" className="text-button chat-hit" key={match.index} disabled={busy}
                 onClick={()=>{show(false);openChat(c.id,match.index);}}>Message {match.index+1} · {match.text}</button>)}

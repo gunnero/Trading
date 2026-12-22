@@ -35,7 +35,7 @@ try{
   await expect(grid.locator('tbody td')).toHaveCount(15);
   await button('Change').click();
   await expect(grid.locator('.oc-base td').nth(1)).toHaveText('$0.00');
-  await page.getByLabel('Hours elapsed').fill('6');
+  await page.getByLabel('Hours elapsed',{exact:true}).fill('6');
   await expect(grid).toBeHidden();
   await button('Jump to expiry').click();
   await button('Net P/L').click();
@@ -57,7 +57,13 @@ try{
   const field=page.getByRole('main').getByLabel('Message Ask DESK');
   await expect(field).toHaveValue(/QQQ 612 Call/);
   await expect(page.locator('.ask-contract')).toContainText('Gamma');
-  await field.fill('Show my saved QQQ levels');
+  await button('Library').click();
+  await button('New entry').click();
+  await page.getByLabel('Entry title').fill('Test prompt');
+  await page.getByLabel('Entry text').fill('Show my saved QQQ levels');
+  await button('Save entry').click();
+  await button('Use prompt').click();
+  await expect(field).toHaveValue('Show my saved QQQ levels');
   await button('Ask').click();
   await expect(page.getByRole('region',{name:/QQQ 612 Call/})).toContainText('Volume / open interest');
   await button('What changed?').click();
