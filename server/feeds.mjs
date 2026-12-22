@@ -30,7 +30,7 @@ function readingFreshness(kind, result, now) {
 }
 export function parseCalendar(raw) {
   if (!Array.isArray(raw) || raw.some(row => !row || !text(row.country) || !text(row.title) || !iso(row.date))) throw new Error('The calendar export could not be read.');
-  const events = raw.filter(row => row.country === 'USD').map((row, i) => ({ id: `${row.date}-${i}`, title: text(row.title), country: 'US', currency: 'USD', date: iso(row.date), impact: ['High','Medium','Low','Holiday'].includes(row.impact) ? row.impact : 'Other', forecast: text(row.forecast) || null, previous: text(row.previous) || null, actual: text(row.actual) || null }));
+  const events = raw.filter(row => row.country === 'USD').map((row, i) => ({ id: `${row.date}-${i}`, title: text(row.title), country: 'US', currency: 'USD', date: iso(row.date), impact: ['High','Medium','Low','Holiday'].includes(row.impact) ? row.impact : 'Other', forecast: text(row.forecast) || null, previous: text(row.previous) || null, actual: text(row.actual) || null, ...(text(row.revised)&&{revised:text(row.revised)}) }));
   events.sort((a,b) => a.date.localeCompare(b.date));
   const dates = raw.map(x => iso(x.date)).sort();
   return { events, coverageStart: dates[0] || null, coverageEnd: dates.at(-1) || null };

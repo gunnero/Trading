@@ -757,7 +757,7 @@ export function marketDataMiddleware(service=defaultMarketService(),{readPrimary
     if(url.pathname==='/api/market/chart'){
       const symbol=url.searchParams.get('symbol'),frame=url.searchParams.get('interval');
       if(!supportsChart(symbol,frame))return send(400,{message:'Choose a supported chart and interval. U.S. 2Y history is daily only.'});
-      return send(200,await currentMarketChart(service,symbol,frame,{readPrimaryChart:url.searchParams.get('view')==='overview'?readPrimaryChart:undefined}));
+      return send(200,await currentMarketChart(service,symbol,frame,{withEvidence:frame==='D'&&url.searchParams.get('view')==='history',readPrimaryChart:url.searchParams.get('view')==='overview'?readPrimaryChart:undefined}));
     }
     if(url.pathname==='/api/market/intraday'){
       const symbol=url.searchParams.get('symbol');

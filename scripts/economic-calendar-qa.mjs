@@ -89,8 +89,9 @@ try {
   await expect(page.locator('.eco-next')).toBeVisible();await expect(page.locator('.eco-releases')).toBeVisible();
   await page.screenshot({path:dir+`/width-${width}.png`,fullPage:true});
  }
- await page.getByRole('button',{name:'Open navigation',exact:true}).click();await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Markets',exact:true}).click();await expect(page.locator('h1')).toHaveText('Economic Calendar');
+ await page.getByRole('button',{name:'Open navigation',exact:true}).click();await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Markets',exact:true}).click();await expect(page.locator('h1')).toHaveText('Markets');
  await page.getByRole('button',{name:'Open navigation'}).click();await expect(page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Markets',exact:true})).toBeVisible();await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Markets',exact:true}).click();
+ await page.getByRole('navigation',{name:'Markets sections'}).getByRole('button',{name:'Economic Calendar'}).click();
  await page.clock.setSystemTime(new Date('2026-11-02T15:01:00Z'));await page.clock.fastForward(60001);await expect(page.locator('.eco-next h2')).toHaveText('Later release');await expect(page.locator('#eco-table-title')).toHaveText('This week');await expect(page.locator('.eco-date-heading').first()).toContainText('Sun, 1 Nov 2026');mark('Countdown advances to the next release and current week rolls forward as time passes');
  expect(errors).toEqual([]);mark('Desktop/tablet/390/320px layout, drawer and header navigation work without horizontal overflow or runtime errors');
  writeFileSync(dir+'/checks.json',JSON.stringify({result:'passed',checks,errors,ownerDataUsed:false},null,2));

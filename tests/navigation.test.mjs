@@ -13,7 +13,7 @@ test('legacy destinations retain their exact detail under the consolidated navig
 });
 test('navigation preserves account/order and encoded trade identities without fallback',()=>{
   for(const route of ['portfolio/trade/00000000-0000-0000-0000-000000000002?ticker=AMD_US_EQ&side=SELL','portfolio/trade/missing-account?side=BUY','portfolio/trade/%E0%A4%A','journal/trades/a%2Fb','settings/account'])assert.equal(canonicalRoute(route),route);
-  assert.equal(canonicalRoute('markets'),'markets/calendar');assert.equal(canonicalRoute('#news'),'markets/news');assert.equal(canonicalRoute('unknown'),'overview');assert.equal(canonicalRoute(''),'overview');
+  assert.equal(canonicalRoute('markets'),'markets/overview');assert.equal(canonicalRoute('#news'),'markets/news');assert.equal(canonicalRoute('unknown'),'overview');assert.equal(canonicalRoute(''),'overview');
 });
 test('Journal home uses the saved tab while explicit routes keep their target',()=>{
   const data={preferences:{journalDefaultTab:'ibkr'}};

@@ -1,3 +1,4 @@
+import {MarketReminders} from './MarketReminders';
 import {validateDrawings as validateChartScope} from './data/drawings.mjs';
 const DetachedChart=React.lazy(()=>import('./DetachedChart').then(module=>({default:module.DetachedChart})));
 import {ExtendedCandles} from './ExtendedCandles';
@@ -59,6 +60,7 @@ import {useAuth} from './Auth';
 import {settingsCategory} from './settings-navigation';
 const SettingsPage=lazyPage(pages.settings);
 const SentimentPage=lazyPage(()=>import('./SentimentPage'));
+const MarketsHome=lazyPage(()=>import('./MarketsHome'));
 const EarningsPage=lazyPage(()=>import('./EarningsPage'));
 const TradeJournal=lazyPage(pages['journal']);
 const TransfersPage=lazyPage(()=>import('./TransfersPage'));
@@ -272,8 +274,8 @@ function SessionDesk({workspace}) {
   const sectorsOpen=section==='overview'&&watchlistView==='sectors';
   const quoteDialog=['instrument','level-setup','macro-chart'].includes(dialog);
   const quotesActive=watchlistOpen||quoteDialog||!['options','insights','activity','portfolio','transfers','settings','journal','review','earnings','sentiment','levels','briefing','daily-briefing','ask'].includes(section);
-  const quotes=useMarketQuotes(watchlist,watchlistOpen||section==='overview',[
-    section==='overview'?'VXN':null,marketKey,quoteDialog?selectedEntry?.id:null,dialog==='macro-chart'?macroSymbol:null,
+  const quotes=useMarketQuotes(watchlist,watchlistOpen||section==='overview'||section==='markets',[
+    ['overview','markets'].includes(section)?'VXN':null,marketKey,quoteDialog?selectedEntry?.id:null,dialog==='macro-chart'?macroSymbol:null,
     ...contextGroups.flatMap(group=>group.items.map(item=>item.key)),
     ...(sectorsOpen&&sectorBasis==='etfs'?SECTOR_ETF_KEYS:[]),
   ],quotesActive,true,{view:sectorsOpen?'sectors':section==='overview'?'overview':undefined});
@@ -462,6 +464,8 @@ function SessionDesk({workspace}) {
             watch:<WatchlistActivity count={Number((arrangement||dashboard.layout).find(p=>p.id==='watch').size)} watchlist={watchlist} sheet={currentSheet} quotes={quotes} now={briefing.now} view={watchlistView} onView={setWatchlistView} sectorBasis={sectorBasis} onSectorBasis={setSectorBasis} onInspect={inspect} onViewAll={() => navigate('settings/watchlist')}/>
           }}</DashboardLayout>
         </>}
+        <MarketReminders now={briefing.now}/>
+        {section==='markets'&&<React.Suspense fallback={<p>Loading markets…</p>}><MarketsHome {...{marketContext,quotes,briefing,watchlist}}/></React.Suspense>}
         {section === 'briefing' && <EconomicCalendar briefing={briefing}/>}
         {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain focused={focused} desk={{briefSource,track,tracked,sheet,setupChart,setupAlerts,setupInterval,openClock:()=>setDialog('market-hours'),onReviewLevels:text=>{setDraftLevels(text);setDialog('import');}}} askContract={snapshot=>{if(navigate('ask')!==false)setContractDraft(snapshot);}} setupAlerts={setupAlerts} key={route} actions={chainActions} pending={pendingContract} calendar={briefing.calendar} onCalendar={()=>{briefing.setCalendarPeriod('upcoming');navigate('briefing');}} alertButton={levelAlerts.button} recapButton={recapButton} focusButton={focusButton} watchlist={watchlist} explicit={route.slice(8)} primary={route.slice(8)||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}
         {section === 'daily-briefing' && <DailyBriefing sheet={sheet} archives={workspace.data.levelHistory} primarySymbol={primarySymbol}/>}
