@@ -241,6 +241,7 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
   let busy = false, videoBusy = false, cache = null, retryAt = 0, retryMessage = '';
 
   async function upstream(url, payload, signal, options = {}) {
+    if (dependencies.aiPolicy?.read().block) throw error(403, 'External AI sharing is blocked in Account settings.');
     if (!key) throw error(503, 'OpenAI is not connected. Your DESK records are still available.');
     if (retryAt > now()) throw error(429, retryMessage);
     if (busy) throw error(429, 'OpenAI is working on another DESK request. Try again shortly.');
@@ -362,7 +363,7 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
       res.setHeader('Allow', allowed.join(', '));
       return send(405, {message: `Use ${allowed.join(' or ')}.`});
     }
-    if (path === 'status') return send(200, {aiAvailable: !!key, videoAvailable});
+    if (path === 'status') return send(200, {aiAvailable: !!key&&!dependencies.aiPolicy?.read().block, videoAvailable});
     const controller = new AbortController();
     res.once('close', () => { if (!res.writableEnded) controller.abort(); });
     const signal = controller.signal;

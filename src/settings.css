@@ -104,3 +104,10 @@
 .settings-compact-view .settings-nav a>svg {display:none}
 @media(max-width:760px){.app-shell .settings-compact-view>header.page-header{padding:17px 0 6px}}
 @media(min-width:761px){.app-shell .settings-compact-view .page-header h1{font-size:36px}}
+.settings-find{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding-bottom:12px;font-size:13px}
+.settings-find :is(input,details),.owner-controls input{max-width:100%}
+.settings-find a,.settings-find summary,.owner-controls summary{color:var(--primary);cursor:pointer}
+.settings-find li{line-height:1.8;margin-left:20px}
+.owner-controls{margin-top:16px;padding:16px;border:1px solid var(--border);border-radius:8px;font-size:13px;overflow-wrap:anywhere}
+.owner-controls p,.owner-controls .record-line{margin:10px 0;line-height:1.5}
+.workspace-panel .record-line label:has(input[type=file]),.workspace-panel .record-line input[type=file]{display:block;width:100%;max-width:100%;min-width:0}

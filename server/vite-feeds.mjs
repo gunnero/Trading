@@ -1,3 +1,5 @@
+import {ownerControls} from './owner-controls.mjs';
+import {deskRecord} from './desk-record.mjs';
 import {scanRules} from './scan-rules.mjs';
 import {journalCharts} from './journal-charts.mjs';
 import {entryMonitor} from './entry-snapshots.mjs';
@@ -36,6 +38,8 @@ export function marketFeeds() {
     const earnings=globalThis[Symbol.for('opening-bell.earnings-service')] ||= createEarningsService({cachePath:new URL('../.cache/earnings.json',import.meta.url).pathname});
     const ibkrMarket=createIbkrMarketPreview({watchText:()=>store.read().data.watchText});
     const market=withIbkrMarket(defaultMarketService(),ibkrMarket);
+    const aiPolicy=deskRecord(account.db,'sharing-policy',{block:false});
+    server.middlewares.use(ownerControls(account,store,aiPolicy));
     server.middlewares.use(workspaceMiddleware(store));
     const nlb=globalThis[Symbol.for('opening-bell.nlb-connection')] ||= createNlbConnection(dirname(store.filename));
     server.middlewares.use(journalCharts(dirname(store.filename)));
@@ -47,7 +51,7 @@ export function marketFeeds() {
     server.middlewares.use(scanRules(dirname(store.filename)));
     server.middlewares.use(journalDraftsMiddleware(dirname(store.filename)));
     const cfd=openTrading212Cfd(dirname(store.filename),{stockHistory:market.cfdStockHistory});
-    const assistant=createDeskAssistant({archive:store.archive,workspace:()=>store.read().data,feeds:service,earnings,market,company:defaultCompanyService(),
+    const assistant=createDeskAssistant({aiPolicy,archive:store.archive,workspace:()=>store.read().data,feeds:service,earnings,market,company:defaultCompanyService(),
       filings:process.env.NODE_ENV==='test'?null:createDeskFilings(),monitorSetups:process.env.NODE_ENV!=='test',
       accounts:()=>portfolios.read().data.accounts,ibkrTrades:()=>ibkr.read().journal.trades,cfdRead:cfd.read,transfers:()=>nlb.store.read().data.rows,
       orderFlow:ibkrMarket.orderFlow,readPrimaryChart:ibkrMarket.waitForPrimaryChart,db:account.db});

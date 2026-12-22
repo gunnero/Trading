@@ -16,9 +16,11 @@ try{
  const read=async()=>await(await testFetch(runtime.url+'/api/workspace')).json(),before=await read();
  await page.goto(runtime.url+'/#settings/charts');await expect(page.getByRole('heading',{name:'Chart defaults',exact:true})).toBeVisible();
  expect(requests.some(path=>path.startsWith('/api/market/'))).toBe(false);expect((await read()).revision).toBe(before.revision);
+ await page.locator('.desk-rail').getByRole('button',{name:'More',exact:true}).click();
  const footer=page.locator('.sidebar-account-area'),footerBox=await footer.boundingBox();expect(footerBox.y+footerBox.height).toBeGreaterThan(954);expect(footerBox.y+footerBox.height).toBeLessThanOrEqual(956);
  await expect(footer.getByRole('button',{name:'Log out',exact:true})).toBeInViewport();await expect(page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Chart settings'})).toHaveCount(0);
  await page.screenshot({path:dir+'/charts-desktop.png'});await page.locator('.sidebar').screenshot({path:dir+'/sidebar-after.png'});
+ await page.keyboard.press('Escape');
  mark('Settings loads directly without market/chart polling or workspace writes; account and visible Log out sit at the sidebar bottom');
  const save=()=>expect(page.locator('.workspace-save-status')).toContainText('Workspace saved');
  const preview=page.getByRole('img',{name:'Illustrative 4h candlestick chart'});
@@ -86,7 +88,7 @@ try{
  const liveRow=page.getByRole('row').filter({has:page.getByRole('button',{name:'IBKR live data',exact:true})});
  await expect(liveRow.getByRole('status')).toHaveText('Live');
  await expect(liveRow).toContainText('2 of 5 tracked symbols live');
- const indicator=page.locator('.ibkr-sidebar');
+ const indicator=page.locator('.desk-utilities .ibkr-sidebar');
  await expect(indicator).toContainText('Live 2/5');
  await expect(indicator).toContainText('Quote 16:00:00');
  await liveToggle.click();
@@ -127,7 +129,7 @@ try{
  await page.screenshot({path:dir+'/connections-desktop.png'});
  await page.goto(runtime.url+'/#sentiment');await expect(openKey).toHaveCount(0);await page.locator('.sentiment-source-details summary').click();await page.getByRole('button',{name:'Manage CNN connection'}).click();await expect(openKey).toBeVisible();expect(page.url()).toContain('#settings/connections/cnn');
  mark('Data source checks, independent retries, Treasury date-only observations, CNN configuration and clearing unsaved credentials work from Settings and Fear & Greed');
- await footer.getByRole('button',{name:'Account & security',exact:true}).click();expect(page.url()).toContain('#settings/account');await expect(page.getByRole('heading',{name:'Account & security',exact:true})).toBeVisible();await expect(page.getByRole('dialog')).toHaveCount(0);await page.getByLabel('Current password',{exact:true}).fill('unsaved-fixture');await settingsNav.getByRole('link',{name:'Charts',exact:true}).click();await settingsNav.getByRole('link',{name:'Account & security',exact:true}).click();await expect(page.getByLabel('Current password',{exact:true})).toHaveValue('');await expect(page.locator('.settings-content')).toContainText('owner@example.com');await page.screenshot({path:dir+'/account-desktop.png'});
+ await page.locator('.desk-rail').getByRole('button',{name:'Account settings',exact:true}).click();expect(page.url()).toContain('#settings/account');await expect(page.getByRole('heading',{name:'Account & security',exact:true})).toBeVisible();await expect(page.getByRole('dialog')).toHaveCount(0);await page.getByLabel('Current password',{exact:true}).fill('unsaved-fixture');await settingsNav.getByRole('link',{name:'Charts',exact:true}).click();await settingsNav.getByRole('link',{name:'Account & security',exact:true}).click();await expect(page.getByLabel('Current password',{exact:true})).toHaveValue('');await expect(page.locator('.settings-content')).toContainText('owner@example.com');await page.screenshot({path:dir+'/account-desktop.png'});
  await settingsNav.getByRole('link',{name:'Workspace',exact:true}).click();const downloadPromise=page.waitForEvent('download');await page.getByRole('button',{name:'Download workspace backup'}).click();const download=await downloadPromise;const backup=JSON.parse(readFileSync(await download.path(),'utf8'));expect(JSON.stringify(backup)).not.toContain('isolated-unsaved-key-fixture');await expect(page.locator('.settings-content')).toContainText('Europe/Skopje');
  mark('Account controls open inline in Settings and clear unsaved credentials on leaving; Workspace exposes time settings and a credential-free backup');
  const defaultJournalTab=page.getByLabel('Default Journal tab',{exact:true});
@@ -201,6 +203,7 @@ try{
  await settingsNav.getByRole('link',{name:'Charts',exact:true}).click();
  await page.route('**/api/workspace',route=>route.request().method()==='PUT'?route.fulfill({status:503,json:{message:'Isolated save outage'}}):route.fallback());
  await page.getByLabel('Default chart timeframe').selectOption('2m');await page.getByRole('button',{name:'Save defaults',exact:true}).click();await expect(page.locator('.workspace-save-status')).toHaveClass(/needs-attention/);
+ await page.locator('.desk-rail').getByRole('button',{name:'More',exact:true}).click();
  page.once('dialog',dialog=>dialog.dismiss());await footer.getByRole('button',{name:'Log out',exact:true}).click();await expect(page.locator('.settings-page')).toBeVisible();
  await page.route('**/api/auth/logout',route=>route.fulfill({status:503,json:{message:'Isolated sign-out outage'}}));page.once('dialog',dialog=>dialog.accept());await footer.getByRole('button',{name:'Log out',exact:true}).click();await expect(footer.getByRole('alert')).toHaveText('Isolated sign-out outage');await expect(footer.getByRole('button',{name:'Log out',exact:true})).toBeEnabled();
  await page.unroute('**/api/auth/logout');page.once('dialog',dialog=>dialog.accept());await footer.getByRole('button',{name:'Log out',exact:true}).click();await expect(page.getByRole('heading',{name:'Welcome back'})).toBeVisible();expect(await page.locator('.settings-page').count()).toBe(0);

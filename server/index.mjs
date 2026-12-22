@@ -1,3 +1,5 @@
+import {ownerControls} from './owner-controls.mjs';
+import {deskRecord} from './desk-record.mjs';
 import {scanRules} from './scan-rules.mjs';
 import {journalCharts} from './journal-charts.mjs';
 import {serviceHealth} from './service-health.mjs';
@@ -60,7 +62,9 @@ const rules=scanRules(dirname(store.filename));
 const chartJournal=journalCharts(dirname(store.filename));
 const journalDrafts=journalDraftsMiddleware(dirname(store.filename));
 const trading212Cfd=openTrading212Cfd(dirname(store.filename),{stockHistory:market.cfdStockHistory});
-const assistant=createDeskAssistant({archive:store.archive,workspace:()=>store.read().data,feeds:feedService,earnings:earningsService,market,company:defaultCompanyService(),
+const aiPolicy=deskRecord(account.db,'sharing-policy',{block:false});
+const controls=ownerControls(account,store,aiPolicy);
+const assistant=createDeskAssistant({aiPolicy,archive:store.archive,workspace:()=>store.read().data,feeds:feedService,earnings:earningsService,market,company:defaultCompanyService(),
   filings:process.env.NODE_ENV==='test'?null:createDeskFilings(),monitorSetups:process.env.NODE_ENV!=='test',
   accounts:()=>portfolios.read().data.accounts,ibkrTrades:()=>ibkrJournal.read().journal.trades,cfdRead:trading212Cfd.read,transfers:()=>nlb.store.read().data.rows,
   orderFlow:ibkrMarket.orderFlow,readPrimaryChart:ibkrMarket.waitForPrimaryChart,db:account.db});
@@ -84,7 +88,7 @@ const health=serviceHealth(dirname(store.filename));
 server.on('request',health.observe);
 const close=gracefulServer(server,async(req,res)=>{
     if(clientBuild&&req.url.startsWith('/api/'))res.setHeader('X-Desk-Build',clientBuild);
-    const handlers=[health.middleware,optionChain.middleware,assistant,ibkrJournal.middleware,sentimentConnection.middleware,massive.middleware,workspace,chartJournal,nlb.middleware,portfolios.middleware,rules,journalDrafts,trading212Cfd.middleware,ibkrMarket.middleware,options.middleware,markets,companies,earnings,feeds,assets];
+    const handlers=[health.middleware,controls,optionChain.middleware,assistant,ibkrJournal.middleware,sentimentConnection.middleware,massive.middleware,workspace,chartJournal,nlb.middleware,portfolios.middleware,rules,journalDrafts,trading212Cfd.middleware,ibkrMarket.middleware,options.middleware,markets,companies,earnings,feeds,assets];
     const dispatch=index=>handlers[index](req,res,()=>dispatch(index+1));
     await auth(req,res,()=>dispatch(0));
 },async()=>{
