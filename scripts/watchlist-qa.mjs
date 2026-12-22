@@ -24,7 +24,7 @@ try{
   await expect(page.getByRole('heading',{name:/^Watchlist · \d+ symbols?$/})).toBeVisible();await expect(page).toHaveURL(base+'/#settings/watchlist');
   const settingsNav=page.getByRole('navigation',{name:'Settings sections'});
   await expect(page.locator('.sidebar-settings')).toHaveAttribute('aria-current','page');await expect(settingsNav.getByRole('link',{name:'Watchlist',exact:true})).toHaveAttribute('aria-current','page');
-  await expect(page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Watchlist',exact:true})).toHaveCount(0);await expect(page.getByRole('navigation',{name:'Quick navigation'}).getByRole('button',{name:'Watchlist',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Watchlist',exact:true})).toHaveAttribute('aria-current','page');await expect(page.getByRole('navigation',{name:'Quick navigation'}).getByRole('button',{name:'Watchlist',exact:true})).toHaveCount(0);
   await page.reload();await expect(page).toHaveURL(base+'/#settings/watchlist');await expect(row('NASDAQ:NVDA')).toContainText(fixtureQuote('NASDAQ:NVDA').quote.price.toFixed(2));
   await settingsNav.getByRole('link',{name:'Charts',exact:true}).click();await expect(page.getByRole('heading',{name:'Chart defaults',exact:true})).toBeVisible();await page.goBack();await expect(settingsNav.getByRole('link',{name:'Watchlist',exact:true})).toHaveAttribute('aria-current','page');await page.goForward();await expect(page.getByRole('heading',{name:'Chart defaults',exact:true})).toBeVisible();
   await page.clock.install();const marketRequests=[];page.on('request',request=>{if(request.url().includes('/api/market/'))marketRequests.push(request.url());});await page.clock.runFor(61000);expect(marketRequests).toEqual([]);await navigate();await expect.poll(()=>marketRequests.length).toBeGreaterThan(0);await page.clock.resume();
@@ -48,11 +48,11 @@ try{
       if(!source.quote)return [key,source];
       const changePercent=sector==='Technology'?-1.25:sector==='Financials'?1.75:key==='SPY'?-0.3:key==='NYSEARCA:XLE'?1.8:key==='NYSEARCA:XLK'?-0.5:0;
       const status=['NASDAQ:NVDA','NYSEARCA:XLRE'].includes(key)?'stale':'ok';
-      return [key,{...source,status,quote:{...source.quote,changePercent,sessionDate:key==='NYSEARCA:XLU'?'2026-11-30':'2026-12-01',observedAt:'2026-12-01T17:09:00Z'}}];
+      return [key,{...source,status,fetchedAt:new Date(sectorTime).toISOString(),quote:{...source.quote,changePercent,sessionDate:key==='NYSEARCA:XLU'?'2026-11-30':'2026-12-01',observedAt:'2026-12-01T17:09:00Z'}}];
     });
     return route.fulfill({json:{quotes:Object.fromEntries(readings)}});
   };
-  await page.clock.setFixedTime(sectorTime);await page.route(quoteRoute,sectorQuotes);
+  await page.clock.setFixedTime(sectorTime);await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));await page.route(quoteRoute,sectorQuotes);
   await page.goto(base+'/#overview');
   const activity=page.locator('.watchlist-panel.compact'),tabs=activity.getByRole('group',{name:'Watchlist view'});
   await expect(tabs.getByRole('button',{name:'Movers'})).toHaveAttribute('aria-pressed','true');
@@ -76,8 +76,12 @@ try{
     const group=sectors.locator('.sector-other details').filter({hasText:label});await group.locator('summary').click();
     await expect(group.getByRole('button',{name:`Open ${symbol} details`})).toBeVisible();await group.locator('summary').click();
   }
-  const appearance=page.getByRole('switch',{name:'Dark mode'});
-  await appearance.click();await activity.screenshot({path:'docs/qa/watchlist-sectors-desktop.png'});await appearance.click();
+  async function toggleTheme(){
+    await page.locator('.desk-rail').getByRole('button',{name:'More',exact:true}).click();
+    await page.getByRole('switch',{name:'Dark mode'}).click();
+    await page.getByRole('button',{name:'Close navigation menu',exact:true}).click();
+  }
+  await toggleTheme();await activity.screenshot({path:'docs/qa/watchlist-sectors-desktop.png'});await toggleTheme();
   for(const width of [320,390,820,1024]){
     await page.setViewportSize({width,height:844});
     expect(await activity.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(1);
@@ -99,7 +103,7 @@ try{
   await energy.press('Enter');await expect(page.getByRole('dialog')).toHaveAccessibleName('XLE details');
   await expect(page.getByRole('dialog').getByRole('button',{name:'Use as Custom'})).toHaveCount(0);
   await page.getByRole('button',{name:'Close dialog'}).click();await expect(energy).toBeFocused();
-  await appearance.click();await activity.screenshot({path:'docs/qa/watchlist-sector-etfs-desktop.png'});await appearance.click();
+  await toggleTheme();await activity.screenshot({path:'docs/qa/watchlist-sector-etfs-desktop.png'});await toggleTheme();
   for(const width of [320,390,820,1024]){
     await page.setViewportSize({width,height:844});
     expect(await activity.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(1);

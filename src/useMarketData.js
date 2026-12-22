@@ -1,3 +1,4 @@
+import {chartSnapshot,quoteSnapshot} from './data/market-integrity.mjs';
 import {onReconnect} from './reconnect.js';
 import {visiblePoll} from './visiblePoll';
 import {marketRead} from './market-read';
@@ -32,9 +33,10 @@ export function useMarketQuotes(watchlist,full=false,extra=[],active=true,includ
       pending.add(batch);
       try{
         const body=await marketRead(`/api/market/quotes?${new URLSearchParams({symbols:batch.join(','),...(view?{view}:{})})}`,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])});
-        if(!body.quotes||controller.signal.aborted)return;
+        if(controller.signal.aborted)return;
+        if(!body?.quotes)throw Error('Missing quotes.');
         const readings=batch.map(key=>{
-          const value=body.quotes[key]||unavailable;
+          const value=quoteSnapshot(key,body.quotes[key]);
           if(value.quote&&!value.quote.live)cache.set(key,value);
           if(cache.size>256)cache.delete(cache.keys().next().value);
           return [key,value];
@@ -72,7 +74,7 @@ export function useMarketChart(symbol,timeframe,active=true,pollMs=60000,{view}=
       if(manual)setState(previous=>({...previous,refreshing:true}));
       try{
         const body=await marketRead(`/api/market/chart?${new URLSearchParams({symbol,interval:timeframe,...(view?{view}:{})})}`,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])});
-        if(!cancelled)setState({...body,key});
+        if(!cancelled)setState({...chartSnapshot(symbol,timeframe,body),key});
       }catch{
         if(!cancelled)setState(previous=>previous.key===key&&(previous.candles?.length||previous.points?.length)
           ?{...previous,status:'stale',refreshing:false,message:'History refresh unavailable. Showing cached history.'}
