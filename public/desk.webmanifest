@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Trading Desk",
+  "short_name": "Desk",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#17151e",
+  "theme_color": "#211a37",
+  "icons": [
+    {"src":"/desk-192.png","type":"image/png","sizes":"192x192"},
+    {"src":"/desk-512.png","type":"image/png","sizes":"512x512"}
+  ],
+  "shortcuts": [
+    {"name":"Options Chain","url":"/#options"},
+    {"name":"Ask DESK","url":"/#ask"},
+    {"name":"Journal","url":"/#journal"}
+  ]
+}

@@ -1,3 +1,4 @@
+import {PhoneBar} from './PhoneBar';
 import {useDelivery} from './AlertDelivery';
 import {MarketReminders} from './MarketReminders';
 import {validateDrawings as validateChartScope} from './data/drawings.mjs';
@@ -209,6 +210,7 @@ function SessionDesk({workspace}) {
   const notifications=usePortfolioNotifications();
   const setupAlerts=useDeskSetupAlerts();
   useDelivery(setupAlerts.feed);
+  useEffect(()=>{if(import.meta.env.PROD&&navigator.serviceWorker)navigator.serviceWorker.register("/desk-worker.js").catch(()=>{});},[]);
   const [toast, setToast] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const sidebarRef=useRef(null);
@@ -400,6 +402,7 @@ function SessionDesk({workspace}) {
     </aside>
     {menuOpen && <button tabIndex={-1} className="nav-scrim" aria-label="Close navigation" onClick={() => setMenuOpen(false)}/>}
     <div className="main-shell" inert={menuOpen||undefined}>
+      {!desktop&&!focused&&<PhoneBar navigate={navigate} group={group} section={section}/>}
       <ReturnBrief source={briefSource} sheet={sheet} alerts={setupAlerts} inbox={()=>setDialog('inbox')}/>
       {tracked&&<ActiveTrade focused={focused} briefSource={briefSource} key={tracked.key} item={tracked} track={track} watchlist={watchlist} sheet={sheet} interval={setupInterval}
         open={contract=>chooseCommand({contract})} navigate={navigate}

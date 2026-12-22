@@ -137,7 +137,7 @@ const Cells=memo(function Cells({right,items,mode,leg,now,fields=items}){
 function Matrix({moves,data,mode,selected,pick,clock,now,matches,custom}){
   const fields=mode==='Custom'?custom:columns[mode];
   const spot=data.stock?.last,atm=closest(data.strikes,spot);
-  return <div className="oc-table" style={{'--count':fields.length}} aria-label="Options by strike" role="group">
+  return <div className="oc-table" data-view={mode} style={{'--count':fields.length}} aria-label="Options by strike" role="group">
     <div className="oc-row oc-group"><span>Calls</span><span>Strike</span><span>Puts</span></div>
     <div className="oc-row oc-head">
       <div><Cells right="C" items={fields} mode={mode}/></div><b>USD</b>

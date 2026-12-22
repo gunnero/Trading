@@ -1,0 +1,26 @@
+.phone-bar{display:none}
+@media screen and (max-width:950px){
+  .phone-bar{position:fixed;inset:auto 0 0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--border);background:var(--panel);padding:2px env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);z-index:15}
+  .phone-bar button{min-height:54px;display:grid;place-items:center;align-content:center;gap:3px;font-size:11px;font-weight:600;color:var(--muted)}
+  .phone-bar button[aria-current]{color:var(--primary);background:color-mix(in srgb,var(--primary) 9%,transparent);border-radius:8px}
+  .main-shell:has(.phone-bar){padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+  .main-shell:has(.phone-bar):has(.active-trade){padding-bottom:calc(142px + env(safe-area-inset-bottom))}
+  .main-shell:has(.phone-bar) .active-trade{bottom:calc(65px + env(safe-area-inset-bottom));max-height:calc(85dvh - 80px)}
+  .main-shell:has(.phone-bar) .active-trade header button{min-height:40px}
+  html:has(.phone-bar){scroll-padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+  .app-shell .touch-chart-control button,.app-shell .oc-foot button{min-height:42px}
+  .touch-chart-shell[data-touch-active=true] .drawing-chart-frame{touch-action:none;overscroll-behavior:contain}
+}
+@media screen and (max-width:460px){
+  .oc-table[data-view=Quotes] :is(.oc-head div,.oc-pair button){grid-template-columns:repeat(2,minmax(0,1fr));font-size:12px}
+  .oc-table[data-view=Quotes] :is(.oc-head div,.oc-pair button)>span:not(.oc-price){display:none}
+  .oc-table[data-view=Quotes] .oc-pair strong{font-size:12px}
+  .oc-table[data-view=Quotes]{--oc-strike:52px}
+}
+@media screen and (min-width:850px) and (max-width:1119px) and (orientation:landscape){
+  .app-shell .oc-chart-grid[data-position=left]{grid-template-columns:minmax(0,46fr) minmax(0,54fr)}
+  .app-shell .oc-chart-grid[data-position=right]{grid-template-columns:minmax(0,54fr) minmax(0,46fr)}
+  .oc-chart-grid:is([data-position=left],[data-position=right]) .oc-strikes{min-width:0;border-inline:1px solid var(--border)}
+  .oc-chart-grid:is([data-position=left],[data-position=right]) :is(.oc-head div,.oc-pair button){grid-template-columns:repeat(min(var(--count),3),minmax(0,1fr))}
+  .oc-chart-grid:is([data-position=left],[data-position=right]) :is(.oc-head div,.oc-pair button)>span:not(.oc-small){display:none}
+}
