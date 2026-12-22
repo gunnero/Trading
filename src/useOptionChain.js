@@ -1,8 +1,11 @@
 import {useEffect,useState} from 'react';
+import {marketRead} from './market-read';
 import {apiFetch} from './auth-client';
 
 export async function optionRequest(path,signal,input){
-  const response=await apiFetch('/api/options/'+path,{signal:AbortSignal.any([signal,AbortSignal.timeout(32000)]),
+  const options={signal:AbortSignal.any([signal,AbortSignal.timeout(32000)])};
+  if(!input&&path.startsWith('pins?'))return marketRead('/api/options/'+path,options);
+  const response=await apiFetch('/api/options/'+path,{...options,
     ...(input&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)})});
   const data=await response.json();
   if(!response.ok)throw Error(data.message||'Options data unavailable.');

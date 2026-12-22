@@ -1,5 +1,5 @@
 import {visiblePoll} from './visiblePoll';
-import {apiFetch} from './auth-client';
+import {marketRead} from './market-read';
 import {useEffect,useState} from 'react';
 import {matchingInstrument} from './data/market.js';
 import {quoteKey} from './data/quotes.mjs';
@@ -26,8 +26,7 @@ export function useSetupData(symbol,frame,sourceDate,enabled){
     async function load(){
       if(busy||document.hidden)return;busy=true;let data;
       try{
-        const response=await apiFetch('/api/market/setup?'+new URLSearchParams({symbol,interval:frame,from:sourceDate}),{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])});
-        if(!response.ok)throw Error();data=await response.json();
+        data=await marketRead('/api/market/setup?'+new URLSearchParams({symbol,interval:frame,from:sourceDate}),{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])});
         if(data.symbol!==symbol||data.timeframe!==frame||data.from!==sourceDate)throw Error();
       }catch{data={status:'unavailable',timeframe:frame};}
       if(!controller.signal.aborted)setState({key,data});busy=false;

@@ -1,5 +1,5 @@
 import {visiblePoll} from './visiblePoll';
-import {apiFetch} from './auth-client';
+import {marketRead} from './market-read';
 import {useEffect,useMemo,useState} from 'react';
 import {chartableEntry,stockEntry} from './data/instruments.mjs';
 import {matchingInstrument} from './data/market.js';
@@ -30,8 +30,7 @@ export function useRetestScan(watchlist,sheet,interval,customKey,active=true){
           let data;
           if(instrument&&frame){
             try{
-              const response=await apiFetch('/api/market/setup?'+new URLSearchParams({symbol,interval:frame,from:sourceDate}),{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])});
-              if(!response.ok)throw Error();data=await response.json();
+              data=await marketRead('/api/market/setup?'+new URLSearchParams({symbol,interval:frame,from:sourceDate}),{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])});
               if(data.symbol!==symbol||data.timeframe!==frame||data.from!==sourceDate)throw Error();
             }catch{data={status:'unavailable',timeframe:frame};}
           }

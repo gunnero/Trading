@@ -1,6 +1,6 @@
 import {useDisplayTime} from './DisplayTime';
 import {visiblePoll} from './visiblePoll';
-import {apiFetch} from './auth-client';
+import {marketRead} from './market-read';
 import {useEffect,useState,useMemo} from 'react';
 import {LEVEL_FRAMES,applyZoneRoles,supportsLevelHistory} from './data/zone-roles.mjs';
 
@@ -18,8 +18,7 @@ export function useZoneRoles(instrument,date,marketKey,active=true){
     async function refresh(){
       if(busy||document.hidden)return;busy=true;
       try{
-        const response=await apiFetch(`/api/market/level-history?${new URLSearchParams({symbol,interval:frame,from:date})}`,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])});
-        if(!response.ok)throw new Error();const body=await response.json();
+        const body=await marketRead(`/api/market/level-history?${new URLSearchParams({symbol,interval:frame,from:date})}`,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])});
         if(body.bars&&(body.symbol!==symbol||body.timeframe!==frame||body.from!==date))throw new Error();
         if(!cancelled)setState(previous=>body.status==='unavailable'&&previous.key===key&&previous.bars?{...previous,status:'stale',message:'Refresh unavailable. Last confirmed roles shown.'}:{...body,key});
       }catch{if(!cancelled)setState(previous=>previous.key===key&&previous.bars?{...previous,status:'stale',message:'Refresh unavailable. Last confirmed roles shown.'}:{key,status:'unavailable'});}finally{busy=false;}

@@ -1,5 +1,5 @@
 import {visiblePoll} from './visiblePoll';
-import {apiFetch} from './auth-client';
+import {marketRead} from './market-read';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {PRIMARY_QUOTES, quoteKey} from './data/quotes.mjs';
 import {overviewWatchlist} from './data/watchlist.mjs';
@@ -23,9 +23,7 @@ export function useMarketQuotes(watchlist,full=false,extra=[],active=true,includ
       if(pending.has(batch))return;
       pending.add(batch);
       try{
-        const response=await apiFetch(`/api/market/quotes?${new URLSearchParams({symbols:batch.join(','),...(view?{view}:{})})}`,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])});
-        if(!response.ok)throw new Error();
-        const body=await response.json();
+        const body=await marketRead(`/api/market/quotes?${new URLSearchParams({symbols:batch.join(','),...(view?{view}:{})})}`,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])});
         if(!body.quotes||controller.signal.aborted)return;
         const readings=batch.map(key=>{
           const value=body.quotes[key]||unavailable;
@@ -64,9 +62,7 @@ export function useMarketChart(symbol,timeframe,active=true,pollMs=60000,{view}=
       busy=true;
       if(manual)setState(previous=>({...previous,refreshing:true}));
       try{
-        const response=await apiFetch(`/api/market/chart?${new URLSearchParams({symbol,interval:timeframe,...(view?{view}:{})})}`,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])});
-        if(!response.ok)throw new Error();
-        const body=await response.json();
+        const body=await marketRead(`/api/market/chart?${new URLSearchParams({symbol,interval:timeframe,...(view?{view}:{})})}`,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])});
         if(!cancelled)setState({...body,key});
       }catch{
         if(!cancelled)setState(previous=>previous.key===key&&(previous.candles?.length||previous.points?.length)
