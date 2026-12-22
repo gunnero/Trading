@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react';
 import {CaretDown,CaretUp,X} from '@phosphor-icons/react';
+import {PersonalReminders} from './PersonalReminders';
 import {AddTradeNote} from './TradeNotes';
 import {useBriefSource} from './ReturnBrief';
 import {TradeUpdates,useTradeUpdates} from './TradeUpdates';
@@ -78,6 +79,8 @@ export function ActiveTrade({briefSource,item,track,watchlist,sheet,interval,ope
     </header>
     <div role="status" className="at-signal">{updates.updates.length>0&&
       <span>{mini?updates.updates[0].text:'Ask DESK · '+updates.updates.length+' new'}</span>}</div>
+    <PersonalReminders item={item} checks={checks} setup={setup} basis={basis} day={clock.today}
+      live={!!quote} verified={eligible&&(verified||leg)} mini={mini}/>
     {!mini&&<div className="at-body">
       <small>{item.expiry} · IBKR {quote?clockTime(Math.min(leg.bidAt,leg.askAt),true)+' '+zoneLabel:''} · Underlying model {money(quote?.Underlying)}</small>
       <select aria-label="Trade basis" value={basis?.id||''} onChange={e=>choose(e.target.value)}>

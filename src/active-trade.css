@@ -57,3 +57,7 @@
 .trade-debrief {border-left:2px solid var(--primary);padding:4px 12px;margin:10px 0}
 .trade-debrief small,.trade-debrief strong {display:block}
 .trade-debrief p {white-space:pre-wrap;margin:7px 0}
+.at-reminder {margin:0 12px 9px;padding:8px 10px;background:color-mix(in srgb,var(--amber,#e4a231) 12%,transparent);border-left:2px solid #cb8c22;font-size:12px;overflow-wrap:anywhere;max-width:360px}
+.at-reminder summary {cursor:pointer;margin-top:4px}
+.at-reminder p {margin-block:6px}
+.at-reminder button {margin-top:6px}

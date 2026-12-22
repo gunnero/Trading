@@ -1,5 +1,6 @@
 import {decisions} from './decisions.mjs';
 import {pinQuotes} from './pin-quotes.mjs';
+import {patternHistory} from '../src/data/personal-reminders.mjs';
 import {tradeNotes} from './trade-notes.mjs';
 import {openLots} from '../src/data/active-trade.mjs';
 import {contractPlans} from './contract-plans.mjs';
@@ -84,7 +85,7 @@ async function body(req){
   throw fail(400,'Invalid options request.');
 }
 
-export function createOptionsChain({db,now=Date.now,readTrades=null,lastSync=()=>null,watchText=()=>'',
+export function createOptionsChain({db,now=Date.now,readTrades=null,reviewedTrades=()=>[],lastSync=()=>null,watchText=()=>'',
   python=process.env.NODE_ENV==='test'?undefined:process.env.OPENING_BELL_IBKR_MARKET_PYTHON,
   port=process.env.OPENING_BELL_IBKR_MARKET_PORT||'4001',
   clientId=Number(process.env.OPENING_BELL_IBKR_MARKET_CLIENT_ID||71)+4,
@@ -112,11 +113,17 @@ export function createOptionsChain({db,now=Date.now,readTrades=null,lastSync=()=
   const paper=createOptionPaper(db,allowed,now);
   async function middleware(req,res,next){
     const {pathname,searchParams:params}=new URL(req.url,'http://localhost');
-    if(!['/api/options/trade-notes','/api/options/strategy-spreads','/api/desk/decisions','/api/options/pins','/api/options/plan-checks','/api/options/plans','/api/options/alerts','/api/options/execution-review','/api/options/flow','/api/options/walls','/api/options/chain','/api/options/history','/api/options/paper'].includes(pathname))return next();
+    if(!['/api/options/journal-patterns','/api/options/trade-notes','/api/options/strategy-spreads','/api/desk/decisions','/api/options/pins','/api/options/plan-checks','/api/options/plans','/api/options/alerts','/api/options/execution-review','/api/options/flow','/api/options/walls','/api/options/chain','/api/options/history','/api/options/paper'].includes(pathname))return next();
     res.setHeader('Cache-Control','no-store');
     res.setHeader('Content-Type','application/json');
     function send(code,data){res.statusCode=code;res.end(JSON.stringify(data));}
     try{
+      if(pathname==='/api/options/journal-patterns'){
+        if(req.method!=='GET')throw fail(405,'Use GET.');
+        const leg=pins.historyLeg(params.get('key'));
+        if(!leg)throw fail(409,'Verify this contract again.');
+        return send(200,patternHistory(reviewedTrades(),leg,now()));
+      }
       if(pathname==='/api/options/trade-notes'){
         if(req.method==='GET')return send(200,{notes:notes.list()});
         if(req.method==='POST')return send(200,notes.change(await body(req)));
