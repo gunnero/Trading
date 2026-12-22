@@ -410,11 +410,24 @@ try{
     await page.locator('.ibkr-connection').screenshot({path:`${dir}/connection-${theme}-${width}.png`});
   }
   mark('Connection controls fit both themes at phone, tablet and desktop widths');
-  const retryAt=new Date(Date.now()+5*60_000).toISOString();
-  await page.route('**/api/settings/ibkr-journal',route=>route.fulfill({json:{configured:false,syncing:false,nextAt:retryAt,state:'error',message:'Activity Flex Query — IBKR returned a non-XML report.'}}));
+  const retryAt='2026-11-30T12:01:00Z';
+  await page.route('**/api/settings/ibkr-journal',route=>route.fulfill({json:{configured:false,syncing:false,config,nextAt:retryAt,state:'error',message:'Activity Flex Query — IBKR returned a non-XML report.'}}));
   await expect(page.getByText('You can retry after', {exact:false})).toBeVisible();
   await expect(page.getByText('Next automatic attempt', {exact:false})).toHaveCount(0);
   await expect(page.getByText('IBKR returned a non-XML report', {exact:false})).toBeVisible();
   mark('Initial connection failure shows a manual retry time and identifies the failing report');
+  const reconnect=page.getByRole('button',{name:'Connect & sync',exact:true});
+  await page.getByLabel('Flex Web Service token',{exact:true}).fill(FLEX_TOKEN);
+  await page.getByLabel('I checked that this is the timezone used in my IBKR reports.').check();
+  await expect(reconnect).toBeDisabled();
+  await expect(reconnect).toHaveAccessibleDescription(/Retry in 1:00/);
+  await page.clock.setFixedTime(new Date('2026-11-30T12:00:59Z'));
+  await expect(reconnect).toHaveAccessibleDescription(/Retry in 0:01/);
+  await expect(reconnect).toBeDisabled();
+  await page.clock.setFixedTime(new Date(retryAt));
+  await expect(reconnect).toBeEnabled();
+  await expect(page.getByText('You can retry after',{exact:false})).toHaveCount(0);
+  await expect(page.getByLabel('Flex Web Service token',{exact:true})).toHaveValue(FLEX_TOKEN);
+  mark('Reconnect counts down and unlocks with the entered token and confirmation intact');
   expect(errors).toEqual([]);writeFileSync(dir+'/checks.json',JSON.stringify({checks,errors},null,2));
 }finally{await browser.close();await runtime.close();}

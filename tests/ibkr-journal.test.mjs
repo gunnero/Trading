@@ -225,6 +225,46 @@ test('a failed first connection uses a one-minute manual retry and then keeps th
   assert.equal(connected.configured,true);
   assert.equal(Date.parse(connected.nextAt)-Date.parse(connected.lastSuccess),15*60_000);
 });
+test('disconnect after automatic failure allows manual reconnect one minute after that attempt',async t=>{
+  let rejected=false;
+  const a=setup(t,async url=>new Response(rejected
+    ?`<FlexStatementResponse><Status>Fail</Status><ErrorCode>1013</ErrorCode><ErrorMessage>${FLEX_TOKEN}</ErrorMessage></FlexStatementResponse>`
+    :url.includes('SendRequest')?accepted:report()));
+  a.service.start(FLEX_CONFIG);await a.service.settled();
+  const original=a.service.read().journal;
+  rejected=true;a.advance();a.service.tick();await a.service.settled();
+  const failed=a.service.status(),at=Date.parse(failed.lastAttempt);
+  assert.match(failed.message,/Activity Flex Query.*1013.*IP restriction/);
+  assert.ok(!JSON.stringify(failed).includes(FLEX_TOKEN));
+  assert.equal(Date.parse(failed.nextAt),at+900_000);
+  a.advance(35_000);
+  assert.equal(Date.parse(a.service.disconnect().nextAt),at+60_000);
+  a.advance(24_999);assert.throws(()=>a.service.start(FLEX_CONFIG),/wait/);
+  rejected=false;a.advance(1);a.service.start(FLEX_CONFIG);await a.service.settled();
+  assert.equal(a.service.status().configured,true);
+  assert.equal(a.service.status().flexCode,undefined);
+  assert.deepEqual(a.service.read().journal,original);
+});
+test('explicit Flex limits stop polling, preserve the longer wait and never echo provider text',async t=>{
+  let code,calls=0;
+  const a=setup(t,async url=>{
+    calls++;
+    return new Response(url.includes('SendRequest')?accepted:
+      `<FlexStatementResponse><Status>Fail</Status><ErrorCode>${code}</ErrorCode><ErrorMessage>${FLEX_TOKEN}</ErrorMessage></FlexStatementResponse>`);
+  });
+  for(code of ['1018','1025',FLEX_TOKEN]){
+    calls=0;a.service.start(FLEX_CONFIG);await a.service.settled();
+    const status=a.service.disconnect();
+    assert.equal(calls,2);
+    assert.ok(!JSON.stringify(status).includes(FLEX_TOKEN));
+    if(code!==FLEX_TOKEN){
+      assert.equal(status.flexCode,code);
+      assert.equal(Date.parse(status.nextAt)-Date.parse(status.lastAttempt),900_000);
+      a.advance(60_000);assert.throws(()=>a.service.start(FLEX_CONFIG),/wait/);
+    }else assert.equal(status.flexCode,undefined);
+    a.advance();
+  }
+});
 test('the shorter first-connection retry also applies to a failure saved by the previous release',async t=>{
   const a=setup(t),failedAt=a.options.now();
   a.account.db.prepare('UPDATE ibkr_journal SET result=?,next_at=?').run(JSON.stringify({state:'error',lastAttempt:new Date(failedAt).toISOString()}),failedAt+15*60_000);

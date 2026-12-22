@@ -44,7 +44,15 @@ export function IbkrConnectionDetails({connection,onTimezoneCorrected}){
     }catch(e){setError(e.message);}
     finally{setBusy(false);}
   }
-  const waiting=busy||state?.syncing,next=state?.nextAt&&Date.parse(state.nextAt)>Date.now();
+  const waiting=busy||state?.syncing;
+  const secondsLeft=Math.ceil((Date.parse(state?.nextAt)-Date.now())/1000);
+  const next=secondsLeft>0,showRetry=next&&!waiting&&!state?.configured;
+  const [,tick]=useState(0);
+  useEffect(()=>{
+    if(!showRetry)return;
+    const timer=setInterval(()=>tick(n=>n+1),1000);
+    return ()=>clearInterval(timer);
+  },[showRetry]);
   const hasRecords=state?.executionCount>0||state?.expirationCount>0;
   return <div className="ibkr-connection-details">
     <p>Automatically import USD option executions into the separate IBKR journal every 15 minutes, including while the desk is closed. Reports can lag executions; this is not a live trading feed.</p>
@@ -59,7 +67,6 @@ export function IbkrConnectionDetails({connection,onTimezoneCorrected}){
     </details>
     {state?.lastSuccess&&<p>Last successful sync: {journalStamp(state.lastSuccess)} {zoneLabel} · {state.executionCount} executions{state.expirationCount>0&&` · ${state.expirationCount} reported expirations`} · {state.tradeCount} matched/open records.</p>}
     {!waiting&&state?.configured&&state.nextAt&&<p className="small-copy">Next automatic attempt: {journalStamp(state.nextAt)} {zoneLabel}.</p>}
-    {!waiting&&!state?.configured&&next&&<p className="small-copy">You can retry after {journalStamp(state.nextAt)} {zoneLabel}.</p>}
     {state?.message&&<p role="status" className="amber">{state.message}</p>}
     <form onSubmit={e=>{e.preventDefault();action('connect');}}>
       <div className="ibkr-fields">
@@ -71,7 +78,8 @@ export function IbkrConnectionDetails({connection,onTimezoneCorrected}){
       </div>
       <label className="ibkr-confirm"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} required disabled={waiting}/>I checked that this is the timezone used in my IBKR reports.</label>
       <p className="small-copy">The token stays encrypted on the server, outside journal and workspace exports. Enter it here, not in chat. Disconnecting keeps imported trades and notes. One IBKR account is supported by this connection.</p>
-      <div className="connection-actions"><button className="button primary" type="submit" disabled={waiting||next||!confirmed||!token}>{state?.configured?'Replace connection & sync':'Connect & sync'}</button>
+      {showRetry&&<p className="small-copy" id="ibkr-retry">You can retry after {journalStamp(state.nextAt)} {zoneLabel}. <strong role="timer">Retry in {Math.floor(secondsLeft/60)}:{String(secondsLeft%60).padStart(2,'0')}</strong></p>}
+      <div className="connection-actions"><button className="button primary" type="submit" aria-describedby={showRetry?'ibkr-retry':undefined} disabled={waiting||next||!confirmed||!token}>{state?.configured?'Replace connection & sync':'Connect & sync'}</button>
         {state?.configured&&<><button className="button outline" type="button" disabled={waiting||next} onClick={()=>action('sync')}>Sync now</button><button className="text-button" type="button" disabled={waiting} onClick={()=>{if(confirm('Disconnect IBKR automatic sync? Imported trades and notes will remain.'))action('disconnect');}}>Disconnect</button></>}
       </div>
     </form>

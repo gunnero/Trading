@@ -3,8 +3,24 @@ import {ruleGroups} from '../src/data/day-recap.mjs';
 import {FLEX_BASE,FLEX_MAX_BYTES,flexXml,flexError,parseFlexReport,mergeFills,matchFills,correctFlexTimezone} from './ibkr-flex.mjs';
 import {validateTrade} from '../src/data/journal.mjs';
 
-const PURPOSE='ibkr-journal-flex',INTERVAL=15*60000,FIRST_RETRY=60_000;
+const PURPOSE='ibkr-journal-flex',INTERVAL=15*60000,MANUAL_RETRY=60_000;
 const fail=(status,message)=>Object.assign(new Error(message),{status});
+// Only store known Flex codes and our own text, never the upstream ErrorMessage.
+const flexFailures=new Map([
+  ['1010','This legacy query is unsupported. Create an Activity Flex Query.'],
+  ['1011','The Flex service account is inactive. Check Flex Web Service in Client Portal.'],
+  ['1012','The Flex token expired. Enter a new token in Connection settings.'],
+  ['1013','The token’s IP restriction blocked the DESK server. Check the permitted IP in Client Portal.'],
+  ['1014','The query is invalid. Check the saved Query ID in Client Portal.'],
+  ['1015','The Flex token is invalid. Check the current token in Client Portal.'],
+  ['1016','IBKR rejected the account. Check the account selected in the Flex query.'],
+  ['1017','IBKR rejected the report reference. Request a new report after the retry time.'],
+  ['1018','IBKR limited requests for this token. Wait before retrying.'],
+  ['1020','IBKR could not validate the request. Check the Flex token and Query ID.'],
+  ['1021','IBKR could not retrieve the report. Try again after the retry time.'],
+  ['1025','Too many failed attempts. Check the Flex credentials in Client Portal before retrying.'],
+]);
+const limited=code=>code==='1018'||code==='1025';
 function verifyZone(zone){
   try{
     if(typeof zone!=='string'||zone.length>80)throw Error();
@@ -13,8 +29,8 @@ function verifyZone(zone){
 }
 function nextRetry(r,result){
   const lastAttempt=Date.parse(result.lastAttempt);
-  // Older failed first connections saved the full automatic sync interval.
-  if(!r.credential&&result.state==='error'&&!result.lastSuccess&&Number.isFinite(lastAttempt))return Math.min(r.next_at,lastAttempt+FIRST_RETRY);
+  // Disconnect retains the last automatic attempt. Keep explicit IBKR limits.
+  if(!r.credential&&!limited(result.flexCode)&&Number.isFinite(lastAttempt))return Math.min(r.next_at,lastAttempt+MANUAL_RETRY);
   return r.next_at;
 }
 function mergeLifecycleReview(records){
@@ -67,9 +83,9 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
     if(!response)return;
     if(response.Status==='Success')return;
     const code=response.ErrorCode;
-    if(['1012','1015'].includes(code))throw flexError('The Flex token is expired or invalid. Replace it in Connection settings.');
-    if(['1003','1014'].includes(code))throw flexError('IBKR could not find this query/report. Check the Query ID and reporting period.');
-    if(['1001','1004','1005','1006','1007','1008','1009','1018','1019'].includes(code))return 'wait';
+    if(flexFailures.has(code))throw Object.assign(flexError(`IBKR ${code} — ${flexFailures.get(code)}`),{flexCode:code});
+    if(code==='1003')throw flexError('IBKR could not find this query/report. Check the Query ID and reporting period.');
+    if(['1001','1004','1005','1006','1007','1008','1009','1019'].includes(code))return 'wait';
     throw flexError('IBKR rejected the report request. Check the token, query IDs, account access and any token IP restriction.');
   }
   async function report(token,config,kind){
@@ -94,7 +110,7 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
       }
       throw flexError('IBKR is still preparing the report. Try again when the retry time has passed.');
     }catch(error){
-      if(error.status)throw fail(error.status,`${label} — ${error.message}`);
+      if(error.status)error.message=`${label} — ${error.message}`;
       throw error;
     }
   }
@@ -118,7 +134,7 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
     const config=input?validateConfig(input):r.config&&JSON.parse(r.config);
     if(!config||!input&&!r.credential)throw flexError('Connect IBKR first.');
     const token=input?input.token:account.decrypt(r.credential,PURPOSE);
-    const retryInterval=r.credential?INTERVAL:FIRST_RETRY;
+    const retryInterval=r.credential?INTERVAL:MANUAL_RETRY;
     db.prepare('UPDATE ibkr_journal SET result=?,next_at=? WHERE id=1').run(JSON.stringify({...previous,lastAttempt:new Date(startedAt).toISOString()}),startedAt+retryInterval);
     const task=(async()=>{
       try{
@@ -140,7 +156,8 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
       }catch(error){
         if(closed)return;
         const failedAt=now();
-        db.prepare('UPDATE ibkr_journal SET result=?,next_at=? WHERE id=1').run(JSON.stringify({...previous,state:'error',lastAttempt:new Date(failedAt).toISOString(),message:error.status?error.message:'The report could not be safely reconciled. Check the execution fields; saved trades are unchanged.'}),failedAt+retryInterval);
+        const retryAfter=limited(error.flexCode)?INTERVAL:retryInterval;
+        db.prepare('UPDATE ibkr_journal SET result=?,next_at=? WHERE id=1').run(JSON.stringify({...previous,state:'error',flexCode:error.flexCode,lastAttempt:new Date(failedAt).toISOString(),message:error.status?error.message:'The report could not be safely reconciled. Check the execution fields; saved trades are unchanged.'}),failedAt+retryAfter);
       }
     })();
     pending=task;void task.finally(()=>{if(pending===task)pending=null;});
