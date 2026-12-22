@@ -1,4 +1,5 @@
 import {ChainAlignment} from './CrossMarket';
+import {LiquidityMap} from './LiquidityMap';
 import {ContractHealth} from './ContractHealth';
 import {FloatingDesk} from './FloatingDesk';
 import {contractSnapshot} from './data/desk-contract.mjs';
@@ -478,6 +479,8 @@ export default function OptionsChain({desk,askContract,setupAlerts,actions,pendi
           change={value=>setFilters(previous=>({...previous,[marketKey]:value}))}/>
         {matches?.length===0&&<div className="oc-filter-empty">{parsed?'No live matches in this window.':'Check minimums, maximums and valid delta (0–1).'}
           <button className="text-button" onClick={()=>setFilters(old=>({...old,[marketKey]:{}}))}>Show all contracts</button></div>}
+        {!!(matches||rows).length&&<LiquidityMap rows={matches||rows} clock={clock} now={now} selected={selected}
+          pick={c=>{scrollToLeg.current=true;inspect(c.key);select(c.key);}}/>}
         {window.length>0&&matches?.length!==0&&<Matrix moves={moves} custom={custom} matches={matches} data={data} mode={mode} selected={selected} pick={c=>{scrollToLeg.current=true;inspect(c.key);select(c.key);}} clock={clock} now={now}/>}
         {data.status!=='ready'&&!data.cached&&<div className="oc-empty" role="status"><ChartLine size={28}/>
           <strong>{data.message||'Verifying '+symbol+' contracts with IBKR…'}</strong>

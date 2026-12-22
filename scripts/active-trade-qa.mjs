@@ -30,7 +30,9 @@ try{
   });
   const button=name=>page.getByRole('button',{name,exact:typeof name==='string'});
   await page.goto(runtime.url+'/#options/QQQ');
-  await button(/^QQQ 612 Call/).click();
+  await page.getByText('Liquidity heatmap',{exact:true}).click();
+  await expect(page.locator('.liquidity-map button')).toHaveCount(18);
+  await button(/^Heatmap QQQ 612 Call/).click();
   const freshLeg=sampleChain('QQQ').contracts.find(c=>c.right==='C'&&c.strike===612);
   await page.route('**/api/options/pins**',route=>route.fulfill({json:route.request().method()==='GET'?
     {pins:[{...freshLeg,ask:freshLeg.ask+.4}]}:{verified:true}}));
