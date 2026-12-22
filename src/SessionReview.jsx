@@ -45,7 +45,7 @@ function ReviewStats({summary}){
 function EntryEvidence({adherence,entries,results,refresh,onTrade}){
   const {clockTime}=useDisplayTime();
   return <details className="sr-disclosure"><summary>Automatic entry checks{adherence.complete>0&&<span>{adherence.matched} / {adherence.complete} matched</span>}</summary>
-    <div className="sr-evidence"><p>Completed 2m candles before entry, compared with dated levels, EMA 9/21 and VWAP.</p>
+    <div className="sr-evidence"><p>Completed 2m candles before entry, compared with dated levels and enabled indicators.</p>
       <button className="text-button" aria-label="Recheck session strategy" disabled={!adherence.total||!!adherence.loading} onClick={refresh}><ArrowClockwise/>Recheck</button></div>
     <table className="sr-rule-table"><thead><tr><th>Rule</th><th>Met</th><th>Missed</th><th>Unknown</th></tr></thead>
       <tbody>{adherence.rules.map(r=><tr key={r.id}><th scope="row">{r.label}</th><td>{r.met}</td><td>{r.missed}</td><td>{r.unknown}</td></tr>)}</tbody></table>
@@ -53,7 +53,7 @@ function EntryEvidence({adherence,entries,results,refresh,onTrade}){
       const result=results[trade.id];
       return <li key={trade.id}><button className="text-button" onClick={()=>onTrade(trade.id)}>{clockTime(trade.entryAt)} · {contract(trade)}</button>
         <span>{trade.firm} · {trade.account} · {result?.review?.headline||'Checking entry…'}</span>
-        {result?.review&&<small>{result.review.passed}/6 met · {result.review.failed} missed · {result.review.unknown} unknown</small>}
+        {result?.review&&<small>{result.review.passed}/{result.review.checks.length} met · {result.review.failed} missed · {result.review.unknown} unknown</small>}
         {result?.message&&<small>{result.message}</small>}</li>;
     })}</ul>}
     <footer aria-live="polite">{adherence.loading?`Checking ${adherence.loading} of ${adherence.total} entries…`:`${adherence.complete} entries checked · ${adherence.incomplete} incomplete · ${adherence.outside} outside the regular session`}{adherence.cached>0&&` · ${adherence.cached} use cached history`}
@@ -126,7 +126,7 @@ export default function SessionReview({workspace,trades,selectedDay,onDay,onJour
         {textField('reflection','What to learn from today','Which decision would you repeat or change?',3)}
         <details className="sr-disclosure"><summary>Patterns and trade tags</summary>
           {failed.length?<ul>{failed.map(r=><li key={r.id}>{r.label} · missed on {r.missed} of {summary.entries.length} entries</li>)}</ul>:
-            <p>{adherence.loading?'Checking entries…':adherence.matched?'Fully checked entries met all six rules.':'No verified rule misses for these entries.'}</p>}
+            <p>{adherence.loading?'Checking entries…':adherence.matched?'Fully checked entries met all enabled rules.':'No verified rule misses for these entries.'}</p>}
           <p>{summary.tags.length?summary.tags.map(t=>t.label+' ('+t.count+')').join(' · '):'No tags recorded for these entries.'}</p>
         </details>
       </section>

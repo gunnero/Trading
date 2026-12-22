@@ -21,3 +21,11 @@ export function versionAt(versions,instant){
   const at=Date.parse(instant);
   return versions.findLast(version=>Date.parse(version.at)<=at);
 }
+
+export const ruleDefaults=Object.freeze({id:0,at:null,rules:defaultRules});
+export function ruleLabel(version=ruleDefaults){
+  const {id,rules:r}=version;
+  const indicators=[r.ema&&'EMA 9/21',r.vwap&&'VWAP'].filter(Boolean);
+  return [id?'Rules v'+id:'Desk defaults',r.confirm+' confirmation '+(r.confirm===1?'close':'closes'),
+    r.window+' bar window',r.fresh+' bars fresh',r.widths+' widths',r.floorPct+'% floor',indicators.join(' + ')||'No indicator filter'].join(' · ');
+}

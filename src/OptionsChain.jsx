@@ -509,7 +509,7 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
         <ChainAlignment now={now}/>
         <SessionStats key={'stats-'+marketKey} data={intraday} symbol={symbol} now={now}/>
         <LevelDistance key={'distance-'+marketKey} roles={roles} stock={data.status==='ready'?data.stock:null} now={now}/>
-        <ZeroDay roles={roles} key={'review-'+marketKey} marketKey={marketKey} flow={flow} symbol={symbol} chain={data} now={now} instrument={instrument} levelDate={sourceDate}
+        <ZeroDay rules={setup?.rules||null} roles={roles} key={'review-'+marketKey} marketKey={marketKey} flow={flow} symbol={symbol} chain={data} now={now} instrument={instrument} levelDate={sourceDate}
           setupData={frame==='2m'?setupData:null} onInspect={c=>{scrollToLeg.current=true;inspect(c.key);select(c.key);}}/>
         </>,chain:<>
         <div className="oc-line oc-expiry">

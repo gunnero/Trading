@@ -183,3 +183,9 @@
 .level-proximity>button{margin-top:8px}
 .level-replay-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px;font-variant-numeric:tabular-nums}
 .level-replay-pair section>div{border-top:1px solid var(--border);padding-block:6px}
+.level-confluence{margin-bottom:12px;font-size:13px;border:1px solid var(--border);border-radius:6px;padding:0 12px}
+.level-confluence>summary{cursor:pointer;padding:12px 0;font-weight:600}
+.level-confluence[open]{padding-bottom:10px}
+.level-confluence label{display:block;margin:8px 0}
+.level-confluence textarea{display:block;width:100%;margin-top:6px;resize:vertical;font:inherit}
+.level-confluence p{margin:8px 0;overflow-wrap:anywhere}

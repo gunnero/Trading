@@ -165,7 +165,7 @@ function closedSetup(data,symbol,session,marketKey) {
   return {latest:bars.at(-1)};
 }
 
-export function assessSession({symbol,marketKey=symbol,session,quotes,data,instrument,levelDate,roles}) {
+export function assessSession({rules,symbol,marketKey=symbol,session,quotes,data,instrument,levelDate,roles}) {
   const waiting={bias:'Pending',entry:'Market closed',reason:'Waiting for the next U.S. pre-market.'};
   if (!session) return {...waiting,entry:'Schedule unknown',reason:'No verified U.S. session schedule.'};
   if (!session.regular && !session.pre) return waiting;
@@ -181,12 +181,13 @@ export function assessSession({symbol,marketKey=symbol,session,quotes,data,instr
   if (session.pre) result.entry='Awaiting open';
   else if (!currentLevels) result.entry=instrument && levelDate!==day?'Dated levels':'No levels';
   else if (!usable) result.entry='Waiting for price';
+  else if (rules===null) result.entry='Waiting for saved rules';
   else if (checked.issue) result.entry=checked.issue;
   else if (Date.parse(fund.observedAt)<checked.latest.end*1000) result.entry='Waiting for price';
   else {
     // Never replace the source's newer trade with an older overview tick.
     const quote=Date.parse(fund.observedAt)>Date.parse(data.quote.observedAt)?fund:data.quote;
-    const setup=evaluateRetest(instrument,levelDate,{...data,quote},session.now);
+    const setup=evaluateRetest(instrument,levelDate,{...data,quote},session.now,{rules});
     result.setup=setup;
     result.entry=setup.stage==='confirmed'? `${setup.direction==='bullish'?'Bullish':'Bearish'} retest confirmed` : stageLabel(setup.stage);
   }
@@ -216,7 +217,7 @@ export function assessSession({symbol,marketKey=symbol,session,quotes,data,instr
 
 // A wall can change as the chain rotates. Never credit a break on a candle
 // that began before this concentration was observed in the sampled window.
-export function wallContext(wall,{symbol,marketKey=symbol,session,quotes,data,range,instrument,levelDate,roles,frozen,expiry}){
+export function wallContext(wall,{rules,symbol,marketKey=symbol,session,quotes,data,range,instrument,levelDate,roles,frozen,expiry}){
   const {strike,side,since}=wall;
   const day=session?.target.day;
   if(expiry&&day&&expiry<day)return {matches:null,position:'Outside target session',entry:'Outside target session'};
@@ -226,6 +227,7 @@ export function wallContext(wall,{symbol,marketKey=symbol,session,quotes,data,ra
   const position=!range?'Range pending':strike<range.low?'Below range':strike>range.high?'Above range':'Inside range';
   const context={matches,position};
   if(!session?.regular)return {...context,entry:session?'Awaiting open':'Schedule unknown'};
+  if(rules===null)return {...context,entry:'Waiting for saved rules'};
   if(frozen)return {...context,entry:'Frozen chain'};
   const {issue,latest}=closedSetup(data,symbol,session,marketKey);
   if(issue)return {...context,entry:issue};
@@ -235,7 +237,7 @@ export function wallContext(wall,{symbol,marketKey=symbol,session,quotes,data,ra
   if(!Number.isFinite(since)||since>latest.timestamp*1000)return {...context,entry:'Watching for break'};
   const quote=Date.parse(fund.observedAt)>Date.parse(data.quote.observedAt)?fund:data.quote;
   const zone={low:strike,high:strike,type:side==='call'?'S':'D'};
-  const setup=evaluateRetest({symbol,zones:[zone]},day,{...data,quote},session.now,{breakFrom:since/1000});
+  const setup=evaluateRetest({symbol,zones:[zone]},day,{...data,quote},session.now,{breakFrom:since/1000,rules});
   return {...context,setup,entry:setup.stage==='confirmed'?
     (setup.direction==='bullish'?'Bullish':'Bearish')+' retest confirmed':stageLabel(setup.stage)};
 }

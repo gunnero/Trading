@@ -1,4 +1,5 @@
 import {providerStatus} from './provider-status.mjs';
+import {marketInternals} from './market-internals.mjs';
 import {ownerControls} from './owner-controls.mjs';
 import {deskRecord} from './desk-record.mjs';
 import {scanRules} from './scan-rules.mjs';
@@ -90,7 +91,7 @@ const health=serviceHealth(dirname(store.filename));
 server.on('request',health.observe);
 const close=gracefulServer(server,async(req,res)=>{
     if(clientBuild&&req.url.startsWith('/api/'))res.setHeader('X-Desk-Build',clientBuild);
-    const handlers=[health.middleware,controls,providers,optionChain.middleware,assistant,ibkrJournal.middleware,sentimentConnection.middleware,massive.middleware,workspace,chartJournal,nlb.middleware,portfolios.middleware,rules,journalDrafts,trading212Cfd.middleware,ibkrMarket.middleware,options.middleware,markets,companies,earnings,feeds,assets];
+    const handlers=[health.middleware,controls,providers,marketInternals,optionChain.middleware,assistant,ibkrJournal.middleware,sentimentConnection.middleware,massive.middleware,workspace,chartJournal,nlb.middleware,portfolios.middleware,rules,journalDrafts,trading212Cfd.middleware,ibkrMarket.middleware,options.middleware,markets,companies,earnings,feeds,assets];
     const dispatch=index=>handlers[index](req,res,()=>dispatch(index+1));
     await auth(req,res,()=>dispatch(0));
 },async()=>{

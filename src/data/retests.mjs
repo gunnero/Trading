@@ -45,7 +45,7 @@ export function zonePattern(zone,bars,priorClose,breakFrom,rules=defaultRules){
 }
 export function evaluateRetest(instrument,sheetDate,data,now=Date.now(),{breakFrom,onPattern,rules=defaultRules}={}){
   sheetDate=instrument?.sourceDate||sheetDate;
-  const base={quote:data?.quote,timeframe:data?.timeframe,through:data?.through,fetchedAt:data?.fetchedAt,sessionDate:data?.quote?.sessionDate,levelDate:instrument?sheetDate:null,coverage:data?.coverage,provider:data?.provider||data?.quote?.provider,liveFallback:data?.liveFallback,dailyProvider:data?.dailyProvider};
+  const base={rules,quote:data?.quote,timeframe:data?.timeframe,through:data?.through,fetchedAt:data?.fetchedAt,sessionDate:data?.quote?.sessionDate,levelDate:instrument?sheetDate:null,coverage:data?.coverage,provider:data?.provider||data?.quote?.provider,liveFallback:data?.liveFallback,dailyProvider:data?.dailyProvider};
   if(!instrument||instrument.futures||!instrument.zones.some(z=>z.type!=='G'))return {...base,stage:'no-levels'};
   if(!data||data.status==='loading')return {...base,stage:'loading'};
   if(!['ok','insufficient'].includes(data.status))return {...base,stage:data.status==='stale'?'stale':'unavailable',message:data.message};

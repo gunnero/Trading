@@ -1,0 +1,63 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trading Desk · Offline review</title>
+<style>
+:root{color-scheme:dark}body{background:#16141d;color:#eeeaf5;max-width:820px;margin:auto;padding:24px 16px;font:16px/1.55 system-ui;overflow-wrap:anywhere}h1{font-size:24px}
+p{white-space:pre-wrap;color:#cec7df}small{font-weight:700;color:#c5a5ff;letter-spacing:.09em}
+input,button,select{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid #6b607c;background:#292334;color:inherit;max-width:100%;box-sizing:border-box;margin:5px 0}
+button{background:#c5a5ff;color:#211634;font-weight:650;cursor:pointer}details{padding:12px 0;border-bottom:1px solid #4b4458}summary{cursor:pointer}
+</style></head><body>
+<small>TRADING DESK · OFFLINE</small><h1>Saved records</h1>
+<p>Read-only copy. Live prices and later edits are unavailable.</p>
+<form id="unlock"><label>Offline passphrase <input id="password" type="password" required autocomplete="off"></label> <button>Unlock copy</button></form>
+<p role="status" id="status"></p>
+<section hidden id="review"><select aria-label="Records" id="category"></select> <input id="query" type="search" aria-label="Search" placeholder="Search saved records"> <button id="lock">Lock</button>
+<p id="count"></p><div id="items"></div><button id="more">Show more</button></section>
+<script id="data" type="application/json">ENCRYPTED_RECORDS</script>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+let snapshot=null,timer,limit=50;
+function lock(){
+  clearTimeout(timer);snapshot=null;el('review').hidden=true;el('unlock').hidden=false;
+  for(const id of ['items','status','category','count'])el(id).replaceChildren();
+  el('query').value='';el('password').value='';el('password').focus();
+}
+function display(){
+  const term=el('query').value.trim().toLowerCase();
+  const rows=snapshot.groups[el('category').value].filter(row=>row.join(' ').toLowerCase().includes(term));
+  el('items').replaceChildren();el('more').hidden=limit>=rows.length;
+  el('count').textContent=rows.length+' saved records';
+  for(const [title,detail] of rows.slice(0,limit)){
+    const item=document.createElement('details'),head=document.createElement('summary'),body=document.createElement('p');
+    head.textContent=title;body.textContent=detail;item.append(head,body);el('items').append(item);
+  }
+}
+function idle(){
+  clearTimeout(timer);if(snapshot)timer=setTimeout(lock,300000);
+}
+for(const event of ['pointerdown','keydown','scroll'])document.addEventListener(event,idle);
+window.addEventListener('pagehide',lock);
+el('lock').onclick=lock;
+el('query').oninput=()=>{limit=50;display()};
+el('category').onchange=()=>{limit=50;el('query').value='';display()};
+el('more').onclick=()=>{limit+=50;display()};
+el('unlock').onsubmit=async event=>{
+  event.preventDefault();
+  const btn=event.target.querySelector('button');
+  if(btn.disabled)return;
+  btn.disabled=true;
+  try{
+    const [salt,iv,bytes]=JSON.parse(el('data').textContent).map(text=>Uint8Array.from(atob(text),c=>c.charCodeAt(0)));
+    const secret=await crypto.subtle.importKey('raw',new TextEncoder().encode(el('password').value),'PBKDF2',false,['deriveKey']);
+    const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',iterations:600000,salt},secret,{name:'AES-GCM',length:256},false,['decrypt']);
+    const data=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,bytes);
+    snapshot=JSON.parse(new TextDecoder().decode(data));
+    for(const group of Object.keys(snapshot.groups))el('category').add(new Option(group,group));
+    el('status').textContent='Saved '+snapshot.at+(snapshot.broker?' · IBKR loaded '+snapshot.broker:'')+' · Locks after 5 minutes of inactivity';
+    el('unlock').hidden=true;el('review').hidden=false;limit=50;display();idle();el('category').focus();
+  }catch{lock();el('status').textContent='Unable to unlock. Check the passphrase, file and browser support.';}
+  finally{btn.disabled=false;el('password').value='';}
+};
+</script></body></html>

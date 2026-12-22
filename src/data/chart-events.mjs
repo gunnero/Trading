@@ -15,7 +15,7 @@ export function chartEvents(rows,frame,symbol,{briefing,entry,journal,broker,pri
   });
   const through=briefing.now instanceof Date?briefing.now.getTime():Number(briefing.now);
   function timed(label,instant,text){
-    const time=Date.parse(instant);
+    const time=typeof instant==='number'?instant:typeof instant==='string'?Date.parse(instant):NaN;
     if(!Number.isFinite(time)||time>through||!Number.isFinite(through))return;
     const day=marketDay(time),indices=days.get(day);
     if(!indices)return;

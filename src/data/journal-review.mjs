@@ -3,7 +3,8 @@ import {tradingDay} from './market-session.mjs';
 import {parseLevels} from './market.js';
 import {levelSnapshots} from './level-history.mjs';
 import {ema,sessionVwap} from './indicators.mjs';
-import {zonePattern,RETEST_WINDOW,CONFIRMATION_WINDOW} from './retests.mjs';
+import {defaultRules} from './scan-rules.mjs';
+import {zonePattern} from './retests.mjs';
 
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
 export const REVIEW_RULES=[['break','Closed 2m break'],['retest','Separate retest'],['ema','9 / 21 EMA alignment'],['vwap','Session VWAP'],['timing','Fresh confirmation'],['location','Close to the zone']];
@@ -31,15 +32,18 @@ export function tradeLevelContext(trade,workspace,archive){
       message:`Saved ${day} sheet · ${instrument.timeframe} levels. ${timing}`};
   }catch{return {status:'missing',day,message:'The saved level sheet is unavailable for this trade.'};}
 }
-function patternsFor(zones,bars,priorClose){
+function patternsFor(zones,bars,priorClose,rules){
   const rows=bars.map(({timestamp,end,ohlc:[open,close,low,high]})=>({timestamp,end,open,close,low,high}));
-  return zones.filter(z=>z.type!=='G').map(zone=>zonePattern(zone,rows,priorClose)).filter(Boolean);
+  return zones.filter(z=>z.type!=='G').map(zone=>zonePattern(zone,rows,priorClose,undefined,rules)).filter(Boolean);
 }
 const fmt=n=>finite(n)?n.toFixed(2):'unavailable';
-export function reviewTrade(trade,history,levels){
+export function reviewTrade(trade,history,levels,ruleVersion){
+  const matching=history?.evidence?.find(row=>row.identity===reviewIdentity(trade,history.symbol));
+  ruleVersion??=matching?.ruleVersion||matching?.snapshot?.ruleVersion;
+  const rules=ruleVersion?.rules||defaultRules;
   const direction=tradeDirection(trade),bull=direction==='bullish',entry=Date.parse(trade.entryAt)/1000,day=marketDay(trade.entryAt),schedule=tradingDay(day);
-  const checks=REVIEW_RULES.map(([id,label])=>({id,label,passed:null,detail:'Waiting for dated 2m history.'}));
-  const result={direction,day,entry,checks,levels,frame:'2m',status:'incomplete',headline:'Review incomplete',through:null,reference:null,pattern:null};
+  const checks=REVIEW_RULES.filter(([id])=>rules[id]!==false).map(([id,label])=>({id,label,passed:null,detail:'Waiting for dated 2m history.'}));
+  const result={ruleVersion,direction,day,entry,checks,levels,frame:'2m',status:'incomplete',headline:'Review incomplete',through:null,reference:null,pattern:null};
   const set=(id,passed,detail)=>Object.assign(checks.find(c=>c.id===id),{passed,detail});
   const finish=()=>{
     result.passed=checks.filter(c=>c.passed===true).length;result.failed=checks.filter(c=>c.passed===false).length;result.unknown=checks.filter(c=>c.passed===null).length;
@@ -54,6 +58,7 @@ export function reviewTrade(trade,history,levels){
   const open=Date.parse(schedule.open)/1000,close=Date.parse(schedule.close)/1000;
   if(schedule.kind!=='session'||entry<open||entry>=close){result.status='outside-session';result.headline='Outside your trading session';return unknown('Your strategy starts at the regular stock-market open; this entry is outside that session.');}
   if(!history||history.status==='loading')return unknown('Loading dated 2m candles for the entry.');
+  if(history.evidenceUnavailable)return unknown('Cannot verify the rule version for this trade.');
   if(!['ok','stale'].includes(history.status)||!history.candles?.length)return unknown('Historical 2m candles are unavailable; executions alone cannot verify this setup.');
   if(history.timeframe!=='2m'||history.symbol?.split(':').at(-1)!==trade.symbol)return unknown('The review needs this exact underlying listing on 2m candles.');
   if(!finite(history.observedThrough)||history.observedThrough<entry)return unknown('The source had not observed the entry time. A later clock does not complete cached candles.');
@@ -68,21 +73,22 @@ export function reviewTrade(trade,history,levels){
   const readings=new Map(rows.map((c,i)=>[c.end,{close:c.ohlc[1],ema9:fast[i],ema21:slow[i],vwap:vwap[i]}]));
   const latest=bars.at(-1),reference=readings.get(latest.end);result.through=latest.end;result.reference=reference;
   const prior=rows.findLast(c=>c.sessionDate<day)?.ohlc[1];
-  const patterns=levels?.status==='ok'?patternsFor(levels.instrument.zones,bars,prior):[];
+  const patterns=levels?.status==='ok'?patternsFor(levels.instrument.zones,bars,prior,rules):[];
   const same=patterns.filter(p=>p.direction===direction);
   const aligned=(read,key)=>!read||!finite(read[key])||key==='ema9'&&!finite(read.ema21)?null:key==='ema9'?(bull?read.ema9>read.ema21&&read.close>read.ema21:read.ema9<read.ema21&&read.close<read.ema21):(bull?read.close>read.vwap:read.close<read.vwap);
   // Prefer a fully eligible setup when multiple zones were retested. A newer
   // or narrower failed candidate must not hide another valid setup at entry.
   const eligible=p=>{
     const confirmation=readings.get(p.confirmedAt),edge=bull?p.zone.high:p.zone.low;
-    const near=Math.abs(reference.close-edge)<=Math.max(p.zone.high-p.zone.low,reference.close*.001);
-    return p.stage==='confirmed'&&near&&(bull?reference.close>edge:reference.close<edge)&&['ema9','vwap'].every(key=>aligned(reference,key)===true&&aligned(confirmation,key)===true);
+    const near=Math.abs(reference.close-edge)<=Math.max(p.zone.high-p.zone.low,reference.close*rules.floorPct/100)*rules.widths;
+    return p.stage==='confirmed'&&near&&(bull?reference.close>edge:reference.close<edge)&&['ema9','vwap'].filter(key=>key==='ema9'?rules.ema:rules.vwap).every(key=>aligned(reference,key)===true&&aligned(confirmation,key)===true);
   };
   const rank=p=>eligible(p)?0:p.stage==='confirmed'?1:p.stage==='waiting-retest'?2:p.stage==='retesting'?3:4;
   same.sort((a,b)=>rank(a)-rank(b)||(b.confirmedAt||b.breakAt)-(a.confirmedAt||a.breakAt)||Math.abs(reference.close-(bull?a.zone.high:a.zone.low))-Math.abs(reference.close-(bull?b.zone.high:b.zone.low)));
   const pattern=same[0];result.pattern=pattern||null;
   const confirm=pattern?.confirmedAt?readings.get(pattern.confirmedAt):null;
   for(const [id,key] of [['ema','ema9'],['vwap','vwap']]){
+    if(!rules[id])continue;
     const latestPass=aligned(reference,key),confirmationPass=confirm?aligned(confirm,key):true;
     const passed=latestPass===null||confirmationPass===null?null:latestPass&&confirmationPass;
     const values=id==='ema'?`EMA 9 ${fmt(reference.ema9)} · EMA 21 ${fmt(reference.ema21)} · close ${fmt(reference.close)}`:`VWAP ${fmt(reference.vwap)} · close ${fmt(reference.close)}`;
@@ -105,10 +111,10 @@ export function reviewTrade(trade,history,levels){
     return finish();
   }
   set('break',true,`A candle closed ${bull?'above':'below'} the full ${fmt(pattern.zone.low)}–${fmt(pattern.zone.high)} zone.`);
-  set('retest',!!pattern.confirmedAt,pattern.confirmedAt?'A separate later candle touched the zone and closed back on the breakout side.':pattern.stage==='expired'?`No valid retest within ${RETEST_WINDOW} candles of the break.`:'Entry came before a separate retest candle closed back on the breakout side.');
+  set('retest',!!pattern.confirmedAt,pattern.confirmedAt?`A later candle touched the zone. Required closes back on the breakout side reached (${rules.confirm}).`:pattern.stage==='expired'?`No valid retest within ${rules.window} candles of the break.`:`Entry came before the retest completed the required closes (${rules.confirm}).`);
   const age=pattern.confirmIndex===null?null:bars.length-1-pattern.confirmIndex;
-  set('timing',pattern.stage==='confirmed'&&age<CONFIRMATION_WINDOW,pattern.lostSide?'A later close lost the breakout side before entry.':age===null?'No closed retest was confirmed before entry.':`${age} completed candles since confirmation; it must be fewer than ${CONFIRMATION_WINDOW}.`);
-  const edge=bull?pattern.zone.high:pattern.zone.low,width=Math.max(pattern.zone.high-pattern.zone.low,reference.close*.001),distance=Math.abs(reference.close-edge),correctSide=bull?reference.close>edge:reference.close<edge;
+  set('timing',pattern.stage==='confirmed'&&age<rules.fresh,pattern.lostSide?'A later close lost the breakout side before entry.':age===null?'No closed retest was confirmed before entry.':`${age} completed candles since confirmation; it must be fewer than ${rules.fresh}.`);
+  const edge=bull?pattern.zone.high:pattern.zone.low,width=Math.max(pattern.zone.high-pattern.zone.low,reference.close*rules.floorPct/100)*rules.widths,distance=Math.abs(reference.close-edge),correctSide=bull?reference.close>edge:reference.close<edge;
   result.distance={edge,width,points:distance};
   set('location',correctSide&&distance<=width,`Last closed underlying price was ${fmt(distance)} from the broken edge; limit ${fmt(width)}. ${correctSide?'On the breakout side.':'Back inside or beyond the zone.'} The exact underlying price at the option fill is unavailable.`);
   return finish();

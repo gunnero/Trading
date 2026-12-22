@@ -1,3 +1,4 @@
+import {useScanRules} from './ScanRules';
 import {visiblePoll} from './visiblePoll';
 import {marketRead} from './market-read';
 import {useEffect,useState} from 'react';
@@ -15,7 +16,10 @@ export function useStockSetupDetails(entry,sheet,interval,enabled=true,{breakFro
   const symbol=quoteKey(entry),instrument=enabled?matchingInstrument(entry,sheet):null,frame=interval==='source'?LEVEL_FRAMES[instrument?.timeframe]:interval;
   const sourceDate=instrument?.sourceDate||sheet.date;
   const data=useSetupData(symbol,frame,sourceDate,!!instrument);
-  return {instrument,sourceDate,frame,data,setup:evaluateRetest(instrument,sourceDate,data,Date.now(),{breakFrom})};
+  const {versions,rules,error}=useScanRules(!!instrument);
+  const setup=error||(!versions&&instrument)?{stage:error?'unavailable':'loading',timeframe:frame,message:error||'Reading saved scan rules…'}:
+    evaluateRetest(instrument,sourceDate,data,Date.now(),{breakFrom,rules});
+  return {instrument,sourceDate,frame,data,setup};
 }
 
 export function useSetupData(symbol,frame,sourceDate,enabled){

@@ -30,7 +30,7 @@ export function sessionAdherence(entries,results){
     else if(review?.status==='missed')counts.missed++;
     else counts.incomplete++;
     if(item?.cached)counts.cached++;
-    for(const rule of rules){const passed=review?.checks.find(c=>c.id===rule.id)?.passed;rule[passed===true?'met':passed===false?'missed':'unknown']++;}
+    for(const rule of rules){if(review?.ruleVersion?.rules?.[rule.id]===false)continue;const passed=review?.checks.find(c=>c.id===rule.id)?.passed;rule[passed===true?'met':passed===false?'missed':'unknown']++;}
   }
   const complete=counts.matched+counts.missed;
   return {...counts,total:entries.length,complete,matchRate:complete?counts.matched/complete*100:null,rules};

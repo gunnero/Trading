@@ -72,7 +72,7 @@ export function DeskSetupAlerts({alerts}) {
   const {clockStamp,zoneLabel}=useDisplayTime();
   return <section className="desk-ai-card desk-setup-alerts" aria-label="DESK setup alerts">
     <header><h2>Setup alerts</h2><a className="text-button" href="#journal/strategy">Strategy history</a></header>
-    <p className="desk-ai-muted">DESK checks saved levels during the regular U.S. session and adds confirmed break-and-retest setups here. During the three-candle confirmation window, the first observed loss of alignment creates a separate alert. Monitoring continues while this page is closed.</p>
+    <p className="desk-ai-muted">DESK checks saved levels during the regular U.S. session and adds confirmed break-and-retest setups here. New confirmations use the active scan rules. Each loss alert uses the rules and freshness window saved with its original confirmation. Monitoring continues while this page is closed.</p>
     {error&&<p className="desk-ai-warning" role="alert">{error}</p>}
     {!feed&&!error&&<p className="desk-ai-muted" role="status">Loading setup alerts…</p>}
     {feed && <>
@@ -85,7 +85,7 @@ export function DeskSetupAlerts({alerts}) {
       <MonitorStatus feed={feed}/>
       {feed.alerts.length ? <ul>{feed.alerts.map(item=><li key={item.id}>
         <strong>{item.symbol} · {item.direction} {item.lostAt?'setup invalidated':'retest'} · {item.timeframe}{item.unread?' · New':''}</strong>
-        <span>{clockStamp(item.lostAt||item.confirmedAt)} {zoneLabel} · Zone {zoneText(item.zone)} · {item.source}</span>
+        <span>{clockStamp(item.lostAt||item.confirmedAt)} {zoneLabel} · Zone {zoneText(item.zone)} · {item.source} · {item.ruleVersion?.id?'Rules v'+item.ruleVersion.id:item.ruleVersion?'Desk defaults':'Earlier configuration'}</span>
         {item.lostAt&&<span className="amber">{item.reason} · Originally confirmed {clockStamp(item.confirmedAt)}</span>}
       </li>)}</ul> : <p className="desk-ai-muted">{feed.enabled?'Confirmed setups will appear here.':'Setup monitoring is paused.'}</p>}
     </>}

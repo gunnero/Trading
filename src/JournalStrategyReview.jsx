@@ -43,7 +43,7 @@ export default function JournalStrategyReview({trade,replay}){
       </div>
       <button type="button" className="text-button" disabled={!replay.symbol||loading} onClick={replay.refresh}><ArrowClockwise size={16}/>Recheck strategy</button>
     </header>
-    <TradeRules entryAt={trade.entryAt}/>
+    <TradeRules entryAt={trade.entryAt} ruleVersion={review.ruleVersion}/>
     {loading?<p role="status" className="evidence-loading">Loading dated candles for this entry…</p>:<>
       <div className="evidence-summary">
         <div className="evidence-counts">{Object.entries(outcomes).map(([key,{label,Icon}])=>

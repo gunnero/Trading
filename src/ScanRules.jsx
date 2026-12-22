@@ -46,14 +46,15 @@ function Summary({version}){
   return <p>v{version.id} · {clockStamp(version.at)} {zoneLabel} · {rule.confirm} closes · {rule.window} bar window · {rule.fresh} bars fresh · {rule.widths} widths · {rule.floorPct}% floor · {rule.ema?'EMA on':'EMA off'} · {rule.vwap?'VWAP on':'VWAP off'}</p>;
 }
 
-export function TradeRules({entryAt}){
+export function TradeRules({entryAt,ruleVersion}){
   const [open,toggle]=useState(false);
-  const {versions,error}=useScanRules(open);
-  const version=versions&&versionAt(versions,entryAt);
+  const {versions,error}=useScanRules(open&&!ruleVersion?.id);
+  const version=ruleVersion?.id?ruleVersion:versions&&versionAt(versions,entryAt);
   return <details className="review-disclosure" onToggle={e=>toggle(e.currentTarget.open)}>
     <summary>Overview rules at entry</summary>
     {open&&<div>
-      {error||(!versions?'Loading rule history…':version?<Summary version={version}/>:'No version was recorded before this entry.')}
+      {ruleVersion?.id?<p>Saved with this entry’s evidence.</p>:<p>No exact version linked. The review uses desk defaults. Earlier saved versions are shown for reference only.</p>}
+      {error||(version?<Summary version={version}/>:!versions?'Loading rule history…':'No version was recorded before this entry.')}
       <p>Saved configuration at the recorded entry time. This does not establish that the trade followed these rules.</p>
     </div>}
   </details>;
@@ -69,7 +70,7 @@ export function ScanRules({profile}){
   }
   return <form onSubmit={submit} className="scan-editor">
     <strong>Overview scan · {version?'v'+version.id:'Desk defaults'}</strong>
-    <p>Applies to Overview, Top / Hot and interval comparisons. Alerts, other pages and automatic journal grades keep their own rules.</p>
+    <p>Applies to live setup scans, interval comparisons and setup alerts. New journal evidence uses the saved version at entry. Alerts wait for a new confirmation after changes.</p>
     <fieldset disabled={pending||!versions}>
       {fields.map(([key,label,min,max,step])=><label key={key}>{label}
         <input type="number" required min={min} max={max} step={step} value={draft[key]}

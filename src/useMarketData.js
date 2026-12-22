@@ -1,3 +1,4 @@
+import {sessionToken} from './auth-client';
 import {chartSnapshot,quoteSnapshot} from './data/market-integrity.mjs';
 import {visiblePoll} from './visiblePoll';
 import {marketRead} from './market-read';
@@ -65,10 +66,24 @@ function warmChart(){
 }
 export function useMarketChart(symbol,timeframe,active=true,pollMs=60000,{view,preload=false}={}){
   const key=`${symbol}:${timeframe}:${view||''}`;
+  // A brief history-only preview is scoped to this mounted Overview and
+  // the current sign-in. Never use it for quotes or scan decisions.
+  const previews=useRef(new Map());
+  useEffect(()=>{
+    const clear=()=>previews.current.clear();
+    const events=['offline','opening-bell:session-expired','opening-bell:session-restored'];
+    events.forEach(event=>window.addEventListener(event,clear));
+    return ()=>{clear();events.forEach(event=>window.removeEventListener(event,clear));};
+  },[]);
   const [state,setState]=useState({key:null,status:'loading'}),manualRefresh=useRef(null);
   useEffect(()=>{
+    const cache=previews.current;
+    if(!active||!preload)cache.clear();
     if(!active){setState({key:null,status:'loading'});return;}
     if(!symbol)return;
+    const cached=cache.get(key),age=Date.now()-cached?.at;
+    if(cached&&age>=0&&age<60000&&cached.session===sessionToken())
+      setState({...cached.history,key,status:'stale',refreshing:true});
     let cancelled=false,busy=false;const controller=new AbortController();
     async function refresh(manual=false){
       if(busy||document.hidden)return;
@@ -77,9 +92,19 @@ export function useMarketChart(symbol,timeframe,active=true,pollMs=60000,{view,p
       try{
         if(preload)warmChart();
         const body=await marketRead(`/api/market/chart?${new URLSearchParams({symbol,interval:timeframe,...(view?{view}:{})})}`,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])});
-        if(!cancelled)setState({...chartSnapshot(symbol,timeframe,body),key});
+        if(cancelled)return;
+        const next=chartSnapshot(symbol,timeframe,body);
+        cache.delete(key);
+        if(preload&&sessionToken()&&next.status==='ok'&&next.candles?.length<=2000){
+          const {provider,candles,indicators,liveFallback}=next;
+          cache.set(key,{session:sessionToken(),at:Date.now(),history:{symbol,timeframe,provider,candles,indicators,liveFallback}});
+          if(cache.size>4)cache.delete(cache.keys().next().value);
+        }
+        setState({...next,key});
       }catch{
-        if(!cancelled)setState(previous=>previous.key===key&&(previous.candles?.length||previous.points?.length)
+        if(cancelled)return;
+        cache.delete(key);
+        setState(previous=>previous.key===key&&(previous.candles?.length||previous.points?.length)
           ?{...previous,status:'stale',refreshing:false,message:'History refresh unavailable. Showing cached history.'}
           :{key,status:'unavailable',message:'Chart history unavailable. Retrying automatically.'});
       }finally{busy=false;}

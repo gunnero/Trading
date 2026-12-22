@@ -8,3 +8,7 @@
 .offline-records p{white-space:pre-wrap;font-size:14px;line-height:1.5;margin-block:10px}
 .offline-records summary{padding-block:10px;border-top:1px solid var(--border);cursor:pointer}
 .offline-review{position:fixed;z-index:80;right:16px;bottom:16px;width:min(520px,calc(100vw - 32px));box-shadow:0 8px 28px #0002;max-height:90dvh;overflow:auto}
+.offline-save summary{cursor:pointer;font-weight:650}
+.offline-save form{display:flex;flex-wrap:wrap;align-items:end;gap:12px}
+.offline-save form label{display:grid;gap:6px;min-width:0}
+.offline-save input[type=password]{max-width:100%;min-width:0;box-sizing:border-box;border:1px solid var(--border);background:var(--panel);color:var(--text);padding:8px;border-radius:6px}

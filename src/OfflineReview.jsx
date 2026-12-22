@@ -3,12 +3,8 @@ import {levelSnapshots} from './data/level-history.mjs';
 import {useDisplayTime} from './DisplayTime';
 import './offline-review.css';
 
-function Records({snapshot}){
-  const {saved,at,ibkr}=snapshot;
-  const [tab,select]=useState('Journal'),[search,filter]=useState(''),[limit,more]=useState(25);
-  const {journalStamp,zoneLabel}=useDisplayTime();
-  const rows=useMemo(()=>{
-    const records=tab==='Levels'?levelSnapshots(saved).map(s=>[s.date,s.levelText]):
+export function reviewRows(tab,saved,ibkr,journalStamp){
+  return tab==='Levels'?levelSnapshots(saved).map(s=>[s.date,s.levelText]):
       tab==='Plans'?saved.plans.map(p=>[
         [p.sessionDate,p.symbol,p.strategy,p.priceMode==='sample'?'Sample':''].filter(Boolean).join(' · '),
         [p.scenarioTitle,'Expires '+p.expiration,p.thesis,p.notes].filter(Boolean).join('\n')
@@ -17,6 +13,14 @@ function Records({snapshot}){
         [t.firm+' · '+t.account,t.position+' × '+t.quantity+' · '+t.expiration,
           'Entry '+t.entryPrice+(t.exitAt?' · Exit '+t.exitPrice:' · No saved exit'),t.notes].filter(Boolean).join('\n')
       ])||[];
+}
+
+function Records({snapshot}){
+  const {saved,at,ibkr}=snapshot;
+  const [tab,select]=useState('Journal'),[search,filter]=useState(''),[limit,more]=useState(25);
+  const {journalStamp,zoneLabel}=useDisplayTime();
+  const rows=useMemo(()=>{
+    const records=reviewRows(tab,saved,ibkr,journalStamp);
     const term=search.trim().toLowerCase();
     return records.filter(row=>!term||row.join(' ').toLowerCase().includes(term));
   },[tab,saved,ibkr,search,journalStamp]);

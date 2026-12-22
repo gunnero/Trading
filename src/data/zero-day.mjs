@@ -29,7 +29,7 @@ export function reviewExpiry(chain,symbol,marketKey,now){
   return {nearest,eligible,sameDay:eligible&&nearest===today,primary};
 }
 
-export function screenZeroDay({symbol,marketKey=symbol,chain,quotes,data,instrument,levelDate,roles,now}){
+export function screenZeroDay({rules,symbol,marketKey=symbol,chain,quotes,data,instrument,levelDate,roles,now}){
   const session=moveSession(now),clock=chainClock(now,symbol);
   if(!session?.regular)return wait('Regular session closed. Check again after the open.');
   const day=session.target.day;
@@ -48,7 +48,7 @@ export function screenZeroDay({symbol,marketKey=symbol,chain,quotes,data,instrum
     quotes={...quotes,[marketKey]:{...quotes[marketKey],quote:{...quote,price:stock.last,observedAt:new Date(stock.tradeTime).toISOString()}}};
   }
   const spot=quotes[marketKey].quote.price;
-  const assessment=assessSession({symbol,marketKey,session,quotes,data,instrument,levelDate,roles});
+  const assessment=assessSession({rules,symbol,marketKey,session,quotes,data,instrument,levelDate,roles});
   const direction=zeroDayDirection(session,assessment);
   if(!direction.right)return direction;
   const {right}=direction,call=right==='C',sign=call?1:-1;

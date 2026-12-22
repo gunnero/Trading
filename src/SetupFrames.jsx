@@ -51,7 +51,7 @@ export function SetupFrames({listing,instrument,day,selected,rules}){
   return <details className="cross-market" onToggle={e=>set(e.currentTarget.open)}>
     <summary><strong>Compare confirmations</strong> · 2m to 4h</summary>
     {open&&(instrument&&day?<><p>Each interval evaluates the same {instrument.sourceDate||day} sheet independently. The selected strategy interval stays unchanged.</p>
-      <Comparisons rules={rules} listing={listing} instrument={instrument} day={instrument.sourceDate||day} selected={selected}/></>:
+      {selected?.rules?<Comparisons rules={rules} listing={listing} instrument={instrument} day={instrument.sourceDate||day} selected={selected}/>:<p>Waiting for the selected interval and saved rules.</p>}</>:
       <p>Import levels for this listing to compare its setups.</p>)}
   </details>;
 }

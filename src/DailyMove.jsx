@@ -47,7 +47,7 @@ function Tape({symbol}) {
     {' · '}{prints.length?`${prints.length} recent prints · ${prints.reduce((sum,t)=>sum+t.size,0).toLocaleString()} shares · last $${formatPrice(prints[0].price)} at ${clockTime(prints[0].at,true)} ${zoneLabel}`:'No fresh trades'}</p>;
 }
 
-function Evidence({walls,range,marketKey,symbol,session,quotes,assessment,data,levelDate,instrument,roles}) {
+function Evidence({rules,walls,range,marketKey,symbol,session,quotes,assessment,data,levelDate,instrument,roles}) {
   const {index,underlying,url}=benchmarks[symbol]||{index:'30d IV',underlying:symbol};
   const iv=!url&&stockIV(walls.stock,session);
   const {clockStamp,zoneLabel}=useDisplayTime();
@@ -77,7 +77,7 @@ function Evidence({walls,range,marketKey,symbol,session,quotes,assessment,data,l
       {url?<a href={url} target="_blank" rel="noopener noreferrer">Cboe {index} overview ↗</a>:
         <p>IBKR 30-day implied volatility · {iv?formatPrice(iv.price)+'% · '+(iv.live?'Live':'Frozen')+' · received '+clockStamp(iv.received)+' '+zoneLabel:'Unavailable'}</p>}
     </div>
-    <WallDetails view={walls} context={{symbol,marketKey,session,quotes,data,range,levelDate,instrument,roles}}/>
+    <WallDetails view={walls} context={{rules,symbol,marketKey,session,quotes,data,range,levelDate,instrument,roles}}/>
     <div className="move-context">
       <strong>Additional context</strong>
       <p>Volatility changes, open interest and trade prints provide context only. None identifies which side initiated a trade.</p>
@@ -89,12 +89,13 @@ function Evidence({walls,range,marketKey,symbol,session,quotes,assessment,data,l
 
 export function DailyMove({walls,quotes,sheet,roles,scan,interval,extra,stockRoles}) {
   const session=moveSession(Date.now());
-  return <>{Object.keys(benchmarks).map(symbol=><MoveRow key={symbol} walls={walls[symbol]} {...{symbol,quotes,sheet,session,interval}}
+  const rules=scan.profile.versions&&!scan.profile.error?scan.profile.rules:null;
+  return <>{Object.keys(benchmarks).map(symbol=><MoveRow rules={rules} key={symbol} walls={walls[symbol]} {...{symbol,quotes,sheet,session,interval}}
     roles={roles[symbol]} scanData={scan.primaryData?.[symbol]}/>)}
-    {extra&&<MoveRow key={extra.id} extra={extra} symbol={extra.symbol} roles={stockRoles} walls={walls[extra.id]} {...{quotes,sheet,session,interval}}/>}</>;
+    {extra&&<MoveRow rules={rules} key={extra.id} extra={extra} symbol={extra.symbol} roles={stockRoles} walls={walls[extra.id]} {...{quotes,sheet,session,interval}}/>}</>;
 }
 
-function MoveRow({extra,walls,quotes,symbol,session,sheet,roles,scanData,interval}) {
+function MoveRow({rules,extra,walls,quotes,symbol,session,sheet,roles,scanData,interval}) {
   const [expanded,setExpanded]=useState(false);
   const marketKey=extra?.id||symbol;
   const {index}=benchmarks[symbol]||{index:'30d IV'};
@@ -103,7 +104,7 @@ function MoveRow({extra,walls,quotes,symbol,session,sheet,roles,scanData,interva
   const shared=!extra && interval==='2m' && instrument && levelDate===day;
   const independent=useSetupData(marketKey,'2m',day,session?.regular && !shared);
   const data=shared?scanData:independent;
-  const assessment=assessSession({symbol,marketKey,session,quotes,data,instrument,levelDate,roles});
+  const assessment=assessSession({rules,symbol,marketKey,session,quotes,data,instrument,levelDate,roles});
   const {bias,entry}=assessment;
   const {percent,range,issue}=sessionEstimate(quotes,symbol,session,marketKey,walls.stock);
   const volatility=extra?stockIV(walls.stock,session):quotes[index]?.quote, fund=quotes[marketKey]?.quote;
@@ -130,6 +131,6 @@ function MoveRow({extra,walls,quotes,symbol,session,sheet,roles,scanData,interva
       <CaretDown className="move-caret" size={16} aria-hidden="true"/>
       <WallSummary view={walls}/>
     </summary>
-    {expanded && <Evidence {...{walls,range,roles,symbol,marketKey,session,quotes,assessment,data,levelDate,instrument}}/>}
+    {expanded && <Evidence {...{rules,walls,range,roles,symbol,marketKey,session,quotes,assessment,data,levelDate,instrument}}/>}
   </details>;
 }

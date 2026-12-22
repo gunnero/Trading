@@ -1,3 +1,4 @@
+import {LevelConfluence} from './LevelConfluence';
 import {LevelJourney,LevelReplay} from './LevelJourney';
 import {PageHeader} from './PageHeader';
 import {useMemo,useState} from 'react';
@@ -88,6 +89,7 @@ function LevelFocus({item,old,sheet,previous,historical,destination,onSelect}){
       <div className="chart-footnote"><span>{history.status==='stale'?'Cached / old history · ':''}{timeframe==='4h'?'4h from hourly bars · ':''}{zoneLabel} time · partial bars marked</span><span>{imported.futures?'Yahoo contract history':'Yahoo regular-session candles'}</span></div>
     </section>:<div className="level-focus-unavailable" role="status"><Info size={28}/><h3>{!item?'Instrument missing from this list':destination.kind==='choose'?'Choose a listing for this symbol':'Chart not connected'}</h3><p>{!item?'The zones below belong to the comparison list.':imported.futures?'No verified chart mapping is available for this instrument. Your supplied levels are shown below.':'Use the listing action above to choose the exact exchange. Your supplied levels are shown below.'}</p></div>}
     <section className="level-zone-details" aria-label={`${imported.symbol} zone details`}>
+    {!historical&&item&&<LevelConfluence item={item} day={sheet.date}/>}
     <Proximity instrument={instrument} price={distancePrice}/>
     <div className="level-nearest">{['S','D','G'].map(type=><NearZones key={type} instrument={instrument} type={type} price={distancePrice}/>)}</div>
     {!Number.isFinite(distancePrice)&&<p className="level-focus-note">Distances paused · reference levels remain visible.</p>}

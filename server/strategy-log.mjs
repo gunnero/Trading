@@ -1,3 +1,4 @@
+import {ruleLabel,ruleDefaults} from '../src/data/scan-rules.mjs';
 import {createHash} from 'node:crypto';
 import {marketDay} from '../src/data/calendar.mjs';
 import {tradingDay} from '../src/data/market-session.mjs';
@@ -86,7 +87,7 @@ export function createStrategyLog(db,now=Date.now){
   const finish=db.prepare('UPDATE strategy_observations SET outcome=? WHERE id=? AND outcome IS NULL');
   const dayCount=db.prepare('SELECT COUNT(*) AS n FROM strategy_observations WHERE day=? AND sim=1');
   const previous=db.prepare('SELECT detail FROM strategy_coverage WHERE day=?');
-  function record({match,history,at,sheet,version,calendar}){
+  function record({match,history,at,sheet,version,calendar,ruleVersion=ruleDefaults}){
     const {entry,timeframe:frame,zone,sessionDate:day,breakAt,confirmedAt,direction,checks,provider}=match;
     const step=steps[frame],session=tradingDay(day);
     if(!step||session.kind!=='session'||!history||!Number.isFinite(breakAt)||!positive(match.confirmClose))return false;
@@ -113,7 +114,7 @@ export function createStrategyLog(db,now=Date.now){
       breakAt,confirmedAt,qualified,checks,provider,source:setupSource(match),captured:stamp(at),
       quote:match.quote?.price,observed:match.quote?.observedAt,coverage:match.coverage,
       breakout:snapshot(breakAt),confirmation:snapshot(confirmedAt),latest:snapshot(match.through),
-      sheet:version,sourceFrame:sheet.instruments[entry.symbol]?.timeframe,rule:'Retest 2 · 12 / 3 · EMA 9/21 + VWAP',
+      sheet:version,sourceFrame:sheet.instruments[entry.symbol]?.timeframe,ruleVersion,rule:ruleLabel(ruleVersion),
       event:releaseContext(calendar,day,confirmedAt*1000),start,step,
       paper:simulate&&!limited?config:null,limited};
     if(!row.breakout||!row.confirmation||!row.latest)return false;

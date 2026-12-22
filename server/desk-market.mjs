@@ -18,7 +18,7 @@ export function deskListing(symbol, watchlist) {
   return !entries.length && Object.hasOwn(LEVEL_LISTINGS,symbol) ? quoteKey(LEVEL_LISTINGS[symbol]) : null;
 }
 
-export async function deskSetups({market, watchlist, sheet, symbols, interval = '2m', day, at, time}) {
+export async function deskSetups({market, watchlist, sheet, symbols, interval = '2m', day, at, time, ruleVersion}) {
   const primary = [{id: 'NASDAQ:QQQ', symbol: 'QQQ', group: 'FUND'}, {id: 'AMEX:SPY', symbol: 'SPY', group: 'FUND'}];
   const selected = symbols.length ? [...primary, ...watchlist.filter(chartableEntry)].filter(item => symbols.includes(item.symbol)) : watchlist.filter(stockEntry);
   const eligible = [...new Map(selected.map(item => [quoteKey(item), item])).values()].filter(entry => matchingInstrument(entry, sheet));
@@ -43,7 +43,8 @@ export async function deskSetups({market, watchlist, sheet, symbols, interval = 
       try { if (frame) history = await market.setupHistory(key, frame, instrument.sourceDate); } catch {}
       if (history?.symbol!==key || history.timeframe!==frame || history.from!==instrument.sourceDate) history=null;
       const result=evaluateRetest(instrument,instrument.sourceDate,history||{status:'unavailable',timeframe:frame},at,{
-        onPattern:pattern=>patterns.push({...pattern,entry}),
+        rules:ruleVersion?.rules,
+        onPattern:pattern=>patterns.push({...pattern,entry,ruleVersion}),
       });
       if(history?.status==='ok')histories.set(key,history);
       results.push({...result,entry});
@@ -59,7 +60,7 @@ export async function deskSetups({market, watchlist, sheet, symbols, interval = 
   const message = [`${results.length} of ${candidates.length} listings with levels for ${day}${lastRegularDay && lastRegularDay !== day ? ` or the last regular session (${lastRegularDay})` : ''} checked with ${interval === 'source' ? 'their level timeframes' : interval + ' confirmation'}.`,
     eligible.length > candidates.length ? `${eligible.length - candidates.length} had dated or gap-only levels.` : '',
     top ? `Highest-ranked match in the checked listings is ${top.entry.symbol} (${stageLabel(top.stage)}, ${top.sessionDate === day ? top.sessionDate : `last regular session ${top.sessionDate}`}).` : 'No listing passed the current Top / Hot criteria.',
-    'Ranking uses closed candles, EMA and VWAP alignment, and price proximity.'].filter(Boolean).join(' ');
+    ruleVersion?`Scan rules v${ruleVersion.id} · ${ruleVersion.rules.confirm} confirmation closes · EMA ${ruleVersion.rules.ema?'on':'off'} · VWAP ${ruleVersion.rules.vwap?'on':'off'}.`:'Ranking uses closed candles, EMA and VWAP alignment, and price proximity.'].filter(Boolean).join(' ');
   return {status: partial ? 'partial' : 'ok', message, coverage,histories,patterns,confirmed:patterns.filter(item=>item.stage==='confirmed').sort(compareSetups), rows: ranked.slice(0, 10).map(item => ({
     title: `${item.entry.symbol} · ${stageLabel(item.stage)}`,
     ...(symbols.length===1 && ranked.length===1 && item.breakAt && {setup:{

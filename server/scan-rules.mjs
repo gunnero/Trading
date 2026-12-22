@@ -2,18 +2,36 @@ import {readFile,writeFile,rename} from 'node:fs/promises';
 import {join} from 'node:path';
 import {checkedRules} from '../src/data/scan-rules.mjs';
 
+import {readFileSync} from 'node:fs';
+
+function decode(text){
+  const versions=JSON.parse(text);
+  if(!Array.isArray(versions)||versions.length>5000)throw Error('Rule history unavailable');
+  return versions.map((v,i)=>{
+    if(v.id!==i+1||!Number.isFinite(Date.parse(v.at))||
+       i>0&&Date.parse(v.at)<=Date.parse(versions[i-1].at))throw Error('Rule history unavailable');
+    return {id:v.id,at:v.at,rules:checkedRules(v.rules)};
+  });
+}
+function missing(error){
+  if(error.code==='ENOENT')return [];
+  throw error;
+}
+export async function readScanRules(directory){
+  try{return decode(await readFile(join(directory,'scan-rules.json'),'utf8'));}catch(error){return missing(error);}
+}
+// Entry capture is synchronous and reads once per group of fills. A save
+// atomically replaces this bounded history so capture never sees a partial file.
+export function entryRules(directory){
+  if(!directory)return [];
+  try{return decode(readFileSync(join(directory,'scan-rules.json'),'utf8'));}catch(error){return missing(error);}
+}
+
 // Single-owner append-only rule history in the managed private data directory.
-// Never backdate a version or rewrite a workspace or broker trade.
 export function scanRules(directory){
   const path=join(directory,'scan-rules.json');
   let writing=false;
-  async function read(){
-    const data=await readFile(path,'utf8').catch(e=>{if(e.code==='ENOENT')return '[]';throw e;});
-    const versions=JSON.parse(data);
-    if(!Array.isArray(versions)||versions.some((v,i)=>v.id!==i+1||!Number.isFinite(Date.parse(v.at))||
-      (i>0&&v.at<=versions[i-1].at)||!checkedRules(v.rules)))throw Error('Rule history unavailable');
-    return versions;
-  }
+  const read=()=>readScanRules(directory);
   return async(req,res,next)=>{
     if(new URL(req.url,'http://localhost').pathname!=='/api/scan-rules')return next();
     const send=(status,value)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(value));};

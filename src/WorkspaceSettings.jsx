@@ -1,3 +1,4 @@
+import {SaveOfflineReview} from './SaveOfflineReview';
 import {DeskGuide} from './DeskGuide';
 import {useColors,saveColors} from './appearance';
 import {choices} from './data/theme-colors.mjs';
@@ -106,6 +107,7 @@ export function WorkspaceSettings({workspace,dashboard}) {
     <SessionDisplay update={workspace.update}/>
     <DeskGuide/>
     <ServiceHealth/>
+    <SaveOfflineReview workspace={workspace}/>
     <WorkspaceProfiles dashboard={dashboard} workspace={workspace}/>
     <DeskDensity/>
     <ThemeChoices/>

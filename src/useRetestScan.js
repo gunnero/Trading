@@ -13,7 +13,7 @@ import {evaluateRetest,topRetest} from './data/retests.mjs';
 export function useRetestScan(watchlist,sheet,interval,customKey,active=true){
   const profile=useScanRules(active);
   const {rules,version}=profile;
-  const ready=!!profile.versions||!!profile.error;
+  const ready=!!profile.versions&&!profile.error;
   const entries=useMemo(()=>{
     const primary=[{id:'NASDAQ:QQQ',symbol:'QQQ',exchange:'NASDAQ',group:'FUND'},{id:'AMEX:SPY',symbol:'SPY',exchange:'AMEX',group:'FUND'}];
     const list=[...primary,...watchlist.filter(e=>stockEntry(e)||e.id===customKey&&chartableEntry(e))];
@@ -80,6 +80,6 @@ export function useRetestScan(watchlist,sheet,interval,customKey,active=true){
     const stop=visiblePoll(refresh,60000,()=>complete,resume?prior.started:undefined);
     return()=>{cancelled=true;controller.abort();stop();};
   },[key,active,ready]);
-  const current=state.key===key?state:{status:'loading',results:[]},stocks=current.results.filter(r=>stockEntry(r.entry));
+  const current=profile.error?{status:'unavailable',results:[]}:state.key===key?state:{status:'loading',results:[]},stocks=current.results.filter(r=>stockEntry(r.entry));
   return {...current,profile,top:topRetest(stocks),stocks,byKey:Object.fromEntries(current.results.map(r=>[r.key,r])),eligible:stocks.filter(r=>r.stage!=='no-levels').length};
 }

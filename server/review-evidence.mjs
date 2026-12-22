@@ -1,3 +1,6 @@
+import {dirname} from 'node:path';
+import {entryRules} from './scan-rules.mjs';
+import {ruleDefaults,versionAt} from '../src/data/scan-rules.mjs';
 import {marketDay} from '../src/data/calendar.mjs';
 import {reviewTrade,tradeLevelContext,reviewIdentity} from '../src/data/journal-review.mjs';
 import {tradeListings} from '../src/data/journal-chart.mjs';
@@ -20,28 +23,42 @@ export function reviewEvidence(db,store,brokerTrades){
       trade.symbol===symbol&&marketDay(trade.entryAt)===day);
     const archive=store.archive.history(day);
     const saved=[];
+    let versions;
+    const savedRules=trade=>{
+      versions??=entryRules(store.filename&&dirname(store.filename));
+      return versionAt(versions,trade.entryAt)||ruleDefaults;
+    };
     for(const trade of trades){
       const identity=reviewIdentity(trade,listing);
       const savedCheck=prior.get(identity),chartKey='chart:'+identity;
       const stored=prior.get(chartKey);
       let snapshot=stored&&JSON.parse(stored.data);
       const existing=savedCheck&&JSON.parse(savedCheck.data);
+      // Keep the exact settings even if an imported fill has no candles yet.
+      // Previously captured grades used built-in defaults irrespective of the
+      // Overview editor. Never attach a later rule profile to those checks.
+      const ruleKey='rules:'+identity;
+      const storedRules=prior.get(ruleKey);
+      const ruleVersion=existing?.ruleVersion||snapshot?.ruleVersion||
+        (storedRules?JSON.parse(storedRules.data):existing||snapshot?ruleDefaults:savedRules(trade));
+      if(!storedRules&&!existing&&!snapshot&&ruleVersion.id&&Date.parse(trade.entryAt)<=Date.now())
+        keep.run(ruleKey,JSON.stringify(ruleVersion));
       const valid=history.status==='ok'&&history.symbol===listing&&history.timeframe==='2m';
       const levels=tradeLevelContext(trade,data,archive);
-      const review=valid&&(!existing||!snapshot)?reviewTrade(trade,history,levels):null;
+      const review=valid&&(!existing||!snapshot)?reviewTrade(trade,history,levels,ruleVersion):null;
       if(!snapshot&&review?.through&&review.reference){
         const bars=history.candles.filter(c=>c.sessionDate===day&&c.complete===true&&c.end<=review.through&&c.ohlc?.length===4&&c.ohlc.every(Number.isFinite))
           .sort((a,b)=>a.end-b.end).slice(-45).map(c=>[c.end,...c.ohlc]);
-        snapshot={bars,listing,provider:history.provider,savedAt:new Date().toISOString(),through:review.through,
+        snapshot={bars,listing,ruleVersion,provider:history.provider,savedAt:new Date().toISOString(),through:review.through,
           reference:review.reference,zone:review.pattern?.zone??null,headline:review.headline,
           levels:levels.message,known:levels.knownAtEntry===true};
         keep.run(chartKey,JSON.stringify(snapshot));
       }
       if(existing||levels.status!=='ok'||!review?.through||!review.reference){
-        if(existing||snapshot)saved.push({...existing,identity,snapshot});
+        if(existing||snapshot||ruleVersion.id)saved.push({...existing,identity,snapshot,ruleVersion});
         continue;
       }
-      const record={identity,listing,rule:'Retest 2 · 2m',provider:history.provider,fetchedAt:history.fetchedAt??null,
+      const record={identity,listing,ruleVersion,rule:ruleVersion.id?'Rules v'+ruleVersion.id+' · 2m':'Desk defaults · 2m',provider:history.provider,fetchedAt:history.fetchedAt??null,
         savedAt:new Date().toISOString(),version:levels.version,importedAt:levels.importedAt,known:levels.knownAtEntry,
         zone:review.pattern?.zone??null,breakAt:review.pattern?.breakAt??null,confirmedAt:review.pattern?.confirmedAt??null,
         through:review.through,reference:review.reference,checks:review.checks};

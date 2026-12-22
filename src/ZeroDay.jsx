@@ -9,7 +9,7 @@ import {screenZeroDay,reviewExpiry} from './data/zero-day.mjs';
 import {formatPrice} from './data/market';
 
 const noWatchlist=[];
-export function ZeroDay({roles,symbol,marketKey,flow,chain,now,instrument,levelDate,setupData,onInspect}){
+export function ZeroDay({rules,roles,symbol,marketKey,flow,chain,now,instrument,levelDate,setupData,onInspect}){
   const {journalStamp,zoneLabel}=useDisplayTime();
   const session=moveSession(now),day=session?.target.day;
   const {nearest,eligible,sameDay,primary}=reviewExpiry(chain,symbol,marketKey,now);
@@ -19,7 +19,7 @@ export function ZeroDay({roles,symbol,marketKey,flow,chain,now,instrument,levelD
   const oi=nearest&&!primary&&pairedInterest(chain,symbol,now);
   const heading=sameDay?'0DTE':eligible?daysToExpiry(today,nearest)+' DTE':'Options';
   const independent=useSetupData(marketKey,'2m',day,active&&!!instrument&&levelDate===day&&!setupData);
-  const result=screenZeroDay({symbol,marketKey,chain,now,quotes,instrument,roles,levelDate,data:setupData||independent});
+  const result=screenZeroDay({rules,symbol,marketKey,chain,now,quotes,instrument,roles,levelDate,data:setupData||independent});
   const {leg,label,reason}=result;
   const prints=flow?.status==='ready'&&flow.day===day&&flow.at>=now-120000&&flow.rows.filter(r=>r.key===marketKey&&r.expiry===nearest);
   const balance=prints&&prints.reduce((total,r)=>total+(r.right==='C'?1:-1)*r.premium,0);
@@ -47,7 +47,7 @@ export function ZeroDay({roles,symbol,marketKey,flow,chain,now,instrument,levelD
         {result.delayedContext?' · Some market context may be delayed.':''}</small>
     </>}
     <details><summary>Screening rules and risk</summary>
-      <p>SPY and QQQ use today’s New York expiry. Other listings use the nearest verified expiry. A confirmed 2m saved-zone retest must agree with the underlying, ES, NQ, EMA and VWAP. Screening stops 30 minutes before the regular close, including early closes.</p>
+      <p>SPY and QQQ use today’s New York expiry. Other listings use the nearest verified expiry. A 2m saved-zone retest uses the active scan rules. The separate directional check still requires agreement with the underlying, ES, NQ, EMA and VWAP. Screening stops 30 minutes before the regular close, including early closes.</p>
       <p>Checks the nearest strike and the adjacent strike on the in-the-money side. Requires live two-sided size, quotes and model data within 15 seconds, absolute delta 0.40–0.65 and spread up to 5% of midpoint. Prefers delta closest to 0.50, then a narrower spread.</p>
       <p>Needs five paired strikes. For same-day contracts, breakeven must fall before the nearest opposing zone, applicable open interest wall or expected range edge. For later expirations, those levels describe the session only. Expiration breakeven is shown separately. Those levels are estimates. The full premium can be lost. Calculations exclude fees and slippage. Broker cutoffs may be earlier.</p>
     </details>
