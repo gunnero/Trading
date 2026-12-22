@@ -1,3 +1,4 @@
+import {Delivery,recordOpen} from './AlertDelivery';
 import {optionListings} from './data/option-listings.mjs';
 import {useState} from 'react';
 import {useOptions} from './useOptionChain';
@@ -23,7 +24,7 @@ export function DeskInbox({setup,portfolio,onClose,navigate,watchlist,openContra
       {!rows.length&&<p>No matching items in the available feeds.</p>}
       {rows.map((r,i)=>{
         const target=r.alert&&alertTarget(r.alert,listings,now);
-        return <button key={i} disabled={!!target?.reason} onClick={()=>{onClose();if(target)openContract(target);else navigate(r.route);}}>
+        return <button key={i} disabled={!!target?.reason} onClick={()=>{recordOpen(r);onClose();if(target)openContract(target);else navigate(r.route);}}>
         <small>{r.kind} · {clockStamp(r.at)} {zoneLabel}</small>
         <strong>{r.title}</strong><span>{r.detail}{target&&' · '+(target.reason||'Open contract')}</span>
       </button>})}
@@ -31,6 +32,7 @@ export function DeskInbox({setup,portfolio,onClose,navigate,watchlist,openContra
   }
   return <Modal title="Notification center" subtitle="Opening a source keeps its original alert controls." onClose={onClose}>
     <div className="desk-inbox">
+      <Delivery rows={recent} setup={setup} contracts={contracts} go={route=>{onClose();navigate(route);}}/>
       <label>Filter notifications <select value={selected} onChange={e=>select(e.target.value)}>
         {['All','Setup','Contract','Price','Economic'].map(k=><option key={k}>{k}</option>)}
       </select></label>

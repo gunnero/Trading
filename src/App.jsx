@@ -1,3 +1,4 @@
+import {useDelivery} from './AlertDelivery';
 import {MarketReminders} from './MarketReminders';
 import {validateDrawings as validateChartScope} from './data/drawings.mjs';
 const DetachedChart=React.lazy(()=>import('./DetachedChart').then(module=>({default:module.DetachedChart})));
@@ -207,6 +208,7 @@ function SessionDesk({workspace}) {
   useEffect(()=>{if(!user.mfaEnabled)navigate('settings/account');},[]);
   const notifications=usePortfolioNotifications();
   const setupAlerts=useDeskSetupAlerts();
+  useDelivery(setupAlerts.feed);
   const [toast, setToast] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const sidebarRef=useRef(null);

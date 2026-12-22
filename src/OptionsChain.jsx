@@ -527,7 +527,7 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
             <button onClick={()=>top.current.querySelector('.oc-strikes')?.scrollIntoView({block:'start'})}>Jump to chain</button>
           </div>}
           {!focused&&<button className="oc-date" aria-pressed={split} onClick={()=>{writeView(splitKey,!split);setSplit(!split);}}>Split view</button>}
-          <ContractAlerts listings={listings} onOpen={target=>actions.current.open(target)} remote={remote} reload={reloadAlerts} active={active} rows={rows} clock={clock} now={now}/>
+          <ContractAlerts setup={setupAlerts} listings={listings} onOpen={target=>actions.current.open(target)} remote={remote} reload={reloadAlerts} active={active} rows={rows} clock={clock} now={now}/>
           <div className="oc-secondary-panels" hidden={focused||monitor}><ContractComparison askContract={askContract} frame={premiumFrame} extra={pinning.extra} key={JSON.stringify(view)} rows={rows} selected={selected} pins={pinning.pins} clock={clock} now={now} spot={spot}/></div>
           {!focused&&<ColumnEditor fields={custom} apply={next=>{
             writeView(customKey,next);setCustom(next);setMode('Custom');

@@ -74,9 +74,9 @@ try{
   for(const [route,label,match] of [['overview','Overview',/current .* chart/],['journal','Journal',/my trades/],['settings/watchlist','Watchlist',/my watchlist/],['portfolio','Portfolio',/portfolio holdings/]]){
     await page.goto(runtime.url+'/#'+route);
     if(route==='overview'){
-      await page.locator('.cross-market summary').click();
-      await expect(page.locator('.cross-list>div')).toHaveCount(5);
-      await expect(page.locator('.cross-market')).toContainText('Incomplete coverage');
+      const alignment=page.locator('details.cross-market').filter({has:page.getByText('Cross-market',{exact:true})});await alignment.locator('summary').click();
+      await expect(alignment.locator('.cross-list>div')).toHaveCount(5);
+      await expect(alignment).toContainText('Incomplete coverage');
     }
     await button('Floating Ask DESK').click();
     const panel=page.getByLabel('Floating conversation');
@@ -98,6 +98,9 @@ try{
     id:'test',key:'SPY-2026-12-14-704-P',symbol:'SPY',expiry:'2026-12-14',label:'SPY 704 Put · 2026-12-14',field:'bid',hit:{at,value:2}
   }])),at);
   await button('Notification center').click();
+  await page.getByText('Manage monitoring and delivery').click();
+  await button('Mute for 1 hour').click();
+  await button('End temporary mute').click();
   await button(/SPY 704 Put/).click();
   await expect(page.locator('.oc-detail-title')).toContainText('SPY 704 Put');
   await expect(page.locator('.oc-health')).toContainText('Collecting quotes');

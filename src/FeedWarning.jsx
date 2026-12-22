@@ -1,3 +1,4 @@
+import {muted} from './AlertDelivery';
 import {useEffect,useRef,useState} from 'react';
 import {SpeakerHigh,SpeakerSlash,X} from '@phosphor-icons/react';
 import {readView,writeView} from './useDeskView';
@@ -12,7 +13,7 @@ function unlock(){
   }catch{/* Visual alerts remain available. */}
 }
 function chime(){
-  if(document.hidden||audio?.state!=='running')return;
+  if(muted()||document.hidden||audio?.state!=='running')return;
   const voice=audio.createOscillator(),gain=audio.createGain(),start=audio.currentTime;
   voice.frequency.setValueAtTime(660,start);
   voice.frequency.setValueAtTime(440,start+.14);

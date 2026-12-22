@@ -1,3 +1,4 @@
+import {allowedSetup,duplicate} from './data/alert-delivery.mjs';
 import {alertTarget} from './data/desk-inbox.mjs';
 import {useEffect,useState} from 'react';
 import {optionRequest} from './useOptionChain';
@@ -18,9 +19,9 @@ function saved(){
   return Array.isArray(raw)?raw.filter(a=>typeof a?.id==='string'&&typeof a.key==='string'&&typeof a.label==='string'&&
     Number.isFinite(a.target)&&a.target>=0&&Object.hasOwn(fields,a.field)&&typeof a.above==='boolean').slice(0,12):[];
 }
-const describe=a=>a.label+' · '+fields[a.field]+(a.above?' ≥ ':' ≤ ')+a.target;
+const describe=a=>(a.retest?a.retest+' retest + ':'')+a.label+' · '+fields[a.field]+(a.above?' ≥ ':' ≤ ')+a.target;
 
-export function ContractAlerts({listings,onOpen,remote,reload,active,rows,clock,now}){
+export function ContractAlerts({setup,listings,onOpen,remote,reload,active,rows,clock,now}){
   const [alerts,set]=useState(saved),[show,open]=useState(false),[newHits,notify]=useState([]);
   const [past,showPast]=useState(false),[local,remember]=useState(localHistory);
   const [warning,warn]=useState(false);
@@ -55,7 +56,7 @@ export function ContractAlerts({listings,onOpen,remote,reload,active,rows,clock,
     if(document.hidden||!alerts.length)return;
     const hits=alerts.filter(a=>{
       const leg=row(a);
-      if(a.hit||quoteState(leg,clock,now)!=='Live')return false;
+      if(a.hit||!allowedSetup(a,setup?.error?null:setup?.feed,now)||quoteState(leg,clock,now)!=='Live')return false;
       const value=a.field==='spread'?spread(leg).percent:leg[a.field];
       return a.above?value>=a.target:value<=a.target;
     });
@@ -69,12 +70,24 @@ export function ContractAlerts({listings,onOpen,remote,reload,active,rows,clock,
     remember(records);writeView(historyKey,records);
     notify(old=>[...hits,...old].slice(0,12));
     save(alerts.map(a=>events.find(e=>a.id===e.id)||a));
-  },[alerts,rows,clock,now]);
+  },[alerts,rows,clock,now,setup?.feed,setup?.error]);
+  useEffect(()=>{
+    const remaining=alerts.filter(a=>!a.expiry||!a.symbol||a.expiry>=chainClock(now,a.symbol).first);
+    if(remaining.length!==alerts.length){
+      const archived=readView('desk.alert.archive');
+      writeView('desk.alert.archive',[...alerts.filter(a=>!remaining.includes(a)),...Array.isArray(archived)?archived:[]].slice(0,100));
+      save(remaining);
+    }
+  },[now,alerts]);
   async function add(event){
     event.preventDefault();
     const element=event.currentTarget,form=new FormData(element);
     const rule={id:crypto.randomUUID(),key:active.key,listing:active.listing||active.symbol,
-      label:contractLabel(active)+' · '+active.expiry,field:form.get('field'),above:form.get('direction')==='above',target:Number(form.get('target'))};
+      symbol:active.symbol,expiry:active.expiry,retest:form.get('retest'),label:contractLabel(active)+' · '+active.expiry,field:form.get('field'),above:form.get('direction')==='above',target:Number(form.get('target'))};
+    report('');
+    if(rule.retest&&form.has('background')){report('Combined alerts need the visible chain. Turn off background monitoring.');return;}
+    if(duplicate([...alerts,...background],rule)){report('Already watching this condition.');return;}
+    if(form.has('template'))writeView('desk.alert.template',{field:rule.field,above:rule.above,target:rule.target,retest:rule.retest});
     if(form.has('background')){
       if(!await submit({action:'add',key:rule.key,field:rule.field,above:rule.above,target:rule.target}))return;
     }else if(alerts.length<12)save([...alerts,rule]);
@@ -87,7 +100,7 @@ export function ContractAlerts({listings,onOpen,remote,reload,active,rows,clock,
       if(!await submit({action:'rearm',id:a.id}))return;
     }else{
       const rest=alerts.filter(item=>item.id!==a.id);
-      if(rest.length>=12||rest.some(item=>!item.hit&&item.key===a.key&&describe(item)===describe(a))){
+      if(rest.length>=12||duplicate([...rest,...background],a)){
         report('Already watching or alert limit reached.');return;
       }
       save([...rest,{...a,hit:false,id:crypto.randomUUID()}]);
@@ -130,6 +143,16 @@ export function ContractAlerts({listings,onOpen,remote,reload,active,rows,clock,
           <select name="field" aria-label="Alert field">{Object.entries(fields).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
           <select name="direction" aria-label="Trigger when"><option value="above">At or above</option><option value="below">At or below</option></select>
           <label>Threshold<input type="number" name="target" required min="0" step="any"/></label>
+          <label>Require retest <select name="retest"><option value="">None</option><option value="bullish">Bullish</option><option value="bearish">Bearish</option></select></label>
+          <small>Combined rules need a healthy setup scan and an intact confirmation in the last 3 minutes on this listing. Browser rules expire with the contract.</small>
+          <label><input type="checkbox" name="template"/> Save as my template</label>
+          <button type="button" className="text-button" onClick={e=>{
+            const values=readView('desk.alert.template');
+            if(!values){report('Save a template when adding a rule first.');return;}
+            const fields=e.currentTarget.form.elements;
+            fields.field.value=values.field;fields.direction.value=values.above?'above':'below';
+            fields.target.value=values.target;fields.retest.value=values.retest||'';
+          }}>Use template</button>
           <label><input type="checkbox" name="background" disabled={!remote.enabled}/> Watch in background</label>
           <button className="button primary" disabled={busy}>Add alert</button>
         </form>:<p>Select a contract to add an alert.</p>}
@@ -140,11 +163,12 @@ export function ContractAlerts({listings,onOpen,remote,reload,active,rows,clock,
             {a.hit&&<small> · {journalStamp(a.hit.at)} {zoneLabel} · {a.hit.value.toFixed(3)}</small>}</div>
           <button className="text-button" disabled={busy} onClick={()=>submit({action:'remove',id:a.id})}>Remove background alert</button>
         </div>)}
+        {Array.isArray(readView('desk.alert.archive'))&&<details><summary>Expired browser rules</summary>{readView('desk.alert.archive').map(a=><p key={a.id}>{describe(a)}</p>)}</details>}
         {warning&&<small>Browser storage unavailable. Alerts are temporary.</small>}
         {alerts.map(a=>{
           const state=row(a)?quoteState(row(a),clock,now):'Outside window';
           return <div key={a.id} className="oc-line">
-            <div>{describe(a)}<br/><strong className={a.hit?'amber':''}>{a.hit?'Triggered':state==='Live'?'Watching':'Paused · '+state}</strong></div>
+            <div>{describe(a)}<br/><strong className={a.hit?'amber':''}>{a.hit?'Triggered':state==='Live'?allowedSetup(a,setup?.error?null:setup?.feed,now)?'Watching':'Waiting for verified retest':'Paused · '+state}</strong></div>
             <button className="text-button" onClick={()=>save(alerts.filter(item=>item.id!==a.id))}>Remove alert</button>
           </div>;
         })}

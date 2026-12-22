@@ -103,3 +103,8 @@
 @media screen and (min-width:951px){
   .app-shell[data-section=ask] .desk-rail{--rail-row:clamp(34px,4.55dvh,44px);--rail-gap:clamp(10px,2dvh,22px)}
 }
+.alert-settings{padding:12px;margin:4px 0 15px;border:1px solid var(--border);border-radius:8px}
+.alert-settings summary{cursor:pointer;color:var(--primary)}
+.alert-settings p,.alert-settings .record-line{margin:10px 0}
+.alert-settings .record-line{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:13px}
+.alert-settings label{display:grid;gap:3px;max-width:100%}
