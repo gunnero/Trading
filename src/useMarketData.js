@@ -1,3 +1,4 @@
+import {onReconnect} from './reconnect.js';
 import {visiblePoll} from './visiblePoll';
 import {marketRead} from './market-read';
 import {useEffect, useMemo, useRef, useState} from 'react';
@@ -51,8 +52,9 @@ export function useMarketQuotes(watchlist,full=false,extra=[],active=true,includ
       });
       if(!document.hidden)batches.forEach(refreshBatch);
     }
+    const disconnect=onReconnect(refresh);
     refresh();const interval=setInterval(refresh,5000);document.addEventListener('visibilitychange',refresh);
-    return()=>{controller.abort();clearInterval(interval);document.removeEventListener('visibilitychange',refresh);};
+    return()=>{disconnect();controller.abort();clearInterval(interval);document.removeEventListener('visibilitychange',refresh);};
   },[keyString,active,view]);
   return Object.fromEntries(keys.map(key=>[key,state[key]||empty]));
 }

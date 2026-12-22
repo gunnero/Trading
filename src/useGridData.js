@@ -1,3 +1,4 @@
+import {onReconnect} from './reconnect.js';
 import {useEffect,useState} from 'react';
 import {marketFeed} from './market-feed';
 export function useGridData(keys,interval,feed=marketFeed){
@@ -21,8 +22,9 @@ export function useGridData(keys,interval,feed=marketFeed){
       }
       try{await Promise.all([worker(),worker(),worker()]);}finally{busy=false;}
     }
+    const disconnect=onReconnect(refresh);
     refresh();const timer=setInterval(refresh,feed.refreshMs);document.addEventListener('visibilitychange',refresh);
-    return()=>{cancelled=true;controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
+    return()=>{disconnect();cancelled=true;controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
   },[identity,feed]);
   return state.identity===identity?state.data:{};
 }

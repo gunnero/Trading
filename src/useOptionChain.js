@@ -1,3 +1,5 @@
+import {marketDay} from './data/calendar.mjs';
+import {onReconnect} from './reconnect.js';
 import {useEffect,useState} from 'react';
 import {marketRead} from './market-read';
 import {apiFetch} from './auth-client';
@@ -7,6 +9,7 @@ export async function optionRequest(path,signal,input){
   if(!input&&path.startsWith('pins?'))return marketRead('/api/options/'+path,options);
   const response=await apiFetch('/api/options/'+path,{...options,
     ...(input&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)})});
+  if(!input&&response.status>=500)throw Object.assign(Error('Options service unavailable.'),{transient:true});
   const data=await response.json();
   if(!response.ok)throw Error(data.message||'Options data unavailable.');
   return data;
@@ -24,11 +27,11 @@ export function useOptions(path,refresh,ms,claim=false){
       busy=true;
       clearTimeout(timer);
       const started=performance.now();
-      let next;
+      let next,interrupted=false;
       try{
         next=await optionRequest(path+(first&&claim?'&select=1':''),life.signal);
         first=false;
-      }catch(error){next={status:'error',message:error.message};}
+      }catch(error){interrupted=!error.auth&&(error instanceof TypeError||error.name==='TimeoutError'||error.transient);next={status:'error',message:error.message};}
       if(life.signal.aborted)return;
       busy=false;
       if(document.hidden)return;
@@ -38,6 +41,11 @@ export function useOptions(path,refresh,ms,claim=false){
         const health=claim?{roundTrip,received,
           lastReady:next.status==='ready'&&next.contracts?.length&&!next.cached?received:
             previous.path===path?last?.health?.lastReady:null}:null;
+        if(interrupted&&claim&&previous.key===key&&last?.contracts?.length&&
+           last.clock?.today===marketDay(received)&&last.expiry>=last.clock.today){
+          return {key,path,data:{...last,health,status:'loading',cached:true,stock:null,
+            contracts:last.cached?last.contracts:last.contracts.map(row=>({...row,cached:true}))}};
+        }
         // TWS releases an idle window after 35 seconds. Keep its rows mounted
         // during reconnect, but never reuse them for another selection or day.
         if(claim&&next.status==='loading'&&previous.key===key&&last?.contracts?.length&&
@@ -67,9 +75,10 @@ export function useOptions(path,refresh,ms,claim=false){
       if((path.startsWith('history?')||path==='flow'||path==='paper')&&remaining>0&&remaining<=ms)timer=setTimeout(load,remaining);
       else void load();
     }
+    const disconnect=onReconnect(load);
     load();
     document.addEventListener('visibilitychange',change);
-    return ()=>{life.abort();clearTimeout(timer);document.removeEventListener('visibilitychange',change);};
+    return ()=>{disconnect();life.abort();clearTimeout(timer);document.removeEventListener('visibilitychange',change);};
   },[key,ms,claim,path]);
   if(state.key===key)return state.data;
   // An explicit history refresh changes the revision, but the instrument and

@@ -29,6 +29,7 @@ try{
   const cycles=session?26:Number(process.env.DESK_CYCLES||6),errors=[],samples=[],latencies=[];
   const metrics=session&&browser.browserType().name()==='chromium'?await page.context().newCDPSession(page):null;
   if(metrics)await metrics.send('Performance.enable');
+  let interrupted=false;
   let requests=0,navigations=0,at=session?Date.parse('2026-12-14T14:30:00Z'):openAt;
   const step=session?900000:Number(process.env.DESK_STEP_MS||0);
   page.on('pageerror',err=>errors.push(err.message));
@@ -38,6 +39,7 @@ try{
   await mockMarket(page);await mockBriefing(page);
   await page.route('**/api/options/chain?*',route=>{
     const p=new URL(route.request().url()).searchParams;
+    if(interrupted)return route.fulfill({status:503,body:'Temporary interruption'});
     const chain=sampleChain('QQQ',p.get('expiry')||undefined,at,1,+p.get('center'));
     for(const c of chain.contracts){c.volume+=requests;c.ask+=(requests%5)/100;}
     requests++;
@@ -67,6 +69,15 @@ try{
   // Some engines issue multiple initial document requests. Count only the test window.
   navigations=0;
   await page.evaluate(()=>{document.documentElement.dataset.qaSession='first';});
+  const source=page.locator('.oc-source').filter({hasText:'IBKR options'}).first();
+  interrupted=true;
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await expect(source).toContainText('Reconnecting · Cached');
+  await expect(button('P/L calculator')).toBeVisible();
+  interrupted=false;
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await expect(source).toContainText('IBKR options · Live');
+  await expect(canvas).toBeVisible();
   const start=Date.now();
   for(let i=0;i<cycles;i++){
     const prior=requests;

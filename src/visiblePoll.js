@@ -1,3 +1,4 @@
+import {onReconnect} from './reconnect.js';
 // Sleep while hidden. Keep the original deadline on a quick tab switch,
 // but refresh immediately if a new minute started or a scan was interrupted.
 // Live quotes, authentication and broker subscriptions have their own timers.
@@ -20,7 +21,8 @@ export function visiblePoll(load,interval,canReuse=()=>true){
     if(current)timer=setTimeout(run,interval-elapsed);
     else run();
   }
+  const disconnect=onReconnect(run);
   run();
   document.addEventListener('visibilitychange',change);
-  return ()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',change);};
+  return ()=>{disconnect();clearTimeout(timer);document.removeEventListener('visibilitychange',change);};
 }
