@@ -1,3 +1,4 @@
+import {UpdateNotice,lazyPage} from './UpdateNotice';
 import {pages} from './route-loading';
 import {OfflineReview} from './OfflineReview';
 import {CrossMarket} from './CrossMarket';
@@ -18,10 +19,10 @@ import {useLevelAlerts,LevelAlerts} from './LevelAlerts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {startPage,useDeskScroll,readView,writeView} from './useDeskView';
 import {usePortfolioNotifications,PortfolioNotice} from './PortfolioNotifications';
-const DayRecap=React.lazy(()=>import('./DayRecap'));
-const OptionsChain=React.lazy(pages['options']);
-const PortfolioInsights=React.lazy(()=>import('./PortfolioInsights'));
-const PortfolioActivity=React.lazy(()=>import('./PortfolioActivity'));
+const DayRecap=lazyPage(()=>import('./DayRecap'));
+const OptionsChain=lazyPage(pages['options']);
+const PortfolioInsights=lazyPage(()=>import('./PortfolioInsights'));
+const PortfolioActivity=lazyPage(()=>import('./PortfolioActivity'));
 import TransfersNet from './TransfersNet';
 import {PageHeader,PageNavigation} from './PageHeader';
 import {ChatCircleText,Table,ArrowsOut,ArrowsIn,Rows} from '@phosphor-icons/react';
@@ -40,12 +41,12 @@ import './edit-dialogs.css';
 import {AppearanceSwitch} from './AppearanceSwitch';
 import {useAuth} from './Auth';
 import {settingsCategory} from './settings-navigation';
-const SettingsPage=React.lazy(pages.settings);
-const SentimentPage=React.lazy(()=>import('./SentimentPage'));
-const EarningsPage=React.lazy(()=>import('./EarningsPage'));
-const TradeJournal=React.lazy(pages['journal']);
-const TransfersPage=React.lazy(()=>import('./TransfersPage'));
-const PortfolioManager=React.lazy(pages['portfolio']);
+const SettingsPage=lazyPage(pages.settings);
+const SentimentPage=lazyPage(()=>import('./SentimentPage'));
+const EarningsPage=lazyPage(()=>import('./EarningsPage'));
+const TradeJournal=lazyPage(pages['journal']);
+const TransfersPage=lazyPage(()=>import('./TransfersPage'));
+const PortfolioManager=lazyPage(pages['portfolio']);
 import { PriceChart, Sparkline } from './Charts';
 import { TIMEFRAMES } from './data/candles';
 import { useBriefing, BriefingStrip, SidebarSentiment, TV_SCRIPT } from './Briefing';
@@ -54,7 +55,7 @@ import { useWorkspace } from './useWorkspace';
 import { MarketClock, MarketHours } from './MarketClock';
 import {MarketContextChart} from './MarketContextChart';
 import EconomicCalendar from './EconomicCalendar';
-const NewsPage=React.lazy(pages['markets/news']);
+const NewsPage=lazyPage(pages['markets/news']);
 import {MarketGroups} from './MarketGroups';
 import {DailyMove} from './DailyMove';
 import {useOptionWalls,WallBar} from './OptionWalls';
@@ -74,14 +75,14 @@ import {gridSettings} from './data/chart-grid.mjs';
 import {chartableEntry} from './data/instruments.mjs';
 import {CompanyDetail} from './CompanyDetail';
 import {LevelSetup} from './LevelSetup';
-const LevelsView=React.lazy(()=>import('./LevelsView').then(m=>({default:m.LevelsView})));
+const LevelsView=lazyPage(()=>import('./LevelsView').then(m=>({default:m.LevelsView})));
 import {importLevelList} from './data/level-history.mjs';
 import {LEVEL_LISTINGS,levelDestination} from './data/level-listings.mjs';
 import {WATCH_GROUPS, WATCH_EXCHANGES, filterWatchlist, readWatchlist, newWatchEntry, addWatchEntry, removeWatchEntry, replaceWatchlist} from './data/watchlist.mjs';
 import './watchlist-activity.css';
 import {WatchlistSectors} from './WatchlistSectors';
 import {SECTOR_ETF_KEYS} from './data/sector-etfs.mjs';
-const SettingsWatchlist=React.lazy(pages.watchlist);
+const SettingsWatchlist=lazyPage(pages.watchlist);
 import {DrawingProvider} from './ChartDrawings';
 import {ChartSettingsProvider,ChartHeader,ChartLevels,useSavedTimeframe} from './ChartSettings';
 
@@ -363,6 +364,7 @@ function SessionDesk({workspace}) {
       <IbkrIndicator compact onOpen={()=>navigate('settings/connections')}/>
       <TradeContext.Provider value={{active:tracked?.key,track}}><PageNavigation.Provider value={{expanded:menuOpen,open:()=>setMenuOpen(true),sections:group==='markets'?marketTabs:group==='portfolio'?portfolioTabs:null,sectionsLabel:group==='markets'?'Markets sections':'Portfolio sections',selected:section,unread:notifications.feed?.unread||0,navigate}}><main>
         <OfflineReview workspace={workspace}/>
+        <UpdateNotice/>
         {['overview','options'].includes(section)&&<><RangeInbox/><SetupLossNotice feed={setupAlerts.feed} now={briefing.now}/></>}
         {levelAlerts.enabled&&['overview','options'].includes(section)&&
           <LevelAlerts sheet={sheet} watchlist={watchlist} quotes={quotes} options={section==='options'} roles={{QQQ:qqqRoles,SPY:spyRoles}}/>}

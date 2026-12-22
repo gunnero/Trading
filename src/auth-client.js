@@ -1,3 +1,4 @@
+import {observeBuild} from './build-status.js';
 let csrf=null;
 export const setSessionToken=value=>{csrf=value||null;};
 export const sessionToken=()=>csrf;
@@ -9,6 +10,7 @@ export async function apiFetch(url,options={}){
   if(!['GET','HEAD'].includes((options.method||'GET').toUpperCase()))headers.set('X-CSRF-Token',csrf);
   const response=await fetch(url,{...options,headers,credentials:'same-origin',cache:'no-store'});
   if(response.status===401){if(csrf===requestSession)sessionExpired();const error=new Error('Your session expired. Sign in again; your unsaved edits remain in this tab.');error.auth=true;throw error;}
+  if(csrf===requestSession)observeBuild(response);
   return response;
 }
 export async function authRequest(action,data){

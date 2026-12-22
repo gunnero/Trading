@@ -1,0 +1,2 @@
+.desk-update{display:flex;align-items:center;gap:12px;justify-content:space-between;position:fixed;z-index:70;bottom:12px;right:12px;max-width:min(440px,calc(100vw - 24px));padding:12px 14px;border-radius:10px;background:var(--panel);border:1px solid var(--accent-border);color:var(--text);font-size:14px;line-height:1.5;box-shadow:0 6px 20px #0002}
+.offline-review~.desk-update{display:none}
