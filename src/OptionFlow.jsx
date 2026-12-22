@@ -146,7 +146,8 @@ export function OptionFlow({flow,refresh,chain,now,inspect,review}){
   const [scope,setScope]=useState('all');
   const current=chain.listing||chain.symbol;
   const [filters,change]=useState({});
-  const rows=filtered((flow.rows||[]).filter(r=>scope==='all'||r.key===current),filters);
+  const sample=(flow.rows||[]).filter(r=>scope==='all'||r.key===current);
+  const rows=filtered(sample,filters);
   const {premium,count}=totals(rows);
   const stockCutoff=chainClock(now,'stock').first,fundCutoff=chainClock(now).first;
   return <>
@@ -179,7 +180,7 @@ export function OptionFlow({flow,refresh,chain,now,inspect,review}){
           </select>
         </div>
         <small>{printFilters}</small>
-        <PrintStudy filters={filters} change={change} rows={rows}/>
+        <PrintStudy sample={sample} filters={filters} change={change} rows={rows}/>
         <small>Prints can be delayed and don’t establish opening intent or direction. Repeats share the same ticker, expiry, strike and side.</small>
         {rows.length?<><div className="oc-actions">
           <strong>{rows.length} prints</strong>
@@ -188,7 +189,7 @@ export function OptionFlow({flow,refresh,chain,now,inspect,review}){
         </div>
         <div className="oc-prints">{rows.map((r,i)=><div key={i} className="oc-line">
           <div><strong>{contractLabel(r)} · {r.expiry}</strong> {count(r)>1&&<strong className="amber">×{count(r)} prints</strong>}
-            <small>{clockTime(r.at,true)} {zoneLabel} · {number(r.size)} contracts · Volume {number(r.volume)} · Open interest {number(r.oi)}</small>
+            <small>{clockTime(r.at,true)} {zoneLabel} · {number(r.size)} contracts {r.execution?.join(' · ')} · Volume {number(r.volume)} · Open interest {number(r.oi)}</small>
           </div>
           <div className="oc-actions"><strong>{dollars(r.premium)}</strong>
             <button className="oc-date" disabled={r.expiry<(['SPY','QQQ'].includes(r.symbol)?fundCutoff:stockCutoff)} onClick={()=>review(r)}>View chain</button>

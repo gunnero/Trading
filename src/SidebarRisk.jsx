@@ -1,3 +1,4 @@
+import {OptionRisk} from './OptionRisk';
 import {createContext,useContext,useEffect,useMemo,useState,useId} from 'react';
 import {apiFetch} from './auth-client';
 import {useDisplayTime} from './DisplayTime';
@@ -50,7 +51,7 @@ export function RiskProvider({trades,children}){
   return <RiskContext.Provider value={{status,issue,sync,now,groups,limits}}>{children}</RiskContext.Provider>;
 }
 
-export function RiskOverview({proposed}){
+export function RiskOverview({proposed,revision}){
   const risk=useContext(RiskContext);
   if(!risk)return null;
   const {groups,limits,status}=risk;
@@ -65,7 +66,8 @@ export function RiskOverview({proposed}){
       return <div key={i}>{g.source} · {g.account} · Net {g.stats.net==null?'—':money(g.stats.net)} · Distance to loss limit {g.distance==null?'—':money(g.distance)}
         {flags.length>0&&<b className="amber" role="status"> · {flags.join(' · ')}</b>}</div>;
     })}
-    <small>Recorded closes only. Excludes open risk, unreported fills and other plans.</small>
+    <small>The daily limits above use recorded closes. Open exposure is shown separately.</small>
+    <OptionRisk limit={limits.loss} revision={revision}/>
   </section>;
 }
 

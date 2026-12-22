@@ -1,3 +1,4 @@
+import {PositionMonitor} from './PositionMonitor';
 import {useEffect,useState} from 'react';
 import {Modal} from './DeskModal';
 import {RiskOverview} from './SidebarRisk';
@@ -54,7 +55,8 @@ export function TradeWorkspace({item,watchlist,leg,now,thresholds,onClose}){
     <div className="trade-overview">
       <button className="button secondary" aria-pressed={privateView} onClick={()=>hide(!privateView)}>{privateView?'Show positions':'Private view'}</button>
       {privateView?<p>Quotes only while this window stays open. Stop sharing before leaving this view.</p>:<>
-        <RiskOverview/>
+        <PositionMonitor items={items} now={now}/>
+        <RiskOverview revision={revision}/>
         <p>IBKR Flex · {history.lastSync?journalStamp(history.lastSync):'Sync time unavailable'} · Positions may have changed. Midpoint estimates exclude fees and assume 100 shares per contract.</p>
         {error&&<p role="alert">{error}</p>}
       </>}

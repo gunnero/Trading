@@ -1,3 +1,4 @@
+import {ExpiryWorkspace} from './ExpiryWorkspace';
 import {useState} from 'react';
 import {useOptions} from './useOptionChain';
 import {useDisplayTime} from './DisplayTime';
@@ -103,7 +104,7 @@ function Library({listing,rows,active,pick,settings,restore,go}){
     update({...library,groups:[...library.groups.filter(g=>g.name!==label),{name:label,contracts}]});
   }
   return <>
-    <p>Saved in this browser for {listing}. Presets restore columns, filters, expiry, strike center and split layout. Groups store contract references only.</p>
+    <p>Saved in this browser for {listing}. Presets restore columns, filters, sort order, expiry, strike center and split layout. Groups store contract references only.</p>
     <div className="oc-actions"><input aria-label="Preset or group name" value={name} onChange={e=>edit(e.target.value)} maxLength={36} placeholder="Preset or group name"/>
       <button className="oc-date" onClick={preset} disabled={!label||!settings.filters}>{library.presets.some(p=>p.name===label)?'Replace preset':'Save preset'}</button>
       <button className="oc-date" onClick={group} disabled={!label||!active}>Add selected to group</button></div>
@@ -181,12 +182,12 @@ export function ChainStudy(props){
   return <details className="chain-study" onToggle={e=>toggle(e.currentTarget.open)}>
     <summary>Chain analysis &amp; history</summary>
     {open&&<>
-      <div className="oc-switch">{['Activity','Greeks & skew','Recorded windows','Presets & groups'].map(t=>
+      <div className="oc-switch">{['Activity','Greeks & skew','Compare expirations','Recorded windows','Presets & groups'].map(t=>
         <button key={t} aria-pressed={tab===t} onClick={()=>select(t)}>{t}</button>)}</div>
       {props.chain.archiveUnavailable&&<p role="status">History capture unavailable.</p>}
       <p>{props.listing} · {props.chain.expiry} · {props.chain.cached?'Cached · ':''}{Number.isFinite(props.chain.at)?stamp(props.chain.at):'Awaiting quotes'}</p>
       {tab==='Activity'?<Overview {...props}/>:tab==='Greeks & skew'?<Greeks {...props}/>:
-        tab==='Recorded windows'?<Archive {...props}/>:<Library {...props}/>}
+        tab==='Compare expirations'?<ExpiryWorkspace {...props}/>:tab==='Recorded windows'?<Archive {...props}/>:<Library {...props}/>}
     </>}
   </details>;
 }

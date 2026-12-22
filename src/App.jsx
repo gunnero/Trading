@@ -1,3 +1,4 @@
+import {PrivateDesk} from './PrivateDesk';
 import {PhoneBar} from './PhoneBar';
 import {useDelivery} from './AlertDelivery';
 import {MarketReminders} from './MarketReminders';
@@ -392,6 +393,7 @@ function SessionDesk({workspace}) {
       <div className="sidebar-account-area">
         {!toolbar&&accountStats}
         <div className="sidebar-profile">
+          <PrivateDesk tracked={tracked} closeMenu={()=>setMenuOpen(false)}/>
           <AppearanceSwitch/>
           <button className={`nav-item sidebar-settings ${section==='settings'?'active':''}`} aria-label="Settings" title="Settings" aria-current={section==='settings'?'page':undefined} onClick={()=>navigate('settings')}><Gear size={22}/><span>Settings</span></button>
           <button className="nav-item sidebar-account" aria-label="Account & security" title="Account & security" onClick={()=>navigate('settings/account')}><UserCircle size={20}/><span>{user.username}</span></button>

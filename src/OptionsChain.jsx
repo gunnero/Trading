@@ -1,3 +1,4 @@
+import {chainSorts,strikeOrder} from './data/expiry-workspace.mjs';
 import {ChainStudy,ExportLegs} from './ChainStudy';
 import {contractQuery,fresh as recentReading} from './data/chain-study.mjs';
 import {MetricHelp} from './MetricHelp';
@@ -134,16 +135,16 @@ const Cells=memo(function Cells({right,items,mode,leg,now,fields=items}){
   if(!a.leg)return true;
   return ['askAt','bidAt','tradeTime'].every(k=>a.leg[k]===b.leg[k]&&recentReading(a.leg[k],a.now)===recentReading(b.leg[k],b.now));
 });
-function Matrix({moves,data,mode,selected,pick,clock,now,matches,custom}){
+function Matrix({sort,moves,data,mode,selected,pick,clock,now,matches,custom}){
   const fields=mode==='Custom'?custom:columns[mode];
   const spot=data.stock?.last,atm=closest(data.strikes,spot);
-  return <div className="oc-table" data-view={mode} style={{'--count':fields.length}} aria-label="Options by strike" role="group">
+  return <div className="oc-table" data-sort={sort} data-view={mode} style={{'--count':fields.length}} aria-label="Options by strike" role="group">
     <div className="oc-row oc-group"><span>Calls</span><span>Strike</span><span>Puts</span></div>
     <div className="oc-row oc-head">
       <div><Cells right="C" items={fields} mode={mode}/></div><b>USD</b>
       <div><Cells right="P" items={fields} mode={mode}/></div>
     </div>
-    {data.window.filter(strike=>!matches||matches.some(c=>c.strike===strike)).map(strike=>{
+    {strikeOrder(data.window,sort,matches||data.contracts,clock,now).filter(strike=>!matches||matches.some(c=>c.strike===strike)).map(strike=>{
       function side(right){
         const row=data.contracts.find(c=>c.strike===strike&&c.right===right);
         if(!row)return <div className="oc-missing">{data.status==='loading'?'…':'Unavailable'}</div>;
@@ -330,6 +331,9 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
   const splitKey='trading-desk.split.v1';
   const [split,setSplit]=useState(()=>restored&&typeof initial.split==='boolean'?initial.split:readView(splitKey)===true);
   const [custom,setCustom]=useState(readColumns);
+  const [sorts,setSorts]=useState(()=>Object.fromEntries(primaryKeys.map(id=>[id,tickerState(id)?.sort])));
+  const sort=typeof sorts[marketKey]==='string'&&Object.hasOwn(chainSorts,sorts[marketKey])?sorts[marketKey]:'ascending';
+  const changeSort=value=>setSorts(old=>({...old,[marketKey]:value}));
   const [filters,setFilters]=useState(()=>Object.fromEntries(primaryKeys.map(id=>[id,validFilters(tickerState(id)?.filters)||{}])));
   const criteria=filters[marketKey]||{};
   const parsed=validFilters(criteria);
@@ -371,12 +375,12 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
   const center=window[Math.floor(window.length/2)]||view?.center||0;
   useEffect(()=>{
     if(data.status==='ready'&&entry&&expiry){
-      const snapshot={marketKey,expiry,center,mode,frame:premiumFrame,selected,split};
+      const snapshot={marketKey,expiry,center,mode,sort,frame:premiumFrame,selected,split};
       writeView(optionKey,snapshot);
       if(active)writeView(optionKey+'.selection.'+marketKey+'.'+expiry,{...snapshot,center:active.strike});
       if(primaryKeys.includes(marketKey)&&parsed)writeView(optionKey+'.'+marketKey,{...snapshot,filters:parsed});
     }
-  },[data.status,!!entry,marketKey,expiry,center,mode,premiumFrame,selected,filters,split]);
+  },[data.status,!!entry,marketKey,expiry,center,mode,premiumFrame,selected,filters,split,sort]);
   useEffect(()=>{
     if(entry&&view===restoring.current&&view?.expiry&&data.status==='unavailable'&&dates.length&&!dates.includes(view.expiry)){
       setView(contractView(marketKey,entry));
@@ -439,10 +443,12 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
   },[marketKey,data.status,data.cached,data.contracts]);
   function restorePreset(p){
     if(!dates.includes(p.expiry)||!strikes.includes(p.center)&&expiry===p.expiry||!validFilters(p.filters)||
+       p.sort!=null&&(typeof p.sort!=='string'||!Object.hasOwn(chainSorts,p.sort))||
        ![...Object.keys(columns),'Custom'].includes(p.mode)||!Array.isArray(p.custom)||!p.custom.length||p.custom.length>7||
        !p.custom.every(k=>available.includes(k))||!Number.isFinite(p.center)||p.center<=0||p.center>=100000){
       setNotice('Preset unavailable. Check listed dates, strike and columns.');return;
     }
+    changeSort(p.sort??'ascending');
     setMode(p.mode);setSplit(!!p.split);setCustom(p.custom);
     setFilters(old=>({...old,[marketKey]:p.filters}));
     change(marketKey,p.expiry,p.center);
@@ -539,18 +545,24 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
         {!monitor&&(focused||split)&&<ChainChart flow={flow} active={active} premium={premium?.frame===premiumFrame?premium:null} intraday={intraday} key={marketKey} marketKey={marketKey} entry={entry} roles={roles}/>}
         <div className="oc-strikes">
         {entry&&<ChainStudy key={marketKey} listing={marketKey} rows={data.cached?[]:matches||rows} chain={data} active={active} now={now} clock={clock}
-          settings={{expiry,center,mode,custom,filters:parsed,split}} restore={restorePreset}
+          settings={{expiry,center,mode,sort,custom,filters:parsed,split}} restore={restorePreset}
           go={c=>{if(dates.includes(c.expiry))change(marketKey,c.expiry,c.strike,c.key);else setNotice('This favorite has no listed expiration.');}}
           pick={c=>{scrollToLeg.current=true;inspect(c.key);select(c.key);}}/>}
         {(mode==='Moves'||mode==='Custom'&&custom.some(k=>['1m','5m','15m'].includes(k)))&&
           <small className="oc-note">Bid/ask midpoint change over 1, 5 and 15 minutes · Observed while open · Dashes indicate a missing baseline or stale quote.</small>}
+        <div className="oc-actions">
+          <label>Sort this window <select value={sort} onChange={e=>changeSort(e.target.value)}>
+            {Object.entries(chainSorts).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+          </select></label>
+          {sort.includes('-')&&<small>Live matches first · Volume and OI received within five minutes · Updates can reorder rows</small>}
+        </div>
         <ContractFilters key={"filters-"+marketKey} symbol={symbol} values={criteria} count={matches?.length} total={rows.length}
           change={value=>setFilters(previous=>({...previous,[marketKey]:value}))}/>
         {matches?.length===0&&<div className="oc-filter-empty">{parsed?'No live matches in this window.':'Check minimums, maximums and valid delta (0–1).'}
           <button className="text-button" onClick={()=>setFilters(old=>({...old,[marketKey]:{}}))}>Show all contracts</button></div>}
         {!!(matches||rows).length&&<LiquidityMap rows={matches||rows} clock={clock} now={now} selected={selected}
           pick={c=>{scrollToLeg.current=true;inspect(c.key);select(c.key);}}/>}
-        {window.length>0&&matches?.length!==0&&<Matrix moves={moves} custom={custom} matches={matches} data={data} mode={mode} selected={selected} pick={c=>{scrollToLeg.current=true;inspect(c.key);select(c.key);}} clock={clock} now={now}/>}
+        {window.length>0&&matches?.length!==0&&<Matrix sort={sort} moves={moves} custom={custom} matches={matches} data={data} mode={mode} selected={selected} pick={c=>{scrollToLeg.current=true;inspect(c.key);select(c.key);}} clock={clock} now={now}/>}
         {data.status!=='ready'&&!data.cached&&<div className="oc-empty" role="status"><ChartLine size={28}/>
           <strong>{data.message||'Verifying '+symbol+' contracts with IBKR…'}</strong>
           {data.code&&<span>IBKR {data.code}</span>}

@@ -45,7 +45,14 @@ export function ChainKeys({root,chain,marketKey,change}){
       let next=strike,right=side;
       if(k==='a'&&positive(stock?.last))next=closest(strikes,stock.last);
       else if(k==='['||k===']')next=strikes[strikes.indexOf(strike)+(k==='['?-1:1)];
-      else if(cell&&['arrowup','arrowdown'].includes(k))next=strikes[strikes.indexOf(strike)+(k==='arrowup'?-1:1)];
+      else if(cell&&['arrowup','arrowdown'].includes(k)){
+        const rows=[...root.current.querySelectorAll('.oc-pair button[data-side="'+side+'"]')];
+        const step=k==='arrowup'?-1:1;
+        const adjacent=rows[rows.indexOf(cell)+step];
+        const sort=root.current.querySelector('.oc-table')?.dataset.sort;
+        next=adjacent?Number(adjacent.dataset.strike):sort?.includes('-')?null:
+          strikes[strikes.indexOf(strike)+step*(sort==='descending'?-1:1)];
+      }
       else if(cell&&['arrowleft','arrowright'].includes(k))right=k==='arrowleft'?'C':'P';
       else return;
       e.preventDefault();

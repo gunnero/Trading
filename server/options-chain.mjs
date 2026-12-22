@@ -1,3 +1,5 @@
+import {optionRisk} from './option-risk.mjs';
+import {livePositions} from './live-positions.mjs';
 import {positionReview} from './position-review.mjs';
 import {chainArchive} from './chain-archive.mjs';
 import {decisions} from './decisions.mjs';
@@ -107,6 +109,7 @@ export function createOptionsChain({db,policy,now=Date.now,readTrades=null,revie
     process.env.OPENING_BELL_DATA_DIR+'/execution-cache':new URL('../.cache/execution-review/',import.meta.url).pathname,now,policy);
   const pins=pinQuotes({store:deskRecord(db,'verified-pins',[]),now,resolve:key=>allowed.resolve(key),
     listed:r=>listings().get(r.listing)?.symbol===r.symbol});
+  const monitor=livePositions({python,port,clientId:clientId+3,now,resolve:pins.historyLeg});
   const notes=tradeNotes({store:deskRecord(db,'trade-notes',[]),resolve:key=>pins.historyLeg(key),now});
   const alerts=contractAlerts({pins,findPlan:id=>plans.find(id),store:deskRecord(db,'contract-alerts',{rules:[]}),now,resolve:key=>allowed.resolve(key),
     source:alertSource({python,port,clientId:clientId+2,now})});
@@ -114,7 +117,8 @@ export function createOptionsChain({db,policy,now=Date.now,readTrades=null,revie
     resolve:(key,discussion)=>(discussion&&pins.historyLeg(key))||allowed.resolve(key)});
   const log=decisions({store:deskRecord(db,'decision-log',[]),now,resolve:key=>allowed.resolve(key)});
   const paper=createOptionPaper(db,allowed,now);
-  const positions=positionReview({store:deskRecord(db,'plan-fill-links',[]),plans,
+  const links=deskRecord(db,'plan-fill-links',[]);
+  const positions=positionReview({store:links,plans,
     readTrades:()=>readTrades?.()||[],resolve:key=>pins.historyLeg(key)});
   async function middleware(req,res,next){
     const {pathname,searchParams:params}=new URL(req.url,'http://localhost');
@@ -157,10 +161,15 @@ export function createOptionsChain({db,policy,now=Date.now,readTrades=null,revie
       if(pathname==='/api/options/plans'){
         if(req.method==='POST'){
           const input=await body(req);
+          if(input.action==='positions')return send(200,await monitor.read(input));
           if(input.action==='associate')return send(200,positions.link(input));
           if(input.action==='delete'&&typeof input.id==='string'&&alerts.read().rules.some(r=>r.planId===input.id))
             throw fail(409,'Remove this plan’s alerts before deleting it.');
           return send(200,plans.change(input));
+        }
+        if(req.method==='GET'&&params.get('risk')==='1'){
+          if(!readTrades)throw fail(503,'Journal unavailable.');
+          return send(200,{...optionRisk(readTrades(),plans.all(),links.read(),now()),lastSync:lastSync()});
         }
         if(req.method==='GET'&&params.has('monitor')){
           const keys=params.getAll('monitor');
@@ -237,5 +246,5 @@ export function createOptionsChain({db,policy,now=Date.now,readTrades=null,revie
       return send(200,{...data,key:row.key,frame,day:session.day});
     }catch(error){send(error.status||500,{message:error.status?error.message:'Options service unavailable.'});}
   }
-  return {middleware,flowStatus:flow.status,close(){archive.close();alerts.close();evidence?.close();flow.close();feed.close();history.close();cache.close();}};
+  return {middleware,flowStatus:flow.status,close(){monitor.close();archive.close();alerts.close();evidence?.close();flow.close();feed.close();history.close();cache.close();}};
 }

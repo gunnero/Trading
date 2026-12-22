@@ -1,3 +1,5 @@
+import {OptionRisk} from './OptionRisk';
+import {marketDay} from './data/calendar.mjs';
 import {visiblePoll} from './visiblePoll';
 import {useEffect,useState} from 'react';
 import {dailyRisk,ruleLimits,reminders} from './data/day-recap.mjs';
@@ -5,7 +7,7 @@ import {money} from './data/journal.mjs';
 import {readView,writeView} from './useDeskView';
 
 const storageKey='trading-desk.risk-limits.v1';
-export default function DailyRisk({groups,ibkr}){
+export default function DailyRisk({groups,ibkr,day}){
   const [limits,setLimits]=useState(()=>ruleLimits(readView(storageKey)));
   const [loss,setLoss]=useState(String(limits.loss??'')),[closes,setCloses]=useState(String(limits.closes??''));
   const [entries,setEntries]=useState(String(limits.entries??''));
@@ -39,6 +41,7 @@ export default function DailyRisk({groups,ibkr}){
       </div>
       <small role="status">{message}</small>
     </form>
+    {day===marketDay(now)&&<OptionRisk limit={limits.loss}/>}
     <p>Current limits apply separately to each source and account, including on past dates. Loss is measured from zero at the start of the day.</p>
     <p>Entries include open trades. Split records with the same entry execution count once. Exits at the same time count as one net result for streaks. Cooldowns start at the recorded loss and reset at New York midnight. Broker sync can lag.</p>
     {groups.map(({key,source,firm,account,stats:s})=>{

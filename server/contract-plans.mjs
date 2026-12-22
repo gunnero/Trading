@@ -42,5 +42,5 @@ export function contractPlans({store,resolve,now}){
       return {id:trade.id,matches:found.length,...(found.length===1&&{entry:found[0].entry,stop:found[0].stop})};
     });
   }
-  return {list,change,candidates,checks,find:id=>store.read().find(p=>p.id===id)};
+  return {list,change,candidates,checks,all:()=>store.read(),find:id=>store.read().find(p=>p.id===id)};
 }

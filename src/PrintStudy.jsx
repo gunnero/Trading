@@ -2,13 +2,10 @@ import {useDisplayTime} from './DisplayTime';
 import {contractLabel} from './data/option-chain.mjs';
 const money=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format;
 
-export function filtered(rows,filters){
-  return rows.filter(row=>(!filters.side||row.right===filters.side)&&(!filters.expiry||row.expiry===filters.expiry)&&
-    (!filters.strike||row.strike===Number(filters.strike))&&(!filters.premium||row.premium>=Number(filters.premium))&&
-    (!filters.size||row.size>=Number(filters.size)));
-}
+export {filtered} from './data/print-filters.mjs';
 
-export function PrintStudy({rows,filters,change}){
+export function PrintStudy({rows,filters,change,sample}){
+  const tags=[...new Set([...sample.flatMap(r=>r.execution||[]),filters.tag].filter(Boolean))];
   const {clockTime,zoneLabel}=useDisplayTime();
   const buckets=new Map(),groups=new Map();
   for(const row of rows){
@@ -30,8 +27,18 @@ export function PrintStudy({rows,filters,change}){
       {[['premium','Minimum premium'],['size','Minimum size'],['expiry','Print expiration'],['strike','Exact strike']].map(([key,label])=>
         <label key={key}>{label} <input type={key==='expiry'?'date':'number'} min={key==='expiry'?undefined:0} step={key==='size'?1:'any'}
           value={filters[key]||''} onChange={e=>change({...filters,[key]:e.target.value})}/></label>)}
+      <label>Execution tag <select disabled={!tags.length} value={filters.tag||''} onChange={e=>change({...filters,tag:e.target.value})}>
+        <option value="">{tags.length?'All prints':'No execution tags reported'}</option>
+        {tags.map(tag=><option key={tag} value={tag}>{tag.replaceAll('_',' ')}</option>)}
+      </select></label>
+      {['from','until'].map(key=><label key={key}>{key==='from'?'Executed from':'Through'} (NY) <input type="time" value={filters[key]||''}
+        onChange={e=>change({...filters,[key]:e.target.value})}/></label>)}
+      <label>Min. size / volume % <input type="number" min="0" max="100" step="any" value={filters.share||''}
+        onChange={e=>change({...filters,share:e.target.value})}/></label>
       <button className="text-button" onClick={()=>change({})}>Reset print filters</button>
     </div>
+    {filters.from&&filters.until&&filters.until<filters.from&&<p role="alert">End time must follow the start time within one NY session.</p>}
+    <p>Execution filters use provider tags when available, New York execution times and print size as a share of reported contract volume.</p>
     <p>15-minute intervals · {zoneLabel} · Single-leg ask-side sample only. Empty intervals are omitted.</p>
     {[...buckets.keys()].sort((a,b)=>a-b).map(time=>{
       const bucket=buckets.get(time);

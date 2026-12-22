@@ -29,7 +29,8 @@ export function normalizeTrades(data,keys,now){
        !positive(premium)||premium<45000||![size,volume,oi].every(Number.isSafeInteger)||
        size<=0||volume<size||oi<0||volume<=oi)continue;
     seen.add(t.id);
-    rows.push({key,symbol,expiry,right,strike,premium,size,volume,oi,at});
+    const execution=['sweep','floor','cross','split','intermarket_sweep'].filter(tag=>t.tags.includes(tag));
+    rows.push({key,symbol,expiry,right,strike,premium,size,volume,oi,at,...(execution.length&&{execution})});
   }
   rows.sort((a,b)=>b.at-a.at);
   const day=rows.length?marketDay(rows[0].at):null;
