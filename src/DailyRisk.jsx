@@ -1,3 +1,4 @@
+import {visiblePoll} from './visiblePoll';
 import {useEffect,useState} from 'react';
 import {dailyRisk,ruleLimits,reminders} from './data/day-recap.mjs';
 import {money} from './data/journal.mjs';
@@ -12,8 +13,7 @@ export default function DailyRisk({groups,ibkr}){
   const [cooldown,setCooldown]=useState(String(limits.cooldown??''));
   const [now,tick]=useState(Date.now);
   useEffect(()=>{
-    const timer=setInterval(()=>tick(Date.now()),5000);
-    return ()=>clearInterval(timer);
+    return visiblePoll(()=>tick(Date.now()),5000);
   },[]);
   const [message,setMessage]=useState('');
   function save(next){

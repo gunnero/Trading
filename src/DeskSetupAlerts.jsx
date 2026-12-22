@@ -1,3 +1,4 @@
+import {visiblePoll} from './visiblePoll';
 import {marketDay} from './data/calendar.mjs';
 import {useEffect,useRef,useState} from 'react';
 import {apiFetch} from './auth-client';
@@ -29,10 +30,8 @@ export function useDeskSetupAlerts() {
         if (pending.current===request && !life.signal.aborted) setError(err.message);
       } finally {if(pending.current===request)pending.current=null;}
     }
-    void refresh();
-    const timer=setInterval(refresh,30000);
-    document.addEventListener('visibilitychange',refresh);
-    return ()=>{life.abort();clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
+    const stop=visiblePoll(refresh,30000);
+    return ()=>{life.abort();stop();};
   },[]);
   async function change(input) {
     if (busy) return;

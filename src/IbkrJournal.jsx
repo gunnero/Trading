@@ -1,3 +1,4 @@
+import {visiblePoll} from './visiblePoll';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {journalBroker} from './data/journal-brokers.mjs';
 import {PageHeader} from './PageHeader';
@@ -12,7 +13,7 @@ export default function IbkrJournal({workspace,nav,tradeId,onClearTrade}){
   useEffect(()=>{let alive=true;const poll=()=>{if(busy.current)return;ibkrRequest('/api/journal/ibkr').then(value=>{if(alive&&!busy.current)setData(old=>{
     if(old?.revision>value.revision)return old;
     return old?.revision===value.revision?{...value,journal:old.journal}:value;
-  });}).catch(e=>{if(alive)setError(e.message);});};poll();const timer=setInterval(poll,5000);return()=>{alive=false;clearInterval(timer);};},[refresh]);
+  });}).catch(e=>{if(alive)setError(e.message);});};const stop=visiblePoll(poll,5000);return()=>{alive=false;stop();};},[refresh]);
   const savedTrades=workspace.data.journal?.trades,syncedTrades=data?.journal.trades;
   const legacy=useMemo(()=>(savedTrades||[]).filter(t=>journalBroker(t)==='ibkr'),[savedTrades]);
   const combined=useMemo(()=>syncedTrades?{version:1,trades:[...syncedTrades,...legacy]}:null,[syncedTrades,legacy]);

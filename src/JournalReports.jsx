@@ -1,3 +1,4 @@
+import {visiblePoll} from './visiblePoll';
 import {lazy,Suspense,useEffect,useMemo,useState} from 'react';
 import {Printer} from '@phosphor-icons/react';
 import {PageHeader,useSectionNavigation} from './PageHeader';
@@ -433,9 +434,8 @@ export default function JournalReports({workspace,nav,onTab,initialBroker}) {
         if(alive)setError('Synced IBKR option records could not be loaded.');
       }
     }
-    read();
-    const timer=setInterval(read,30000);
-    return ()=>{alive=false;clearInterval(timer);};
+    const stop=visiblePoll(read,30000);
+    return ()=>{alive=false;stop();};
   },[broker,retry]);
 
   const trades=useMemo(()=>{

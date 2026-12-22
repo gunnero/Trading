@@ -1,3 +1,4 @@
+import {visiblePoll} from './visiblePoll';
 import {useDisplayTime} from './DisplayTime';
 import {useEffect,useMemo,useState} from 'react';
 import {Bell,ArrowUpRight,Circle,Clock,Info} from '@phosphor-icons/react';
@@ -8,9 +9,10 @@ import {createDisplayTime} from './data/display-time.mjs';
 export function useMarketClock(period=1000) {
   const [now,setNow]=useState(Date.now());
   useEffect(()=>{
-    const tick=()=>{if(!document.hidden)setNow(Date.now());},timer=setInterval(tick,period);
-    document.addEventListener('visibilitychange',tick);window.addEventListener('focus',tick);
-    return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',tick);window.removeEventListener('focus',tick);};
+    const tick=()=>{if(!document.hidden)setNow(Date.now());};
+    const stop=visiblePoll(tick,period);
+    window.addEventListener('focus',tick);
+    return ()=>{stop();window.removeEventListener('focus',tick);};
   },[period]);
   // Exchange boundaries are minute-aligned. Keep second ticks local to the clock.
   const minute=Math.floor(now/60000);

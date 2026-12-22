@@ -21,7 +21,7 @@ export function visiblePoll(load,interval,canReuse=()=>true){
     if(current)timer=setTimeout(run,interval-elapsed);
     else run();
   }
-  const disconnect=onReconnect(run);
+  const disconnect=onReconnect(run,()=>{started=undefined;});
   run();
   document.addEventListener('visibilitychange',change);
   return ()=>{disconnect();clearTimeout(timer);document.removeEventListener('visibilitychange',change);};

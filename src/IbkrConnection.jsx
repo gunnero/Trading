@@ -1,3 +1,4 @@
+import {visiblePoll} from './visiblePoll';
 import {useEffect,useState} from 'react';
 import {apiFetch} from './auth-client';
 import {useDisplayTime} from './DisplayTime';
@@ -50,8 +51,7 @@ export function IbkrConnectionDetails({connection,onTimezoneCorrected}){
   const [,tick]=useState(0);
   useEffect(()=>{
     if(!showRetry)return;
-    const timer=setInterval(()=>tick(n=>n+1),1000);
-    return ()=>clearInterval(timer);
+    return visiblePoll(()=>tick(n=>n+1),1000);
   },[showRetry]);
   const hasRecords=state?.executionCount>0||state?.expirationCount>0;
   return <div className="ibkr-connection-details">

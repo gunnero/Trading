@@ -49,3 +49,26 @@ test('A new minute or a live chart refreshes immediately, including initially hi
   assert.deepEqual([scans,charts],[2,3]);
   stopScan();stopChart();
 });
+
+test('a hidden feed sleeps through reconnects and resumes once with the latest clock',t=>{
+  const hide=browser(t);
+  globalThis.window=new EventTarget();
+  t.after(()=>{delete globalThis.window;});
+  let calls=0;
+  const stop=visiblePoll(()=>calls++,5000);
+  hide(true);
+  window.dispatchEvent(new Event('online'));
+  t.mock.timers.tick(3600000);
+  assert.equal(calls,1);
+  hide(false);
+  t.mock.timers.tick(300);
+  assert.equal(calls,2);
+  window.dispatchEvent(new Event('online'));
+  window.dispatchEvent(new Event('online'));
+  t.mock.timers.tick(300);
+  assert.equal(calls,3);
+  stop();
+  window.dispatchEvent(new Event('online'));
+  t.mock.timers.tick(60000);
+  assert.equal(calls,3);
+});

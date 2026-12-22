@@ -1,3 +1,4 @@
+import {visiblePoll} from './visiblePoll';
 import {ChainAlignment} from './CrossMarket';
 import './trading-focus.css';
 import {LiquidityMap} from './LiquidityMap';
@@ -365,12 +366,7 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
   const lastQuote=Math.max(0,...rows.flatMap(row=>[row.askAt||0,row.bidAt||0]));
   const status=['offline','disabled'].includes(data.status)?'Disconnected':data.cached?'Reconnecting · Cached':data.status==='loading'?'Connecting':!rows.length?'Unavailable':states.size===1?[...states][0]:'Mixed coverage';
   const live=readings.filter(state=>state==='Live').length;
-  useEffect(()=>{
-    const update=()=>{if(!document.hidden)tick(Date.now());};
-    const timer=setInterval(update,1000);
-    document.addEventListener('visibilitychange',update);
-    return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',update);};
-  },[]);
+  useEffect(()=>visiblePoll(()=>tick(Date.now()),1000),[]);
   useEffect(()=>{
     if(active&&scrollToLeg.current){detail.current?.scrollIntoView({block:'nearest'});scrollToLeg.current=false;}
   },[active?.key,selected]);

@@ -1,3 +1,4 @@
+import {visiblePoll} from './visiblePoll';
 import {usePortfolioPrivacy} from './PortfolioPrivacy';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {Bell,X} from '@phosphor-icons/react';
@@ -27,7 +28,11 @@ export function usePortfolioNotifications(){
     const seq=++sequence.current,data=await activityRequest('notifications/read',{through});
     if(seq===sequence.current){accept(data);setNotice(item=>item?.eventId<=through?null:item);}
   },[accept]);
-  useEffect(()=>{active.current=true;refresh();const timer=setInterval(refresh,15000),visible=()=>{if(!document.hidden)refresh();};document.addEventListener('visibilitychange',visible);return()=>{active.current=false;sequence.current++;clearInterval(timer);document.removeEventListener('visibilitychange',visible);};},[refresh]);
+  useEffect(()=>{
+    active.current=true;
+    const stop=visiblePoll(refresh,15000);
+    return ()=>{active.current=false;sequence.current++;stop();};
+  },[refresh]);
   return {feed,notice,error,refresh,markRead,dismiss:()=>setNotice(null)};
 }
 export function PortfolioNotice({event,onOpen,onDismiss}){

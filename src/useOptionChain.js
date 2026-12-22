@@ -75,7 +75,7 @@ export function useOptions(path,refresh,ms,claim=false){
       if((path.startsWith('history?')||path==='flow'||path==='paper')&&remaining>0&&remaining<=ms)timer=setTimeout(load,remaining);
       else void load();
     }
-    const disconnect=onReconnect(load);
+    const disconnect=onReconnect(load,()=>{due=0;});
     load();
     document.addEventListener('visibilitychange',change);
     return ()=>{disconnect();life.abort();clearTimeout(timer);document.removeEventListener('visibilitychange',change);};

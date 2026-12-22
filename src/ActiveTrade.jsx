@@ -1,3 +1,4 @@
+import {visiblePoll} from './visiblePoll';
 import {useEffect,useState} from 'react';
 import {CaretDown,CaretUp,X} from '@phosphor-icons/react';
 import {PersonalReminders} from './PersonalReminders';
@@ -39,12 +40,7 @@ export function ActiveTrade({focused,briefSource,item,track,watchlist,sheet,inte
   const marketKey=item.listing||item.symbol,entry=optionListings(watchlist).get(marketKey);
   const clock=chainClock(now,item.symbol);
   const eligible=!!entry&&item.expiry>=clock.first;
-  useEffect(()=>{
-    const timer=setInterval(()=>{if(!document.hidden)setTime(Date.now());},1000);
-    const refresh=()=>setTime(Date.now());
-    document.addEventListener('visibilitychange',refresh);
-    return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
-  },[]);
+  useEffect(()=>visiblePoll(()=>setTime(Date.now()),1000),[]);
   useEffect(()=>{
     if(!eligible)return;
     const abort=new AbortController();
