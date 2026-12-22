@@ -1,3 +1,4 @@
+import {watchChartSurface} from './chart-surface';
 import {useEffect,useRef,useState} from 'react';
 import * as echarts from 'echarts/core';
 import {BarChart,CandlestickChart} from 'echarts/charts';
@@ -21,18 +22,14 @@ export default function OptionPremium({leg,frame,setFrame,onHistory}){
   // Retain the canvas and observer across changing prices for this contract.
   useEffect(()=>{
     if(!node.current||!ready)return;
-    const chart=echarts.init(node.current);
+    const chart=echarts.init(node.current,null,{renderer:'canvas',devicePixelRatio:Math.min(window.devicePixelRatio||1,2)});
     instance.current=chart;
     chart.on('datazoom',()=>{
       const {start,end}=chart.getOption().dataZoom[0];
       zoom.current={scope,range:{start,end}};
     });
-    const observer=new ResizeObserver(([entry])=>{
-      const {width,height}=entry.contentRect;
-      if(width>0&&height>0&&(Math.round(width)!==chart.getWidth()||Math.round(height)!==chart.getHeight()))chart.resize();
-    });
-    observer.observe(node.current);
-    return ()=>{observer.disconnect();chart.dispose();instance.current=null;};
+    const release=watchChartSurface(node.current,chart);
+    return ()=>{release();instance.current=null;};
   },[ready,scope]);
   useEffect(()=>{
     const chart=instance.current;

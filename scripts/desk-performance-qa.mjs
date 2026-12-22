@@ -24,7 +24,7 @@ let browser;
 try{
   browser=process.env.DESK_ENGINE==='webkit'?await webkit.launch({executablePath:process.env.DESK_WEBKIT}):await launchBrowser();
   const pid=children(process.pid).find(id=>!before.includes(id));
-  const page=await browser.newPage({viewport:{width:1440,height:900}});
+  const page=await browser.newPage({deviceScaleFactor:Number(process.env.DESK_SCALE||1),viewport:{width:1440,height:900}});
   const session=process.env.DESK_SESSION==='1';
   const cycles=session?26:Number(process.env.DESK_CYCLES||6),errors=[],samples=[],latencies=[];
   const metrics=session&&browser.browserType().name()==='chromium'?await page.context().newCDPSession(page):null;
@@ -59,6 +59,11 @@ try{
   const canvas=page.locator('.oc-canvas canvas').first();
   await expect(canvas).toBeVisible();
   const original=await canvas.elementHandle();
+  if(process.env.DESK_SCALE){
+    const scale=await canvas.evaluate(el=>el.width/el.getBoundingClientRect().width);
+    expect(scale).toBeGreaterThan(0);
+    expect(scale).toBeLessThanOrEqual(2.01);
+  }
   // Some engines issue multiple initial document requests. Count only the test window.
   navigations=0;
   await page.evaluate(()=>{document.documentElement.dataset.qaSession='first';});
@@ -125,5 +130,9 @@ try{
     expect(samples.at(-1).listeners).toBeLessThanOrEqual(samples[1].listeners+50);
   }
   if(session)expect(new Date(at).toISOString()).toBe('2026-12-14T21:00:00.000Z');
+  if(process.env.DESK_SCALE){
+    await page.locator('.desk-rail').getByRole('button',{name:'Overview',exact:true}).click();
+    await expect.poll(()=>original.evaluate(el=>[el.isConnected,el.width,el.height])).toEqual([false,0,0]);
+  }
   console.log('PASS',browser.browserType().name(),browser.version(),cycles,'simulated returns, selection intact, no reloads or page errors, compare click to second frame ms',JSON.stringify(latencies));
 }finally{await browser?.close();await runtime.close();}

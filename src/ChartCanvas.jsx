@@ -1,3 +1,4 @@
+import {watchChartSurface} from './chart-surface';
 import {useChartPalette} from './appearance';
 import {useDisplayTime} from './DisplayTime';
 import { useEffect, useRef, useState } from 'react';
@@ -24,10 +25,8 @@ function useChart(option,onZoom) {
     const chart = echarts.init(ref.current, null, { renderer: 'canvas', devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2) });
     instance.current=chart;setReady(chart);
     chart.on('datazoom',()=>{const zoom=chart.getOption().dataZoom?.[0];if(zoom)zoomCallback.current?.({start:zoom.start,end:zoom.end});});
-    let resizeFrame;
-    const observer = new ResizeObserver(() => { cancelAnimationFrame(resizeFrame); resizeFrame=requestAnimationFrame(()=>{if(!chart.isDisposed())chart.resize();}); });
-    observer.observe(ref.current);
-    return () => { observer.disconnect(); cancelAnimationFrame(resizeFrame); chart.dispose();instance.current=null; };
+    const release=watchChartSurface(ref.current,chart);
+    return ()=>{release();instance.current=null;};
   }, []);
   useEffect(()=>{instance.current?.setOption(option,{replaceMerge:['series']});if(option.tooltip?.showContent===false)instance.current?.dispatchAction({type:'hideTip'});},[option]);
   return {ref,chart:ready};

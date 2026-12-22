@@ -1,3 +1,4 @@
+import {watchChartSurface} from './chart-surface';
 import {useChartPalette} from './appearance';
 import {useDisplayTime} from './DisplayTime';
 import {useEffect,useMemo,useRef,useState} from 'react';
@@ -65,10 +66,8 @@ export default function JournalTradeCanvas({trade,candles:history,markers:execut
   },[playing,index,last]);
   useEffect(()=>{
     const chart=echarts.init(node.current,null,{renderer:'canvas',devicePixelRatio:Math.min(devicePixelRatio||1,2)});engine.current=chart;
-    let frame;
-    const observer=new ResizeObserver(()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>!chart.isDisposed()&&chart.resize());});
-    observer.observe(node.current);
-    return()=>{cancelAnimationFrame(frame);observer.disconnect();chart.dispose();engine.current=null;};
+    const release=watchChartSurface(node.current,chart);
+    return ()=>{release();engine.current=null;};
   },[]);
   useEffect(()=>{
     const chart=engine.current;
