@@ -10,6 +10,7 @@ let browser;
 try{
   browser=await launchBrowser();
   const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+  await page.addInitScript(()=>localStorage.setItem('trading-desk.appearance','dark'));
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.clock.setFixedTime(new Date(openAt));
@@ -32,7 +33,23 @@ try{
     expect(style.weight,name).toBe('700');
     expect(style.overflow,name).toBeLessThanOrEqual(1);
     console.log(name,style.size);
+    if(name==='Ask DESK'){
+      await expect(nav.getByRole('button',{name:'News',exact:true})).toBeVisible();
+      await expect(nav.getByText('Recent chats',{exact:true})).toBeVisible();
+    }
     if(process.env.DESK_CAPTURE)await page.screenshot({path:process.env.DESK_CAPTURE+'/'+name+'.png'});
+  }
+  const items=await nav.locator('.rail-section button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')));
+  expect(items).toEqual(['Overview','Options Chain','Ask DESK','Journal','Markets','Watchlist','Portfolio Manager','News']);
+  await page.setViewportSize({width:390,height:844});
+  for(const name of ['Watchlist','Ask DESK','News']){
+    await page.getByRole('button',{name:'Open navigation',exact:true}).click();
+    const drawer=page.getByRole('dialog',{name:'Navigation'}).getByRole('navigation',{name:'Main navigation'});
+    expect(await drawer.getByRole('button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')))).toEqual(items);
+    await drawer.getByRole('button',{name,exact:true}).click();
+    await expect(drawer).toBeHidden();
+    if(name==='Watchlist')await expect(page.getByLabel('Search watchlist')).toBeVisible();
+    else await expect(page.locator('main h1:visible').first()).toContainText(name);
   }
   expect(errors).toEqual([]);
   console.log('PASS core route styles');

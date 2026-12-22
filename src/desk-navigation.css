@@ -99,3 +99,7 @@
 @media (max-width:380px) {
   .desk-mobile-header:has(.float-launch) .desk-brand>span { display:none; }
 }
+.sidebar .drawer-group{margin:14px 12px 4px;font-size:12px;letter-spacing:.08em;font-weight:500;color:#cabedc;text-transform:uppercase}
+@media screen and (min-width:951px){
+  .app-shell[data-section=ask] .desk-rail{--rail-row:clamp(34px,4.55dvh,44px);--rail-gap:clamp(10px,2dvh,22px)}
+}

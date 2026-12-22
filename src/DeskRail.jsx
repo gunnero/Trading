@@ -3,6 +3,20 @@ import {warmPage} from './route-loading';
 import {CaretDoubleLeft,CaretDoubleRight,BookmarkSimple,ChartBar,ChatCircleDots,DotsThree,Gear,Newspaper,Notebook,SquaresFour,Stack,Table,UserCircle} from '@phosphor-icons/react';
 import './desk-navigation.css';
 
+export const primaryGroups=[
+  ['Trading',[
+    ['overview','Overview',SquaresFour],['options','Options Chain',Table],
+    ['ask','Ask DESK',ChatCircleDots],['journal','Journal',Notebook]
+  ]],
+  ['Research',[
+    ['markets','Markets',ChartBar],['watchlist','Watchlist',BookmarkSimple],
+    ['portfolio','Portfolio',Stack,'Portfolio Manager'],['markets/news','News',Newspaper]
+  ]]
+];
+export function activeDestination(group,section,watchlistOpen){
+  return watchlistOpen?'watchlist':section==='news'?'markets/news':group;
+}
+
 export function DeskRail({collapsed,toggle,inactive,group,section,watchlistOpen,navigate,openMenu,alerts,portfolioAlerts,search,historyRef}){
   const hover=useRef(null);
   const cancel=()=>clearTimeout(hover.current);
@@ -13,8 +27,8 @@ export function DeskRail({collapsed,toggle,inactive,group,section,watchlistOpen,
   }
   const label=collapsed?'Expand sidebar':'Collapse sidebar';
   function item(id,label,Icon,count,title=label){
-    const active=watchlistOpen?id==='watchlist':section==='news'?id==='markets/news':group===id;
-    return <button type="button" aria-label={title} title={title}
+    const active=activeDestination(group,section,watchlistOpen)===id;
+    return <button key={id} type="button" aria-label={title} title={title}
       onPointerEnter={event=>{if(!active&&event.pointerType==='mouse')prepare(id);}}
       onPointerLeave={cancel} onFocus={()=>{if(!active)prepare(id);}} onBlur={cancel}
       aria-current={active?'page':undefined} onClick={()=>navigate(id)}>
@@ -28,20 +42,11 @@ export function DeskRail({collapsed,toggle,inactive,group,section,watchlistOpen,
       </button>
     </div>
     {search}
-    <div className="rail-section">
-      <h2>Trading</h2>
-      {item('overview','Overview',SquaresFour)}
-      {item('options','Options Chain',Table)}
-      {item('ask','Ask DESK',ChatCircleDots,section==='ask'?0:alerts)}
-      {item('journal','Journal',Notebook)}
-    </div>
-    <div className="rail-section">
-      <h2>Research</h2>
-      {item('markets','Markets',ChartBar)}
-      {item('watchlist','Watchlist',BookmarkSimple)}
-      {item('portfolio','Portfolio',Stack,portfolioAlerts,'Portfolio Manager')}
-      {section!=='ask'&&item('markets/news','News',Newspaper)}
-    </div>
+    {primaryGroups.map(([name,links])=><div className="rail-section" key={name}>
+      <h2>{name}</h2>
+      {links.map(([id,label,Icon,title])=>item(id,label,Icon,
+        id==='portfolio'?portfolioAlerts:id==='ask'&&section!=='ask'?alerts:0,title))}
+    </div>)}
     <div className="rail-history" ref={historyRef}/>
     <div className="rail-footer">
       {item('settings','Settings',Gear)}

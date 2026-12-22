@@ -9,7 +9,7 @@ import {Bell as InboxBell} from '@phosphor-icons/react';
 import {ReturnBrief} from './ReturnBrief';
 import {TradeContext} from './TradeUpdates';
 import {ActiveTrade,useActiveTrade} from './ActiveTrade';
-import {DeskRail} from './DeskRail';
+import {DeskRail,primaryGroups,activeDestination} from './DeskRail';
 import {RangeContext,RangeInbox} from './RangeAlerts';
 import {MorningPrep} from './MorningPrep';
 import {CommandPalette,usePaletteKey} from './CommandPalette';
@@ -330,13 +330,18 @@ function SessionDesk({workspace}) {
       <button className="icon-button drawer-close" aria-label="Close navigation menu" onClick={()=>setMenuOpen(false)}><X size={22}/></button><div className="desk-brand"><ChartBar size={30} weight="fill"/><span>Trading Desk</span></div><MarketClock onOpen={()=>{setMenuOpen(false);setDialog('market-hours');}}/>
       <IbkrIndicator onOpen={()=>navigate('settings/connections')}/>
       {searchButton}
-      <nav aria-label="Main navigation">{sections.filter(item=>!['settings','sentiment'].includes(item.id)).map(({ id, title, icon: Icon }) => {
-        const active = group === id && section !== 'news';
-        return <React.Fragment key={id}>
-          <button aria-label={title} title={title} className={`nav-item ${active ? 'active' : ''}`} onClick={() => navigate(id)} aria-current={active ? 'page' : undefined}><Icon size={22} weight={active ? 'regular' : 'light'}/><span>{title}</span>{id==='portfolio'&&notifications.feed?.unread>0&&<span className="pa-badge" aria-label={`${notifications.feed.unread} unread alerts`}>{notifications.feed.unread>99?'99+':notifications.feed.unread}</span>}{id==='ask'&&setupAlerts.feed?.unread>0&&<span className="pa-badge" aria-label={`${setupAlerts.feed.unread} unread setup alerts`}>{setupAlerts.feed.unread>99?'99+':setupAlerts.feed.unread}</span>}</button>
-          {id === 'markets' && <button className={`nav-item nav-subitem ${section === 'news' ? 'active' : ''}`} aria-current={section === 'news' ? 'page' : undefined} onClick={() => navigate('markets/news')}><Newspaper size={17}/><span>News</span></button>}
-        </React.Fragment>;
-      })}</nav>
+      <nav aria-label="Main navigation">{primaryGroups.map(([name,links])=><React.Fragment key={name}>
+        <h2 className="drawer-group">{name}</h2>
+        {links.map(([id,label,Icon,title=label])=>{
+          const active=activeDestination(group,section,watchlistOpen)===id;
+          const count=id==='portfolio'?notifications.feed?.unread:id==='ask'&&!active?setupAlerts.feed?.unread:0;
+          return <button key={id} aria-label={title} title={title} className={`nav-item ${active?'active':''}`}
+            onClick={()=>navigate(id)} aria-current={active?'page':undefined}>
+            <Icon size={22} weight={active?'regular':'light'}/><span>{label}</span>
+            {count>0&&<span className="pa-badge" aria-label={`${count} unread alerts`}>{count>99?'99+':count}</span>}
+          </button>;
+        })}
+      </React.Fragment>)}</nav>
       <div className="sidebar-account-area">
         {!toolbar&&accountStats}
         <div className="sidebar-profile">
