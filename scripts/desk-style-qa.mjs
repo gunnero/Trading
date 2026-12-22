@@ -38,6 +38,15 @@ try{
       await expect(nav.getByRole('button',{name:'News',exact:true})).toBeVisible();
       await expect(nav.getByText('Recent chats',{exact:true})).toBeVisible();
     }
+    if(name!=='Settings'){
+      const help=page.locator('main button.metric-help').first();
+      await help.click();
+      const dialog=page.getByRole('dialog',{name:/ help$/});
+      await expect(dialog.locator('dt').first()).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await expect(help).toBeFocused();
+    }
     if(process.env.DESK_CAPTURE)await page.screenshot({path:process.env.DESK_CAPTURE+'/'+name+'.png'});
   }
   const items=await nav.locator('.rail-section button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')));

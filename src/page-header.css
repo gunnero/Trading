@@ -28,3 +28,8 @@
 @media print{.section-tabs{display:none!important}}
 
 }
+.app-shell .metric-help{display:inline-grid;place-items:center;width:30px;height:30px;vertical-align:middle;color:var(--muted);border-radius:6px;flex-shrink:0}
+.app-shell .metric-help:hover{color:var(--primary);background:var(--selection)}
+.metric-help-list{display:grid;gap:16px;text-align:left;padding:0 20px 20px;white-space:normal;line-height:1.55;font-size:14px;letter-spacing:normal}
+.metric-help-list dt{font-weight:600;color:var(--text)}
+.metric-help-list dd{margin:3px 0 0;color:var(--muted);font-weight:400}

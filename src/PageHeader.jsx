@@ -1,3 +1,4 @@
+import {MetricHelp} from './MetricHelp';
 import {createContext,useContext,useLayoutEffect,useRef} from 'react';
 import './page-header.css';
 
@@ -13,13 +14,13 @@ export function useSectionNavigation(selected){
   return ref;
 }
 
-export function PageHeader({title,titleAccessory,description,actions,id,level=1,beforeNavigation}){
+export function PageHeader({title,helpTopic=title,titleAccessory,description,actions,id,level=1,beforeNavigation}){
   const navigation=useContext(PageNavigation);
   const Heading=level===2?'h2':'h1';
   const tabs=useSectionNavigation(navigation?.selected);
   return <><header className="page-header">
     <div className="page-header-copy"><div className="page-header-title">
-      <Heading id={id}>{title}</Heading>{titleAccessory}
+      <Heading id={id}>{title}</Heading><MetricHelp topic={helpTopic}/>{titleAccessory}
     </div>{description&&<p className="page-header-description">{description}</p>}</div>
     {actions&&<div className="page-header-actions">{actions}</div>}
   </header>{beforeNavigation}{level===1&&navigation?.sections&&<nav ref={tabs} className="section-tabs" aria-label={navigation.sectionsLabel}>{navigation.sections.map(({id,title,route})=><button key={id} type="button" aria-label={title} aria-current={navigation.selected===id?'page':undefined} onClick={()=>navigation.navigate(route)}>{title}{id==='activity'&&navigation.unread>0&&<span className="pa-badge" aria-label={`${navigation.unread} unread alerts`}>{navigation.unread>99?'99+':navigation.unread}</span>}</button>)}</nav>}</>;

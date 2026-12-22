@@ -1,3 +1,4 @@
+import {MetricHelp} from './MetricHelp';
 import {useRecent} from './RecentDestinations';
 import {visiblePoll} from './visiblePoll';
 import {ChainAlignment} from './CrossMarket';
@@ -503,7 +504,7 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
           <small>Amber marks a live contract with a spread above 5% of midpoint, fewer than 5 contracts at bid or ask, volume below 100, or open interest below 100. Select a contract for details. Sizes expire after 15 seconds and volume and OI after 5 minutes. Missing readings are excluded.</small>
         </details>}
         <div className="oc-line oc-foot">
-          <small><i/> In the money · ATM = nearest strike to underlying last · OI = open interest · IV = model IV</small>
+          <small><i/> In the money · ATM = nearest strike to underlying last · OI = open interest · IV = model IV <MetricHelp topic="Options Chain"/></small>
           <div className="oc-actions">
             <button aria-label="Lower strikes" disabled={left<=0} onClick={()=>change(marketKey,expiry,strikes[Math.max(0,left-5)])}><CaretLeft/></button>
             <button disabled={!positive(spot)} onClick={()=>change(marketKey,expiry,closest(strikes,spot))}><Crosshair/>ATM</button>

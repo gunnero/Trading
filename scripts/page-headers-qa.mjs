@@ -6,7 +6,7 @@ import {mockMarket} from '../tests/fixtures/market.mjs';
 import {mockBriefing} from '../tests/fixtures/briefing.mjs';
 const runtime=await testRuntime(),dir='docs/qa/page-headers';mkdirSync(dir,{recursive:true});
 const browser=await chromium.launch({headless:true,executablePath:'/home/gunner/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome',env:{...process.env,LD_LIBRARY_PATH:'/home/gunner/.cache/mediahub/browser-libs/root/usr/lib/x86_64-linux-gnu'}});
-const pages=[['overview','Overview'],['levels','Key levels'],['briefing','Economic Calendar'],['earnings','Earnings'],['news','News'],['journal/trades','Trade journal'],['journal/plans','Saved plans'],['review','Session review'],['sentiment','Fear & Greed'],['settings/charts','Settings'],['settings/watchlist','Settings'],['settings/connections','Settings'],['settings/account','Settings'],['settings/workspace','Workspace']];
+const pages=[['overview','Overview'],['levels','Key levels'],['briefing','Economic Calendar'],['earnings','Earnings'],['news','News'],['journal/trades','Vanquish journal'],['journal/plans','Saved plans'],['review','Session review'],['sentiment','Fear & Greed'],['settings/charts','Settings'],['settings/watchlist','Settings'],['settings/connections','Settings'],['settings/account','Settings'],['settings/workspace','Workspace']];
 const errors=[],checks=[],metrics=[],layoutIssues=[];let writes=0;const mark=s=>{checks.push(s);console.log('PASS '+s);};
 const page=await browser.newPage({viewport:{width:1488,height:1050},reducedMotion:'reduce'});
 try{
@@ -19,11 +19,17 @@ try{
   for(const [route,title] of pages){
    await go(route,title);await expect(page.locator('main h1')).toHaveCount(1);await expect(page.locator('.page-header')).toHaveCount(1);await expect(page.locator('.topbar')).toHaveCount(0);
    expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),`${route} overflow at ${width}`).toBeLessThanOrEqual(1);
-   const metric=await page.locator('.page-header').evaluate(h=>{const t=h.querySelector('h1'),d=h.querySelector('.page-header-description'),s=getComputedStyle(t),b=h.getBoundingClientRect(),r=t.getBoundingClientRect();return {x:b.x,y:b.y,width:b.width,height:b.height,titleX:r.x,titleY:r.y,font:s.fontFamily,size:s.fontSize,weight:s.fontWeight,line:s.lineHeight,tracking:s.letterSpacing,color:s.color,background:getComputedStyle(h).backgroundColor,subtitle:d?getComputedStyle(d).fontSize:null};});
+   const metric=await page.locator('.page-header').evaluate(h=>{const t=h.querySelector('h1'),d=h.querySelector('.page-header-description'),s=getComputedStyle(t),b=h.getBoundingClientRect(),r=t.getBoundingClientRect(),row=(t.parentElement.querySelector('.metric-help')||t).getBoundingClientRect();return {center:Math.round(r.top+r.height/2-row.top-row.height/2),x:b.x,y:b.y,width:b.width,height:b.height,titleX:r.x,titleY:r.y,font:s.fontFamily,size:s.fontSize,weight:s.fontWeight,line:s.lineHeight,tracking:s.letterSpacing,color:s.color,background:getComputedStyle(h).backgroundColor,subtitle:d?getComputedStyle(d).fontSize:null};});
    baseline??=metric;
    const marketHeader=['briefing','earnings','news'].includes(route);
    const sharedTypography=['titleX','font','weight','color','background'];
-   const commonKeys=['x','y','width','titleX','titleY','font','size','weight','line','tracking','color','background','subtitle'];
+   // Overview has a live status bar and extra actions. Align each title with its help button within
+   // its own row even if the controls above it wrap at a narrower width.
+   expect(metric.y).toBeGreaterThanOrEqual(0);
+   expect(metric.titleY).toBeGreaterThanOrEqual(metric.y);
+   expect(metric.titleY+parseFloat(metric.line)).toBeLessThanOrEqual(metric.y+metric.height+1);
+   expect(Math.abs(metric.center),route+' title row').toBe(0);
+   const commonKeys=['x','width','titleX','font','size','weight','line','tracking','color','background','subtitle'];
    const keys=['sentiment','settings/watchlist','settings/charts','settings/connections','settings/account','settings/workspace'].includes(route)?sharedTypography:marketHeader||['journal/trades','journal/plans','review'].includes(route)?[...sharedTypography,'tracking']:commonKeys;
    for(const key of keys)if(metric[key]!==baseline[key])layoutIssues.push({route,width,key,actual:metric[key],expected:baseline[key]});
    const titleSize=width<=760?'22px':'26px';
@@ -49,7 +55,7 @@ try{
  await page.setViewportSize({width:1488,height:1050});
  await go('levels','Key levels');await page.locator('.page-header').getByRole('button',{name:'Import levels'}).click();await expect(page.getByRole('dialog')).toBeVisible();await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);
  await go('earnings','Earnings');await page.locator('.page-header').getByRole('button',{name:'Full calendar'}).click();await expect(page.getByRole('region',{name:'U.S. earnings calendar',exact:true})).toBeVisible();await page.getByRole('button',{name:'Session view',exact:true}).click();await expect(page.locator('.earnings-board-filters')).toBeVisible();
- await go('journal/plans','Saved plans');await expect(page.getByRole('heading',{name:'Saved plans',exact:true})).toBeVisible();await page.getByRole('navigation',{name:'Trade journal sections'}).getByRole('button',{name:'Session review',exact:true}).click();await expect(page.locator('.page-header h1')).toHaveText('Session review');await page.getByRole('navigation',{name:'Trade journal sections'}).getByRole('button',{name:'Trades',exact:true}).click();await expect(page).toHaveURL(/#journal\/trades$/);await page.reload();await expect(page.locator('.page-header h1')).toHaveText('Trade journal');await page.goBack();await expect(page.locator('.page-header h1')).toHaveText('Session review');
+ await go('journal/plans','Saved plans');await expect(page.getByRole('heading',{name:'Saved plans',exact:true})).toBeVisible();await page.getByRole('navigation',{name:'Trade journal sections'}).getByRole('button',{name:'Session review',exact:true}).click();await expect(page.locator('.page-header h1')).toHaveText('Session review');await page.getByRole('navigation',{name:'Trade journal sections'}).getByRole('button',{name:'Vanquish',exact:true}).click();await expect(page).toHaveURL(/#journal\/trades$/);await page.reload();await expect(page.locator('.page-header h1')).toHaveText('Vanquish journal');await page.goBack();await expect(page.locator('.page-header h1')).toHaveText('Session review');
  await go('sentiment','Fear & Greed');await page.locator('.page-header').getByRole('button',{name:'Refresh readings'}).click();await expect(page.getByRole('region',{name:'Seven sentiment indicators'})).toBeVisible();
  await go('news','News');await expect(page.locator('.page-header').getByRole('link',{name:'Yahoo Finance'})).toHaveAttribute('href',/finance.yahoo.com/);await page.getByRole('button',{name:'My watchlist',exact:true}).click();await expect(page.getByLabel('News symbol')).toBeVisible();await page.getByRole('checkbox',{name:'Economy headlines only'}).check();await expect(page.getByRole('checkbox',{name:'Economy headlines only'})).toBeChecked();
  await go('settings/workspace','Workspace');await expect(page.getByLabel('Time zone',{exact:true})).toBeVisible();await page.getByRole('navigation',{name:'Settings sections'}).getByRole('link',{name:'Charts',exact:true}).click();await expect(page.getByRole('heading',{name:'Chart defaults',exact:true})).toBeVisible();

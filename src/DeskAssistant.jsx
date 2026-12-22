@@ -1,3 +1,4 @@
+import {MetricHelp} from './MetricHelp';
 import {readSession,saveSession} from './desk-session';
 import {ContractDelta,useContractFollow} from './ContractFollow';
 import {ChatManager} from './ChatManager';
@@ -659,7 +660,7 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
   </aside>;
   return <div className="desk-ai-page ask-desk">
     <header className="ask-head">
-      <h1>Ask DESK</h1>
+      <h1>Ask DESK</h1><MetricHelp topic="Ask DESK"/>
       <button className="ask-time" onClick={openClock} title={label}><Circle size={9} weight="fill" className={'session-'+state}/>{clockTime(now)} {zoneLabel}</button>
       {!historyHost&&<button aria-label="Recent chats" title="Recent chats" aria-expanded={showChats} onClick={()=>setShowChats(!showChats)}><ChatCircle/></button>}
       {tab!=='Chats'&&<button aria-label="Chats" title="Back to conversation" onClick={()=>switchTab('Chats')}><ChatCircleText/></button>}

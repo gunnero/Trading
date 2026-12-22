@@ -16,7 +16,7 @@ export function SettingsPage({dashboard,briefing,connectionSettingsOpen,onConnec
     {categories.map(({id,label,icon:Icon})=><a key={id} href={`#settings/${id}`} aria-current={category===id?'page':undefined}><Icon size={20}/><span>{label}</span><ArrowRight size={15}/></a>)}
   </nav>;
   return <div className={isWorkspace?'settings-compact-view workspace-view':'settings-compact-view'}>
-    <PageHeader title={isWorkspace?'Workspace':'Settings'}
+    <PageHeader helpTopic={category==='watchlist'?'Watchlist':undefined} title={isWorkspace?'Workspace':'Settings'}
       titleAccessory={isWorkspace&&<WorkspaceSaveBadge status={workspace.status}/>}
       description={isWorkspace?'Display preferences and your saved workspace.':undefined}/>
     <div className={`settings-page${category==='watchlist'?' settings-watchlist-page':category==='connections'?' settings-connections-page':''}`}>
