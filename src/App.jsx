@@ -1,3 +1,4 @@
+import {pages} from './route-loading';
 import {OfflineReview} from './OfflineReview';
 import {CrossMarket} from './CrossMarket';
 import {FloatingDesk} from './FloatingDesk';
@@ -18,7 +19,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {startPage,useDeskScroll,readView,writeView} from './useDeskView';
 import {usePortfolioNotifications,PortfolioNotice} from './PortfolioNotifications';
 const DayRecap=React.lazy(()=>import('./DayRecap'));
-const OptionsChain=React.lazy(()=>import('./OptionsChain'));
+const OptionsChain=React.lazy(pages['options']);
 const PortfolioInsights=React.lazy(()=>import('./PortfolioInsights'));
 const PortfolioActivity=React.lazy(()=>import('./PortfolioActivity'));
 import TransfersNet from './TransfersNet';
@@ -38,12 +39,13 @@ import {WorkspaceConflict} from './WorkspaceConflict';
 import './edit-dialogs.css';
 import {AppearanceSwitch} from './AppearanceSwitch';
 import {useAuth} from './Auth';
-import {SettingsPage,settingsCategory} from './SettingsPage';
+import {settingsCategory} from './settings-navigation';
+const SettingsPage=React.lazy(pages.settings);
 const SentimentPage=React.lazy(()=>import('./SentimentPage'));
 const EarningsPage=React.lazy(()=>import('./EarningsPage'));
-const TradeJournal=React.lazy(()=>import('./TradeJournal'));
+const TradeJournal=React.lazy(pages['journal']);
 const TransfersPage=React.lazy(()=>import('./TransfersPage'));
-const PortfolioManager=React.lazy(()=>import('./PortfolioManager'));
+const PortfolioManager=React.lazy(pages['portfolio']);
 import { PriceChart, Sparkline } from './Charts';
 import { TIMEFRAMES } from './data/candles';
 import { useBriefing, BriefingStrip, SidebarSentiment, TV_SCRIPT } from './Briefing';
@@ -52,7 +54,7 @@ import { useWorkspace } from './useWorkspace';
 import { MarketClock, MarketHours } from './MarketClock';
 import {MarketContextChart} from './MarketContextChart';
 import EconomicCalendar from './EconomicCalendar';
-const NewsPage=React.lazy(()=>import('./NewsPage'));
+const NewsPage=React.lazy(pages['markets/news']);
 import {MarketGroups} from './MarketGroups';
 import {DailyMove} from './DailyMove';
 import {useOptionWalls,WallBar} from './OptionWalls';
@@ -72,14 +74,14 @@ import {gridSettings} from './data/chart-grid.mjs';
 import {chartableEntry} from './data/instruments.mjs';
 import {CompanyDetail} from './CompanyDetail';
 import {LevelSetup} from './LevelSetup';
-import {LevelsView} from './LevelsView';
+const LevelsView=React.lazy(()=>import('./LevelsView').then(m=>({default:m.LevelsView})));
 import {importLevelList} from './data/level-history.mjs';
 import {LEVEL_LISTINGS,levelDestination} from './data/level-listings.mjs';
 import {WATCH_GROUPS, WATCH_EXCHANGES, filterWatchlist, readWatchlist, newWatchEntry, addWatchEntry, removeWatchEntry, replaceWatchlist} from './data/watchlist.mjs';
 import './watchlist-activity.css';
 import {WatchlistSectors} from './WatchlistSectors';
 import {SECTOR_ETF_KEYS} from './data/sector-etfs.mjs';
-import {SettingsWatchlist} from './SettingsWatchlist';
+const SettingsWatchlist=React.lazy(pages.watchlist);
 import {DrawingProvider} from './ChartDrawings';
 import {ChartSettingsProvider,ChartHeader,ChartLevels,useSavedTimeframe} from './ChartSettings';
 
@@ -414,9 +416,9 @@ function SessionDesk({workspace}) {
         {section === 'sentiment' && <React.Suspense fallback={<p role="status">Loading sentiment…</p>}><SentimentPage briefing={briefing} onSettings={()=>navigate('settings/connections/cnn')}/></React.Suspense>}
         {section === 'earnings' && <React.Suspense fallback={<p role="status">Loading earnings…</p>}><EarningsPage watchlist={watchlist} sheet={sheet} now={briefing.now} onInspect={inspect} onLevels={item=>openLevel(item,sheet,false)} onBoard={()=>navigate('levels')}/></React.Suspense>}
         {section === 'journal' && <React.Suspense fallback={<p role="status">Loading trade journal…</p>}><TradeJournal workspace={workspace} tab={journalRouteTab(route,workspace.data)} tradeId={route.split('/')[1]==='review'?undefined:route.split('/')[2]} reviewDay={route.split('/')[2]} onReviewDay={day=>navigate(`journal/review/${day}`)} onTab={tab=>navigate(`journal/${tab}`)} onClearTrade={()=>navigate('journal/'+journalRouteTab(route,workspace.data))} onNewPlan={()=>navigate('overview')} onReview={day=>navigate(day?`review/${day}`:'review')}/></React.Suspense>}
-        {section === 'settings' && <SettingsPage briefing={briefing} connectionSettingsOpen={route==='settings/connections/cnn'} onConnectionSettings={open=>navigate(open?'settings/connections/cnn':'settings/connections')} transfersContent={<React.Suspense fallback={<p role="status">Loading transfers…</p>}><TransfersPage/></React.Suspense>} category={category} watchlistContent={<SettingsWatchlist watchlist={watchlist} sheet={currentSheet} quotes={quotes} onInspect={inspect} onImport={() => setDialog('watch-import')} onAdd={()=>setDialog('watch-add')} onRemove={removeSymbol} removedEntry={removedEntry} onUndoRemove={undoRemove} onDismissRemove={()=>setRemovedEntry(null)}/>} workspace={workspace}/>}
+        {section === 'settings' && <React.Suspense fallback={<p role="status">Loading settings…</p>}><SettingsPage briefing={briefing} connectionSettingsOpen={route==='settings/connections/cnn'} onConnectionSettings={open=>navigate(open?'settings/connections/cnn':'settings/connections')} transfersContent={<React.Suspense fallback={<p role="status">Loading transfers…</p>}><TransfersPage/></React.Suspense>} category={category} watchlistContent={<SettingsWatchlist watchlist={watchlist} sheet={currentSheet} quotes={quotes} onInspect={inspect} onImport={() => setDialog('watch-import')} onAdd={()=>setDialog('watch-add')} onRemove={removeSymbol} removedEntry={removedEntry} onUndoRemove={undoRemove} onDismissRemove={()=>setRemovedEntry(null)}/>} workspace={workspace}/></React.Suspense>}
         {section === 'news' && <React.Suspense fallback={<p role="status">Loading headlines…</p>}><NewsPage watchlist={watchlist} marketFeed={briefing.news} quotes={quotes} onOpenMarket={symbol=>{setLevelView(null);setMacroSymbol(symbol);setDialog('macro-chart');}}/></React.Suspense>}
-        {section === 'levels' && <LevelsView workspace={workspace.data} watchlist={watchlist} onImport={() => setDialog('import')} onSelect={openLevel} onBack={()=>navigate('overview')}/ >}
+        {section === 'levels' && <React.Suspense fallback={<p role="status">Loading levels…</p>}><LevelsView workspace={workspace.data} watchlist={watchlist} onImport={() => setDialog('import')} onSelect={openLevel} onBack={()=>navigate('overview')}/ ></React.Suspense>}
 
         {showSaveFooter&&<div className={`workspace-save-status ${saveNeedsAttention?'needs-attention':''}`} role="status" aria-live="polite">
           <span>{workspace.status==='saved'?'Workspace saved':workspace.status==='saving'?'Saving workspace…':workspace.status==='pending'?'Unsaved changes…':workspace.error}</span>

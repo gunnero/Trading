@@ -1,11 +1,22 @@
+import {useEffect,useRef} from 'react';
+import {warmPage} from './route-loading';
 import {CaretDoubleLeft,CaretDoubleRight,BookmarkSimple,ChartBar,ChatCircleDots,DotsThree,Gear,Newspaper,Notebook,SquaresFour,Stack,Table,UserCircle} from '@phosphor-icons/react';
 import './desk-navigation.css';
 
 export function DeskRail({collapsed,toggle,inactive,group,section,watchlistOpen,navigate,openMenu,alerts,portfolioAlerts,search,historyRef}){
+  const hover=useRef(null);
+  const cancel=()=>clearTimeout(hover.current);
+  useEffect(()=>cancel,[]);
+  function prepare(id){
+    cancel();
+    hover.current=setTimeout(()=>warmPage(id),120);
+  }
   const label=collapsed?'Expand sidebar':'Collapse sidebar';
   function item(id,label,Icon,count,title=label){
     const active=watchlistOpen?id==='watchlist':section==='news'?id==='markets/news':group===id;
     return <button type="button" aria-label={title} title={title}
+      onPointerEnter={event=>{if(!active&&event.pointerType==='mouse')prepare(id);}}
+      onPointerLeave={cancel} onFocus={()=>{if(!active)prepare(id);}} onBlur={cancel}
       aria-current={active?'page':undefined} onClick={()=>navigate(id)}>
       <Icon/><span>{label}</span>{count>0&&<small>{count>99?'99+':count}</small>}
     </button>;

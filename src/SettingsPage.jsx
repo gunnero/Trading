@@ -1,14 +1,13 @@
 import {PageHeader,useSectionNavigation} from './PageHeader';
 import {WorkspaceSettings,WorkspaceSaveBadge} from './WorkspaceSettings';
-import {ChartLine,PlugsConnected,ShieldCheck,HardDrives,ArrowRight,Tag,ArrowsLeftRight} from '@phosphor-icons/react';
+import {ArrowRight} from '@phosphor-icons/react';
+import {categories} from './settings-navigation';
 import {AccountSettings} from './AccountSettings';
 import {GlobalChartSettings,useChartSettingsStore} from './ChartSettings';
 import {DataConnections} from './DataConnections';
 
 import './settings.css';
 
-const categories=[{id:'transfers',label:'Transfers & Costs',icon:ArrowsLeftRight},{id:'watchlist',label:'Watchlist',icon:Tag},{id:'charts',label:'Charts',icon:ChartLine},{id:'connections',label:'Connections',icon:PlugsConnected},{id:'account',label:'Account & security',icon:ShieldCheck},{id:'workspace',label:'Workspace',icon:HardDrives}];
-export const settingsCategory=route=>{const id=route.split('/')[1];return categories.some(item=>item.id===id)?id:'charts';};
 export function SettingsPage({briefing,connectionSettingsOpen,onConnectionSettings,category,transfersContent,watchlistContent,workspace}){
   const {settings,saveDefaults}=useChartSettingsStore();
   const navigation=useSectionNavigation(category);
