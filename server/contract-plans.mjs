@@ -15,10 +15,17 @@ export function contractPlans({store,resolve,now}){
     if(input.action!=='create'||!terms||typeof input.key!=='string'||typeof input.note!=='string'||input.note.length>500)
       throw fail(400,'Check your plan terms.');
     if(plans.length>=500)throw fail(409,'Remove a contract plan before adding more.');
-    const {id:conId,symbol,listing,expiry,strike,right,key}=resolve(input.key),created=now();
+    let discussion;
+    if(input.discussion!=null){
+      const {id,index}=input.discussion;
+      if(typeof id!=='string'||!/^[0-9a-f-]{36}$/.test(id)||!Number.isInteger(index)||index<0||index>=100)
+        throw fail(400,'Invalid discussion reference.');
+      discussion={id,index};
+    }
+    const {id:conId,symbol,listing,expiry,strike,right,key}=resolve(input.key,discussion),created=now();
     if(!Number.isSafeInteger(conId)||conId<=0||expiry<chainClock(created,symbol).first)
       throw fail(409,'Verify the selected contract again.');
-    store.save([{id:randomUUID(),key,conId,symbol,listing,expiry,strike,right,created,...terms,note:input.note.trim()},...plans]);
+    store.save([{id:randomUUID(),key,conId,symbol,listing,expiry,strike,right,created,...terms,...(discussion&&{discussion}),note:input.note.trim()},...plans]);
     return list();
   }
   function candidates(trade,saved=store.read()){

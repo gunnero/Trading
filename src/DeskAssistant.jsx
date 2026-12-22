@@ -3,6 +3,7 @@ import {ContractDelta,useContractFollow} from './ContractFollow';
 import {ChatManager} from './ChatManager';
 import {DeskScreenshot} from './DeskScreenshot';
 import {Changes,useChanges} from './DeskChanges';
+import {CreateContractPlan} from './ContractPlans';
 import {comparisonSource,contractSource} from './data/desk-contract.mjs';
 import {ChartPicker,QuickReviews,SessionContext} from './AskSession';
 import {useMarketClock} from './MarketClock';
@@ -697,6 +698,8 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
               {chat?.turns.map(({question: prompt, data}, index) => <article tabIndex={-1} className="desk-chat-turn" key={chat.id + '-' + index}>
                 <p className="desk-chat-user">{prompt}</p>
                 <ChatReply setupChart={setupChart} data={data} id={chat.id + '-' + index} onReviewLevels={onReviewLevels}/>
+                {index===chat.turns.length-1&&data.trackedContract?.key&&attachment?.key===data.trackedContract.key&&
+                  <CreateContractPlan leg={attachment} read={following.read} question={prompt} discussion={{id:chat.id,index}}/>}
               </article>)}
               {pending && <div className="desk-chat-turn"><p className="desk-chat-user">{pending}</p>
                 <p role="status" className="desk-ai-muted desk-chat-pending"><Sparkle size={17}/> DESK is checking your sources…</p></div>}

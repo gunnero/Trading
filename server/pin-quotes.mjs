@@ -48,8 +48,8 @@ export function pinQuotes({store,resolve,now,listed}){
       current=next;
     };
   }
-  // Read-only history may use a verified pin. Paper fills and new plans
-  // still require resolution by the current, active chain window.
+  // Read-only history and chat plans can use an eligible verified identity.
+  // Paper fills still require resolution by the current chain window.
   function historyLeg(key){
     const row=store.read().find(p=>p.key===key);
     return row&&eligible(row)?row:null;

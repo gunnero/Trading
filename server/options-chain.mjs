@@ -104,7 +104,8 @@ export function createOptionsChain({db,now=Date.now,readTrades=null,lastSync=()=
     listed:r=>listings().get(r.listing)?.symbol===r.symbol});
   const alerts=contractAlerts({pins,findPlan:id=>plans.find(id),store:deskRecord(db,'contract-alerts',{rules:[]}),now,resolve:key=>allowed.resolve(key),
     source:alertSource({python,port,clientId:clientId+2,now})});
-  const plans=contractPlans({store:deskRecord(db,'contract-plans',[]),now,resolve:key=>allowed.resolve(key)});
+  const plans=contractPlans({store:deskRecord(db,'contract-plans',[]),now,
+    resolve:(key,discussion)=>(discussion&&pins.historyLeg(key))||allowed.resolve(key)});
   const log=decisions({store:deskRecord(db,'decision-log',[]),now,resolve:key=>allowed.resolve(key)});
   const paper=createOptionPaper(db,allowed,now);
   async function middleware(req,res,next){

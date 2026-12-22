@@ -37,3 +37,12 @@ test('Matching requires exact verified identity, direction and an earlier plan, 
   book.change({...input,entry:2.55});
   assert.equal(book.candidates(trade).length,2);
 });
+
+test('chat plans retain a bounded reference and discard arbitrary chat payloads',()=>{
+  let data=[];
+  const book=contractPlans({store:{read:()=>data,save:d=>{data=d;}},resolve:()=>row,now:()=>openAt});
+  const discussion={id:'12345678-1234-1234-1234-123456789abc',index:0};
+  const saved=book.change({...input,discussion:{...discussion,answer:'private'}}).plans[0];
+  assert.deepEqual(saved.discussion,discussion);
+  assert.throws(()=>book.change({...input,discussion:{...discussion,index:-1}}));
+});

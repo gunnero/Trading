@@ -13,11 +13,12 @@ function estimate(t){
     <span>Estimated risk at stop <b>{money(t.risk)}</b></span><span>At target <b>{money(t.reward)}</b></span>
   </div>;
 }
-export function CreateContractPlan({leg,clock,now}){
+export function CreateContractPlan({leg,clock,now,discussion,read,question}){
   const [draft,edit]=useState(null),[busy,wait]=useState(false),[error,report]=useState(''),[saved,done]=useState(false);
   function start(side){
-    const price=quoteState(leg,clock,now)==='Live'?(side==='long'?leg.ask:leg.bid):'';
-    edit({side,entry:price,stop:'',target:'',quantity:1,fees:0,note:draft?.note||''});
+    const live=read?read():quoteState(leg,clock,now)==='Live'?leg:null;
+    const price=live?(side==='long'?live.ask:live.bid):'';
+    edit({side,entry:price,stop:'',target:'',quantity:1,fees:0,note:draft?.note??question?.slice(0,500)??''});
     report('');done(false);
   }
   const terms=draft&&planTerms({side:draft.side,...Object.fromEntries(Object.keys(fields).map(k=>[k,draft[k]===''?null:+draft[k]]))});
@@ -25,15 +26,16 @@ export function CreateContractPlan({leg,clock,now}){
     e.preventDefault();if(busy||!terms)return;
     wait(true);report('');
     try{
-      await optionRequest('plans',new AbortController().signal,{...terms,key:leg.key,action:'create',note:draft.note});
+      await optionRequest('plans',new AbortController().signal,{...terms,key:leg.key,action:'create',note:draft.note,discussion});
       edit(null);done(true);
     }catch(e){report(e.message);}finally{wait(false);}
   }
   return <>
-    <button className="button secondary" onClick={()=>start('long')}>Create plan</button>
+    <button className="button secondary" onClick={()=>start('long')}>{discussion?'Create plan from chat':'Create plan'}</button>
     {saved&&<a href="#journal/plans">Plan saved · View plans</a>}
     {draft&&<Modal title="Contract plan" subtitle={contractLabel(leg)+' · '+leg.expiry} onClose={()=>{if(!busy)edit(null);}}>
       <form className="oc-calc" onSubmit={save}>
+        {discussion&&<p>Linked to this Ask DESK message. Review the entry and add your own stop, target and size.</p>}
         <div className="oc-switch">{['long','short'].map(side=><button key={side} type="button" disabled={busy}
           aria-pressed={draft.side===side} onClick={()=>{if(side!==draft.side)start(side);}}>{side==='long'?'Long':'Short'}</button>)}</div>
         <small>USD per share. Entry starts at the live {draft.side==='long'?'ask':'bid'} if available and stays fixed until edited.</small>

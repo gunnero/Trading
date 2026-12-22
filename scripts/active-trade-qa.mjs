@@ -11,7 +11,7 @@ try{
   const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
   const errors=[],orders=[];
   page.on('pageerror',e=>errors.push(e.message));
-  page.on('request',req=>{if(req.method()!=='GET'&&new URL(req.url()).pathname!=='/api/options/pins'&&/options|trading212/.test(req.url()))orders.push(req.url());});
+  page.on('request',req=>{if(req.method()!=='GET'&&new URL(req.url()).pathname!=='/api/options/pins'&&new URL(req.url()).pathname!=='/api/options/plans'&&/options|trading212/.test(req.url()))orders.push(req.url());});
   let at=openAt,volume=0,offline=false;
   await page.clock.setFixedTime(new Date(at));
   await mockMarket(page);await mockBriefing(page);
@@ -35,8 +35,11 @@ try{
   await page.route('**/api/options/pins**',route=>route.fulfill({json:route.request().method()==='GET'?
     {pins:[{...freshLeg,ask:freshLeg.ask+.4}]}:{verified:true}}));
   const plan={...freshLeg,id:'demo',entry:3,side:'long',quantity:1,stop:2,target:5,created:at,note:''};
-  await page.route('**/api/options/plans**',route=>route.fulfill({json:{plans:[plan],lots:[
-    {id:'lot',account:'Example',entryAt:at,entry:4,side:'short',quantity:2}],lastSync:at}}));
+  let submitted;
+  await page.route('**/api/options/plans**',route=>{
+    if(route.request().method()==='POST')submitted=route.request().postDataJSON();
+    return route.fulfill({json:{plans:[plan],lots:[
+    {id:'lot',account:'Example',entryAt:at,entry:4,side:'short',quantity:2}],lastSync:at}});});
   const panel=page.getByRole('complementary',{name:'Active trade'});
   await button('Active trade mode').click();
   await expect(panel).toContainText('Live');
@@ -58,6 +61,20 @@ try{
   await button('Stop tracking contract').click();
   await expect(panel).toHaveCount(0);
   await page.setViewportSize({width:1440,height:900});
+  await button('Ask about this contract').click();
+  const field=page.getByRole('main').getByLabel('Message Ask DESK');
+  await field.fill('Show my saved QQQ levels');
+  await button('Ask').click();
+  await button('Create plan from chat').click();
+  const modal=page.getByRole('dialog',{name:'Contract plan'});
+  await expect(modal.getByLabel('Setup note')).toHaveValue('Show my saved QQQ levels');
+  await modal.getByLabel('Stop',{exact:true}).fill('1');
+  await modal.getByLabel('Target',{exact:true}).fill('9');
+  expect(submitted).toBeUndefined();
+  await button('Save contract plan').click();
+  await expect(page.getByText('Plan saved · View plans')).toBeVisible();
+  expect(submitted.key).toBe(freshLeg.key);
+  expect(submitted.discussion.index).toBe(0);
   expect(errors).toEqual([]);expect(orders).toEqual([]);
   console.log('PASS active trade');
 }finally{await browser.close();await runtime.close();}
