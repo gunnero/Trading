@@ -11,6 +11,13 @@ export function useMarketQuotes(watchlist,full=false,extra=[],active=true,includ
   const keyString=keys.join(',');
   const [state,setState]=useState({}),lastFallback=useRef(new Map());
   useEffect(()=>{
+    // A long session may visit hundreds of charts. Retain only the current
+    // subscriptions, even when the list is cleared or polling is paused.
+    const subscribed=new Set(keyString?keyString.split(','):[]);
+    setState(previous=>Object.keys(previous).some(key=>!subscribed.has(key))
+      ?Object.fromEntries(Object.entries(previous).filter(([key])=>subscribed.has(key)))
+      :previous);
+    for(const key of lastFallback.current.keys())if(!subscribed.has(key))lastFallback.current.delete(key);
     if(!active||!keyString)return;
     const controller=new AbortController(),pending=new Set(),cache=lastFallback.current;
     const requested=keyString.split(','),batches=[];

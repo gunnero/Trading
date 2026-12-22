@@ -25,13 +25,16 @@ try{
   browser=process.env.DESK_ENGINE==='webkit'?await webkit.launch({executablePath:process.env.DESK_WEBKIT}):await launchBrowser();
   const pid=children(process.pid).find(id=>!before.includes(id));
   const page=await browser.newPage({viewport:{width:1440,height:900}});
-  const cycles=Number(process.env.DESK_CYCLES||6),errors=[],samples=[],latencies=[];
-  let requests=0,navigations=0,at=openAt;
-  const step=Number(process.env.DESK_STEP_MS||0);
+  const session=process.env.DESK_SESSION==='1';
+  const cycles=session?26:Number(process.env.DESK_CYCLES||6),errors=[],samples=[],latencies=[];
+  const metrics=session&&browser.browserType().name()==='chromium'?await page.context().newCDPSession(page):null;
+  if(metrics)await metrics.send('Performance.enable');
+  let requests=0,navigations=0,at=session?Date.parse('2026-12-14T14:30:00Z'):openAt;
+  const step=session?900000:Number(process.env.DESK_STEP_MS||0);
   page.on('pageerror',err=>errors.push(err.message));
   page.on('crash',()=>errors.push('Page crashed'));
   page.on('request',r=>{if(r.isNavigationRequest()&&r.frame()===page.mainFrame())navigations++;});
-  await page.clock.setFixedTime(new Date(openAt));
+  await page.clock.setFixedTime(new Date(at));
   await mockMarket(page);await mockBriefing(page);
   await page.route('**/api/options/chain?*',route=>{
     const p=new URL(route.request().url()).searchParams;
@@ -45,7 +48,7 @@ try{
     const p=new URL(route.request().url()).searchParams,frame=p.get('frame');
     const candles=Array.from({length:Math.floor(90/parseInt(frame))},(_,i)=>{
       const price=+(4+Math.sin(i*.33)*.43+i*.012).toFixed(2);
-      return {timestamp:openAt/1000-5400+i*parseInt(frame)*60,ohlc:[price,price+(i%3?.05:-.08),price-.12,price+.1],volume:50+i%7*39};
+      return {timestamp:at/1000-5400+i*parseInt(frame)*60,ohlc:[price,price+(i%3?.05:-.08),price-.12,price+.1],volume:50+i%7*39};
     });
     candles.at(-1).volume+=++histories;
     return route.fulfill({json:{key:p.get('key'),frame,day:'2026-12-14',status:'ok',fetchedAt:new Date(at).toISOString(),candles}});
@@ -100,6 +103,13 @@ try{
     if(i%5===0||i===cycles-1){
       const sample={returns:i+1,requests,navigations,nodes:await page.locator('*').count(),
         pssMiB:pid?Math.round(memory(pid)/1024)||null:null,elapsedSeconds:Math.round((Date.now()-start)/1000)};
+      if(metrics){
+        await metrics.send('HeapProfiler.collectGarbage');
+        const {metrics:values}=await metrics.send('Performance.getMetrics');
+        const get=name=>values.find(v=>v.name===name).value;
+        sample.heapMiB=Math.round(get('JSHeapUsedSize')/1048576);
+        sample.listeners=get('JSEventListeners');
+      }
       samples.push(sample);
       console.log(JSON.stringify(sample));
     }
@@ -109,5 +119,11 @@ try{
   expect(await canvas.evaluate((el,initial)=>el===initial,original)).toBe(true);
   expect(errors).toEqual([]);
   expect(samples.at(-1).nodes).toBeLessThanOrEqual(samples[0].nodes+100);
+  if(metrics){
+    // Compare to a warmed page after both dialogs and the first chart reload.
+    expect(samples.at(-1).heapMiB).toBeLessThanOrEqual(samples[1].heapMiB+8);
+    expect(samples.at(-1).listeners).toBeLessThanOrEqual(samples[1].listeners+50);
+  }
+  if(session)expect(new Date(at).toISOString()).toBe('2026-12-14T21:00:00.000Z');
   console.log('PASS',browser.browserType().name(),browser.version(),cycles,'simulated returns, selection intact, no reloads or page errors, compare click to second frame ms',JSON.stringify(latencies));
 }finally{await browser?.close();await runtime.close();}
