@@ -1,3 +1,4 @@
+import {RiskOverview} from './SidebarRisk';
 import {JournalNotes} from './TradeNotes';
 import {useState} from 'react';
 import {optionRequest,useOptions} from './useOptionChain';
@@ -44,6 +45,7 @@ export function CreateContractPlan({leg,clock,now,discussion,read,question}){
           <input required type="number" min={key==='quantity'?1:0} step={key==='fees'?'.01':key==='quantity'?1:'.0001'}
             disabled={busy} value={draft[key]} onChange={e=>edit({...draft,[key]:e.target.value})}/></label>)}</div>
         <label>Setup note<input value={draft.note} maxLength={500} disabled={busy} onChange={e=>edit({...draft,note:e.target.value})}/></label>
+        <RiskOverview proposed={terms?.risk}/>
         {terms?estimate(terms):<p>{draft.side==='long'?'Stop below entry, target above.':'Stop above entry, target below.'}</p>}
         <small>Assumes fills at your prices and 100 shares per contract. Includes entered fees. Losses can exceed this estimate. No order is sent.</small>
         {error&&<p role="alert">{error}</p>}

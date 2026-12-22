@@ -40,7 +40,9 @@ try{
   let submitted;
   await page.route('**/api/options/plans**',route=>{
     if(route.request().method()==='POST')submitted=route.request().postDataJSON();
-    return route.fulfill({json:{plans:[plan],lots:[
+    return route.fulfill({json:{plans:[plan],positions:[{key:freshLeg.key,fills:[
+      {id:'lot',account:'Example',entryAt:new Date(at).toISOString(),quantity:2,position:'short',entryPrice:4,exitAt:null,exitPrice:null,candidates:[]}
+    ]}],lots:[
     {id:'lot',account:'Example',entryAt:at,entry:4,side:'short',quantity:2}],lastSync:at}});});
   const notes=[];
   await page.route('**/api/options/trade-notes',route=>{
@@ -80,6 +82,18 @@ try{
   await expect(panel).toContainText('Hypothetical plan');
   await panel.getByLabel('Trade basis').selectOption('lot');
   await expect(panel).toContainText('Open at last Flex sync');
+  await panel.getByText('Active trades',{exact:true}).click();
+  const review=page.getByRole('dialog',{name:'Active trades'});
+  await expect(review).toContainText('Example · short');
+  await expect(review).toContainText('Remaining 2');
+  await review.getByText('Monitoring thresholds').click();
+  await review.getByLabel('Mid ≥ $').fill('0.01');
+  await expect(review).toContainText('Upper premium reached');
+  await review.getByText('Private view').click();
+  await expect(review).not.toContainText('Example');
+  await expect(review).not.toContainText('Remaining 2');
+  await review.getByText('Show positions').click();
+  await review.getByLabel('Close dialog').click();
   await button('Add note').click();
   await page.getByLabel('How I feel').fill('Calm and focused');
   await button('Save note').click();

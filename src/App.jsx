@@ -29,7 +29,7 @@ import {RangeContext,RangeInbox} from './RangeAlerts';
 import {MorningPrep} from './MorningPrep';
 import {useDeskShortcuts} from './DeskShortcuts';
 import {CommandPalette} from './CommandPalette';
-import {SidebarRisk} from './SidebarRisk';
+import {SidebarRisk,RiskProvider} from './SidebarRisk';
 import {DashboardLayout,LayoutEditor,useDashboardLayout} from './DashboardLayout';
 import {useLevelAlerts,LevelAlerts} from './LevelAlerts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -346,7 +346,7 @@ function SessionDesk({workspace}) {
   const toolbar=desktop&&section!=='ask'&&!focused;
   const accountStats=<>
         <SidebarSentiment briefing={briefing} active={section==='sentiment'} onOpen={()=>navigate('sentiment')}/>{preferences.showTradingNet!==false&&<TransfersNet onOpen={()=>navigate('settings/transfers')}/>}
-        <SidebarRisk trades={workspace.data.journal?.trades} visible={preferences.showTradingNet!==false}
+        <SidebarRisk visible={preferences.showTradingNet!==false}
           onOpen={()=>{setMenuOpen(false);setDialog('day-risk');}}/>
   </>;
   const topic=watchlistOpen?'watchlist':group;
@@ -361,7 +361,7 @@ function SessionDesk({workspace}) {
   const inboxButton=<button className="icon-button desk-inbox-button" title="Notification center" aria-label="Notification center" onClick={()=>setDialog('inbox')}><InboxBell size={20}/></button>;
   const searchButton=<button className="desk-search-button" title="Search Trading Desk" aria-label="Search Trading Desk" aria-keyshortcuts={shortcut.aria}
     onClick={()=>{setMenuOpen(false);setDialog('commands');}}><MagnifyingGlass size={19}/><span>Search</span>{shortcut.hint&&<kbd>{shortcut.hint}</kbd>}</button>;
-  return <RangeContext.Provider value={setupAlerts}><IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}><div className="app-shell" data-collapsed={desktop&&collapsed||undefined} data-section={section} data-focus={focused||undefined} data-density={density} data-compact={compact||undefined}>
+  return <RiskProvider trades={workspace.data.journal?.trades}><RangeContext.Provider value={setupAlerts}><IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}><div className="app-shell" data-collapsed={desktop&&collapsed||undefined} data-section={section} data-focus={focused||undefined} data-density={density} data-compact={compact||undefined}>
     {desktop&&!focused&&<DeskRail groups={primaryGroups} collapsed={collapsed} toggle={()=>{writeView(railKey,!collapsed);setCollapsed(!collapsed);}} inactive={menuOpen} group={group} section={section} watchlistOpen={watchlistOpen}
       search={<div className="rail-tools">{searchButton}{floatingButton}{inboxButton}</div>} historyRef={setChatHistoryHost} navigate={navigate} openMenu={()=>setMenuOpen(true)}
       alerts={setupAlerts.feed?.unread} portfolioAlerts={notifications.feed?.unread}/>}
@@ -514,7 +514,7 @@ function SessionDesk({workspace}) {
     {dialog === 'plan' && planSnapshot && <PlanDialog symbol={planSnapshot.symbol} marketKey={planSnapshot.marketKey} setup={planSnapshot.setup} context={planSnapshot.context} quote={planSnapshot.quote} onClose={() => setDialog(null)} onSave={plan => { setPlans(p => [{ ...plan, id: crypto.randomUUID(), createdAt:new Date().toISOString(), notes: '', sessionDate:planSnapshot.quote.sessionDate, priceMode:planSnapshot.quote.provider==='IBKR'?'ibkr':'yahoo', marketQuote:{price:planSnapshot.quote.price,observedAt:planSnapshot.quote.observedAt,provider:planSnapshot.quote.provider} }, ...p]); setDialog(null); navigate('journal/plans'); setToast(`${planSnapshot.symbol} draft saved to Trade journal → Plans.`); }}/ >}
     {dialog === 'instrument' && selectedEntry && (chartableEntry(selectedEntry)?<Modal title={`${selectedEntry.symbol} details`} subtitle={selectedEntry.group==='FUND'?'Fund, trading context & catalysts':'Company, trading context & catalysts'} onClose={()=>setDialog(null)} wide className="company-modal"><CompanyDetail onClose={()=>setDialog(null)} key={selectedEntry.id} entry={selectedEntry} sheet={sheet} result={listingQuote(selectedEntry,quotes)} setupInterval={setupInterval} onUseCustom={watchlist.some(entry=>entry.id===selectedEntry.id)?()=>openCustomListing(selectedEntry.id):undefined}/></Modal>:<InstrumentDialog entry={selectedEntry} sheet={sheet} result={listingQuote(selectedEntry,quotes)} onClose={() => setDialog(null)}/>)}
     {toast && <div className="toast" role="status"><Check size={19}/>{toast}<button className="icon-button" aria-label="Dismiss notification" onClick={() => setToast('')}><X size={17}/></button></div>}
-  </div></IbkrStatusProvider></RangeContext.Provider>;
+  </div></IbkrStatusProvider></RangeContext.Provider></RiskProvider>;
 }
 
 function WatchlistActivity({ count, watchlist, sheet, quotes, now, view, onView, sectorBasis, onSectorBasis, onInspect, onViewAll }) {

@@ -61,3 +61,15 @@
 .at-reminder summary {cursor:pointer;margin-top:4px}
 .at-reminder p {margin-block:6px}
 .at-reminder button {margin-top:6px}
+.trade-workspace.private-monitor::backdrop {background:#151320;backdrop-filter:none}
+.trade-overview,.risk-review {display:grid;gap:10px;line-height:1.5;font-size:14px;font-variant-numeric:tabular-nums}
+.trade-overview {padding:16px;overflow:auto}
+.trade-overview>.button {justify-self:end}
+.trade-overview article,.risk-review {padding:12px;border:1px solid var(--border);border-radius:10px}
+.trade-overview section,.trade-overview details {padding-top:8px}
+.trade-metrics {display:flex;gap:10px 20px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.trade-overview summary {cursor:pointer;color:var(--accent)}
+.trade-overview small,.risk-review small {color:var(--muted)}
+.trade-overview input[type=number] {display:block;width:100px}
+.trade-overview select {max-width:100%}
+.active-trade .at-threshold{font-size:13px;padding:4px 12px}

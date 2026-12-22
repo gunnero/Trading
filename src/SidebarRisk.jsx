@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useState} from 'react';
+import {createContext,useContext,useEffect,useMemo,useState} from 'react';
 import {apiFetch} from './auth-client';
 import {useDisplayTime} from './DisplayTime';
 import {marketDay} from './data/calendar.mjs';
@@ -8,7 +8,8 @@ import {readView} from './useDeskView';
 import {visiblePoll} from './visiblePoll';
 
 const key='trading-desk.risk-limits.v1';
-export function SidebarRisk({trades,visible,onOpen}){
+const RiskContext=createContext(null);
+export function RiskProvider({trades,children}){
   const {clockTime,clockStamp,zoneLabel}=useDisplayTime();
   const [now,tick]=useState(Date.now),[feed,setFeed]=useState(null);
   const [limits,setLimits]=useState(()=>ruleLimits(readView(key)));
@@ -42,13 +43,37 @@ export function SidebarRisk({trades,visible,onOpen}){
   const local=useMemo(()=>ruleGroups(day,trades||[],[]),[day,trades]);
   const remote=feed?.day===day?feed.groups:[];
   const groups=[...remote,...local].map(group=>({...group,...dailyRisk(group.stats,limits),...reminders(group.stats,limits,now)}));
-  const loss=groups.find(g=>g.hit),count=groups.find(g=>g.closeLimit);
-  const first=loss||count||groups.find(g=>g.streakLimit||g.entryLimit||g.minutes)||groups.find(g=>g.stats.closed)||groups[0],stats=first?.stats;
-  const amount=stats?.closed?stats.net??stats.gross:null;
   const sync=feed?.lastSuccess?new Date(feed.lastSuccess).getTime():NaN;
   const issue=feed===false||feed&&feed.day!==day||feed?.state==='error'||feed?.state==='attention';
   const status=feed===null?'Checking IBKR…':issue?'IBKR · Check sync':!feed?.configured?'IBKR disconnected':
     !Number.isFinite(sync)?'IBKR · No sync yet':'IBKR '+(now-sync>30*60000?'old · ':'')+(marketDay(sync)===day?clockTime(sync):clockStamp(sync))+' '+zoneLabel;
+  return <RiskContext.Provider value={{status,issue,sync,now,groups,limits}}>{children}</RiskContext.Provider>;
+}
+
+export function RiskOverview({proposed}){
+  const risk=useContext(RiskContext);
+  if(!risk)return null;
+  const {groups,limits,status}=risk;
+  return <section className="risk-review">
+    <strong>Daily limits · USD</strong> <small>{status}</small>
+    <p>Loss {limits.loss??'—'} · Entries {limits.entries??'—'} · Closes {limits.closes??'—'} · Loss streak {limits.streak??'—'} · Cooldown {limits.cooldown??'—'} min</p>
+    {!groups.length&&<small>No account activity available for today.</small>}
+    {groups.map((g,i)=>{
+      const flags=[g.hit&&'Loss limit reached',g.closeLimit&&'Close limit reached',g.entryLimit&&'Entry limit reached',
+        g.streakLimit&&'Loss streak reached',g.minutes>0&&g.minutes+'m cooldown',
+        g.distance!=null&&proposed>0&&proposed>g.distance&&'Planned stop exceeds remaining limit'].filter(Boolean);
+      return <div key={i}>{g.source} · {g.account} · Net {g.stats.net==null?'—':money(g.stats.net)} · Distance to loss limit {g.distance==null?'—':money(g.distance)}
+        {flags.length>0&&<b className="amber" role="status"> · {flags.join(' · ')}</b>}</div>;
+    })}
+    <small>Recorded closes only. Excludes open risk, unreported fills and other plans.</small>
+  </section>;
+}
+
+export function SidebarRisk({visible,onOpen}){
+  const {groups,status,issue,now,sync}=useContext(RiskContext);
+  const loss=groups.find(g=>g.hit),count=groups.find(g=>g.closeLimit);
+  const first=loss||count||groups.find(g=>g.streakLimit||g.entryLimit||g.minutes)||groups.find(g=>g.stats.closed)||groups[0],stats=first?.stats;
+  const amount=stats?.closed?stats.net??stats.gross:null;
   const warning=[first?.hit&&'Loss limit reached',first?.closeLimit&&'Max closes reached',
     first?.entryLimit&&'Max entries reached',first?.streakLimit&&'Loss streak reached',
     first?.minutes>0&&'Cooldown · '+first.minutes+'m',first?.stats.closed>0&&first.stats.net===null&&'Fees missing',

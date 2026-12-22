@@ -1,3 +1,4 @@
+import {TradeWorkspace,useThresholds} from './TradeWorkspace';
 import {visiblePoll} from './visiblePoll';
 import {useEffect,useState} from 'react';
 import {CaretDown,CaretUp,X} from '@phosphor-icons/react';
@@ -59,6 +60,8 @@ export function ActiveTrade({focused,briefSource,item,track,watchlist,sheet,inte
   const plan=plans.find(p=>p.id===choice),lot=lots.find(l=>l.id===choice);
   const basis=plan||lot;
   const {quote,mid,gross,percent}=activeMark(snapshot,item,basis);
+  const [expanded,expand]=useState(false);
+  const thresholds=useThresholds(item,leg,now,setup.stage);
   const updates=useTradeUpdates(quote?snapshot:null,setup,checks,now);
   const status=!entry?'Listing unavailable':!eligible?'Expired':quote?'Live':leg?.reason||feed.pins?.[0]?.reason||quoteState(leg,clock,now);
   const fields=[[lot?'Fill':plan?'Plan entry':'Entry',money(basis?.entry)],['Premium mid',money(mid)],
@@ -67,7 +70,9 @@ export function ActiveTrade({focused,briefSource,item,track,watchlist,sheet,inte
     minimize(true);
     open({marketKey,expiry:item.expiry,center:item.strike,selected:item.key,frame:item.premiumFrame});
   }
-  return <aside aria-label="Active trade" className={'active-trade'+(mini?' is-mini':'')}>
+  return <>
+    {expanded&&<TradeWorkspace {...{item,leg,now,watchlist,thresholds}} onClose={()=>expand(false)}/>}
+    <aside aria-label="Active trade" className={'active-trade'+(mini?' is-mini':'')}>
     <header>
       <button aria-expanded={!mini} onClick={()=>minimize(!mini)} aria-label={mini?'Expand active trade':'Minimize active trade'}>
         {mini?<CaretUp/>:<CaretDown/>}<strong>{contractLabel(item)}</strong>
@@ -77,6 +82,7 @@ export function ActiveTrade({focused,briefSource,item,track,watchlist,sheet,inte
     </header>
     <div role="status" className="at-signal">{updates.updates.length>0&&
       <span>{mini?updates.updates[0].text:'Ask DESK · '+updates.updates.length+' new'}</span>}</div>
+    {thresholds.warnings.length>0&&<div className="at-threshold amber" role="status">{thresholds.warnings.join(' · ')}</div>}
     <PersonalReminders item={item} checks={checks} setup={setup} basis={basis} day={clock.today}
       live={!!quote} verified={eligible&&(verified||leg)} mini={mini}/>
     {!mini&&<div className="at-body">
@@ -93,11 +99,12 @@ export function ActiveTrade({focused,briefSource,item,track,watchlist,sheet,inte
       {quote&&<PremiumDrivers drivers={contractDelta(item,snapshot)?.drivers}/>}
       <TradeUpdates feed={updates}/>
       <div className="at-actions">
+        <button className="button secondary" onClick={()=>expand(true)}>Active trades</button>
         {ask&&eligible&&<button className="button primary" onClick={()=>{minimize(true);ask(quote?snapshot:item);}}>Ask DESK</button>}
         {eligible&&<AddTradeNote item={item}/>}
         {eligible&&<button className="text-button" onClick={reopen}>Open chain</button>}
         <button className="text-button" onClick={()=>{minimize(true);navigate('journal/plans');}}>View plans</button>
       </div>
     </div>}
-  </aside>;
+  </aside></>;
 }

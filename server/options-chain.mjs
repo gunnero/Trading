@@ -1,3 +1,4 @@
+import {positionReview} from './position-review.mjs';
 import {chainArchive} from './chain-archive.mjs';
 import {decisions} from './decisions.mjs';
 import {pinQuotes} from './pin-quotes.mjs';
@@ -113,6 +114,8 @@ export function createOptionsChain({db,now=Date.now,readTrades=null,reviewedTrad
     resolve:(key,discussion)=>(discussion&&pins.historyLeg(key))||allowed.resolve(key)});
   const log=decisions({store:deskRecord(db,'decision-log',[]),now,resolve:key=>allowed.resolve(key)});
   const paper=createOptionPaper(db,allowed,now);
+  const positions=positionReview({store:deskRecord(db,'plan-fill-links',[]),plans,
+    readTrades:()=>readTrades?.()||[],resolve:key=>pins.historyLeg(key)});
   async function middleware(req,res,next){
     const {pathname,searchParams:params}=new URL(req.url,'http://localhost');
     if(!['/api/options/observations','/api/options/journal-patterns','/api/options/trade-notes','/api/options/strategy-spreads','/api/desk/decisions','/api/options/pins','/api/options/plan-checks','/api/options/plans','/api/options/alerts','/api/options/execution-review','/api/options/flow','/api/options/walls','/api/options/chain','/api/options/history','/api/options/paper'].includes(pathname))return next();
@@ -154,9 +157,14 @@ export function createOptionsChain({db,now=Date.now,readTrades=null,reviewedTrad
       if(pathname==='/api/options/plans'){
         if(req.method==='POST'){
           const input=await body(req);
+          if(input.action==='associate')return send(200,positions.link(input));
           if(input.action==='delete'&&typeof input.id==='string'&&alerts.read().rules.some(r=>r.planId===input.id))
             throw fail(409,'Remove this plan’s alerts before deleting it.');
           return send(200,plans.change(input));
+        }
+        if(req.method==='GET'&&params.has('monitor')){
+          const keys=params.getAll('monitor');
+          return send(200,{positions:positions.read(keys),plans:plans.list().plans.filter(p=>keys.includes(p.key)),lastSync:lastSync()});
         }
         if(req.method==='GET'&&params.has('active')){
           const leg=pins.historyLeg(params.get('active'));
