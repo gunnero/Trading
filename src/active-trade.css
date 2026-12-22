@@ -43,3 +43,12 @@
 .return-brief>div {border-top:1px solid var(--border);padding:8px 0}
 .return-brief small {display:block;color:var(--muted);margin:3px 0;font-size:12px}
 .return-brief .text-button {font-size:13px}
+.trade-note-form,.trade-note-form label,.trade-notes {display:grid;gap:10px;min-width:0}
+.trade-note-form {padding:16px}
+.trade-note-form textarea {width:100%;min-height:44px;resize:vertical;font:inherit;color:var(--text);border:1px solid var(--border);border-radius:8px;background:var(--panel);padding:9px}
+.trade-note-form small,.trade-notes small {color:var(--muted);display:block}
+.journal-live-notes {padding:10px 0 14px}
+.journal-live-notes summary {color:var(--primary);font-weight:600;cursor:pointer}
+.trade-notes article {padding:12px 0;overflow-wrap:anywhere;border-top:1px solid var(--border)}
+.trade-notes p {white-space:pre-wrap;margin-block:6px}
+.trade-notes p b {display:block;font-size:12px;color:var(--muted)}

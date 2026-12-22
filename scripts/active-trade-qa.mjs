@@ -11,7 +11,7 @@ try{
   const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
   const errors=[],orders=[];
   page.on('pageerror',e=>errors.push(e.message));
-  page.on('request',req=>{if(req.method()!=='GET'&&new URL(req.url()).pathname!=='/api/options/pins'&&new URL(req.url()).pathname!=='/api/options/plans'&&/options|trading212/.test(req.url()))orders.push(req.url());});
+  page.on('request',req=>{if(req.method()!=='GET'&&new URL(req.url()).pathname!=='/api/options/pins'&&new URL(req.url()).pathname!=='/api/options/plans'&&new URL(req.url()).pathname!=='/api/options/trade-notes'&&/options|trading212/.test(req.url()))orders.push(req.url());});
   let at=openAt,volume=0,offline=false;
   await page.clock.setFixedTime(new Date(at));
   await mockMarket(page);await mockBriefing(page);
@@ -42,6 +42,11 @@ try{
     if(route.request().method()==='POST')submitted=route.request().postDataJSON();
     return route.fulfill({json:{plans:[plan],lots:[
     {id:'lot',account:'Example',entryAt:at,entry:4,side:'short',quantity:2}],lastSync:at}});});
+  const notes=[];
+  await page.route('**/api/options/trade-notes',route=>{
+    if(route.request().method()==='POST')notes.push({...freshLeg,...route.request().postDataJSON(),id:'demo',at});
+    return route.fulfill({json:{notes}});
+  });
   const panel=page.getByRole('complementary',{name:'Active trade'});
   await button('Active trade mode').click();
   await expect(panel).toContainText('Live');
@@ -49,6 +54,14 @@ try{
   await expect(panel).toContainText('Hypothetical plan');
   await panel.getByLabel('Trade basis').selectOption('lot');
   await expect(panel).toContainText('Open at last Flex sync');
+  await button('Add note').click();
+  await page.getByLabel('How I feel').fill('Calm and focused');
+  await button('Save note').click();
+  await expect(panel).toContainText('Saved in Journal');
+  expect(notes[0].key).toBe(freshLeg.key);
+  await page.goto(runtime.url+'/#journal/plans');
+  await page.getByText('Live trade notes',{exact:true}).click();
+  await expect(page.locator('.trade-notes')).toContainText('Calm and focused');
   await page.goto(runtime.url+'/#overview');
   await expect(panel).toContainText('QQQ 612 Call');
   await page.reload();

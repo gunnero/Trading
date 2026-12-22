@@ -1,3 +1,4 @@
+import {JournalNotes} from './TradeNotes';
 import {useState} from 'react';
 import {optionRequest,useOptions} from './useOptionChain';
 import {Modal} from './DeskModal';
@@ -75,6 +76,7 @@ export function ContractPlans(){
     }catch(e){report(e.message);}finally{wait(false);}
   }
   return <section className="contract-plans" aria-label="Contract plans">
+    <JournalNotes/>
     <h2>Contract plans {data.plans?.length||''}</h2>
     {error&&<p role="alert">{error}</p>}
     {!data.plans?<p>{data.status==='loading'?'Loading…':'Contract plans unavailable.'}</p>:

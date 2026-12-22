@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react';
 import {CaretDown,CaretUp,X} from '@phosphor-icons/react';
+import {AddTradeNote} from './TradeNotes';
 import {useBriefSource} from './ReturnBrief';
 import {TradeUpdates,useTradeUpdates} from './TradeUpdates';
 import {readSession,saveSession} from './desk-session';
@@ -92,6 +93,7 @@ export function ActiveTrade({briefSource,item,track,watchlist,sheet,interval,ope
       <TradeUpdates feed={updates}/>
       <div className="at-actions">
         {ask&&eligible&&<button className="button primary" onClick={()=>{minimize(true);ask(quote?snapshot:item);}}>Ask DESK</button>}
+        {eligible&&<AddTradeNote item={item}/>}
         {eligible&&<button className="text-button" onClick={reopen}>Open chain</button>}
         <button className="text-button" onClick={()=>{minimize(true);navigate('journal/plans');}}>View plans</button>
       </div>

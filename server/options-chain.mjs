@@ -1,5 +1,6 @@
 import {decisions} from './decisions.mjs';
 import {pinQuotes} from './pin-quotes.mjs';
+import {tradeNotes} from './trade-notes.mjs';
 import {openLots} from '../src/data/active-trade.mjs';
 import {contractPlans} from './contract-plans.mjs';
 import {alertSource,contractAlerts} from './contract-alerts.mjs';
@@ -102,6 +103,7 @@ export function createOptionsChain({db,now=Date.now,readTrades=null,lastSync=()=
     process.env.OPENING_BELL_DATA_DIR+'/execution-cache':new URL('../.cache/execution-review/',import.meta.url).pathname,now);
   const pins=pinQuotes({store:deskRecord(db,'verified-pins',[]),now,resolve:key=>allowed.resolve(key),
     listed:r=>listings().get(r.listing)?.symbol===r.symbol});
+  const notes=tradeNotes({store:deskRecord(db,'trade-notes',[]),resolve:key=>pins.historyLeg(key),now});
   const alerts=contractAlerts({pins,findPlan:id=>plans.find(id),store:deskRecord(db,'contract-alerts',{rules:[]}),now,resolve:key=>allowed.resolve(key),
     source:alertSource({python,port,clientId:clientId+2,now})});
   const plans=contractPlans({store:deskRecord(db,'contract-plans',[]),now,
@@ -110,11 +112,16 @@ export function createOptionsChain({db,now=Date.now,readTrades=null,lastSync=()=
   const paper=createOptionPaper(db,allowed,now);
   async function middleware(req,res,next){
     const {pathname,searchParams:params}=new URL(req.url,'http://localhost');
-    if(!['/api/options/strategy-spreads','/api/desk/decisions','/api/options/pins','/api/options/plan-checks','/api/options/plans','/api/options/alerts','/api/options/execution-review','/api/options/flow','/api/options/walls','/api/options/chain','/api/options/history','/api/options/paper'].includes(pathname))return next();
+    if(!['/api/options/trade-notes','/api/options/strategy-spreads','/api/desk/decisions','/api/options/pins','/api/options/plan-checks','/api/options/plans','/api/options/alerts','/api/options/execution-review','/api/options/flow','/api/options/walls','/api/options/chain','/api/options/history','/api/options/paper'].includes(pathname))return next();
     res.setHeader('Cache-Control','no-store');
     res.setHeader('Content-Type','application/json');
     function send(code,data){res.statusCode=code;res.end(JSON.stringify(data));}
     try{
+      if(pathname==='/api/options/trade-notes'){
+        if(req.method==='GET')return send(200,{notes:notes.list()});
+        if(req.method==='POST')return send(200,notes.change(await body(req)));
+        throw fail(405,'Use GET or POST.');
+      }
       if(pathname==='/api/desk/decisions'){
         if(req.method==='POST'){
           const input=await body(req);
@@ -179,7 +186,9 @@ export function createOptionsChain({db,now=Date.now,readTrades=null,lastSync=()=
         if(!trade)throw fail(404,'Journal trade unavailable.');
         let candidates=null;
         try{candidates=plans.candidates(trade);}catch{/* Quote review remains available. */}
-        return send(200,{...evidence.review(trade),plans:candidates});
+        let during=[];
+        try{during=notes.list(trade);}catch{/* Keep the execution review available. */}
+        return send(200,{...evidence.review(trade),plans:candidates,notes:during});
       }
       if(pathname==='/api/options/flow')return send(200,await flow.read(listings()));
       if(pathname==='/api/options/paper')return send(200,paper.read());

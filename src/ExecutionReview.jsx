@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import {NoteList} from './TradeNotes';
 import {apiFetch} from './auth-client';
 import {useDisplayTime} from './DisplayTime';
 import {money,optionPremium} from './data/journal.mjs';
@@ -35,6 +36,7 @@ export function ExecutionReview({trade}){
         </div>;
       })}
     <small>Active IBKR chain observations only · 7-day cache. Both sides must be received within 5 seconds before the recorded fill. Difference covers this matched quantity before fees. The midpoint may not have been available to trade.</small>
+    {!!result?.notes?.length&&<details><summary>Contract notes during this trade</summary><NoteList notes={result.notes}/></details>}
     {result&&<PlanComparison plans={result.plans} trade={trade}/>}
   </section>;
 }
