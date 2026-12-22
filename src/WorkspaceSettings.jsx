@@ -1,3 +1,4 @@
+import {NavigationSettings} from './NavigationSettings';
 import {ServiceHealth} from './ServiceHealth';
 import {useMemo} from 'react';
 import {CheckCircle, Clock, DownloadSimple, WarningCircle} from '@phosphor-icons/react';
@@ -98,6 +99,7 @@ export function WorkspaceSettings({workspace}) {
     </section>
     <SessionDisplay update={workspace.update}/>
     <ServiceHealth/>
+    <NavigationSettings/>
     <section className="workspace-panel workspace-backup" aria-labelledby="workspace-backup-heading">
       <h2 id="workspace-backup-heading">Workspace backup</h2>
       <ul><li>Includes your watchlist, imported levels, drawings, chart settings, plans, journal trades, reviews and notes.</li></ul>

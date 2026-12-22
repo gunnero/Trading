@@ -163,3 +163,11 @@
   .workspace-switch-row input { appearance: auto; }
   .workspace-switch-row input::before { content: none; }
 }
+.menu-settings{margin-bottom:16px}
+.menu-settings h3{margin:8px 0;font-size:13px;color:var(--muted)}
+.menu-settings>div{display:flex;align-items:center;gap:6px;border-top:1px solid var(--border);padding-block:3px}
+.menu-settings>div span{flex:1;font-size:14px}
+.menu-settings button{display:grid;place-items:center;border-radius:6px;width:36px;height:36px;color:var(--text)}
+.menu-settings button:is([aria-pressed=true],:hover:not(:disabled)){color:var(--primary);background:var(--selection)}
+.menu-settings button:disabled{opacity:.3}
+@media(pointer:coarse){.menu-settings button{width:42px;height:44px}}

@@ -1,3 +1,4 @@
+import {useNavigationGroups} from './NavigationSettings';
 import {UpdateNotice,lazyPage} from './UpdateNotice';
 import {pages} from './route-loading';
 import {OfflineReview} from './OfflineReview';
@@ -9,7 +10,7 @@ import {Bell as InboxBell} from '@phosphor-icons/react';
 import {ReturnBrief} from './ReturnBrief';
 import {TradeContext} from './TradeUpdates';
 import {ActiveTrade,useActiveTrade} from './ActiveTrade';
-import {DeskRail,primaryGroups,activeDestination} from './DeskRail';
+import {DeskRail,activeDestination} from './DeskRail';
 import {RangeContext,RangeInbox} from './RangeAlerts';
 import {MorningPrep} from './MorningPrep';
 import {CommandPalette,usePaletteKey} from './CommandPalette';
@@ -112,6 +113,7 @@ function SessionDesk({workspace}) {
     window.addEventListener('keydown',exit);
     return ()=>window.removeEventListener('keydown',exit);
   },[focused]);
+  const primaryGroups=useNavigationGroups();
   const railKey='trading-desk.rail-collapsed.v1';
   const [collapsed,setCollapsed]=useState(()=>readView(railKey)===true);
   const densityKey='trading-desk.compact.v1';
@@ -323,7 +325,7 @@ function SessionDesk({workspace}) {
   const searchButton=<button className="desk-search-button" title="Search Trading Desk" aria-label="Search Trading Desk" aria-keyshortcuts="Meta+K Control+K"
     onClick={()=>{setMenuOpen(false);setDialog('commands');}}><MagnifyingGlass size={19}/><span>Search</span><kbd>⌘K</kbd></button>;
   return <RangeContext.Provider value={setupAlerts}><IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}><div className="app-shell" data-collapsed={desktop&&collapsed||undefined} data-section={section} data-focus={focused||undefined} data-compact={compact&&['options','overview'].includes(section)||undefined}>
-    {desktop&&!focused&&<DeskRail collapsed={collapsed} toggle={()=>{writeView(railKey,!collapsed);setCollapsed(!collapsed);}} inactive={menuOpen} group={group} section={section} watchlistOpen={watchlistOpen}
+    {desktop&&!focused&&<DeskRail groups={primaryGroups} collapsed={collapsed} toggle={()=>{writeView(railKey,!collapsed);setCollapsed(!collapsed);}} inactive={menuOpen} group={group} section={section} watchlistOpen={watchlistOpen}
       search={<div className="rail-tools">{searchButton}{floatingButton}{inboxButton}</div>} historyRef={setChatHistoryHost} navigate={navigate} openMenu={()=>setMenuOpen(true)}
       alerts={setupAlerts.feed?.unread} portfolioAlerts={notifications.feed?.unread}/>}
     <aside ref={sidebarRef} id="desk-navigation" role={menuOpen?'dialog':undefined} aria-modal={menuOpen||undefined} aria-label="Navigation" className={`sidebar ${menuOpen ? 'is-open' : ''}`}>

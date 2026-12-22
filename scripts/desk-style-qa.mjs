@@ -42,6 +42,16 @@ try{
   }
   const items=await nav.locator('.rail-section button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')));
   expect(items).toEqual(['Overview','Options Chain','Ask DESK','Journal','Markets','Watchlist','Portfolio Manager','News']);
+  await page.goto(runtime.url+'/#settings/workspace');
+  const settings=page.getByRole('region',{name:'Menu order'});
+  await settings.getByRole('button',{name:'Move Journal up',exact:true}).click();
+  await expect(nav.locator('.rail-section button').nth(2)).toHaveText('Journal');
+  await settings.getByRole('button',{name:'Pin News',exact:true}).click();
+  await page.reload();
+  await expect(nav.locator('.rail-section button').first()).toHaveText('News');
+  await expect(nav.locator('.rail-section button')).toHaveCount(8);
+  await settings.getByText('Restore menu order').click();
+  await expect(nav.locator('.rail-section button').first()).toHaveText('Overview');
   await page.setViewportSize({width:390,height:844});
   for(const name of ['Watchlist','Ask DESK','News']){
     await page.getByRole('button',{name:'Open navigation',exact:true}).click();

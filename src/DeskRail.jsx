@@ -17,7 +17,7 @@ export function activeDestination(group,section,watchlistOpen){
   return watchlistOpen?'watchlist':section==='news'?'markets/news':group;
 }
 
-export function DeskRail({collapsed,toggle,inactive,group,section,watchlistOpen,navigate,openMenu,alerts,portfolioAlerts,search,historyRef}){
+export function DeskRail({groups,collapsed,toggle,inactive,group,section,watchlistOpen,navigate,openMenu,alerts,portfolioAlerts,search,historyRef}){
   const hover=useRef(null);
   const cancel=()=>clearTimeout(hover.current);
   useEffect(()=>cancel,[]);
@@ -42,7 +42,7 @@ export function DeskRail({collapsed,toggle,inactive,group,section,watchlistOpen,
       </button>
     </div>
     {search}
-    {primaryGroups.map(([name,links])=><div className="rail-section" key={name}>
+    {groups.map(([name,links])=><div className="rail-section" key={name}>
       <h2>{name}</h2>
       {links.map(([id,label,Icon,title])=>item(id,label,Icon,
         id==='portfolio'?portfolioAlerts:id==='ask'&&section!=='ask'?alerts:0,title))}
