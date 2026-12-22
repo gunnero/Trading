@@ -1,0 +1,39 @@
+import {expect} from '@playwright/test';
+import {launchBrowser} from './qa-browser.mjs';
+import {testRuntime} from './qa-runtime.mjs';
+import {mockMarket} from '../tests/fixtures/market.mjs';
+import {mockBriefing} from '../tests/fixtures/briefing.mjs';
+import {openAt,sampleChain} from '../tests/fixtures/chain.mjs';
+
+const runtime=await testRuntime();
+let browser;
+try{
+  browser=await launchBrowser();
+  const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.clock.setFixedTime(new Date(openAt));
+  await mockMarket(page);await mockBriefing(page);
+  await page.route('**/api/options/chain?*',route=>route.fulfill({json:sampleChain(new URL(route.request().url()).searchParams.get('symbol'))}));
+  const nav=page.locator('.desk-rail');
+  await page.goto(runtime.url+'/#overview');
+  for(const name of ['Overview','Options Chain','Ask DESK','Journal','Markets','Watchlist','Portfolio Manager','News','Settings']){
+    const item=nav.getByRole('button',{name,exact:true});
+    await item.click();
+    await expect(item).toHaveAttribute('aria-current','page');
+    const heading=page.locator('main h1:visible').first();
+    await expect(heading).toBeVisible();
+    await page.waitForTimeout(250);
+    const style=await heading.evaluate(el=>{
+      const s=getComputedStyle(el);
+      return {font:s.fontFamily,weight:s.fontWeight,size:parseFloat(s.fontSize),overflow:document.documentElement.scrollWidth-innerWidth};
+    });
+    expect(style.font,name).toContain('Inter');
+    expect(style.weight,name).toBe('700');
+    expect(style.overflow,name).toBeLessThanOrEqual(1);
+    console.log(name,style.size);
+    if(process.env.DESK_CAPTURE)await page.screenshot({path:process.env.DESK_CAPTURE+'/'+name+'.png'});
+  }
+  expect(errors).toEqual([]);
+  console.log('PASS core route styles');
+}finally{await browser?.close();await runtime.close();}
