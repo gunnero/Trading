@@ -1,5 +1,6 @@
 import {decisions} from './decisions.mjs';
 import {pinQuotes} from './pin-quotes.mjs';
+import {openLots} from '../src/data/active-trade.mjs';
 import {contractPlans} from './contract-plans.mjs';
 import {alertSource,contractAlerts} from './contract-alerts.mjs';
 import {deskRecord} from './desk-record.mjs';
@@ -82,7 +83,7 @@ async function body(req){
   throw fail(400,'Invalid options request.');
 }
 
-export function createOptionsChain({db,now=Date.now,readTrades=null,watchText=()=>'',
+export function createOptionsChain({db,now=Date.now,readTrades=null,lastSync=()=>null,watchText=()=>'',
   python=process.env.NODE_ENV==='test'?undefined:process.env.OPENING_BELL_IBKR_MARKET_PYTHON,
   port=process.env.OPENING_BELL_IBKR_MARKET_PORT||'4001',
   clientId=Number(process.env.OPENING_BELL_IBKR_MARKET_CLIENT_ID||71)+4,
@@ -139,6 +140,12 @@ export function createOptionsChain({db,now=Date.now,readTrades=null,watchText=()
           if(input.action==='delete'&&typeof input.id==='string'&&alerts.read().rules.some(r=>r.planId===input.id))
             throw fail(409,'Remove this plan’s alerts before deleting it.');
           return send(200,plans.change(input));
+        }
+        if(req.method==='GET'&&params.has('active')){
+          const leg=pins.historyLeg(params.get('active'));
+          if(!leg)throw fail(409,'Reopen the contract to verify it.');
+          return send(200,{plans:plans.list().plans.filter(p=>p.key===leg.key),
+            lots:openLots(leg,readTrades?.()||[]),lastSync:lastSync()});
         }
         if(req.method==='GET')return send(200,plans.list());
         throw fail(405,'Use GET or POST.');

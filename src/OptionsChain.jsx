@@ -192,7 +192,7 @@ function ContractMonitor({leg,clock,now,onOpen}){
   </aside>;
 }
 
-function Selection({askContract,onHistory,leg,stock,pinning,frame,setFrame,spot,clock,now,setup,save,book,busy,review}){
+function Selection({desk,askContract,onHistory,leg,stock,pinning,frame,setFrame,spot,clock,now,setup,save,book,busy,review}){
   const {clockStamp,journalStamp,zoneLabel}=useDisplayTime();
   const saved=book.picks.some(p=>p.key===leg.key);
   const g=leg.model||{},s=spread(leg),state=quoteState(leg,clock,now);
@@ -211,6 +211,7 @@ function Selection({askContract,onHistory,leg,stock,pinning,frame,setFrame,spot,
         <button className="button secondary" onClick={()=>askContract(contractSnapshot(leg,frame,now))}>Ask about this contract</button>
         <ProfitCalculator key={leg.key} leg={leg} stock={stock} clock={clock} now={now}/>
         <PositionSize key={"size"+leg.key} leg={leg} clock={clock} now={now}/>
+        <button className="button secondary" aria-pressed={desk.tracked?.key===leg.key} onClick={()=>desk.track(contractSnapshot(leg,frame,now))}>Active trade mode</button>
         <CreateContractPlan key={"plan"+leg.key} leg={leg} clock={clock} now={now}/>
         <PinButton {...pinning} leg={leg}/>
         <button className="button secondary" disabled={busy||!Number.isInteger(book.revision)} onClick={()=>save({action:saved?'remove':'save',key:leg.key})}>
@@ -500,7 +501,7 @@ export default function OptionsChain({desk,askContract,setupAlerts,actions,pendi
         {rows.length>0&&<small className="oc-note">{data.cached?'Cached snapshot':rows.length+' verified contracts · '+live+' live'} · {status==='Frozen'?'Frozen quotes. ':''}
           {rows.length<window.length*2?'Partial window. Refresh to retry missing contracts. ':''}Select a call or put for details. Strikes vary by expiration. Width % uses the midpoint. DTE counts New York calendar days.</small>}
         </div></div>
-        </>,details:<div ref={detail}>{active?<Selection askContract={askContract} onHistory={setPremium} leg={active} stock={data.stock} pinning={pinning} frame={premiumFrame} setFrame={setPremiumFrame} spot={spot} clock={clock} now={now} setup={setup} book={book} busy={busy||data.cached} save={save}
+        </>,details:<div ref={detail}>{active?<Selection desk={desk} askContract={askContract} onHistory={setPremium} leg={active} stock={data.stock} pinning={pinning} frame={premiumFrame} setFrame={setPremiumFrame} spot={spot} clock={clock} now={now} setup={setup} book={book} busy={busy||data.cached} save={save}
         review={value=>{setError('');review({...value,revision:book.revision});}}/>:
         selected&&data.status==='ready'?<p role="status">This contract could not be verified in the selected window.</p>:null}</div>}}
         </TradingPanels>:<p>Select a current watchlist listing, SPY or QQQ to review its contracts.</p>}

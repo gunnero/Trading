@@ -1,0 +1,28 @@
+.active-trade {
+  position:fixed; z-index:16; bottom:calc(12px + env(safe-area-inset-bottom)); left:12px;
+  width:min(390px,calc(100vw - 24px)); border:1px solid var(--border); border-radius:14px;
+  background:var(--panel); color:var(--text); box-shadow:0 8px 25px #0003;
+  max-height:72dvh; overflow:auto; overscroll-behavior:contain; font-variant-numeric:tabular-nums;
+  font-size:13px;
+}
+@media(min-width:951px){.active-trade {left:calc(var(--sidebar) + 14px)}}
+.active-trade.is-mini{width:fit-content;max-width:calc(100vw - 24px)}
+.active-trade header,.at-actions,.at-checks {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.active-trade header {padding:8px 12px;gap:6px;position:sticky;top:0;background:var(--panel);z-index:1}
+.active-trade header button {display:flex;align-items:center;gap:7px;padding:4px;background:none;color:inherit;border:0;min-height:30px}
+.active-trade header button:first-child {flex:1;min-width:0;flex-wrap:wrap;text-align:left}
+.active-trade small,.active-trade dt,.at-checks {color:var(--muted);font-size:12px}
+.active-trade small {display:block;line-height:1.45}
+.at-body {padding:0 15px 14px}
+.at-body select {margin:10px 0 2px;width:100%;max-width:100%;padding:6px;font-size:13px}
+.at-body dl {display:grid;grid-template-columns:repeat(3,1fr);gap:10px 6px;margin:12px 0}
+.at-body dd {margin:3px 0 0;font-size:16px;font-weight:650;overflow-wrap:anywhere}
+.at-checks {padding-block:9px;border-block:1px solid var(--border);margin:10px 0;gap:5px 14px}
+.active-trade [data-tone=pass]{color:var(--green)}
+.active-trade [data-tone=fail]{color:var(--red)}
+.at-actions {margin-top:9px;gap:6px 12px}
+.at-actions .button {min-height:32px;font-size:13px;padding:6px 10px}
+.at-actions .text-button {font-size:13px}
+.at-actions summary {cursor:pointer}
+.main-shell:has(.active-trade) {padding-bottom:70px}
+@media print {.active-trade{display:none}}
