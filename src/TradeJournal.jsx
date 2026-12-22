@@ -1,3 +1,4 @@
+import {useRecent} from './RecentDestinations';
 import {ContractPlans} from './ContractPlans';
 import {lazy} from 'react';
 const StrategyJournal=lazy(()=>import('./StrategyJournal'));
@@ -134,7 +135,11 @@ export function JournalTrades({workspace,tradeId,onClearTrade,nav,missing,manage
     if(period===month)selectPeriod(value);
     else{setMonth(value);setDay('');}
   }
-  const openTrade=(trade,view)=>setEditor({trade,view});
+  const recent=useRecent();
+  const openTrade=(trade,view)=>{
+    recent.visit('Replay-journal/'+journalBroker(trade)+'/'+encodeURIComponent(trade.id));
+    setEditor({trade,view});
+  };
   function viewTrades(){
     resultsRef.current?.focus({preventScroll:true});
     resultsRef.current?.scrollIntoView({block:'start'});

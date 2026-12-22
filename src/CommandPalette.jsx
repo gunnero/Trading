@@ -1,3 +1,4 @@
+import {useRecent} from './RecentDestinations';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Modal} from './DeskModal';
 import {apiFetch} from './auth-client';
@@ -45,6 +46,8 @@ function useRecords(url){
 
 export function CommandPalette({sections,watchlist,trades,chain,onChoose,onClose}){
   const [query,search]=useState(''),[cursor,move]=useState(null),[limit,expand]=useState(50);
+  const history=useRecent();
+  const [recent,reset]=useState(()=>history.rows);
   const [current]=useState(()=>chain.current?.contracts||[]);
   const [pins]=useState(()=>readView('trading-desk.pins.v1'));
   const {journalStamp,zoneLabel}=useDisplayTime();
@@ -56,6 +59,7 @@ export function CommandPalette({sections,watchlist,trades,chain,onChoose,onClose
       const id=kind+'-'+(action.route||action.dialog||action.macro||action.entry?.id||action.contract?.selected);
       items.push({kind,title,detail,...action,id,search:[kind,title,detail,extra].join(' ').toLowerCase()});
     }
+    add('Page','Portfolio reports','',{route:'portfolio/insights/reports'});
     for(const {title,id} of sections)add('Page',title,'',{route:id},id==='portfolio'?'accounts':'');
     for(const {title,route} of [...marketTabs,...portfolioTabs]){
       if(!sections.some(item=>item.id===route))add('Page',title,'',{route});
@@ -70,7 +74,7 @@ export function CommandPalette({sections,watchlist,trades,chain,onChoose,onClose
     }
     for(const [macro,label] of CONTEXT_INSTRUMENTS)add('Chart',label,CONTEXT_TITLES[macro],{macro});
     const seen=new Set(),dates=new Map();
-    for(const [source,rows] of [['In window',current],['Pinned',pins],['Saved',paper?.picks]]){
+    for(const [source,rows] of [['In window',current],['Pinned',pins],['Saved',paper?.picks],['Recent',recent.map(item=>item.contract)]]){
       if(!Array.isArray(rows))continue;
       for(const c of rows){
         if(!c||typeof c.key!=='string'||seen.has(c.key)||!validDay(c.expiry)||!Number.isFinite(c.strike)||
@@ -92,9 +96,10 @@ export function CommandPalette({sections,watchlist,trades,chain,onChoose,onClose
         ['journal',t.expiration,...(t.tags||[])].join(' '));
     }
     return items;
-  },[sections,watchlist,trades,current,pins,broker,paper,journalStamp,zoneLabel]);
+  },[sections,watchlist,trades,current,pins,broker,paper,recent,journalStamp,zoneLabel]);
   const words=query.trim().toLowerCase().split(/\s+/);
-  const filtered=entries.filter(item=>words.every(w=>item.search.includes(w)));
+  const previous=query.trim()?[]:recent.map(({id})=>entries.find(item=>item.id===id)).filter(Boolean).slice(0,6);
+  const filtered=[...previous,...entries.filter(item=>!previous.includes(item)&&words.every(w=>item.search.includes(w)))];
   const selected=filtered.findIndex(item=>item.id===cursor);
   const index=selected<0?0:selected;
   const count=Math.max(index+1,limit);
@@ -114,10 +119,12 @@ export function CommandPalette({sections,watchlist,trades,chain,onChoose,onClose
         placeholder="Symbol, strike, page, journal tag…" autoComplete="off" value={query}
         onChange={e=>{search(e.target.value);move(null);expand(50);}} onKeyDown={keyDown}/>
       <small>{filtered.length} results · ↑ ↓ to move · Enter to open · Esc to close</small>
+      {!!previous.length&&<small>Recent in this tab · <button type="button" className="text-button"
+        onClick={()=>{history.clear();reset([]);move(null);}}>Clear recent destinations</button></small>}
       <div id="desk-results" role="listbox" aria-label="Desk results" ref={list}>
         {filtered.slice(0,count).map((item,i)=><button key={item.id} type="button" id={'desk-result-'+i}
           role="option" tabIndex={-1} aria-selected={i===index} onClick={()=>onChoose(item)}>
-          <span><strong>{item.title}</strong>{item.detail&&<small>{item.detail}</small>}</span><b>{item.kind}</b>
+          <span><strong>{item.title}</strong>{item.detail&&<small>{item.detail}</small>}</span><b>{i<previous.length?'Recent · ':''}{item.kind}</b>
         </button>)}
       </div>
       {count<filtered.length&&<button className="text-button" onClick={()=>expand(count+50)}>Show more results</button>}

@@ -1,0 +1,37 @@
+import {expect} from '@playwright/test';
+import {launchBrowser} from './qa-browser.mjs';
+import {testRuntime} from './qa-runtime.mjs';
+import {mockMarket} from '../tests/fixtures/market.mjs';
+import {mockBriefing} from '../tests/fixtures/briefing.mjs';
+import {openAt,sampleChain} from '../tests/fixtures/chain.mjs';
+const runtime=await testRuntime();
+let browser;
+try{
+  browser=await launchBrowser();
+  const page=await browser.newPage({viewport:{width:1440,height:900}});
+  await page.clock.setFixedTime(new Date(openAt));
+  await mockMarket(page);await mockBriefing(page);
+  await page.route('**/api/options/chain?*',r=>r.fulfill({json:sampleChain('QQQ')}));
+  await page.goto(runtime.url+'/#options/QQQ');
+  const button=name=>page.getByRole('button',{name,exact:typeof name==='string'});
+  const input=page.getByRole('combobox',{name:'Search the desk'});
+  const first=page.locator('#desk-results').getByRole('option').first();
+  await button(/^QQQ 612 Call/).click();
+  await expect(page.locator('.oc-detail-title')).toContainText('QQQ 612 Call');
+  await page.locator('.desk-rail').getByText('Overview',{exact:true}).click();
+  await page.locator('.desk-rail').getByRole('button',{name:'Search Trading Desk'}).click();
+  await expect(first).toContainText('QQQ 612 Call');
+  await expect(first).toContainText('Recent');
+  await input.press('Enter');
+  await expect(page.locator('.oc-detail-title')).toContainText('QQQ 612 Call');
+  await page.locator('.desk-rail').getByRole('button',{name:'Search Trading Desk'}).click();
+  await input.fill('chart SPY');
+  await input.press('Enter');
+  await expect(page.getByRole('dialog',{name:'SPY details'})).toBeVisible();
+  await button('Close dialog').click();
+  await page.locator('.desk-rail').getByRole('button',{name:'Search Trading Desk'}).click();
+  await expect(first).toContainText('SPY');
+  await button('Clear recent destinations').click();
+  await expect(first).not.toContainText('Recent');
+  console.log('PASS return to contract and chart from search, clear recent list');
+}finally{await browser?.close();await runtime.close();}

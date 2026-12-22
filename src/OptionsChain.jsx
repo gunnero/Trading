@@ -1,3 +1,4 @@
+import {useRecent} from './RecentDestinations';
 import {visiblePoll} from './visiblePoll';
 import {ChainAlignment} from './CrossMarket';
 import './trading-focus.css';
@@ -326,6 +327,13 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
   },[data.contracts,data.status]);
   const pinning=usePins(listings,now,rows);
   const active=rows.find(c=>c.key===selected);
+  const recent=useRecent();
+  useEffect(()=>{
+    if(active&&data.status==='ready'){
+      const {symbol,expiry,strike,right,key}=active;
+      recent.visit('Contract-'+key,{marketKey,symbol,expiry,strike,right,key});
+    }
+  },[active?.key,data.status,marketKey,recent]);
   useBriefSource(desk.tracked?null:desk.briefSource,active,premiumFrame,entry);
   const pendingSelection=useRef(requested?.selected);
   function inspect(key){

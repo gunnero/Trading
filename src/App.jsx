@@ -1,3 +1,4 @@
+import {useRecent,RecentProvider} from './RecentDestinations';
 import {useNavigationGroups} from './NavigationSettings';
 import {UpdateNotice,lazyPage} from './UpdateNotice';
 import {pages} from './route-loading';
@@ -95,13 +96,18 @@ function Empty({ title, children, icon: Icon = MagnifyingGlass }) { return <div 
 export function App() {
   const workspace=useWorkspace();
   if(!workspace.data) return <div className="workspace-loading"><ChartBar size={36} weight="fill"/><h1>Trading Desk</h1><p>{workspace.status==='loading'?'Loading your saved workspace…':workspace.error}</p>{workspace.status!=='loading'&&<button className="button primary" onClick={workspace.retry}>Retry connection</button>}</div>;
-  return <DisplayTimeProvider workspace={workspace}><ChartSettingsProvider workspace={workspace}><DrawingProvider workspace={workspace}><SessionDesk workspace={workspace}/></DrawingProvider></ChartSettingsProvider></DisplayTimeProvider>;
+  return <DisplayTimeProvider workspace={workspace}><ChartSettingsProvider workspace={workspace}><DrawingProvider workspace={workspace}><RecentProvider><SessionDesk workspace={workspace}/></RecentProvider></DrawingProvider></ChartSettingsProvider></DisplayTimeProvider>;
 }
 function SessionDesk({workspace}) {
   const {quoteStamp,zoneLabel,settings:displayTime}=useDisplayTime();
+  const recent=useRecent();
   const [route, setRoute] = useState(()=>startPage()||currentRoute());
   const section=routeView(route),group=routeGroup(route),category=settingsCategory(route),watchlistOpen=section==='settings'&&category==='watchlist';
   useDeskScroll(section);
+  useEffect(()=>{
+    if(route.startsWith('journal/reports'))recent.visit('Page-journal/reports');
+    if(route==='portfolio/insights/reports')recent.visit('Page-portfolio/insights/reports');
+  },[route,recent]);
   const [focused,setFocused]=useState(false);
   useEffect(()=>setFocused(false),[section]);
   useEffect(()=>{
@@ -280,9 +286,10 @@ function SessionDesk({workspace}) {
   const navigate = destination => { const next=canonicalRoute(destination);
     if(next!==currentRoute()&&!window.dispatchEvent(new Event('desk:before-navigation',{cancelable:true})))return false;
     window.location.hash = next; setRoute(next); setMenuOpen(false); window.scrollTo(0, 0); };
-  const inspect = entry => { setSelectedEntry(entry); setDialog('instrument'); };
+  const inspect = entry => { recent.visit('Chart-'+entry.id);setSelectedEntry(entry); setDialog('instrument'); };
   function chooseCommand(item){
     setDialog(null);
+    if(item.id)recent.visit(item.id);
     if(item.contract){
       if(chainActions.current)chainActions.current.open(item.contract);
       else if(navigate('options/'+item.contract.marketKey)!==false)pendingContract.current=item.contract;
