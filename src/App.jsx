@@ -3,6 +3,7 @@ import {FloatingDesk} from './FloatingDesk';
 import {ClosingReport} from './ClosingReport';
 import {DeskInbox} from './DeskInbox';
 import {Bell as InboxBell} from '@phosphor-icons/react';
+import {ReturnBrief} from './ReturnBrief';
 import {TradeContext} from './TradeUpdates';
 import {ActiveTrade,useActiveTrade} from './ActiveTrade';
 import {DeskRail} from './DeskRail';
@@ -148,6 +149,7 @@ function SessionDesk({workspace}) {
   const setPlans=change=>workspace.update(current=>({...current,plans:typeof change==='function'?change(current.plans):change}));
   const setManual=manualSentiment=>workspace.update({manualSentiment});
   const [dialog, setDialog] = useState(null);
+  const briefSource=useRef(null);
   const [tracked,track]=useActiveTrade();
   const [contractDraft,setContractDraft]=useState(null);
   useEffect(()=>{if(section!=='ask')setContractDraft(null);},[section]);
@@ -344,7 +346,8 @@ function SessionDesk({workspace}) {
     </aside>
     {menuOpen && <button tabIndex={-1} className="nav-scrim" aria-label="Close navigation" onClick={() => setMenuOpen(false)}/>}
     <div className="main-shell" inert={menuOpen||undefined}>
-      {tracked&&<ActiveTrade key={tracked.key} item={tracked} track={track} watchlist={watchlist} sheet={sheet} interval={setupInterval}
+      <ReturnBrief source={briefSource} sheet={sheet} alerts={setupAlerts} inbox={()=>setDialog('inbox')}/>
+      {tracked&&<ActiveTrade briefSource={briefSource} key={tracked.key} item={tracked} track={track} watchlist={watchlist} sheet={sheet} interval={setupInterval}
         open={contract=>chooseCommand({contract})} navigate={navigate}
         ask={section==='ask'?null:snapshot=>{if(navigate('ask')!==false)setContractDraft(snapshot);}}/>}
       <header className="desk-mobile-header"><button className="icon-button" aria-label="Open navigation" aria-expanded={menuOpen} aria-controls="desk-navigation" onClick={()=>setMenuOpen(true)}><List size={24}/></button><span className="desk-brand"><ChartBar size={28} weight="fill"/><span>Trading Desk</span></span>{!desktop&&floatingButton}{inboxButton}<button className="icon-button mobile-account" aria-label="Account settings" onClick={()=>navigate('settings/account')}><UserCircle size={25}/></button></header>
@@ -399,7 +402,7 @@ function SessionDesk({workspace}) {
           }}</DashboardLayout>
         </>}
         {section === 'briefing' && <EconomicCalendar briefing={briefing}/>}
-        {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain desk={{track,tracked,sheet,setupChart,setupAlerts,setupInterval,openClock:()=>setDialog('market-hours'),onReviewLevels:text=>{setDraftLevels(text);setDialog('import');}}} askContract={snapshot=>{if(navigate('ask')!==false)setContractDraft(snapshot);}} setupAlerts={setupAlerts} key={route} actions={chainActions} pending={pendingContract} calendar={briefing.calendar} onCalendar={()=>{briefing.setCalendarPeriod('upcoming');navigate('briefing');}} alertButton={levelAlerts.button} recapButton={recapButton} focusButton={focusButton} watchlist={watchlist} explicit={route.slice(8)} primary={route.slice(8)||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}
+        {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain desk={{briefSource,track,tracked,sheet,setupChart,setupAlerts,setupInterval,openClock:()=>setDialog('market-hours'),onReviewLevels:text=>{setDraftLevels(text);setDialog('import');}}} askContract={snapshot=>{if(navigate('ask')!==false)setContractDraft(snapshot);}} setupAlerts={setupAlerts} key={route} actions={chainActions} pending={pendingContract} calendar={briefing.calendar} onCalendar={()=>{briefing.setCalendarPeriod('upcoming');navigate('briefing');}} alertButton={levelAlerts.button} recapButton={recapButton} focusButton={focusButton} watchlist={watchlist} explicit={route.slice(8)} primary={route.slice(8)||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}
         {section === 'daily-briefing' && <DailyBriefing sheet={sheet} archives={workspace.data.levelHistory} primarySymbol={primarySymbol}/>}
         {section === 'ask' && <AskDeskPage alertsRequested={route==="ask/alerts"} sheet={sheet} contractDraft={contractDraft} setupChart={setupChart} historyHost={desktop&&!collapsed?chatHistoryHost:null} openClock={()=>setDialog('market-hours')}
           setupInterval={setupInterval} chartView={marketKey?{key:marketKey,frame:timeframe}:lastOverviewChart.current} setupAlerts={setupAlerts} onReviewLevels={text=>{setDraftLevels(text);setDialog('import');}}/>}

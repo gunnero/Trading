@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react';
 import {CaretDown,CaretUp,X} from '@phosphor-icons/react';
+import {useBriefSource} from './ReturnBrief';
 import {TradeUpdates,useTradeUpdates} from './TradeUpdates';
 import {readSession,saveSession} from './desk-session';
 import {chainClock,contractLabel,quoteState} from './data/option-chain.mjs';
@@ -27,7 +28,7 @@ export function useActiveTrade(){
   return [active,value=>{set(value);void saveSession('active',value);}];
 }
 
-export function ActiveTrade({item,track,watchlist,sheet,interval,open,navigate,ask}){
+export function ActiveTrade({briefSource,item,track,watchlist,sheet,interval,open,navigate,ask}){
   const {clockTime,journalStamp,zoneLabel}=useDisplayTime();
   const [mini,minimize]=useState(false),[choice,choose]=useState(''),[verified,register]=useState(0);
   const [now,setTime]=useState(Date.now);
@@ -50,6 +51,7 @@ export function ActiveTrade({item,track,watchlist,sheet,interval,open,navigate,a
   const feed=useOptions(eligible?'pins?key='+key:null,verified,3000);
   const ledger=useOptions(eligible?'plans?active='+key:null,verified,15000);
   const leg=sameContract(item,feed.pins?.[0])?feed.pins[0]:null;
+  useBriefSource(briefSource,leg,item.premiumFrame,entry);
   const snapshot=leg&&contractSnapshot(leg,item.premiumFrame,now);
   const setup=useStockSetup(entry||{symbol:item.symbol},sheet,interval,eligible);
   const checks=setupChecklist(setup,leg,clock,now).slice(0,4);

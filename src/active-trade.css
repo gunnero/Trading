@@ -36,3 +36,10 @@
 .premium-drivers dl {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0}
 .premium-drivers dd {font-variant-numeric:tabular-nums;margin:0;font-weight:650}
 .premium-drivers dt,.premium-drivers small {color:var(--muted)}
+.return-brief {position:fixed;right:12px;top:14px;width:min(365px,calc(100vw - 24px));z-index:18;
+ border:1px solid var(--border);background:var(--panel);color:var(--text);padding:10px 14px;border-radius:12px;
+ max-height:52dvh;overflow:auto;box-shadow:0 8px 25px #0003;font-size:13px;overflow-wrap:anywhere}
+.return-brief header {display:flex;align-items:center;justify-content:space-between;color:var(--primary)}
+.return-brief>div {border-top:1px solid var(--border);padding:8px 0}
+.return-brief small {display:block;color:var(--muted);margin:3px 0;font-size:12px}
+.return-brief .text-button {font-size:13px}

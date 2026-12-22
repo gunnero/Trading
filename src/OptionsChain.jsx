@@ -24,6 +24,7 @@ import {ContractComparison} from './ContractComparison';
 import {ChainKeys} from './ChainKeys';
 import {FeedWarning,WarningSound} from './FeedWarning';
 import {usePins,PinBar,PinButton} from './OptionPins';
+import {useBriefSource} from './ReturnBrief';
 import {AwayActivity} from './AwayActivity';
 import {lazy,Suspense,useEffect,useImperativeHandle,useMemo,useRef,useState} from 'react';
 import {ArrowClockwise,CaretLeft,CaretRight,Crosshair,BookmarkSimple,ChartLine} from '@phosphor-icons/react';
@@ -321,6 +322,7 @@ export default function OptionsChain({desk,askContract,setupAlerts,actions,pendi
   },[data.contracts,data.status]);
   const pinning=usePins(listings,now,rows);
   const active=rows.find(c=>c.key===selected);
+  useBriefSource(desk.tracked?null:desk.briefSource,active,premiumFrame,entry);
   const pendingSelection=useRef(requested?.selected);
   function inspect(key){
     if(!key)return;

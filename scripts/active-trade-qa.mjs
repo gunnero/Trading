@@ -83,6 +83,14 @@ try{
   await button('Expand active trade').click();
   await expect(panel.locator('.at-updates')).toContainText('Premium mid +');
   await button('Clear updates').click();
+  await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+  at+=7000;
+  await page.clock.setFixedTime(new Date(at));
+  Object.assign(freshLeg,{bidAt:at,askAt:at,bid:freshLeg.bid+.2,ask:freshLeg.ask+.2});
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  const brief=page.getByRole('complementary',{name:'Return briefing'});
+  await expect(brief).toContainText('Mid $',{timeout:8500});
+  await button('Dismiss return briefing').click();
   await expect(panel.locator('.at-signal')).toBeEmpty();
   await button('Stop tracking contract').click();
   expect(errors).toEqual([]);expect(orders).toEqual([]);
