@@ -1,4 +1,8 @@
-import {useState} from 'react';
+import {useMarketChart} from './useMarketData';
+import {readView,writeView} from './useDeskView';
+import {useRecords} from './PrivateRecords';
+import {newsGroups,categories,changeAt} from './data/news-review.mjs';
+import {useState,useEffect} from 'react';
 import {ArrowsClockwise,CaretRight,Newspaper} from '@phosphor-icons/react';
 import {PageHeader} from './PageHeader';
 import {NewsImage} from './Briefing';
@@ -36,24 +40,80 @@ function articleGroups(articles,now,displayDay,marketTime){
   }
   return [...groups];
 }
-export default function NewsPage({watchlist,marketFeed,quotes,onOpenMarket}){
+function Reaction({symbol,article}){
+  const result=useMarketChart(symbol,'D',true,900000,{view:'history'});
+  const point=changeAt(result.candles,article.publishedAt);
+  return <p>{symbol} · {point?point.before+' → '+point.after+' · '+point.percent.toFixed(2)+'%':'No matching closes'} · Yahoo Finance · {result.status}</p>;
+}
+function Story({article,lead,records,ask,last}){
+  const [compare,toggle]=useState(false);
+  const {title,url,publisher,publishedAt,economy}=article;
+  const saved=records.entries.some(row=>row.key===url);
+  return <article className="news-story">
+    <Article article={article} lead={lead}/>
+    <div className="story-actions">
+      {last>0&&Date.parse(publishedAt)>last&&<strong>New</strong>}
+      <span>{article.topic}</span>
+      <button type="button" disabled={records.busy} aria-pressed={saved} onClick={()=>records.change(url,saved?null:{title,url,publisher,publishedAt:publishedAt||'',economy:String(!!economy)})}>{saved?'Unsave':'Save'}</button>
+      <button type="button" onClick={()=>ask(article)}>Ask DESK</button>
+      {publishedAt&&<button type="button" aria-expanded={compare} onClick={()=>toggle(!compare)}>Price change</button>}
+      {!!article.also.length&&<details><summary>Other sources ({article.also.length})</summary>
+        {article.also.map(a=><a key={a.url} href={a.url} target="_blank" rel="noopener noreferrer">{a.publisher}</a>)}</details>}
+    </div>
+    {compare&&<div className="story-response">Regular closes around publication · timing alone cannot establish a cause.
+      {['SPY','QQQ'].map(symbol=><Reaction key={symbol} symbol={symbol} article={article}/>)}</div>}
+  </article>;
+}
+function Visit({scope,items,children}){
+  const key='desk.news.visit.'+scope;
+  const [last]=useState(()=>readView(key));
+  useEffect(()=>{
+    const latest=Math.max(0,...items.map(a=>Date.parse(a.publishedAt)||0).filter(t=>t<=Date.now()));
+    if(latest>Number(readView(key)||0))writeView(key,latest);
+  },[key,items]);
+  return children(last);
+}
+export default function NewsPage({watchlist,marketFeed,quotes,onOpenMarket,ask,tracked}){
   const {marketTime,clockTime,displayDay,zoneLabel,quoteStamp}=useDisplayTime(),now=useMinuteClock();
   const [scope,setScope]=useState('markets'),[selected,setSelected]=useState('all'),[economy,setEconomy]=useState(false);
   const stocks=watchlist.filter(x=>['STOCKS','FUND','DEPOSITARY RECEIPT'].includes(x.group)&&['NASDAQ','NYSE','AMEX','CBOE','NYSEARCA','NYSEAMERICAN','BATS'].includes(x.exchange));
   const current=selected==='all'||stocks.some(s=>s.symbol===selected)?selected:'all';
   const symbols=current==='all'?stocks.map(s=>s.symbol):[current];
   const watchFeed=useFeed(scope==='watchlist'&&symbols.length?`/api/news?symbols=${encodeURIComponent([...new Set(symbols)].sort().join(','))}`:null);
-  const feed=scope==='markets'?marketFeed:watchFeed,emptyWatch=scope==='watchlist'&&!symbols.length;
-  const articles=(feed.data?.articles||[]).filter(a=>!economy||a.economy),lead=articles[0];
+  const records=useRecords('/api/saved-news');
+  const [search,query]=useState(''),[category,choose]=useState(''),[date,setDate]=useState(''),[digest,setDigest]=useState(false);
+  const archive=scope==='saved';
+  const bookmarks=records.entries.map(({value:a})=>({...a,id:a.url,economy:a.economy==='true'})).filter(a=>a.title&&a.publisher&&/^https:\/\//i.test(a.url)).sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt));
+  const feed=archive?{data:{articles:bookmarks}}:scope==='markets'?marketFeed:watchFeed,emptyWatch=scope==='watchlist'&&!symbols.length;
+  const items=feed.data?.articles||[];
+  const articles=newsGroups(items.filter(a=>(!economy||a.economy)&&
+    (!date||(a.publishedAt&&displayDay(Date.parse(a.publishedAt))===date))&&
+    (!digest||(a.publishedAt&&displayDay(Date.parse(a.publishedAt))===displayDay(now)))&&
+    (a.title+' '+a.publisher).toLowerCase().includes(search.trim().toLowerCase())))
+    .filter(a=>!category||a.topic===category);
+  const lead=articles[0];
   const groups=articleGroups(articles.slice(1),now,displayDay,marketTime),stamp=feed.fetchedAt;
   const status=emptyWatch?'No listings':feed.status==='loading'?'Loading…':feed.status==='stale'?'Cached':feed.status==='unavailable'?'Unavailable':null;
   const source=<div className="news-source-status"><span>Source: <a href={YAHOO} target="_blank" rel="noopener noreferrer">Yahoo Finance</a>{stamp&&<> · Last refresh: <time dateTime={stamp} title={`${marketTime(stamp)} ${zoneLabel}`}>{displayDay(stamp)===displayDay(now)?clockTime(stamp):marketTime(stamp)} {zoneLabel}</time></>}{status&&<span className="amber"> · {status}</span>}</span><button className="icon-button" aria-label="Refresh source" title="Refresh headlines" onClick={feed.refresh} disabled={emptyWatch||feed.status==='loading'||feed.refreshing}><ArrowsClockwise size={17}/></button></div>;
-  return <div className="news-page"><PageHeader title="News" description="Headlines for your U.S. session." actions={source} beforeNavigation={<NewsQuotes quotes={quotes} onOpen={onOpenMarket}/>}/>
+  return <div className="news-page"><PageHeader title="News" description="Headlines for your U.S. session." actions={archive?'Saved headlines':source} beforeNavigation={<NewsQuotes quotes={quotes} onOpen={onOpenMarket}/>}/>
     <section className="news-panel" aria-label="Market and watchlist news">
-      <div className="news-controls"><div className="segmented" role="group" aria-label="News scope">{[['markets','U.S. market'],['watchlist','My watchlist']].map(([value,label])=><button key={value} className={scope===value?'selected':''} aria-pressed={scope===value} onClick={()=>{setScope(value);if(value==='markets')setSelected('all');}}>{label}</button>)}</div><select aria-label="News symbol" value={current} onChange={e=>{setSelected(e.target.value);setScope('watchlist');}}><option value="all">Ticker: All</option>{stocks.map(s=><option key={s.id} value={s.symbol}>{s.symbol}</option>)}</select><label className="check-label"><input type="checkbox" checked={economy} onChange={e=>setEconomy(e.target.checked)} aria-label="Economy headlines only"/>Economy only</label></div>
-      {emptyWatch?<div className="feed-empty"><strong>No U.S. listings in this watchlist</strong><p>Add stocks, ETFs or ADRs to follow their news.</p></div>:!feed.data?<Unavailable feed={feed}/>:!lead?<div className="feed-empty"><Newspaper size={26}/><strong>No headlines returned for this selection</strong><p>Try another ticker or turn off the economy filter.</p></div>:<div className="news-list"><Article article={lead} lead/>{groups.map(([label,items])=><section className="news-group" key={label} aria-label={label}><h2>{label}</h2>{items.map(article=><Article key={article.id} article={article}/>)}</section>)}</div>}
+      <div className="news-controls"><div className="segmented" role="group" aria-label="News scope">{[['markets','U.S. market'],['watchlist','My watchlist'],['saved','Saved']].map(([value,label])=><button key={value} className={scope===value?'selected':''} aria-pressed={scope===value} onClick={()=>{setScope(value);if(value==='markets')setSelected('all');}}>{label}</button>)}</div><select aria-label="News symbol" value={current} onChange={e=>{setSelected(e.target.value);setScope('watchlist');}}><option value="all">Ticker: All</option>{stocks.map(s=><option key={s.id} value={s.symbol}>{s.symbol}</option>)}</select><label className="check-label"><input type="checkbox" checked={economy} onChange={e=>setEconomy(e.target.checked)} aria-label="Economy headlines only"/>Economy only</label></div>
+      <div className="news-search">
+        <input type="search" aria-label="Search news" placeholder="Headline or publisher" value={search} onChange={e=>query(e.target.value)}/>
+        <select aria-label="Headline topic" value={category} onChange={e=>choose(e.target.value)}><option value="">All topics</option>{categories.map(c=><option key={c}>{c}</option>)}</select>
+        <input type="date" value={date} aria-label="Publication date" onChange={e=>{setDate(e.target.value);setDigest(false);}}/>
+        <button type="button" aria-pressed={digest} onClick={()=>{setDate('');setDigest(!digest);}}>Today’s digest</button>
+        {tracked&&stocks.some(s=>s.symbol===tracked)&&<button type="button" onClick={()=>{setSelected(tracked);setScope('watchlist');}}>Tracked · {tracked}</button>}
+        {(search||date||category||economy||digest)&&<button type="button" onClick={()=>{query('');setDate('');choose('');setEconomy(false);setDigest(false);}}>Clear filters</button>}
+      </div>
+      {records.error&&<p role="alert">{records.error}</p>}
+      {digest&&<div className="news-digest"><b>Today · {zoneLabel}</b>{categories.filter(c=>articles.some(a=>a.topic===c)).map(c=>{
+        const matches=articles.filter(a=>a.topic===c);
+        return <p key={c}>{c} ({matches.length}) · <a href={matches[0].url} target="_blank" rel="noopener noreferrer">{matches[0].title}</a></p>;
+      })}</div>}
+      {emptyWatch?<div className="feed-empty"><strong>No U.S. listings in this watchlist</strong><p>Add stocks, ETFs or ADRs to follow their news.</p></div>:!feed.data?<Unavailable feed={feed}/>:!lead?<div className="feed-empty"><Newspaper size={26}/><strong>No headlines returned for this selection</strong><p>Try another ticker or turn off the economy filter.</p></div>:<Visit key={scope+current} scope={scope+current} items={items}>{last=><div className="news-list"><Story records={records} ask={ask} article={lead} lead last={archive?0:last}/>{groups.map(([label,items])=><section className="news-group" key={label} aria-label={label}><h2>{label}</h2>{items.map(article=><Story key={article.id} records={records} article={article} ask={ask} last={archive?0:last}/>)}</section>)}</div>}</Visit>}
       {feed.status==='stale'&&<p className="news-warning" role="status">Showing cached headlines while the source reconnects.</p>}
-      <footer className="news-footer"><div><span>Automatic refresh: every 10 min.</span><span>Source: Yahoo Finance{status?` (${status.toLowerCase()})`:''}.</span></div><details><summary>Source details</summary><p>{scope==='markets'?'Headlines from SPY, QQQ, IWM and DIA feeds.':`Yahoo headlines for ${current==='all'?'the U.S.-listed stocks, ETFs and ADRs in your watchlist':current}.`} {economy?'Economy view matches topics such as the Fed, inflation and jobs in returned headlines.':'Publisher selection may include related companies and global stories affecting U.S. markets.'} Newest groups articles from the last two hours today in {zoneLabel}. Original articles may require a subscription.</p><p>Market context uses Yahoo Finance quotes. {['NQ','ES','VIX'].map(symbol=>{const result=quotes[symbol],q=result?.quote;return <span key={symbol}>{symbol}: {q?`${quoteDelay(q)} · ${quoteStamp(q)}${result.status==='stale'?' · Cached / old':''}`:'Unavailable'}. </span>;})}</p></details></footer>
+      {archive?<p className="news-footer">Saved headline snapshots and publisher links. Article text is not stored.</p>:<footer className="news-footer"><div><span>Automatic refresh: every 10 min.</span><span>Source: Yahoo Finance{status?` (${status.toLowerCase()})`:''}.</span></div><details><summary>Source details</summary><p>{scope==='markets'?'Headlines from SPY, QQQ, IWM and DIA feeds.':`Yahoo headlines for ${current==='all'?'the U.S.-listed stocks, ETFs and ADRs in your watchlist':current}.`} {economy?'Economy view matches topics such as the Fed, inflation and jobs in returned headlines.':'Publisher selection may include related companies and global stories affecting U.S. markets.'} Newest groups articles from the last two hours today in {zoneLabel}. Original articles may require a subscription.</p><p>Market context uses Yahoo Finance quotes. {['NQ','ES','VIX'].map(symbol=>{const result=quotes[symbol],q=result?.quote;return <span key={symbol}>{symbol}: {q?`${quoteDelay(q)} · ${quoteStamp(q)}${result.status==='stale'?' · Cached / old':''}`:'Unavailable'}. </span>;})}</p></details></footer>}
     </section>
   </div>;
 }

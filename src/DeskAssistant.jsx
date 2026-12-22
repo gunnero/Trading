@@ -406,7 +406,7 @@ function ChatReply({data, id, onReviewLevels, setupChart}) {
   </div>;
 }
 
-export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,floating,selectedLeg,contractDraft,chartView, onReviewLevels, setupAlerts,setupInterval,historyHost,openClock,setupChart}) {
+export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,floating,selectedLeg,contractDraft,newsDraft,chartView, onReviewLevels, setupAlerts,setupInterval,historyHost,openClock,setupChart}) {
   const changes=useChanges(sheet,pins,visible);
   const [image,setImage]=useState(null);
   const [attachment,attach]=useState(contractDraft?.comparison?null:contractDraft);
@@ -434,7 +434,7 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
   const [chat, setChat] = useState(null);
   const [lessons, setLessons] = useState([]);
   const [selected, setSelected] = useState('');
-  const [question, setQuestion] = useState(()=>contractDraft?.comparison?'Compare these contracts for spread, sensitivity to the underlying, time decay and risk. Explain trade-offs and missing data.':contractDraft?'Review '+contractSource(contractDraft).title+' against the '+contractDraft.symbol+' break and retest setup and my current chart on '+contractDraft.frame+'. What is missing?':'');
+  const [question, setQuestion] = useState(()=>newsDraft?('Review this news headline using available market data. Separate observations from possible explanations. Headline from '+newsDraft.publisher+' ('+(newsDraft.publishedAt||'time unknown')+'): “'+newsDraft.title+'”').slice(0,600):contractDraft?.comparison?'Compare these contracts for spread, sensitivity to the underlying, time decay and risk. Explain trade-offs and missing data.':contractDraft?'Review '+contractSource(contractDraft).title+' against the '+contractDraft.symbol+' break and retest setup and my current chart on '+contractDraft.frame+'. What is missing?':'');
   const [pending, setPending] = useState('');
   const [useAi, setUseAi] = useState(false);
   const [showChats, setShowChats] = useState(false);
@@ -459,11 +459,11 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
     request('lessons', null, signal).then(data => setLessons(data.lessons)).catch(() => {});
     request('chats', null, signal).then(async ({chats: list}) => {
       setChats(list);
-      const draft=contractDraft?null:await readSession(draftName);
+      const draft=contractDraft||newsDraft?null:await readSession(draftName);
       if(signal.aborted)return;
       const resume=draft&&(!draft.chatId||list.some(c=>c.id===draft.chatId&&!c.archived));
       const latestChat=resume?list.find(c=>c.id===draft.chatId):context?null:list.find(c=>!c.archived);
-      if (!contractDraft && latestChat) {
+      if (!contractDraft && !newsDraft && latestChat) {
         const {chat: latest} = await request('chat?id=' + encodeURIComponent(latestChat.id), null, signal);
         restoreContract(latest);
         setChat(latest);
@@ -598,6 +598,7 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
       {comparisonSource(basket.readings).rows.map(r=><p key={r.title}>{r.title} · {r.detail}</p>)}
       <button type="button" className="text-button" onClick={()=>compare(null)}>Remove comparison</button>
     </details>}
+    {!session&&newsDraft&&question.includes(newsDraft.title.slice(0,35))&&<a className="text-button" href={newsDraft.url} target="_blank" rel="noopener noreferrer">Original headline · {newsDraft.publisher}</a>}
     {!session&&attachment&&<details className="ask-contract">
       <summary>{contractSource(attachment).title} · Snapshot · {clockTime(attachment.at,true)} {zoneLabel} · Follow-up {following.status}</summary>
       {contractSource(attachment).rows.map(r=><p key={r.title}>{r.title} · {r.detail}</p>)}
