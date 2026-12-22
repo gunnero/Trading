@@ -1,3 +1,4 @@
+import {serviceHealth} from './service-health.mjs';
 import {gracefulServer} from './shutdown.mjs';
 import {entryMonitor} from './entry-snapshots.mjs';
 import {createOptionsChain} from './options-chain.mjs';
@@ -74,8 +75,10 @@ async function assets(req,res){
   const stream=createReadStream(file);stream.on('error',()=>res.destroy());stream.pipe(res);
 }
 const server=createServer();
+const health=serviceHealth(dirname(store.filename));
+server.on('request',health.observe);
 const close=gracefulServer(server,async(req,res)=>{
-    const handlers=[optionChain.middleware,assistant,ibkrJournal.middleware,sentimentConnection.middleware,massive.middleware,workspace,nlb.middleware,portfolios.middleware,journalDrafts,trading212Cfd.middleware,ibkrMarket.middleware,options.middleware,markets,companies,earnings,feeds,assets];
+    const handlers=[health.middleware,optionChain.middleware,assistant,ibkrJournal.middleware,sentimentConnection.middleware,massive.middleware,workspace,nlb.middleware,portfolios.middleware,journalDrafts,trading212Cfd.middleware,ibkrMarket.middleware,options.middleware,markets,companies,earnings,feeds,assets];
     const dispatch=index=>handlers[index](req,res,()=>dispatch(index+1));
     await auth(req,res,()=>dispatch(0));
 },async()=>{
