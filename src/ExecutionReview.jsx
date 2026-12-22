@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import {TradeDebrief} from './TradeDebrief';
 import {NoteList} from './TradeNotes';
 import {apiFetch} from './auth-client';
 import {useDisplayTime} from './DisplayTime';
@@ -65,6 +66,7 @@ function PlanComparison({plans,trade}){
         <span>Stop {optionPremium(plan.stop)} · Target {optionPremium(plan.target)}</span>
         {trade.exitAt?<span>Recorded {optionPremium(trade.exitPrice)} · {delta(trade.exitPrice,plan.stop)} vs. stop · {delta(trade.exitPrice,plan.target)} vs. target</span>:<span>Open · No recorded exit</span>}
       </div>
+      <TradeDebrief key={trade.id+plan.id} trade={trade} plan={plan}/>
       <small>USD per share before fees. Differences are actual minus planned prices. This journal row may cover a partial fill. Matching does not establish which plan you traded.</small>
     </>}
   </section>;
