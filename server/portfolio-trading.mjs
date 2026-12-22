@@ -273,9 +273,12 @@ export function createPortfolioTrading(db,{now,credential,decode,account,isClose
   async function preview(id,input){return exclusive(id,async()=>{
     const ctx=context(id);if(unresolved(id))throw fail(409,'Check the uncertain order in Trading 212 and mark it reviewed before submitting another order.');
     const detail=await validate(id,input,ctx,true);current(id,ctx);const token=randomUUID(),at=now();
+    const deadline=detail.type==='MARKET'?detail.priceQuote?.validUntil:null;
+    const expiresAt=Number.isFinite(deadline)?Math.min(at+60000,deadline):at+60000;
+    if(expiresAt<=at)throw fail(409,'The reference price expired. Refresh the price and review again.');
     // A fresh review replaces unsent reviews from other tabs for this account.
     db.prepare("DELETE FROM portfolio_order_attempts WHERE account_id=? AND state='PREPARED'").run(id);
-    db.prepare('INSERT INTO portfolio_order_attempts VALUES(?,?,?,?,?,?)').run(token,id,ctx.record.generation,at,'PREPARED',JSON.stringify({...detail,expiresAt:at+60000}));return publicAttempt(saved(token));
+    db.prepare('INSERT INTO portfolio_order_attempts VALUES(?,?,?,?,?,?)').run(token,id,ctx.record.generation,at,'PREPARED',JSON.stringify({...detail,expiresAt}));return publicAttempt(saved(token));
   });}
   async function submit(id,input){return exclusive(id,async()=>{
     if(typeof input?.token!=='string')throw fail(400,'A valid order review is required.');

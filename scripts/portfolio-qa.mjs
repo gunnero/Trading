@@ -35,6 +35,13 @@ try{
  await page.reload();await expect(page.locator('.pm-table')).toContainText('Fixture Company');const saved=await read();await runtime.stop();await runtime.start();await page.reload();await expect(page.locator('.pm-table')).toContainText('Fixture Company');expect(await read()).toEqual(saved);
  mark('Separate people/accounts, missing-data totals, holdings search, credential-free snapshot export and actual server-restart persistence pass');
  await backToAccounts();
+ await page.getByRole('button',{name:'Compare accounts & goals'}).click();
+ const comparison=page.getByRole('dialog',{name:'Account comparison'});
+ await expect(comparison).toContainText('Projected account value');
+ await comparison.getByLabel('Target (USD)').fill('2000');
+ await comparison.getByText('Save goal').click();
+ await expect(comparison).toContainText('55.0%');
+ await comparison.getByLabel('Close dialog').click();
  // Give the other account a distinct balance so scope leaks are observable.
  await page.locator('.pm-account-card').filter({hasText:'Sam Fixture'}).click();
  await page.getByRole('button',{name:'Import snapshot',exact:true}).click();await page.getByLabel('Snapshot file').setInputFiles({name:'sam.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...snapshot,accountValue:2200,investmentsValue:2100,holdings:[{...snapshot.holdings[0],quantity:4.12345678,value:2100}]}))});await page.getByRole('button',{name:'Save snapshot',exact:true}).click();await expect(page.getByRole('dialog')).toHaveCount(0);await backToAccounts();await page.locator('.pm-account-card').filter({hasText:'Alex Fixture'}).click();await backToAccounts();

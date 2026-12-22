@@ -647,3 +647,13 @@ test('holding throttling respects the later absolute reset instead of a shorter 
  await assert.rejects(()=>f.service.position('a','AMD_US_EQ'),e=>e.status===429&&e.retryMs===300000);
  f.advance(60000);await assert.rejects(()=>f.service.position('a','AMD_US_EQ'),e=>e.status===429&&e.retryMs===240000);assert.equal(f.calls.filter(c=>c.path.endsWith('/summary')).length,1);assert.equal(f.writes().length,0);
 });
+
+test('a review expires with its price even if the usual minute has not passed',async t=>{
+ const f=fixture(t);f.enable();f.source.read=path=>path.endsWith('/positions')?json([]):null;
+ f.source.quote=(key,at)=>({...marketResult('AMD',at),fetchedAt:new Date(at-55000).toISOString()});
+ const review=await f.service.preview('a',{...input,type:'MARKET',cashAmount:125});
+ assert.equal(review.expiresAt,review.priceQuote.validUntil);
+ f.advance(11000);
+ await assert.rejects(()=>f.service.submit('a',{token:review.token,confirmed:true}),/expired/);
+ assert.equal(f.writes().length,0);
+});

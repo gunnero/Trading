@@ -177,8 +177,15 @@ export function PortfolioTrading({account,owner,initialHolding,initialSide='BUY'
     setReview(null);
     requestAnimationFrame(()=>{const source=reviewSource.current; (source?.isConnected&&source!==document.body?source:reviewButton.current)?.focus();});
   }
+  useEffect(()=>{
+    if(!review)return;
+    // Returning to a review requires a fresh confirmation, without resetting the ticket.
+    const reset=()=>{if(document.hidden)setConfirmed(false);};
+    document.addEventListener('visibilitychange',reset);
+    return ()=>document.removeEventListener('visibilitychange',reset);
+  },[review]);
   async function submit(){
-    if(!review||!confirmed||review.expiresAt<=Date.now()||orderBlocked||savedConfirmation(id))return;
+    if(document.hidden||busy||!review||!confirmed||!Number.isFinite(review.expiresAt)||review.expiresAt<=Date.now()||orderBlocked||savedConfirmation(id))return;
     const token=review.token;submittedDraft.current={token,...currentDraft.current};rememberConfirmation(token);setRecoveryAttempt(review);setReview(null);
     try{const outcome=await request(id,'/submit',{token,confirmed:true});if(outcome.token!==token||!['ACCEPTED','REJECTED','REVIEWED','UNKNOWN'].includes(outcome.state))throw Error('Unverified confirmation response');acceptResult(outcome);if(outcome.state==='UNKNOWN')setState(current=>({...current,blocked:true}));clearConfirmation(token);}
     catch{setRecoveryError('The confirmation response was not received. Checking the saved result; this order will not be resent.');}
