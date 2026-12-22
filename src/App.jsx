@@ -220,7 +220,7 @@ function SessionDesk({workspace}) {
   const removeSymbol=entry=>{setRemovedEntry({entry,index:watchlist.findIndex(item=>item.id===entry.id)});workspace.update(current=>removeWatchEntry(current,entry.id));};
   const undoRemove=()=>{if(!removedEntry)return;workspace.update(current=>readWatchlist(current.watchText).some(entry=>entry.id===removedEntry.entry.id)?current:addWatchEntry(current,removedEntry.entry,removedEntry.index));setRemovedEntry(null);};
   const addSymbol=entry=>{workspace.update(current=>addWatchEntry(current,entry));setDialog(null);setToast(`${entry.id} added to your watchlist.`);};
-  const briefing = useBriefing({manual:manualSentiment,setManual,section,connectionsOpen:section==='settings'&&category==='connections'});
+  const briefing = useBriefing({manual:manualSentiment,setManual,section,searchOpen:dialog==='commands',connectionsOpen:section==='settings'&&category==='connections'});
   const customEntry=watchlist.find(e=>e.id===customKey&&chartableEntry(e));
   const contextGroups=useMemo(()=>marketGroups(watchlist),[watchlist]);
   const scan=useRetestScan(watchlist,sheet,setupInterval,customKey,section==='overview');
@@ -289,7 +289,7 @@ function SessionDesk({workspace}) {
   const inspect = entry => { recent.visit('Chart-'+entry.id);setSelectedEntry(entry); setDialog('instrument'); };
   function chooseCommand(item){
     setDialog(null);
-    if(item.id)recent.visit(item.id);
+    if(item.id&&item.kind!=='Holding')recent.visit(item.id);
     if(item.contract){
       if(chainActions.current)chainActions.current.open(item.contract);
       else if(navigate('options/'+item.contract.marketKey)!==false)pendingContract.current=item.contract;
@@ -450,7 +450,7 @@ function SessionDesk({workspace}) {
         if(route==='markets/calendar')briefing.setCalendarPeriod('upcoming');
         navigate(route);
       }}/>}
-      {dialog==='commands'&&<CommandPalette sections={sections} watchlist={watchlist} trades={workspace.data.journal?.trades}
+      {dialog==='commands'&&<CommandPalette news={briefing.news} sections={sections} watchlist={watchlist} trades={workspace.data.journal?.trades}
         chain={chainActions} onChoose={chooseCommand} onClose={()=>setDialog(null)}/>}
       {dialog === 'grid-chart' && selectedEntry && <Modal title={`${selectedEntry.symbol} chart`} subtitle={`${selectedEntry.exchange} · full chart and saved drawing tools`} onClose={()=>setDialog(null)} wide className="market-chart-modal"><GridDetail entry={selectedEntry} sheet={sheet} interval={section==='ask'?chatFrame:gridConfig.interval} setup={section!=='ask'&&scan.byKey[quoteKey(selectedEntry)]}/></Modal>}
       {dialog === 'macro-chart' && <Modal title={CONTEXT_TITLES[macroSymbol]||macroSymbol} onClose={()=>setDialog(null)} wide className={`market-chart-modal context-market-modal${macroSymbol==='US2Y'?' treasury-chart-modal':''}`}><MarketContextChart symbol={macroSymbol} quotes={quotes} sheet={viewedSheet} historical={!!levelView?.historical} onSelect={setMacroSymbol}/></Modal>}

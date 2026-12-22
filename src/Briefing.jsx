@@ -12,9 +12,9 @@ export const TV_SCRIPT = 'https://www.tradingview.com/script/seVxGaLs-gunner-s-l
 const CNN = 'https://edition.cnn.com/markets/fear-and-greed';
 const YAHOO = 'https://finance.yahoo.com/';
 const MARKET_NEWS = '/api/news?symbols=DIA%2CIWM%2CQQQ%2CSPY';
-export function useBriefing({manual,setManual,section='overview',connectionsOpen=false}) {
+export function useBriefing({manual,setManual,section='overview',searchOpen=false,connectionsOpen=false}) {
   const sentiment=useFeed('/api/sentiment');
-  const news=useFeed(MARKET_NEWS,section==='overview'||section==='news'||connectionsOpen);
+  const news=useFeed(MARKET_NEWS,searchOpen||section==='overview'||section==='news'||connectionsOpen);
   const now=useMinuteClock();
   const range=periodRange('upcoming',marketDay(now));
   const calendar=useFeed(`/api/calendar?${new URLSearchParams(range)}`,section==='overview'||section==='options'||section==='briefing'||connectionsOpen);

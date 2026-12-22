@@ -12,10 +12,16 @@ try{
   await page.clock.setFixedTime(new Date(openAt));
   await mockMarket(page);await mockBriefing(page);
   await page.route('**/api/options/chain?*',r=>r.fulfill({json:sampleChain('QQQ')}));
+  await page.route('**/api/desk/lessons',r=>r.fulfill({json:{lessons:[{id:'a',title:'Trading guide',rules:'Wait for a bounce'}]}}));
+  await page.route('**/api/portfolio',r=>r.fulfill({json:{data:{accounts:[{id:'a',label:'Example',snapshot:{holdings:[{ticker:'DEMO',name:'Silver'}]}}]}}}));
   await page.goto(runtime.url+'/#options/QQQ');
   const button=name=>page.getByRole('button',{name,exact:typeof name==='string'});
   const input=page.getByRole('combobox',{name:'Search the desk'});
   const first=page.locator('#desk-results').getByRole('option').first();
+  await page.locator('.desk-rail').getByRole('button',{name:'Search Trading Desk'}).click();
+  await input.fill('news Fed');
+  await expect(first).toContainText('Technology earnings');
+  await input.press('Escape');
   await button(/^QQQ 612 Call/).click();
   await expect(page.locator('.oc-detail-title')).toContainText('QQQ 612 Call');
   await page.locator('.desk-rail').getByText('Overview',{exact:true}).click();
@@ -33,5 +39,26 @@ try{
   await expect(first).toContainText('SPY');
   await button('Clear recent destinations').click();
   await expect(first).not.toContainText('Recent');
+  await input.fill('lesson bounce');
+  await expect(first).toContainText('Trading guide');
+  await input.press('Enter');
+  await expect(page.getByText('Wait for a bounce')).toBeVisible();
+  await button('← Back to search').click();
+  await expect(input).toBeFocused();
+  await input.fill('news Fed');
+  await expect(first).toContainText('Technology earnings');
+  await input.press('Enter');
+  await expect(page.getByRole('link',{name:/Read at publisher/})).toHaveAttribute('href','https://finance.yahoo.com/');
+  await button('← Back to search').click();
+  await input.fill('settings password');
+  await expect(first).toContainText('Account');
+  await input.fill('holding Silver');
+  await expect(first).toContainText('DEMO');
+  await page.evaluate(()=>{
+    const key='opening-bell.portfolio-view.v1';
+    localStorage.setItem(key,JSON.stringify({hideBalances:true}));
+    window.dispatchEvent(new StorageEvent('storage',{key}));
+  });
+  await expect(page.locator('#desk-results')).not.toContainText('DEMO');
   console.log('PASS return to contract and chart from search, clear recent list');
 }finally{await browser?.close();await runtime.close();}
