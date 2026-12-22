@@ -59,6 +59,15 @@ try{
  await page.getByRole('button',{name:'Holdings calendar',exact:true}).click();
  const schedule=planningPanel.getByRole('table',{name:'Scheduled holdings events'});
  await expect(schedule.locator('tbody tr').first()).toContainText('EARLY');await expect(schedule).toContainText('Estimated earnings');
+ const filter=planningPanel.getByLabel('Filter Scheduled holdings events');
+ await filter.fill('EARLY');
+ await expect(schedule.locator('tbody tr').first()).toContainText('EARLY');
+ await filter.fill('no matches');
+ await expect(schedule.locator('tbody tr')).toHaveCount(0);
+ await planningPanel.getByRole('button',{name:'Reset table'}).click();
+ await schedule.getByRole('button',{name:'Date',exact:true}).click();
+ await expect(schedule.locator('th').first()).toHaveAttribute('aria-sort','ascending');
+ await planningPanel.getByRole('button',{name:'Reset table'}).click();
  await expect(planningPanel.getByRole('table',{name:'Unavailable holdings dates'})).toContainText('No verified market listing.');
  await planningPanel.getByRole('button',{name:/Next event after this period/}).click();await expect(schedule).toContainText('Ex-dividend date');await expect(schedule).not.toContainText('Early holding');
  await planningPanel.getByRole('button',{name:'Next 30 days'}).click();await expect(schedule).toContainText('Early holding');

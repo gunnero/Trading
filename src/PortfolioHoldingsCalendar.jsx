@@ -1,3 +1,4 @@
+import {RecordTable} from './RecordTable';
 import {useId,useState} from 'react';
 import {ArrowsClockwise,CaretLeft,CaretRight,ChartBar,Coins,Info,LockKey} from '@phosphor-icons/react';
 import {PageHeader} from './PageHeader';
@@ -66,14 +67,17 @@ function MonthCalendar({today,month,day,events,onMonth,onDay}){
     </div></div></aside>;
 }
 function EventTable({rows,today,empty}){
-  return <div className="hc-card hc-table"><table aria-label="Scheduled holdings events"><thead><tr>{['Date','Holding','Event','Status','Source'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead>
-    <tbody>{rows.map(({holding,event})=>{
+  return <><RecordTable label="Scheduled holdings events" className="hc-card hc-table" rows={rows} columns={[
+    ['Date',r=>r.event.date],['Holding',r=>[r.holding.listing||r.holding.ticker,r.holding.name].join(' ')],
+    ['Event',r=>r.event.type],['Status',r=>r.event.estimated===true?'Estimated':r.event.type==='Earnings'&&r.event.estimated===false?'Confirmed':'Published'],
+    ['Source',r=>r.holding.status==='stale'?'Yahoo company snapshot cached':'Yahoo company snapshot']
+  ]}>{({holding,event})=>{
       const n=daysUntil(event.date,today),earnings=event.type==='Earnings',estimated=event.estimated===true;
       const status=estimated?'Estimated':earnings&&event.estimated===false?'Confirmed':'Published';
       return <tr key={[holding.ticker,event.type,event.date].join(':')}><td><time dateTime={event.date}>{holdingDateLabel(event.date)}</time><small>{n===0?'Today':n===1?'In 1 day':'In '+n+' days'}</small></td>
         <th scope="row"><Holding holding={holding}/></th><td><EventLabel family={earnings?'Earnings':'Dividend'}/><small className="hc-kind">{earnings?(estimated?'Estimated earnings':'Earnings date'):event.type==='Ex-dividend'?'Ex-dividend date':'Payment date'}</small></td>
         <td><span className={'hc-status '+(estimated?'hc-estimate':'hc-published')}>{status}</span></td><td><Source holding={holding}/></td></tr>;
-    })}</tbody></table>{!rows.length&&<p className="hc-empty">{empty}</p>}</div>;
+    }}</RecordTable>{!rows.length&&<p className="hc-empty">{empty}</p>}</>;
 }
 function UnavailableDates({rows,loading}){
   return <section className="hc-unavailable"><h2>Dates unavailable</h2>

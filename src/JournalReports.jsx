@@ -1,3 +1,4 @@
+import {RecordTable} from './RecordTable';
 import {visiblePoll} from './visiblePoll';
 import {lazy,Suspense,useEffect,useMemo,useState} from 'react';
 import {Printer} from '@phosphor-icons/react';
@@ -87,24 +88,27 @@ function StatPanel({title,items}) {
 
 function GroupTable({rows,label,title='Breakdown',basis}) {
   return <section className="jt-panel jr-table-panel"><header><h3>{title}</h3></header>
-    {rows.length?<div className="jr-table-scroll" tabIndex={0} role="region" aria-label={title}><table><thead><tr>
-      {[label,basis+' P/L','Records','Win rate','Contracts','Avg win','Avg loss'].map(text=><th scope="col" key={text}>{text}</th>)}
-    </tr></thead><tbody>{rows.map(row=><tr key={row.key}><th scope="row">{row.label}</th><td className={tone(row.total)}>{money(row.total)}</td>
+    {rows.length?<RecordTable label={title} className="jr-table-scroll" rows={rows} columns={[
+      [label,r=>r.label],[basis+' P/L',r=>r.total],['Records',r=>r.count],['Win rate',r=>r.winRate],
+      ['Contracts',r=>r.contracts],['Avg win',r=>r.averageWin],['Avg loss',r=>r.averageLoss]
+    ]}>{row=><tr key={row.key}><th scope="row">{row.label}</th><td className={tone(row.total)}>{money(row.total)}</td>
       <td>{count.format(row.count)}</td><td>{metricValue(row.winRate,'percent')}</td><td>{count.format(row.contracts)}</td>
-      <td>{money(row.averageWin)}</td><td>{money(row.averageLoss)}</td></tr>)}</tbody></table></div>:<p className="jr-note">No closed records in this selection.</p>}
+      <td>{money(row.averageWin)}</td><td>{money(row.averageLoss)}</td></tr>}</RecordTable>:<p className="jr-note">No closed records in this selection.</p>}
   </section>;
 }
 
 function TradeTable({rows,basis,onTrade}) {
   return <section className="jt-panel jr-table-panel"><header><h3>Closed records</h3></header>
-    {rows.length?<div className="jr-table-scroll jr-records-scroll" tabIndex={0} role="region" aria-label="Closed trade records"><table>
-      <thead><tr>{['Exit date','Contract','Account','Contracts','Hold time',basis==='net'?'Net P/L':'Gross P/L'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
-      <tbody>{rows.slice().reverse().map(row=>{
+    {rows.length?<RecordTable label="Closed trade records" className="jr-table-scroll jr-records-scroll" rows={rows.slice().reverse()} columns={[
+      ['Exit date',r=>r.day],['Contract',r=>[r.trade.symbol,r.trade.strike,r.trade.optionType].join(' ')],
+      ['Account',r=>r.trade.account],['Contracts',r=>r.trade.quantity],['Hold time',r=>r.seconds],
+      [basis==='net'?'Net P/L':'Gross P/L',r=>r[basis]]
+    ]}>{row=>{
         const {trade}=row;
         const contract=trade.symbol+' '+trade.strike+' '+(trade.optionType==='CALL'?'Call':'Put');
         return <tr key={trade.id}><td>{reportDayLabel(row.day)}</td><th scope="row">{onTrade?<button className="text-button" onClick={()=>onTrade(trade.id)}>{contract}</button>:contract}</th>
           <td>{trade.account}</td><td>{trade.quantity}</td><td>{duration(row.seconds)}</td><td className={tone(row[basis])}>{money(row[basis])}</td></tr>;
-      })}</tbody></table></div>:<p className="jr-note">No closed records in this selection.</p>}
+      }}</RecordTable>:<p className="jr-note">No closed records in this selection.</p>}
   </section>;
 }
 

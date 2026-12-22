@@ -1,0 +1,10 @@
+.record-table-tools{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-block:8px}
+.record-table-tools input{min-height:34px;padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:14px;width:min(100%,220px)}
+.record-table-tools small{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.app-shell .record-table{overflow:auto;max-height:55dvh;max-width:100%;font-variant-numeric:tabular-nums}
+.app-shell .record-table thead th{position:sticky;top:0;z-index:1;background:var(--panel-hover);color:var(--text);white-space:nowrap}
+.app-shell .record-table thead button{font:inherit;font-weight:600;color:inherit;padding:5px 0;text-align:inherit}
+.app-shell .record-table thead button:hover,.app-shell .record-table [aria-sort] button{color:var(--primary)}
+.record-table tbody tr:is(:hover,:focus-within){background:var(--panel-hover)}
+.record-table>p{margin:12px;font-size:14px}
+.app-shell .record-table.jr-table-scroll table{font-size:13px}
