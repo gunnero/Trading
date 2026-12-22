@@ -1,0 +1,10 @@
+.offline-review{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px 16px;margin-bottom:14px;overflow-wrap:anywhere}
+.offline-review>div:first-child,.offline-tabs{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.offline-review strong{color:var(--amber)}
+.offline-tabs{justify-content:flex-start;margin-block:12px}
+.offline-tabs [aria-pressed=true]{color:var(--primary);border-color:currentColor}
+.offline-records{max-height:60dvh;overflow:auto}
+.offline-records input{width:min(360px,100%)}
+.offline-records p{white-space:pre-wrap;font-size:14px;line-height:1.5;margin-block:10px}
+.offline-records summary{padding-block:10px;border-top:1px solid var(--border);cursor:pointer}
+.offline-review{position:fixed;z-index:80;right:16px;bottom:16px;width:min(520px,calc(100vw - 32px));box-shadow:0 8px 28px #0002;max-height:90dvh;overflow:auto}

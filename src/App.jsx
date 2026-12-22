@@ -1,3 +1,4 @@
+import {OfflineReview} from './OfflineReview';
 import {CrossMarket} from './CrossMarket';
 import {FloatingDesk} from './FloatingDesk';
 import {ClosingReport} from './ClosingReport';
@@ -359,6 +360,7 @@ function SessionDesk({workspace}) {
       <MarketClock compact onOpen={()=>setDialog('market-hours')}/>
       <IbkrIndicator compact onOpen={()=>navigate('settings/connections')}/>
       <TradeContext.Provider value={{active:tracked?.key,track}}><PageNavigation.Provider value={{expanded:menuOpen,open:()=>setMenuOpen(true),sections:group==='markets'?marketTabs:group==='portfolio'?portfolioTabs:null,sectionsLabel:group==='markets'?'Markets sections':'Portfolio sections',selected:section,unread:notifications.feed?.unread||0,navigate}}><main>
+        <OfflineReview workspace={workspace}/>
         {['overview','options'].includes(section)&&<><RangeInbox/><SetupLossNotice feed={setupAlerts.feed} now={briefing.now}/></>}
         {levelAlerts.enabled&&['overview','options'].includes(section)&&
           <LevelAlerts sheet={sheet} watchlist={watchlist} quotes={quotes} options={section==='options'} roles={{QQQ:qqqRoles,SPY:spyRoles}}/>}

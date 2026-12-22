@@ -15,6 +15,9 @@ export default function IbkrJournal({workspace,nav,tradeId,onClearTrade}){
     return old?.revision===value.revision?{...value,journal:old.journal}:value;
   });}).catch(e=>{if(alive)setError(e.message);});};const stop=visiblePoll(poll,5000);return()=>{alive=false;stop();};},[refresh]);
   const savedTrades=workspace.data.journal?.trades,syncedTrades=data?.journal.trades;
+  useEffect(()=>{
+    if(syncedTrades&&workspace.ibkrReview)workspace.ibkrReview.current={trades:syncedTrades,at:Date.now()};
+  },[syncedTrades,workspace.ibkrReview]);
   const legacy=useMemo(()=>(savedTrades||[]).filter(t=>journalBroker(t)==='ibkr'),[savedTrades]);
   const combined=useMemo(()=>syncedTrades?{version:1,trades:[...syncedTrades,...legacy]}:null,[syncedTrades,legacy]);
   async function update(change){
