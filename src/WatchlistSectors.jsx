@@ -1,3 +1,4 @@
+import {RecordTable} from './RecordTable';
 import {useEffect, useId, useMemo, useState} from 'react';
 import {ArrowUpRight, ArrowsLeftRight, CaretDown, CaretRight} from '@phosphor-icons/react';
 import {apiFetch} from './auth-client';
@@ -71,10 +72,9 @@ function SectorMove({value, scale, label}) {
 function SectorEtfRows({ranked, scale, onInspect}) {
   const {quoteStamp} = useDisplayTime();
   return <>
-    <div className="sector-ranked">
-      <table className="sector-etf-table" aria-label="S&P 500 sector ETFs">
-        <thead><tr><th scope="col">S&P 500 sector</th><th scope="col">ETF move</th><th scope="col">vs SPY</th></tr></thead>
-        <tbody>{ranked.map(({entry, result, reading, change, relative}) => {
+    <RecordTable className="sector-ranked" tableClassName="sector-etf-table" label="S&P 500 sector ETFs" rows={ranked} columns={[
+      ['S&P 500 sector',row=>row.entry.sector+' '+row.entry.symbol],['ETF move',row=>row.change],['vs SPY',row=>row.relative],
+    ]}>{(({entry, result, reading, change, relative}) => {
           const source = reading === result?.quote ? quoteSourceLabel(result) : reading?.provider;
           const status = result?.status === 'stale' ? 'Cached / old quote' : !result || result.status === 'loading' ? 'Loading quote…' : 'Comparable quote unavailable';
           return <tr key={entry.id}>
@@ -84,9 +84,7 @@ function SectorEtfRows({ranked, scale, onInspect}) {
             <td><SectorMove value={change} scale={scale} label="ETF move"/></td>
             <td className={`numeric ${tone(relative)}`}>{relative === null ? '—' : `${signedPoints.format(relative)} pp`}</td>
           </tr>;
-        })}</tbody>
-      </table>
-    </div>
+        })}</RecordTable>
     <p className="sector-method">Price moves versus the prior regular close. The difference versus SPY is in percentage points. Quote times can vary by source. ETF inflows and outflows require separate data.</p>
     <a className="source-link sector-etf-source" href={SECTOR_ETF_SOURCE} target="_blank" rel="noreferrer">State Street Select Sector SPDR ETFs <ArrowUpRight size={13} aria-hidden="true"/></a>
   </>;

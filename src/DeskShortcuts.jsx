@@ -1,3 +1,4 @@
+import {chartActions,chartKeys,chartBindings,chartKeyStorage} from './data/chart-shortcuts.mjs';
 import {useEffect,useState} from 'react';
 import {readView,writeView} from './useDeskView';
 import {primaryGroups} from './DeskRail';
@@ -54,6 +55,29 @@ export function useDeskShortcuts(navigate,open){
     aria:code==='K'?'Meta+K Control+K':code?'Control+Shift+'+code:undefined};
 }
 
+function ChartShortcuts(){
+  const [assigned,set]=useState(()=>chartBindings(readView(chartKeyStorage)));
+  const [error,warn]=useState('');
+  function save(next){
+    const clean=chartBindings(next);
+    writeView(chartKeyStorage,clean);
+    set(chartBindings(readView(chartKeyStorage)));
+    warn(JSON.stringify(readView(chartKeyStorage))===JSON.stringify(clean)?'':'Chart shortcuts could not be saved in this browser.');
+  }
+  return <details>
+    <summary>Chart shortcuts</summary>
+    <p className="workspace-note">Add a letter key while a price or Treasury chart has focus. Standard zoom, arrows, A and Home still work.</p>
+    <div className="shortcut-settings">{Object.entries(chartActions).map(([id,[title]])=><label key={id}>{title}
+      <select aria-label={title+' chart key'} value={assigned[id]||''} onChange={e=>save({...assigned,[id]:e.target.value})}>
+        <option value="">Default only</option>
+        {chartKeys.map(key=><option key={key} disabled={key!==assigned[id]&&Object.values(assigned).includes(key)}>{key}</option>)}
+      </select>
+    </label>)}</div>
+    {error&&<p role="alert">{error}</p>}
+    <button className="button" type="button" onClick={()=>save({})}>Reset chart shortcuts</button>
+  </details>;
+}
+
 export function DeskShortcuts(){
   const bindings=useBindings();
   function save(value){
@@ -75,6 +99,7 @@ export function DeskShortcuts(){
         {keys.map(code=><option key={code} value={code} disabled={code!==bindings[id]&&Object.values(bindings).includes(code)}>{label(code)}</option>)}
       </select>
     </label>)}</div>
+    <ChartShortcuts/>
     <button type="button" className="button" onClick={()=>save(defaults)}>Restore shortcuts</button>
   </section>;
 }

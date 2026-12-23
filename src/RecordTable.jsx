@@ -4,7 +4,7 @@ import './record-table.css';
 
 // Keep the original records and any totals intact. Sort the underlying typed
 // values so formatted prices, dates and percentages retain their meaning.
-export function RecordTable({label,columns,rows,children,className=''}){
+export function RecordTable({label,columns,rows,children,className='',tableClassName=''}){
   const [filter,setFilter]=useState(''),[sort,setSort]=useState(null);
   const results=orderedRows(rows,columns,filter,sort);
   function change(index){
@@ -18,7 +18,7 @@ export function RecordTable({label,columns,rows,children,className=''}){
       {(filter||sort)&&<button type="button" className="text-button" onClick={()=>{setFilter('');setSort(null);}}>Reset table</button>}
     </div>
     <div className={'record-table '+className} tabIndex={0} role="region" aria-label={label}>
-      <table aria-label={label}><thead><tr>
+      <table className={tableClassName} aria-label={label}><thead><tr>
         {columns.map(([name,read],i)=>{
           const order=sort?.index===i?(sort.desc?'descending':'ascending'):undefined;
           return <th scope="col" key={name} aria-sort={order}>{read?

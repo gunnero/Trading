@@ -42,7 +42,12 @@ test('Independent alerts follow verified IDs across restarts and only fire once 
   assert.throws(()=>alerts.change({action:'rearm',id:a.id}));
   alerts.change({action:'remove',id:again.id});
   alerts.change({...input,field:'ask',target:99});at+=86400000;alerts.tick();
-  assert.equal(alerts.read().rules[0].state,'Expired');
+  assert.equal(alerts.read().rules.length,0);
+  assert.equal(alerts.read().archive.length,1);
+  assert.equal(alerts.read().archive[0].conId,undefined);
+  assert.equal(alerts.read().history[0].hit.value,row.bid);
+  alerts.close();alerts=make();
+  assert.equal(alerts.read().archive[0].target,99);
   assert.throws(()=>alerts.change({action:'rearm',id:a.id}));
   assert.deepEqual(ids,[]);
 });
@@ -101,4 +106,28 @@ test('plan alerts use only saved terms, correct side of the spread and matching 
   assert.equal(add('stop').field,'ask');
   assert.equal(add('target').above,false);
   assert.throws(()=>add('unknown'));
+});
+
+test('central controls pause and edit verified rules without accepting replacement contract metadata',t=>{
+  let ids=[];
+  const row={...sampleChain().contracts[8],id:5544};
+  const alerts=contractAlerts({store:deskRecord({},'alerts',{rules:[]}),now:()=>openAt,resolve:()=>row,
+    source:{enabled:true,read:list=>{ids=list;return {};},close(){}}});
+  t.after(()=>alerts.close());
+  const add=target=>alerts.change({action:'add',key:row.key,field:'bid',above:true,target});
+  const {id}=add(1).rules[0];
+  const result=alerts.change({action:'pause',id});
+  assert.equal(result.rules[0].state,'Paused by owner');
+  assert.deepEqual(ids,[]);
+  add(2);
+  assert.throws(()=>alerts.change({action:'edit',id,target:2}));
+  assert.throws(()=>alerts.change({action:'edit',id,target:-1}));
+  const edited=alerts.change({action:'edit',id,target:3,field:'ask',key:'replacement',conId:1000}).rules[0];
+  assert.equal(edited.paused,true);
+  assert.equal(edited.field,'bid');
+  assert.equal(edited.key,row.key);
+  assert.equal(edited.target,3);
+  assert.throws(()=>alerts.change({action:'resume',id}));
+  assert.equal(alerts.change({action:'resume',id:edited.id}).rules[0].paused,false);
+  assert.deepEqual(ids,[5544]);
 });

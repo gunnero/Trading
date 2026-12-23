@@ -40,6 +40,11 @@ export function rangeAlerts({store,workspace,market,now,background}){
     if(running||closed)return;
     running=true;
     try{
+      // Empty range watches cannot fire after the session cutoff. Keep
+      // observed hits and allow a day to inspect recently expired rules.
+      const records=store.read(),at=now();
+      const retained=records.filter(r=>r.hit||!Number.isFinite(r.until)||at-r.until<86400000);
+      if(retained.length!==records.length)store.save(retained);
       const rules=read().filter(r=>!r.hit&&r.state!=='Expired');
       for(const id of states.keys())if(!rules.some(r=>r.id===id))states.delete(id);
       for(const listing of new Set(rules.map(r=>r.listing))){

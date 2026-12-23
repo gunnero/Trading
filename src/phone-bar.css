@@ -24,3 +24,10 @@
   .oc-chart-grid:is([data-position=left],[data-position=right]) :is(.oc-head div,.oc-pair button){grid-template-columns:repeat(min(var(--count),3),minmax(0,1fr))}
   .oc-chart-grid:is([data-position=left],[data-position=right]) :is(.oc-head div,.oc-pair button)>span:not(.oc-small){display:none}
 }
+.touch-chart-control{flex-wrap:wrap}
+.touch-chart-control [aria-pressed=true]{font-weight:650}
+.touch-inspect-layer{position:absolute;inset:0;z-index:5;touch-action:none;overflow:hidden;cursor:crosshair}
+.touch-inspect-layer i{position:absolute;pointer-events:none;opacity:.85}
+.touch-inspect-layer i:first-child{height:100%;border-left:1px dashed var(--primary)}
+.touch-inspect-layer i:last-child{width:100%;border-top:1px dashed var(--primary)}
+.touch-inspector{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;padding:6px 10px;background:var(--panel-hover);font-variant-numeric:tabular-nums;font-size:13px;line-height:1.5}

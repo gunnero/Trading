@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useState,useEffect} from 'react';
 import {Bell,X} from '@phosphor-icons/react';
 import {useZoneRoles} from './ZoneRoles';
 import {useDisplayTime} from './DisplayTime';
@@ -12,9 +12,14 @@ import {readView,writeView} from './useDeskView';
 const key='trading-desk.level-alerts.v1',none=[];
 export function useLevelAlerts(){
   const [enabled,set]=useState(()=>readView(key)===true);
+  useEffect(()=>{
+    const sync=e=>{if(!e.key||e.key===key)set(readView(key)===true);};
+    window.addEventListener('storage',sync);window.addEventListener('desk:level-rules',sync);
+    return ()=>{window.removeEventListener('storage',sync);window.removeEventListener('desk:level-rules',sync);};
+  },[]);
   const button=<button className="text-button feed-sound" aria-label="Level alerts" aria-pressed={enabled}
     title="Notify within 0.10% of current supply or demand on Overview and Options Chain" onClick={()=>{
-      writeView(key,!enabled);set(!enabled);
+      writeView(key,!enabled);set(!enabled);window.dispatchEvent(new Event('desk:level-rules'));
     }}><Bell size={16}/>Level alerts · {enabled?'On':'Off'}</button>;
   return {enabled,button};
 }

@@ -1,3 +1,4 @@
+import {RecordTable} from './RecordTable';
 import {useChartPalette} from './appearance';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {CalendarBlank, ChartBar, Stack} from '@phosphor-icons/react';
@@ -76,11 +77,11 @@ function ReportHistory({rows, latestReport, currency}) {
       <h3>Earnings history</h3>
       {latestReport && <span><CalendarBlank size={15}/>Previous report: {formatDate(latestReport)}</span>}
     </div>
-    <div className="table-scroll" tabIndex={0} role="region" aria-label="Previous earnings reports">
-      <table>
-        <thead><tr>{['Fiscal quarter', 'Report date', 'EPS reported', 'EPS estimate', 'Revenue', 'Status'].map(label =>
-          <th key={label} scope="col">{label}</th>)}</tr></thead>
-        <tbody>{rows.map(row => {
+    <RecordTable className="table-scroll report-history" label="Previous earnings reports" rows={rows} columns={[
+      ['Fiscal quarter',row=>row.end||row.period],['Report date',row=>row.reported],
+      ['EPS reported',row=>row.actual],['EPS estimate',row=>row.estimate],['Revenue',row=>row.revenue],
+      ['Status',row=>Number.isFinite(row.actual)?'Reported':'Pending'],
+    ]}>{(row => {
           const comparison = earningsComparison(row);
           const reported = Number.isFinite(row.actual);
           return <tr key={row.end || row.period}>
@@ -94,9 +95,7 @@ function ReportHistory({rows, latestReport, currency}) {
                 {comparison.difference !== null && comparison.result} {comparison.percent !== null && percent(comparison.percent)}
               </small>}</td>
           </tr>;
-        })}</tbody>
-      </table>
-    </div>
+        })}</RecordTable>
     <p className="company-earnings-coverage">EPS is per listed share. Revenue uses the statement currency. Historical revenue estimates are unavailable. A dash indicates a missing figure.</p>
   </section>;
 }

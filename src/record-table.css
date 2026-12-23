@@ -8,3 +8,10 @@
 .record-table tbody tr:is(:hover,:focus-within){background:var(--panel-hover)}
 .record-table>p{margin:12px;font-size:14px}
 .app-shell .record-table.jr-table-scroll table{font-size:13px}
+.app-shell .record-table :is(td,th){font-variant-numeric:tabular-nums;line-height:1.45}
+.app-shell .record-table .sector-etf-table{min-width:365px}
+.app-shell .record-table.report-history :is(td,th):nth-child(n+3):nth-child(-n+5),
+.app-shell .record-table.context-level-grid :is(td,th):is(:nth-child(2),:last-child){text-align:right}
+@media(pointer:coarse){
+  .app-shell .record-table-tools input,.app-shell .record-table thead button{min-height:42px}
+}

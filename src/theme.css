@@ -526,3 +526,23 @@ button.feed-sound { display:inline-flex; align-items:center; gap:6px; font-size:
   .app-shell[data-density=extra] .oc-activity-row{min-height:27px}
   .app-shell[data-density=extra] .oc{gap:5px}
 }
+
+/* Shared small controls on monitor, settings, report and notification surfaces. */
+.app-shell :is(.trade-overview,.alert-settings,.record-table-tools,.shortcut-settings,.alert-presets) :is(input:not([type=checkbox]),select){
+  background:var(--surface);color:var(--text);border:1px solid var(--border);
+  border-radius:var(--desk-control-radius);padding:6px 9px;min-height:34px;max-width:100%;font-size:var(--desk-body)
+}
+.app-shell :is(.trade-overview,.alert-settings,.record-table-tools,.workspace-panel,.alert-presets) summary{
+  cursor:pointer;line-height:1.45;font-weight:600;color:var(--primary)
+}
+.app-shell :is(.trade-overview,.alert-settings,.record-table-tools,.alert-presets) :is(small,label){
+  font-size:var(--desk-label);line-height:1.5
+}
+@media(pointer:coarse){
+  .app-shell :is(.trade-overview,.alert-settings,.record-table-tools,.shortcut-settings,.alert-presets) :is(button,summary,select,input:not([type=checkbox])){
+    min-height:44px
+  }
+  .app-shell :is(.trade-overview,.alert-settings,.record-table-tools,.shortcut-settings,.alert-presets) :is(input:not([type=checkbox]),select){
+    font-size:16px
+  }
+}

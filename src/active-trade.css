@@ -73,3 +73,17 @@
 .trade-overview input[type=number] {display:block;width:100px}
 .trade-overview select {max-width:100%}
 .active-trade .at-threshold{font-size:13px;padding:4px 12px}
+.monitor-actions,.monitor-rule{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:space-between}
+.compact-monitor .monitor-actions{position:sticky;top:0;background:var(--surface);padding-block:4px;z-index:1}
+.compact-monitor .monitor-actions button{min-height:42px;font-size:13px}
+.compact-monitor article,.compact-monitor details,.compact-monitor .trade-metrics{min-width:0;overflow-wrap:anywhere}
+.monitor-spread{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 10px;padding-block:8px}
+.monitor-spread :is(span,small),.monitor-rule{color:var(--muted);font-size:13px}
+.monitor-spread b{display:block;font-size:15px;color:var(--text)}
+.monitor-spread small{grid-column:1/-1}
+.monitor-rule{border-top:1px solid var(--border);padding-block:6px}
+@media(max-width:700px){
+  .trade-overview.compact-monitor{padding:6px 10px 16px;gap:6px}
+  .trade-workspace:has(.compact-monitor){width:100%;max-width:100%;max-height:100dvh;height:100dvh;border:none;border-radius:0}
+  .trade-workspace:has(.compact-monitor) .modal-inner{max-height:100dvh;height:100%;padding-bottom:env(safe-area-inset-bottom)}
+}

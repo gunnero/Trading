@@ -1,3 +1,4 @@
+import {deviceNotice} from './device-notices';
 import {visiblePoll} from './visiblePoll';
 import {usePortfolioPrivacy} from './PortfolioPrivacy';
 import {useCallback,useEffect,useRef,useState} from 'react';
@@ -15,7 +16,10 @@ export function usePortfolioNotifications(){
   const active=useRef(false),latest=useRef(null),sequence=useRef(0),busy=useRef(false);
   const accept=useCallback(data=>{
     if(!active.current)return;
-    if(latest.current!==null&&data.latestId>latest.current){const event=data.items.find(item=>!item.read&&item.eventId>latest.current);if(event)setNotice(event);}
+    if(latest.current!==null&&data.latestId>latest.current){const event=data.items.find(item=>!item.read&&item.eventId>latest.current);if(event){
+      setNotice(event);
+      if(event.kind==='price')deviceNotice('prices',event.eventId,'Portfolio price condition met',event.at);
+    }}
     latest.current=Math.max(latest.current||0,data.latestId);setFeed(data);setError('');
   },[]);
   const refresh=useCallback(async()=>{

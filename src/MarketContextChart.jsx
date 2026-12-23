@@ -1,3 +1,4 @@
+import {RecordTable} from './RecordTable';
 import {Clock} from '@phosphor-icons/react';
 import {useDisplayTime} from './DisplayTime';
 import {ChartHeader,ChartLevels,useSavedTimeframe} from './ChartSettings';
@@ -35,15 +36,15 @@ function ImportedLevels({instrument,roles,historical,quoteDate}){
     <p>{basisNote}</p>
     {instrument.carriedForward&&<p>Carried forward from {formatDate(instrument.sourceDate)}.</p>}
     {quoteDate&&quoteDate!==instrument.sourceDate&&<p>Quote session {formatDate(quoteDate)} · different from the level sheet.</p>}
-    <div className="context-level-grid" role="region" aria-label="Imported level prices and roles" tabIndex={0}>
-      <table><thead><tr><th scope="col">Level type</th><th scope="col">Price range</th><th scope="col">Current zone</th><th scope="col">Status</th><th scope="col">Confirmed close</th></tr></thead>
-      <tbody>{rows.map(({zone,type,status,evidence})=><tr key={`${zone.type}|${zone.low}|${zone.high}`}>
+    <RecordTable className="context-level-grid" label="Imported level prices and roles" rows={rows} columns={[
+      ['Level type',row=>zoneName(row.zone.type)],['Price range',row=>row.zone.low],
+      ['Current zone',row=>zoneName(row.type)],['Status',row=>row.status],['Confirmed close',row=>row.evidence?.close],
+    ]}>{(({zone,type,status,evidence})=><tr key={`${zone.type}|${zone.low}|${zone.high}`}>
         <th scope="row"><i className={`zone-dot zone-${zone.type}`}/>{zoneName(zone.type)}</th>
         <td>{exactPrice.format(zone.low)} – {exactPrice.format(zone.high)}</td>
         <td><span className={`context-zone zone-${type}`}>{zoneName(type)}</span></td><td>{status}</td>
         <td>{evidence?`${exactPrice.format(evidence.close)} · ${clockStamp(evidence.end)} ${zoneLabel}`:'—'}</td>
-      </tr>)}</tbody></table>
-    </div>
+      </tr>)}</RecordTable>
   </section>;
 }
 

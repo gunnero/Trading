@@ -1,3 +1,5 @@
+import {deliveryTypes,deviceNotice} from './device-notices';
+import {AlertRules,AlertPresets} from './AlertRules';
 import {useState,useEffect,useRef} from 'react';
 import {readView,writeView} from './useDeskView';
 import {quiet} from './data/alert-delivery.mjs';
@@ -29,6 +31,7 @@ export function useDelivery(feed){
     return ()=>window.removeEventListener('pointerdown',prepare);
   },[]);
   useEffect(()=>{
+    for(const r of feed?.ranges||[])if(r.hit)deviceNotice('ranges',r.id,'Opening range crossed',r.hit.at);
     if(!feed?.alerts)return;
     const previous=initial.current;
     const newest=feed.alerts.reduce((n,a)=>Math.max(n,a.sequence||0),0);
@@ -46,14 +49,19 @@ export function useDelivery(feed){
     if(cfg.notify&&window.Notification?.permission==='granted'){
       const title=event.lostAt?'Trading Desk · Setup invalidated':'Trading Desk · Retest confirmed';
       try{new Notification(title,{tag:'desk-'+newest,silent:true});}
-      catch{navigator.serviceWorker?.getRegistration().then(worker=>worker?.showNotification(title,{tag:'desk-'+newest})).catch(()=>{});}
+      catch{navigator.serviceWorker?.getRegistration().then(worker=>worker?.showNotification(title,{tag:'desk-'+newest,silent:true})).catch(()=>{});}
     }
   },[feed]);
 }
 
-export function Delivery({setup,contracts,go,rows}){
+export function Delivery({setup,contracts,go,rows,refresh,now}){
   const [cfg,set]=useState(settings),[note,report]=useState('');
-  const save=change=>{const next={...settings(),...change};writeView(deviceKey,next);set(next);};
+  const save=change=>{
+    const next={...settings(),...change};
+    writeView(deviceKey,next);
+    if(JSON.stringify(readView(deviceKey))!==JSON.stringify(next)){report('Browser storage unavailable. Changes were not saved.');return false;}
+    set(next);return true;
+  };
   const count=rows.filter(r=>r.kind!=='Economic'&&Date.now()-r.at<=86400000).length;
   const stats=readView('desk.alert.reviews')||[];
   const reviews=Array.isArray(stats)?stats.filter(s=>Number.isFinite(s?.delay)):[];
@@ -64,24 +72,32 @@ export function Delivery({setup,contracts,go,rows}){
       <button className="text-button" disabled={!setup.feed||setup.busy} onClick={()=>setup.change({action:setup.feed?.enabled?'disable':'enable'})}>{setup.feed?.enabled?'Pause':'Enable'} setup alerts</button>
       {[['ask/alerts','Setups'],['options','Contracts and levels'],['portfolio/insights/alerts','Portfolio'],['markets/calendar','Events'],['markets/earnings','Earnings']].map(([route,title])=><button key={route} className="text-button" onClick={()=>go(route)}>{title}</button>)}
     </div>
-    <p>Background contracts · {contracts.rules?.length??'Unavailable'}</p>
-    {contracts.rules?.map(rule=><p key={rule.id}>{rule.label} · {rule.field} {rule.above?'≥':'≤'} {rule.target} · {rule.state}</p>)}
+    <AlertRules now={now} contracts={contracts} setup={setup} refresh={refresh}/>
     <p>Browser contract rules require live quotes in the visible chain. New setup sounds and browser notifications require an open desk and may pause in the background.</p>
     <div className="record-line">
-      {['retest','loss'].map(key=><label key={key}>{key==='loss'?'Invalidation':'Retest'} sound <select value={cfg[key]||'Off'} onChange={e=>{unlock();save({[key]:e.target.value});ring(e.target.value);}}>
+      {['retest','loss'].map(key=><label key={key}>{key==='loss'?'Invalidation':'Retest'} sound <select value={cfg[key]||'Off'} onChange={e=>{unlock();save({[key]:e.target.value});if(!muted())ring(e.target.value);}}>
         {['Off',...Object.keys(tones)].map(t=><option key={t}>{t}</option>)}
       </select></label>)}
       {['start','end'].map(key=><label key={key}>Quiet {key} <input type="time" value={cfg[key]||''} onChange={e=>save({[key]:e.target.value})}/></label>)}
       <button className="text-button" onClick={()=>save({muteUntil:cfg.muteUntil>Date.now()?0:Date.now()+3600000})}>{cfg.muteUntil>Date.now()?'End temporary mute':'Mute for 1 hour'}</button>
       <button className="text-button" onClick={async()=>{
-        if(cfg.notify){save({notify:false});report('');return;}
+        if(cfg.notify){if(save({notify:false,contracts:false,prices:false,reminders:false,ranges:false}))report('');return;}
         try{
           if(!window.Notification||await Notification.requestPermission()!=='granted')throw Error();
-          save({notify:true});report('Enabled on this device while the desk is open.');
+          if(save({notify:true}))report('Enabled on this device while the desk is open.');
         }catch{report('Browser notifications blocked or unsupported.');}
       }}>{cfg.notify?'Disable':'Enable'} setup notifications</button>
     </div>
-    <p>{note} Quiet hours use device time and mute setup delivery and IBKR sounds. Visual warnings remain visible.</p>
+    {cfg.notify&&<div className="record-line">{Object.entries(deliveryTypes).map(([key,label])=>
+      <label key={key}><input type="checkbox" checked={cfg[key]===true} onChange={e=>save({[key]:e.target.checked})}/>{label}</label>)}</div>}
+    {cfg.notify&&<p>Only while the desk is open. Contract delivery requires the chain, compact monitor or notification center to receive the event. Background tabs can pause. Closing the app stops device notifications.</p>}
+    <p role="status">{note} Quiet hours follow device time and mute all optional browser notifications and sounds. On-screen warnings remain visible.</p>
+    <AlertPresets kind="Delivery" capture={()=>({retest:cfg.retest||'Off',loss:cfg.loss||'Off',start:cfg.start||'',end:cfg.end||''})}
+      apply={({retest,loss,start,end})=>{
+        if(![retest,loss].every(t=>t==='Off'||Object.hasOwn(tones,t))||![start,end].every(v=>v===''||/^([01]\d|2[0-3]):[0-5]\d$/.test(v)))return false;
+        unlock();return save({retest,loss,start,end});
+      }}/>
+    <small>Delivery templates save the sound choices and quiet hours only.</small>
     <p>{count} alerts in the available last 24 hours · {reviews.length} opens on this device
       {reviews.length>0&&' · '+Math.round(reviews.reduce((sum,row)=>sum+row.delay,0)/reviews.length/60000)+' min average delay · '+reviews.filter(r=>r.useful).length+' marked useful'}</p>
     {!!reviews.length&&<button className="text-button" onClick={()=>{writeView('desk.alert.reviews',[{...reviews[0],useful:!reviews[0].useful},...reviews.slice(1)]);set({...cfg});}}>{reviews[0].useful?'Undo useful rating':'Mark last opened alert useful'}</button>}

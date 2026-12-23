@@ -26,3 +26,11 @@ test('opening alerts resume across restarts and only notify once on a fresh post
   await worker.tick();assert.equal(worker.read()[0].hit,undefined);
   worker.close();
 });
+
+test('idle range monitor retires outdated watches without discarding hits',async()=>{
+  const store=deskRecord({},'ranges',[{id:'pending',until:1},{id:'fresh',until:1000},{id:'history',hit:{at:1},until:1}]);
+  const monitor=rangeAlerts({store,now:()=>86400002});
+  await monitor.tick();
+  assert.deepEqual(monitor.read().map(r=>r.id),['fresh','history']);
+  monitor.close();
+});

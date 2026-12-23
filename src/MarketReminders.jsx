@@ -1,3 +1,4 @@
+import {deviceNotice} from './device-notices';
 import {useEffect,useState} from 'react';
 import {readView,writeView} from './useDeskView';
 import {useDisplayTime} from './DisplayTime';
@@ -64,8 +65,21 @@ export function MarketReminders({briefing,watchlist}){
     if(report?.reported||r.id.startsWith('report-')&&!r.anchor&&!report)continue;
     const until=report?.reference??r.until;
     if(now>=until-(r.until-r.start)&&now<until&&silenced[r.id]!==until)
-      active.set(r.id,report?{...r,until,label:[report.anchor,clockStamp(until),zoneLabel].join(' · ')}:r);
+      active.set(r.id,report?{...r,until,start:until-(r.until-r.start),label:[report.anchor,clockStamp(until),zoneLabel].join(' · ')}:r);
   }
+  // Retain a day of grace for shifted earnings windows. On-screen notices
+  // stay independent of device delivery and permission.
+  useEffect(()=>{
+    const all=load(),valid=all.filter(r=>r.until+86400000>now);
+    if(valid.length!==all.length)store(valid);
+  },[now]);
+  useEffect(()=>{
+    for(const item of active.values()){
+      const lead=item.start!=null?item.until-item.start:settings.lead*60000;
+      const at=item.until-lead;
+      deviceNotice('reminders',String(item.until),'Scheduled market reminder',at);
+    }
+  },[active,settings.lead]);
   if(!active.size)return null;
   function dismiss(r){
     const next=Object.fromEntries(Object.entries({...silenced,[r.id]:r.until}).filter(([,until])=>until>now).slice(-300));
@@ -82,14 +96,7 @@ export function CatalystList({briefing,watchlist}){
   const {clockStamp,zoneLabel}=useDisplayTime();
   const saved=useReminders().filter(v=>v.until>now);
   const settings=useReminderSettings();
-  const [problem,tell]=useState('');
-  function update(patch){
-    const next={...settings,...patch};
-    writeView(prefsKey,next);
-    tell(JSON.stringify(readPreferences())===JSON.stringify(next)?'':'Browser storage unavailable.');
-    window.dispatchEvent(new Event('market-reminders'));
-  }
-  const [lead,set]=useState(settings.lead),[checked,select]=useState([]),[all,expand]=useState(false);
+  const lead=settings.lead,[checked,select]=useState([]),[all,expand]=useState(false);
   const macro=(calendar.data?.events||[]).map(releaseItem).filter(e=>e.day&&!e.cancelled);
   const reports=earningsMatches(earnings.data?.events||[],watchlist).filter(e=>e.watchEntries.length).map(earningsItem);
   const headlines=(news.data?.articles||[]).slice(0,10).map(e=>({id:'news-'+e.url+'-'+e.title,at:Date.parse(e.publishedAt),title:e.title,note:e.publisher,news:true}));
@@ -105,18 +112,8 @@ export function CatalystList({briefing,watchlist}){
     <small>Upcoming US events · {calendar.status} · Nasdaq watchlist earnings · {earnings.status} · Yahoo market headlines · {news.status}</small>
     <div className="record-line">
       <button className="button secondary" disabled={!rows.some(e=>checked.includes(e.id))} onClick={download}>Export selected (.ics)</button>
-      <label>Remind me before<select value={lead} onChange={e=>{set(+e.target.value);update({lead:+e.target.value});}}>
-        {[5,15,30,60,720,1440].map(n=><option key={n} value={n}>{n} min</option>)}
-      </select></label>
     </div>
-    <div className="record-line">
-      <label><span><input type="checkbox" checked={settings.macro} onChange={e=>update({macro:e.target.checked})}/> Auto · High-impact US releases</span></label>
-      <label><span><input type="checkbox" checked={settings.reports} onChange={e=>update({reports:e.target.checked})}/> Auto · Watchlist earnings</span></label>
-      {problem&&<span role="alert">{problem}</span>}
-    </div>
-    <small>On-screen reminders run in this open desk. Earnings times are approximate. Premarket and unknown windows use midnight NY at the start of the report date. Other windows use the regular open or close. Verify schedule changes. Display in {zoneLabel}.</small>
-    {saved.map(r=><div className="record-line" key={r.id}>{r.title} · {r.label}
-      <button className="text-button" onClick={()=>store(saved.filter(x=>x.id!==r.id))}>Cancel reminder</button></div>)}
+    <ReminderControls now={now}/>
     <div className="market-timeline">
       {rows.slice(0,all?undefined:24).map(e=>{
         const time=e.at??e.reference;
@@ -133,4 +130,32 @@ export function CatalystList({briefing,watchlist}){
     {!rows.length&&<p>No dated catalysts available.</p>}
     {rows.length>24&&<button className="text-button" onClick={()=>expand(!all)}>{all?'Show fewer':'Show all '+rows.length}</button>}
   </section>;
+}
+
+export function ReminderControls({now}){
+  const settings=useReminderSettings();
+  const saved=useReminders().filter(r=>r.until>now);
+  const {zoneLabel}=useDisplayTime();
+  const [problem,tell]=useState('');
+  function update(patch){
+    const next={...settings,...patch};
+    writeView(prefsKey,next);
+    tell(JSON.stringify(readPreferences())===JSON.stringify(next)?'':'Browser storage unavailable.');
+    window.dispatchEvent(new Event('market-reminders'));
+  }
+  return <>
+    <div className="record-line">
+      <label>Remind me before<select value={settings.lead} onChange={e=>update({lead:+e.target.value})}>
+        {[5,15,30,60,720,1440].map(n=><option key={n} value={n}>{n} min</option>)}
+      </select></label>
+    </div>
+    <div className="record-line">
+      <label><span><input type="checkbox" checked={settings.macro} onChange={e=>update({macro:e.target.checked})}/> Auto · High-impact US releases</span></label>
+      <label><span><input type="checkbox" checked={settings.reports} onChange={e=>update({reports:e.target.checked})}/> Auto · Watchlist earnings</span></label>
+      {problem&&<span role="alert">{problem}</span>}
+    </div>
+    <small>On-screen reminders run in this open desk. Earnings times are approximate. Premarket and unknown windows use midnight NY at the start of the report date. Other windows use the regular open or close. Verify schedule changes. Display in {zoneLabel}.</small>
+    {saved.map(r=><div className="record-line" key={r.id}>{r.title} · {r.label}
+      <button className="text-button" onClick={()=>store(load().filter(x=>x.id!==r.id))}>Cancel reminder</button></div>)}
+  </>;
 }

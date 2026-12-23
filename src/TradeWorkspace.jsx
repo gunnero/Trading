@@ -1,3 +1,5 @@
+import {deviceNotice} from './device-notices';
+import {useBrowserRules} from './AlertRules';
 import {PositionMonitor} from './PositionMonitor';
 import {useEffect,useState} from 'react';
 import {Modal} from './DeskModal';
@@ -31,7 +33,13 @@ export function useThresholds(item,leg,now,stage){
 
 export function TradeWorkspace({item,watchlist,leg,now,thresholds,onClose}){
   const {rules,stage,change,warnings}=thresholds;
-  const {journalStamp}=useDisplayTime();
+  const {journalStamp,clockTime,zoneLabel}=useDisplayTime();
+  const [compact,monitor]=useState(()=>matchMedia('(max-width: 700px)').matches);
+  const browser=useBrowserRules();
+  const alerts=useOptions(compact?'alerts':null,0,5000);
+  useEffect(()=>{
+    for(const rule of alerts.rules||[])if(rule.hit)deviceNotice('contracts',rule.id,'Background contract condition met',rule.hit.at);
+  },[alerts.rules]);
   const [privateView,hide]=useState(false),[revision,reload]=useState(0),[busy,wait]=useState(false),[error,report]=useState('');
   const [saved]=useState(()=>readView('trading-desk.pins.v1'));
   const listings=optionListings(watchlist);
@@ -40,7 +48,7 @@ export function TradeWorkspace({item,watchlist,leg,now,thresholds,onClose}){
     ['C','P'].includes(p.right)&&p.strike>0&&Number.isFinite(p.strike)).slice(0,7);
   const items=[item,...others];
   const pins=useOptions(others.length?'pins?'+new URLSearchParams(others.map(p=>['key',p.key])):null,0,3000);
-  const history=useOptions(!privateView?'plans?'+new URLSearchParams(items.map(p=>['monitor',p.key])):null,revision,15000);
+  const history=useOptions(!compact&&!privateView?'plans?'+new URLSearchParams(items.map(p=>['monitor',p.key])):null,revision,15000);
   async function associate(key,tradeId,planId){
     wait(true);report('');
     try{
@@ -52,9 +60,12 @@ export function TradeWorkspace({item,watchlist,leg,now,thresholds,onClose}){
     if(!privateView||window.confirm('Leave private view and show the desk?'))onClose();
   }
   return <Modal title="Active trades" subtitle="Active contract and up to seven other pins" wide className={'trade-workspace'+(privateView?' private-monitor':'')} onClose={close}>
-    <div className="trade-overview">
-      <button className="button secondary" aria-pressed={privateView} onClick={()=>hide(!privateView)}>{privateView?'Show positions':'Private view'}</button>
-      {privateView?<p>Quotes only while this window stays open. Stop sharing before leaving this view.</p>:<>
+    <div className={'trade-overview'+(compact?' compact-monitor':'')}>
+      <div className="monitor-actions">
+        <button className="button secondary" aria-pressed={compact} onClick={()=>monitor(!compact)}>{compact?'Full workspace':'Compact monitor'}</button>
+        <button className="button secondary"  aria-pressed={privateView} onClick={()=>hide(!privateView)}>{privateView?compact?'Show alerts':'Show positions':'Private view'}</button>
+      </div>
+      {compact?<small>IBKR · Quotes only · {zoneLabel}. Browser alerts require the visible chain. {alerts.status==='error'?'Background rules unavailable.':!alerts.rules?'Checking background rules…':''}</small>:privateView?<p>Quotes only while this window stays open. Stop sharing before leaving this view.</p>:<>
         <PositionMonitor items={items} now={now}/>
         <RiskOverview revision={revision}/>
         <p>IBKR Flex · {history.lastSync?journalStamp(history.lastSync):'Sync time unavailable'} · Positions may have changed. Midpoint estimates exclude fees and assume 100 shares per contract.</p>
@@ -69,9 +80,23 @@ export function TradeWorkspace({item,watchlist,leg,now,thresholds,onClose}){
         const cutoff=Date.parse(['SPY','QQQ'].includes(p.symbol)?expiry.optionsClose:expiry.close);
         const position=history.positions?.find(r=>r.key===p.key);
         const plans=history.plans?.filter(r=>r.key===p.key)||[];
+        const rulesForContract=list=>(list||[]).filter(r=>r.key===p.key&&r.expiry===p.expiry&&r.symbol===p.symbol&&
+          (!r.listing||r.listing===(p.marketKey||p.listing||p.symbol)));
         return <article key={p.key}>
           <div className="trade-metrics"><strong>{contractLabel(p)}</strong><span>{p.expiry}</span><b>{state} · Mid {usd(mid)}</b>
             <small>To scheduled expiry close · {elapsed(cutoff-now)}</small></div>
+          {compact&&<>
+            {mid!=null?<div className="monitor-spread">
+              <span>Bid <b>{usd(row.bid)}</b></span><span>Ask <b>{usd(row.ask)}</b></span>
+              <span>Width <b>{spread(row).percent.toFixed(2)}%</b></span>
+              <small>{clockTime(Math.min(row.bidAt,row.askAt),true)} {zoneLabel}</small>
+            </div>:<small>{row?.reason||'Waiting for a live bid and ask.'}</small>}
+            {!privateView&&[...rulesForContract(alerts.rules),...rulesForContract(browser)].map(r=>
+              <div key={r.id} className="monitor-rule">
+                <span>{r.field} {r.above?'≥':'≤'} {r.target}{r.field==='spread'?'%':' USD'}</span>
+                <strong className={r.hit?'amber':''}>{r.hit?'Triggered · '+clockTime(r.hit.at,true):r.paused?'Paused':r.state||'Browser · chain only'}</strong>
+              </div>)}
+          </>}
           {!index&&<>
             <p>Watching {elapsed(now-item.at)} {warnings.length>0&&<b className="amber" role="status"> · {warnings.join(' · ')}</b>}</p>
             {!privateView&&rules&&<details><summary>Monitoring thresholds</summary>
@@ -81,7 +106,7 @@ export function TradeWorkspace({item,watchlist,leg,now,thresholds,onClose}){
               <small>On-screen reminders for this active contract while the desk is open. Zero disables a limit. Price and size checks require fresh data.</small>
             </details>}
           </>}
-          {!privateView&&<>
+          {!compact&&!privateView&&<>
             {!position?.fills?.length&&<small>{position?.fills?'No matching Flex fills':history.status==='loading'?'Checking fills…':'Fills unavailable'}</small>}
             {summarizeLots(position?.fills||[],mid).map(g=><section key={g.key}>
               <strong>{g.account} · {g.side}</strong>

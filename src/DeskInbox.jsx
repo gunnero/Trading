@@ -1,6 +1,7 @@
+import {deviceNotice} from './device-notices';
 import {Delivery,recordOpen} from './AlertDelivery';
 import {optionListings} from './data/option-listings.mjs';
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {useOptions} from './useOptionChain';
 import {useDisplayTime} from './DisplayTime';
 import {Modal} from './DeskModal';
@@ -13,7 +14,11 @@ export function DeskInbox({setup,portfolio,onClose,navigate,watchlist,openContra
   const {clockStamp,zoneLabel}=useDisplayTime();
   const now=useMinuteClock(),[selected,select]=useState('All');
   const calendar=useFeed('/api/calendar?'+new URLSearchParams(periodRange('upcoming',marketDay(now))));
-  const contracts=useOptions('alerts',0,5000);
+  const [revision,reload]=useState(0);
+  const contracts=useOptions('alerts',revision,5000);
+  useEffect(()=>{
+    for(const rule of contracts.rules||[])if(rule.hit)deviceNotice('contracts',rule.id,'Background contract condition met',rule.hit.at);
+  },[contracts.rules]);
   const {recent,upcoming}=inboxRows({setup:setup.feed,portfolio:portfolio.feed,contracts,
     local:readView('trading-desk.contract-history.v1'),events:calendar.data?.events,now});
   const listings=optionListings(watchlist);
@@ -32,7 +37,7 @@ export function DeskInbox({setup,portfolio,onClose,navigate,watchlist,openContra
   }
   return <Modal title="Notification center" subtitle="Opening a source keeps its original alert controls." onClose={onClose}>
     <div className="desk-inbox">
-      <Delivery rows={recent} setup={setup} contracts={contracts} go={route=>{onClose();navigate(route);}}/>
+      <Delivery now={now} refresh={()=>reload(n=>n+1)} rows={recent} setup={setup} contracts={contracts} go={route=>{onClose();navigate(route);}}/>
       <label>Filter notifications <select value={selected} onChange={e=>select(e.target.value)}>
         {['All','Setup','Contract','Price','Economic'].map(k=><option key={k}>{k}</option>)}
       </select></label>

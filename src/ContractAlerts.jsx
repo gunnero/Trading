@@ -1,3 +1,5 @@
+import {browserRules as saved,saveBrowserRules,ContractPresets,localRuleKey as storage} from './AlertRules';
+import {deviceNotice} from './device-notices';
 import {allowedSetup,duplicate} from './data/alert-delivery.mjs';
 import {alertTarget} from './data/desk-inbox.mjs';
 import {useEffect,useState} from 'react';
@@ -7,17 +9,11 @@ import {Modal} from './DeskModal';
 import {readView,writeView} from './useDeskView';
 import {chainClock,contractLabel,quoteState,spread} from './data/option-chain.mjs';
 
-const storage='trading-desk.contract-alerts.v1';
 const fields={bid:'Bid ($)',ask:'Ask ($)',spread:'Spread (% of midpoint)'};
 const historyKey='trading-desk.contract-history.v1';
 function localHistory(){
   const items=readView(historyKey);
   return Array.isArray(items)?items.filter(a=>a?.id&&typeof a.key==='string'&&Number.isFinite(a.hit?.value)&&Number.isFinite(a.hit.at)).slice(0,100):[];
-}
-function saved(){
-  const raw=readView(storage);
-  return Array.isArray(raw)?raw.filter(a=>typeof a?.id==='string'&&typeof a.key==='string'&&typeof a.label==='string'&&
-    Number.isFinite(a.target)&&a.target>=0&&Object.hasOwn(fields,a.field)&&typeof a.above==='boolean').slice(0,12):[];
 }
 const describe=a=>(a.retest?a.retest+' retest + ':'')+a.label+' · '+fields[a.field]+(a.above?' ≥ ':' ≤ ')+a.target;
 
@@ -44,19 +40,19 @@ export function ContractAlerts({setup,listings,onOpen,remote,reload,active,rows,
   const row=a=>rows.find(c=>c.key===a.key&&(c.listing||c.symbol)===a.listing);
   function save(items){
     set(items);
-    writeView(storage,items);
-    warn(JSON.stringify(readView(storage))!==JSON.stringify(items));
+    warn(!saveBrowserRules(items));
   }
   useEffect(()=>{
-    const sync=e=>{if(e.key===storage)set(saved());if(e.key===historyKey)remember(localHistory());};
+    const sync=e=>{if(!e.key||e.key===storage)set(saved());if(e.key===historyKey)remember(localHistory());};
     window.addEventListener('storage',sync);
-    return ()=>window.removeEventListener('storage',sync);
+    window.addEventListener('desk:contract-rules',sync);
+    return ()=>{window.removeEventListener('storage',sync);window.removeEventListener('desk:contract-rules',sync);};
   },[]);
   useEffect(()=>{
     if(document.hidden||!alerts.length)return;
     const hits=alerts.filter(a=>{
       const leg=row(a);
-      if(a.hit||!allowedSetup(a,setup?.error?null:setup?.feed,now)||quoteState(leg,clock,now)!=='Live')return false;
+      if(a.paused||a.hit||!allowedSetup(a,setup?.error?null:setup?.feed,now)||quoteState(leg,clock,now)!=='Live')return false;
       const value=a.field==='spread'?spread(leg).percent:leg[a.field];
       return a.above?value>=a.target:value<=a.target;
     });
@@ -68,6 +64,7 @@ export function ContractAlerts({setup,listings,onOpen,remote,reload,active,rows,
     });
     const records=[...events,...localHistory().filter(a=>!events.some(e=>e.id===a.id))].slice(0,100);
     remember(records);writeView(historyKey,records);
+    for(const event of events)deviceNotice('contracts',event.id,'Contract condition met',event.hit.at);
     notify(old=>[...hits,...old].slice(0,12));
     save(alerts.map(a=>events.find(e=>a.id===e.id)||a));
   },[alerts,rows,clock,now,setup?.feed,setup?.error]);
@@ -107,6 +104,9 @@ export function ContractAlerts({setup,listings,onOpen,remote,reload,active,rows,
     }
     showPast(false);
   }
+  useEffect(()=>{
+    for(const rule of background)if(rule.hit)deviceNotice('contracts',rule.id,'Background contract condition met',rule.hit.at);
+  },[remote.rules]);
   const pending=newHits.filter(h=>alerts.some(a=>a.id===h.id&&a.hit));
   function jump(a){
     const target=alertTarget(a,listings,now);
@@ -145,6 +145,7 @@ export function ContractAlerts({setup,listings,onOpen,remote,reload,active,rows,
           <label>Threshold<input type="number" name="target" required min="0" step="any"/></label>
           <label>Require retest <select name="retest"><option value="">None</option><option value="bullish">Bullish</option><option value="bearish">Bearish</option></select></label>
           <small>Combined rules need a healthy setup scan and an intact confirmation in the last 3 minutes on this listing. Browser rules expire with the contract.</small>
+          <ContractPresets/>
           <label><input type="checkbox" name="template"/> Save as my template</label>
           <button type="button" className="text-button" onClick={e=>{
             const values=readView('desk.alert.template');
@@ -168,7 +169,7 @@ export function ContractAlerts({setup,listings,onOpen,remote,reload,active,rows,
         {alerts.map(a=>{
           const state=row(a)?quoteState(row(a),clock,now):'Outside window';
           return <div key={a.id} className="oc-line">
-            <div>{describe(a)}<br/><strong className={a.hit?'amber':''}>{a.hit?'Triggered':state==='Live'?allowedSetup(a,setup?.error?null:setup?.feed,now)?'Watching':'Waiting for verified retest':'Paused · '+state}</strong></div>
+            <div>{describe(a)}<br/><strong className={a.hit?'amber':''}>{a.hit?'Triggered':a.paused?'Paused by owner':state==='Live'?allowedSetup(a,setup?.error?null:setup?.feed,now)?'Watching':'Waiting for verified retest':'Paused · '+state}</strong></div>
             <button className="text-button" onClick={()=>save(alerts.filter(item=>item.id!==a.id))}>Remove alert</button>
           </div>;
         })}

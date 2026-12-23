@@ -108,3 +108,10 @@
 .alert-settings p,.alert-settings .record-line{margin:10px 0}
 .alert-settings .record-line{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:13px}
 .alert-settings label{display:grid;gap:3px;max-width:100%}
+.alert-rules details,.alert-presets{border-block-start:1px solid var(--border);padding-block:10px;min-width:0;overflow-wrap:anywhere}
+.alert-rules details>div{padding-block-start:10px}
+.alert-presets .record-line,.alert-rules form{display:flex;flex-wrap:wrap;align-items:end;gap:8px}
+.alert-rules form label,.alert-presets label{min-width:0}
+.alert-rules form input,.alert-presets input{width:min(100%,170px)}
+.alert-settings label:has(input[type=checkbox]){display:flex;align-items:center;gap:6px}
+.alert-settings button,.alert-presets button{white-space:normal;min-height:36px}

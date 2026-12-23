@@ -65,21 +65,28 @@ export function contractAlerts({store,resolve,source,now,pins,findPlan}){
   }
   function sample(){
     const at=now(),book=store.read(),clocks=new Map();
+    // Archive after the last supported trading session. Keep triggered entries
+    // in history even after their active rule frees a subscription slot.
+    const expired=[],active=[];
+    for(const rule of book.rules){
+      if(!clocks.has(rule.symbol))clocks.set(rule.symbol,chainClock(at,rule.symbol));
+      (rule.expiry<clocks.get(rule.symbol).first?expired:active).push(rule);
+    }
+    const archive=expired.length?[...expired,...book.archive||[]].slice(0,100):book.archive;
     function state(a){
       if(a.hit)return 'Triggered';
-      if(!clocks.has(a.symbol))clocks.set(a.symbol,chainClock(at,a.symbol));
+      if(a.paused)return 'Paused by owner';
       const clock=clocks.get(a.symbol);
-      if(a.expiry<clock.first)return 'Expired';
       if(!clock.open)return 'Market closed';
       return source.enabled?'Pending':'Feed unavailable';
     }
-    const status=new Map(book.rules.map(a=>[a.id,state(a)]));
-    const ids=new Set(book.rules.filter(a=>status.get(a.id)==='Pending').map(a=>a.conId));
+    const status=new Map(active.map(a=>[a.id,state(a)]));
+    const ids=new Set(active.filter(a=>status.get(a.id)==='Pending').map(a=>a.conId));
     const publish=pins?.allocate(ids,at);
     const ticks=source.read([...ids].sort());
     publish?.(ticks,source.enabled);
     let changed=false;
-    const rules=book.rules.map(a=>{
+    const rules=active.map(a=>{
       if(status.get(a.id)!=='Pending')return a;
       const row=ticks[a.conId],quality=quoteState(row,clocks.get(a.symbol),at);
       status.set(a.id,quality==='Live'?'Watching':'Paused · '+quality);
@@ -90,13 +97,15 @@ export function contractAlerts({store,resolve,source,now,pins,findPlan}){
       status.set(a.id,'Triggered');
       return {...a,hit:{at,value,bid:row.bid,ask:row.ask}};
     });
-    if(changed)store.save({rules,history:history({...book,rules})});
+    if(changed||expired.length)store.save({rules,archive,history:history({...book,rules:[...rules,...expired]})});
     states=status;fault=false;
   }
   function tick(){try{sample();}catch{fault=true;}}
   const timer=setInterval(tick,1000);timer.unref();tick();
   function read(){
-    return {enabled:source.enabled,history:history(store.read()).map(({conId,...a})=>a),rules:store.read().rules.map(({conId,...a})=>({...a,
+    const book=store.read();
+    return {enabled:source.enabled,archive:(book.archive||[]).map(({conId,...a})=>a),
+      history:history(book).map(({conId,...a})=>a),rules:book.rules.map(({conId,...a})=>({...a,
       state:fault?'Unavailable':states.get(a.id)||'Connecting'}))};
   }
   function change(input){
@@ -115,6 +124,21 @@ export function contractAlerts({store,resolve,source,now,pins,findPlan}){
       rules=[...rules,{id:randomUUID(),planId:plan.id,level,key:plan.key,conId:plan.conId,symbol:plan.symbol,expiry:plan.expiry,
         listing:plan.listing,strike:plan.strike,right:plan.right,
         label:contractLabel(plan)+' · '+plan.expiry+' · '+plan.side+' '+level,field,above,target,created:at}];
+    }else if(input.action==='pause'||input.action==='resume'||input.action==='edit'){
+      const rule=rules.find(r=>r.id===input.id);
+      if(!rule||rule.hit||rule.expiry<chainClock(now(),rule.symbol).first)throw fail(409,'This rule is no longer active.');
+      let patch;
+      if(input.action==='edit'){
+        if(rule.planId)throw fail(409,'Plan thresholds come from the saved plan.');
+        if(!Number.isFinite(input.target)||input.target<0||input.target>1e7)throw fail(400,'Check alert threshold.');
+        if(rules.some(r=>r!==rule&&!r.hit&&r.key===rule.key&&r.field===rule.field&&r.above===rule.above&&r.target===input.target))
+          throw fail(409,'This alert is already set.');
+        patch={target:input.target,id:randomUUID()};
+      }else{
+        if(input.action==='resume'&&!source.enabled)throw fail(503,'Background market feed unavailable.');
+        patch={paused:input.action==='pause'};
+      }
+      rules=rules.map(r=>r===rule?{...rule,...patch}:r);
     }else if(input.action==='remove'){
       rules=rules.filter(a=>a.id!==input.id);
     }else if(input.action==='rearm'){
@@ -141,7 +165,7 @@ export function contractAlerts({store,resolve,source,now,pins,findPlan}){
         listing:leg.listing,strike:leg.strike,right:leg.right,
         label:contractLabel(leg)+' · '+leg.expiry,field,above,target,created:at}];
     }else throw fail(400,'Unknown alert action.');
-    store.save({rules,history:history(book)});tick();return read();
+    store.save({rules,archive:book.archive,history:history(book)});tick();return read();
   }
   return {read,change,tick,close(){clearInterval(timer);source.close();}};
 }
