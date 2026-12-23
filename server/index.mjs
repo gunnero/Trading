@@ -100,6 +100,7 @@ const close=gracefulServer(server,async(req,res)=>{
   assistant.close();
   options.close();
   ibkrJournal.close();
+  marketInternals.close();
   ibkrMarket.close();
   await nlb.close();
   portfolios.close();

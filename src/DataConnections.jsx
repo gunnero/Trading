@@ -102,7 +102,7 @@ export function DataConnections({briefing,settingsOpen,onSettings}){
   const rows=[feeds[0],{
     id:'ibkr-live',name:'IBKR live data',description:'Market quotes via Mac TWS',cadence:'Every 5 seconds',
     health:ibkrLiveHealth(ibkrLive),updated:ibkrLive.state?.lastQuoteAt,
-    details:<><IbkrLiveConnection connection={ibkrLive}/><p className="connection-note">Live counts cover observed quotes only. Option contracts and exchange permissions must be checked separately in Options Chain. TICK, ADD and TRIN have no verified feed.</p></>,
+    details:<><IbkrLiveConnection connection={ibkrLive}/><p className="connection-note">Live counts cover observed quotes only. Option contracts and exchange permissions must be checked separately in Options Chain. Markets → Participation checks TICK, ADD and TRIN with your existing exchange permissions.</p></>,
   },{
     id:'ibkr',name:'IBKR journal connection',description:'Option executions via IBKR Flex',cadence:'Every 15 minutes',
     health:managedHealth(ibkr,'Automatic journal sync'),updated:ibkr.state?.lastSuccess,

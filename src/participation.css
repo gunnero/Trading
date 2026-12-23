@@ -1,0 +1,15 @@
+.participation{display:grid;min-width:0;gap:6px;padding-block:12px;font-size:13px;font-variant-numeric:tabular-nums}
+.participation label,.exchange-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0}
+.participation select,.exchange-controls select,.exchange-controls input,.exchange-controls label{min-width:0;max-width:100%}
+.participation input[type=range]{width:100%;min-width:0;accent-color:var(--primary);margin:0}
+.participation-plot{position:relative;padding-right:58px}
+.participation-plot svg{display:block;width:100%;height:94px;background:var(--surface);border-block:1px solid var(--border)}
+.participation-plot small{position:absolute;right:0;top:0}
+.participation-plot small:last-child{top:auto;bottom:0}
+.participation-plot circle{fill:var(--primary)}
+.participation-plot line{stroke:var(--primary);stroke-width:1.5}
+.exchange-panel{min-width:0;overflow-wrap:anywhere}
+.exchange-panel details{margin-block:8px}
+.exchange-panel summary{cursor:pointer}
+.exchange-panel input[type=file]{max-width:100%}
+.exchange-history{max-height:220px;overflow:auto}

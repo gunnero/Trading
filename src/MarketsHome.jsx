@@ -1,4 +1,6 @@
 import {RecordTable} from './RecordTable';
+import {ExchangeInternals} from './ExchangeInternals';
+import {ParticipationChart} from './ParticipationChart';
 import {Boards,GlobalQuotes,VolatilityHistory,ComparisonLines,IntradayReactions,RevenueHistory} from './MarketDashboard';
 import {matchedSeries} from './data/market-dashboard.mjs';
 import {earningsMatches,earningsNumber} from './data/earnings.mjs';
@@ -107,10 +109,12 @@ function Participation({watchlist,quotes,now,samples}){
     <h2>Watchlist participation</h2>
     <p>{day} · {used}/{total} stocks & ADRs · <strong className="green">{up} advancing</strong> · <strong className="red">{down} declining</strong> · {flat} unchanged</p>
     <small>Regular-session change against the previous close · {stats.sources.join(' / ')||'No readings'} · Sampled on Overview, Watchlist and Markets in this tab · {zoneLabel}</small>
+    <ParticipationChart samples={history} title="Watchlist history"/>
     <details><summary>Participation history · {history.length} observations</summary>
       {history.slice().reverse().map(r=><div key={r.last} className="record-line">{clockTime(r.last)}
         <meter min="0" max={r.used} value={r.up}/>{r.up} up · {r.down} down · {r.flat} flat · {r.used}/{r.total} covered</div>)}
     </details>
+    <ExchangeInternals/>
     <h3>Extended-hours movers</h3>
     {movers.slice(0,12).map(([item,{quote:q}])=><div className="record-line" key={item.id}>
       <b>{item.symbol}</b><strong className={tone(q.changePercent)}>{pct(q.changePercent)}</strong>
