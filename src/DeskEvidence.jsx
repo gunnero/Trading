@@ -43,7 +43,7 @@ export function SourceChecks({data,openContract,showChart}){
           Inspect {chart.key} · {chart.frame} · {clockStamp(c.at)} · {c.status}</button></span>)}
       </p>;
     })}
-    {data.answer&&<small>{data.answer.checked?.length?'Matched to captured readings · '+data.answer.checked.join(', ')+'. ':''}Only listed figures were checked against captured data. Review free-form calculations, scenarios and all other figures manually.</small>}
+    {data.answer&&!data.answer.figureChecks&&<small>{data.answer.checked?.length?'Matched to captured readings · '+data.answer.checked.join(', ')+'. ':''}Only listed figures were checked against captured data. Review free-form calculations, scenarios and all other figures manually.</small>}
   </div>;
 }
 

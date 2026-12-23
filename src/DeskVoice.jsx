@@ -1,6 +1,7 @@
+import {microphoneIssue,recordVoice} from './data/desk-microphone.mjs';
 import {useEffect,useRef,useState} from 'react';
 
-// Only a file chosen by the owner reaches this function. Decode locally to
+// Decode the selected file or an explicitly recorded clip locally to
 // mono PCM so tags, the original filename and video frames stay on the device.
 async function clipSamples(file){
   if(!file?.type.startsWith('audio/')||file.size>5*1024*1024)throw Error('Select an audio file under 5 MB.');
@@ -23,13 +24,53 @@ export function DeskVoice({input,available,disabled,fill,text,request}){
   const [open,toggle]=useState(false),[file,setFile]=useState(null),[consent,share]=useState(false);
   const [preview,setPreview]=useState(null),[notice,say]=useState(''),[busy,setBusy]=useState(false);
   const controller=useRef(null);
-  useEffect(()=>()=>controller.current?.abort(),[]);
+  const recording=useRef(null);
+  const [phase,setPhase]=useState('');
+  const [fileKey,refreshInput]=useState(0);
+  const issue=open?microphoneIssue(window):'';
+  const supported=available&&typeof OfflineAudioContext!=='undefined';
+  useEffect(()=>()=>{
+    controller.current?.abort();
+    recording.current?.cancel();
+  },[]);
+  useEffect(()=>{
+    const abandon=()=>{
+      if(!recording.current)return;
+      reset();
+      say('Recording discarded when you left the page.');
+    };
+    const hide=()=>{if(document.hidden)abandon();};
+    document.addEventListener('visibilitychange',hide);
+    window.addEventListener('pagehide',abandon);
+    return ()=>{
+      document.removeEventListener('visibilitychange',hide);
+      window.removeEventListener('pagehide',abandon);
+    };
+  },[]);
+  useEffect(()=>{if(disabled||!available)discard();},[disabled,available]);
   function reset(){
     controller.current?.abort();
+    recording.current?.cancel();recording.current=null;setPhase('');
     setBusy(false);setPreview(null);setFile(null);share(false);say('');
   }
+  function discard(){
+    reset();
+    refreshInput(value=>value+1);
+  }
+  function start(){
+    if(!supported||document.hidden||disabled||busy||recording.current||issue)return;
+    discard();setPhase('requesting');say('Waiting for microphone access…');
+    recording.current=recordVoice(window,{
+      started(){setPhase('recording');say('Recording locally · Stops after 55 seconds.');},
+      complete(clip){
+        recording.current=null;setPhase('');setFile(clip);
+        say('Recording ready on this device. Nothing has been sent.');
+      },
+      failed(reason){recording.current=null;setPhase('');say(reason);},
+    });
+  }
   async function transcribe(){
-    if(!consent||!file||!available||busy||disabled)return;
+    if(!consent||!file||!supported||busy||disabled||recording.current)return;
     const life=new AbortController();
     controller.current=life;
     setBusy(true);
@@ -51,9 +92,16 @@ export function DeskVoice({input,available,disabled,fill,text,request}){
       reset();toggle(!open);if(!open)input.current?.focus();
     }}>Voice</button>
     {open&&<div className="desk-voice">
-      <small>Use your keyboard’s microphone or Mac Edit → Start Dictation in the message field. DESK cannot access the microphone. Review the text before asking.</small>
-      {available&&typeof OfflineAudioContext!=='undefined'&&<>
-        <label>Existing voice clip <input type="file" accept="audio/*" disabled={busy||disabled} onChange={e=>{reset();setFile(e.target.files?.[0]);}}/></label>
+      <small>{issue&&issue+' '}Use keyboard dictation or Mac Edit → Start Dictation in the message field. Review the text before asking.</small>
+      {!supported&&<small>Clip transcription requires an available OpenAI connection and browser audio support.</small>}
+      {supported&&<>
+        {!issue&&!phase&&!file&&<>
+          <small>Record up to 55 seconds on this device. Switching tabs discards an active recording. Sharing requires a separate confirmation.</small>
+          <button type="button" className="text-button" disabled={busy||disabled} onClick={start}>Start recording</button>
+        </>}
+        {phase==='recording'&&<button type="button" className="button secondary" onClick={()=>recording.current?.stop()}>Stop recording</button>}
+        {(file||phase)&&<button type="button" className="text-button" onClick={discard}>{phase?'Cancel recording':'Discard clip'}</button>}
+        <label>Existing voice clip <input key={fileKey} type="file" accept="audio/*" disabled={busy||disabled||!!phase} onChange={e=>{reset();setFile(e.target.files?.[0]);}}/></label>
         {file&&!preview&&<>
           <label><input type="checkbox" checked={consent} disabled={busy||disabled} onChange={e=>share(e.target.checked)}/> Send only this clip to OpenAI for transcription. Charges apply. Leave out private information.</label>
           <button type="button" className="text-button" disabled={disabled||busy||!consent} onClick={transcribe}>Transcribe up to 60 seconds</button>

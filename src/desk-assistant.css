@@ -131,3 +131,14 @@
 .desk-studies strong{color:var(--text)}
 .desk-rules{font-size:13px;line-height:1.5}
 .desk-rules pre{white-space:pre-wrap}
+.desk-audit,.desk-rule-review{font-size:13px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere;min-width:0}
+.desk-audit summary,.desk-rule-review summary{cursor:pointer;margin-block:6px;color:var(--primary)}
+.desk-audit summary span{display:inline-block;margin:2px 10px 2px 0;padding:2px 7px;border-radius:6px;border:1px solid var(--border)}
+.desk-audit>div,.desk-rule-review{padding:10px;border-left:2px solid var(--border)}
+.desk-audit>div{max-height:285px;overflow:auto}
+.desk-audit strong,.desk-rule-review strong{color:var(--text)}
+.desk-audit-row,.desk-rule-review>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding-block:6px;border-bottom:1px solid var(--border)}
+.desk-audit-row button.text-button,.desk-rule-review button.text-button{text-align:left;white-space:normal;overflow-wrap:anywhere;min-width:0}
+.desk-rule-review small{display:block}
+.desk-rule-review code{color:var(--primary)}
+.desk-ai-card li[data-record]:focus{outline:2px solid var(--primary);outline-offset:3px;scroll-margin-block:16px}

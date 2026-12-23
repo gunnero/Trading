@@ -430,8 +430,8 @@ export function createDeskContext({workspace, strategy, feeds, earnings, market,
             title: `${symbol} · ${quotePrice(quote)}${quote.currency ? ' ' + quote.currency : ''}`,
             detail: [quote.provider, quote.live ? 'Live' : item.liveFallback ? 'Fallback' : '', quote.session, quote.sessionDate, quote.observedAt ? time(quote.observedAt) : '', Number.isFinite(quote.changePercent) && `${quote.changePercent.toFixed(2)}% change`, item.status === 'stale' ? 'Cached or old' : '', quote.delayMinutes ? `${quote.delayMinutes} min source delay` : quote.live ? '' : 'Delivery may be delayed'].filter(Boolean).join(' · '),
             href: quote.sourceUrl,
-            ...(!question&&item.status==='ok'&&quote.sessionDate===day&&quote.price>0&&quote.currency==='USD'&&
-              quote.provider&&Date.parse(quote.observedAt)<=at&&marketDay(quote.observedAt)===day&&{observation:{symbol,price:quote.price,provider:quote.provider,observedAt:quote.observedAt}}),
+            ...(item.status==='ok'&&quote.sessionDate===day&&quote.price>0&&quote.currency==='USD'&&
+              quote.provider&&Date.parse(quote.observedAt)<=at&&marketDay(quote.observedAt)===day&&{observation:{symbol,price:quote.price,provider:quote.provider,observedAt:quote.observedAt,...(Number.isFinite(quote.changePercent)&&{changePercent:quote.changePercent})}}),
           };
         });
         const available = items.filter(({item}) => item?.quote);

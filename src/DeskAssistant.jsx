@@ -1,3 +1,5 @@
+import {AnswerAudit,focusEvidence} from './DeskAnswerAudit';
+import {reviewRules} from './data/desk-playbook.mjs';
 import {DeskVoice} from './DeskVoice';
 import {DeskLibrary} from './DeskLibrary';
 import {SourceChecks,SessionDigest} from './DeskEvidence';
@@ -80,7 +82,7 @@ function SourceCards({sources, prefix = 'desk-source-',charts,showChart}) {
         {!!source.rows.length && <ul>{source.rows.map((row, index) => {
           const link = externalLink(row.href);
           const candle=row.at&&charts?.find(chart=>chart.id===source.id)?.candles.some(bar=>bar.at===row.at);
-          return <li key={index}>
+          return <li key={index} tabIndex={-1} data-record={index}>
             {link ? <a href={link} target="_blank" rel="noreferrer">{row.title} <ArrowUpRight size={13}/></a> : row.route ? <a href={'#' + row.route}>{row.title}</a> : <strong>{source.id==='comparison'&&'ABCD'[index]+' · '}{row.title}</strong>}
             <span>{row.detail}</span>
             {candle&&<button type="button" className="text-button" onClick={()=>showChart({id:source.id,at:row.at})}>Highlight {clockStamp(row.at)} on chart</button>}
@@ -100,6 +102,7 @@ function AiSummary({data}) {
     {data.aiError && <p className="desk-ai-warning">{data.aiError}</p>}
     {answer && <>
       <p className="desk-ai-model-text">{answer.text}</p>
+      <AnswerAudit data={data} focusSource={(sourceId,index)=>focusEvidence('desk-source-',sourceId,index)}/>
       {!!answer.sourceIds.length && <div className="desk-ai-citations" aria-label="Cited sources">
         {data.sources.filter(source => answer.sourceIds.includes(source.id)).map(source => <button key={source.id} type="button" className="button secondary" onClick={() => {
           const card = document.getElementById('desk-source-' + source.id);
@@ -177,6 +180,26 @@ export function DailyBriefing({sheet, archives, primarySymbol}) {
 }
 
 const emptyLesson = {title: '', rules: '', levelMethod: '', evidence: ''};
+
+function ReviewRules({rules,disabled,add}){
+  const {proposals,manual,count}=reviewRules(rules);
+  if(!rules.trim())return null;
+  return <div className="desk-rule-review">
+    <strong>{count} check lines · {proposals.length} suggestions · {manual.length} need review</strong>
+    {(count>20||proposals.length>0)&&<small>Only the first 20 check lines run. Adding a suggestion keeps your original text. Save the lesson to activate it.</small>}
+    {proposals.map(({line,check})=><div key={check}>
+      <span>{line}</span>
+      <code>{check}</code>
+      <button type="button" className="text-button" disabled={disabled||count>=20||rules.length+1+check.length>4500}
+        onClick={()=>add(check)}>Add to draft</button>
+    </div>)}
+    {!!manual.length&&<details>
+      <summary>Review manually ({manual.length})</summary>
+      <p>These conditions have no automatic interpretation. Add a supported check below for any condition you can express directly.</p>
+      <ul>{manual.map((line,index)=><li key={index}>{line}</li>)}</ul>
+    </details>}
+  </div>;
+}
 
 function TeachDesk({lessons, capabilities, onLessons, onUse, onClose}) {
   const [draft, setDraft] = useState(emptyLesson);
@@ -319,11 +342,12 @@ function TeachDesk({lessons, capabilities, onLessons, onUse, onClose}) {
         {key === 'title' ? <input value={draft[key]} maxLength={max} required disabled={!!busy} onChange={event => setDraft({...draft, [key]: event.target.value})}/>
           : <textarea rows={key === 'evidence' ? 3 : 5} value={draft[key]} maxLength={max} disabled={!!busy} onChange={event => setDraft({...draft, [key]: event.target.value})}/>}
       </label>)}
+      <ReviewRules rules={draft.rules} disabled={!!busy} add={check=>setDraft({...draft,rules:draft.rules+'\n'+check})}/>
       <details className="desk-rules">
         <summary>Automatic playbook checks</summary>
         <p>Add a separate line for each check in Strategy rules. Use one setup for direction, stage, EMA and VWAP. Closes, window, fresh and widths compare configured rules. Attach a contract for spread, volume, OI, volume/OI, IV or delta. In comparisons, name the contract slot, e.g. <code>Check A volume &gt;= 500</code>. Review free text manually. Up to 20 checks run per answer.</p>
         <pre>{ruleExamples}</pre>
-        <button type="button" disabled={!!busy||draft.rules.length+ruleExamples.length+1>4500} className="text-button"
+        <button type="button" disabled={!!busy||draft.rules.length+ruleExamples.length+1>4500||reviewRules(draft.rules).count+ruleExamples.split('\n').length>20} className="text-button"
           onClick={()=>setDraft({...draft,rules:[draft.rules,ruleExamples].filter(Boolean).join('\n')})}>Insert editable examples</button>
       </details>
       <button className="button primary" type="submit" disabled={!!busy || !draft.title.trim() || !(draft.rules.trim() || draft.levelMethod.trim())}>Save to playbook</button>
@@ -385,13 +409,9 @@ function ChatReply({data, id, onReviewLevels, setupChart,openContract}) {
   const {clockStamp,zoneLabel}=useDisplayTime();
   const [open, setOpen] = useState(!answer&&!setup);
   const prefix = 'desk-chat-source-' + id + '-';
-  const focusSource = sourceId => {
+  const focusSource = (sourceId,index) => {
     setOpen(true);
-    requestAnimationFrame(() => {
-      const card = document.getElementById(prefix + sourceId);
-      card?.querySelector('a')?.focus({preventScroll: true});
-      card?.scrollIntoView({block: 'nearest'});
-    });
+    requestAnimationFrame(()=>focusEvidence(prefix,sourceId,index));
   };
   return <div className="desk-chat-reply">
     <div className="desk-chat-byline"><span><Sparkle size={16}/></span><strong>DESK</strong>
@@ -399,6 +419,7 @@ function ChatReply({data, id, onReviewLevels, setupChart,openContract}) {
     <ContractDelta delta={data.contractDelta}/>
     {data.screenshotReviewed&&<small>{data.screenshotCount===2?'Two screenshots reviewed · images discarded':'Screenshot reviewed · image not saved'}</small>}
     {answer && <p className="desk-ai-model-text">{answer.text}</p>}
+    <AnswerAudit data={data} focusSource={focusSource} showChart={showChart}/>
     {data.aiError && <p className="desk-ai-warning">{data.aiError}</p>}
     {checks&&<button type="button" className="text-button" onClick={()=>focusSource(checks.id)}>Playbook checks · {checks.message}</button>}
     {setup&&<SetupSummary setup={setup}/>}
@@ -654,7 +675,7 @@ export function AskDeskPage({openContract,context,alertsRequested,sheet,pins,vis
         fill('Coach me on today’s entries and repeated mistakes compared with my last 30 days.');
       }}>Personal coach</button>}
       {!session&&<span>{useAi&&capabilities.aiAvailable?'OpenAI · DESK sources':'DESK source mode'}</span>}
-      <DeskVoice key={chat?.id||'new'} input={input} disabled={busy} available={capabilities.aiAvailable} fill={fill} text={text} request={request}/>
+      <DeskVoice key={chat?.id||'new'} input={input} disabled={busy||!visible} available={capabilities.aiAvailable} fill={fill} text={text} request={request}/>
       {capabilities.aiAvailable&&!session&&<DeskScreenshot value={image} set={setImage} disabled={busy}/>}
       {capabilities.aiAvailable&&<label className="desk-ai-checkbox"><input type="checkbox" checked={useAi} onChange={e=>setUseAi(e.target.checked)}/>
         <Sparkle size={15}/> Use OpenAI</label>}
