@@ -11,7 +11,9 @@ const dayOptions={
   days:[null,0,1,7,30],
   archiveDays:[0,30,90,180],
   reviewDays:[0,7,30,90,180,365],
-  quoteDays:[0,1,3,7]
+  quoteDays:[0,1,3,7],
+  deleteArchivedDays:[0,30,90,180,365],
+  limitPreviousQuotes:[true,false]
 };
 
 // Each selector changes only its own setting. Accept the original two-field
@@ -19,6 +21,8 @@ const dayOptions={
 export function retentionUpdate(previous,action){
   if(action?.type!=='retention')return null;
   const keys=Object.keys(action).filter(key=>key!=='type');
+  if((action.deleteArchivedDays||action.limitPreviousQuotes)&&action.confirmExpiry!==true)return null;
+  if(action.confirmExpiry===true)keys.splice(keys.indexOf('confirmExpiry'),1);
   if(!keys.length||!keys.every(key=>Object.hasOwn(dayOptions,key)&&dayOptions[key].includes(action[key])))return null;
   const next={...previous};
   for(const key of keys)next[key]=action[key];

@@ -37,6 +37,23 @@ export function createDeskMemory(db, now, policy) {
     return {...item, turns: JSON.parse(item.turns)};
   };
   return {
+    expireArchived(){
+      const {deleteArchivedDays:days}=policy?.read()||{};
+      if(![30,90,180,365].includes(days))return 0;
+      const at=now(),records={...flags.read()};
+      let removed=0;
+      for(const {id,updatedAt} of conversations.all()){
+        const record=records[id];
+        // Only explicit archives with a known archive date are eligible.
+        // Existing, automatically hidden and restored chats never qualify.
+        if(!record||record.pinned||record.archived!==true||!Number.isSafeInteger(record.archivedAt)||
+          !(record.archivedAt>0&&Math.max(record.archivedAt,Date.parse(updatedAt))<at-days*86400000))continue;
+        removed+=remove.run(id).changes;
+        delete records[id];
+      }
+      if(removed)flags.save(records);
+      return removed;
+    },
     list(){
       const {archiveDays:days,reviewDays}=policy?.read()||{};
       const at=now();
@@ -93,7 +110,8 @@ export function createDeskMemory(db, now, policy) {
         flags.save({...records,[id]:{...records[id],folder:value.trim()}});
       }else if(['pin','archive'].includes(action)&&typeof value==='boolean'){
         const records=flags.read();
-        flags.save({...records,[id]:{...records[id],[action==='pin'?'pinned':'archived']:value}});
+        const change=action==='pin'?{pinned:value}:{archived:value,archivedAt:value?now():null};
+        flags.save({...records,[id]:{...records[id],...change}});
       }else throw deskError(400,'Enter a title or choose a valid chat action.');
     },
     append(current, turn) {

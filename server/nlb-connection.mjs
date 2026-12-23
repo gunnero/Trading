@@ -107,6 +107,11 @@ export function createNlbConnection(directory,{run=runNlb,now=()=>new Date(),rem
     const {components,...summary}=globalTradingSummary(rows,rates);
     res.end(JSON.stringify(summary));return;
    }
+   // This route is behind the existing separate Transfers grant.
+   if(req.method==='GET'&&path==='/api/transfers/status'){
+    const {sync:{state,lastSuccess},automatic}=store.read().data;
+    res.end(JSON.stringify({state,lastSuccess,automatic}));return;
+   }
    if(req.method==='GET'&&path==='/api/transfers'){res.end(JSON.stringify(store.read()));return;}
    if(req.method!=='POST')throw fail('Use POST for ledger actions.',405);
    if(req.headers['content-type']?.split(';')[0]!=='application/json'||req.headers['x-opening-bell-client']!=='web')throw fail('A JSON app request is required.',415);

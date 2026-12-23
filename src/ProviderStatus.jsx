@@ -1,5 +1,35 @@
+import {useEffect,useState} from 'react';
+import {restoreTransferGrant} from './transfer-grant';
 import {apiFetch} from './auth-client';
 import {useConnectionStatus} from './useConnectionStatus';
+
+function BankStatus({stamp}){
+  const [record,setRecord]=useState(null);
+  useEffect(()=>{
+    const grant=restoreTransferGrant();
+    if(!grant)return;
+    const client=new AbortController();
+    async function check(){
+      if(document.hidden||grant.expires<=Date.now()){setRecord(null);return;}
+      try{
+        const response=await apiFetch('/api/transfers/status',{signal:client.signal,headers:{'X-Transfers-Token':grant.token}});
+        const result=response.ok?await response.json():null;
+        if(!client.signal.aborted)setRecord(grant.expires>Date.now()&&!document.hidden?result:null);
+      }catch{if(!client.signal.aborted)setRecord(null);}
+    }
+    check();
+    const timer=setTimeout(()=>setRecord(null),Math.max(0,grant.expires-Date.now()));
+    document.addEventListener('visibilitychange',check);
+    return ()=>{client.abort();clearTimeout(timer);document.removeEventListener('visibilitychange',check);};
+  },[]);
+  const labels={connected:'Connected',disconnected:'Disconnected','approval-required':'Phone approval required',
+    connecting:'Connecting',syncing:'Syncing',unavailable:'Sync failed'};
+  return <div className="connection-details">
+    {record?<><p>{Object.hasOwn(labels,record.state)?labels[record.state]:'Status unavailable'} · {record.automatic?'Automatic sync':'Manual sync'}</p>
+      <p>Last successful import · {stamp(record.lastSuccess)}</p></>:<p>Unlock Transfers to view the latest sync status here.</p>}
+    <a href="#settings/transfers">Open Transfers</a>
+  </div>;
+}
 
 async function read(){
   const response=await apiFetch('/api/provider-status',{signal:AbortSignal.timeout(8000)});
@@ -49,8 +79,8 @@ export function providerRows(status,stamp){
   });
   return [...live,{
     id:'bank',name:'NLB',description:'Bank transaction imports',cadence:'In Transfers',
-    health:{label:'Protected',message:'Unlock Transfers for bank status.'},
-    details:<p>Login, sync history and bank errors remain inside the protected ledger. <a href="#settings/transfers">Open Transfers</a></p>
+    health:{label:'Protected',message:'Sync status requires a Transfers unlock.'},
+    details:<BankStatus stamp={stamp}/>
   },{
     id:'imports',name:'Broker statement imports',description:'Vanquish and Trading 212 CFD',cadence:'Manual import',
     health:{label:'File import',message:'No ongoing feed to check.'},

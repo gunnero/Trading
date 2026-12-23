@@ -37,21 +37,33 @@ function Days({name,value,choices,off,disabled,change}){
 
 export function RetentionControls({data,busy,request}){
   const save=change=>request({type:'retention',...change});
-  const {days,archiveDays,reviewDays,quoteDays}=data.privacy;
+  const {days,archiveDays,reviewDays,quoteDays,deleteArchivedDays,limitPreviousQuotes}=data.privacy;
   return <details className="retention-controls">
     <summary>History preferences</summary>
     <p>The newest 2,500 chain samples can be kept. A shorter window removes older samples on the next capture. Pausing preserves current samples.</p>
     <div className="record-line">
       <Days name="Chain observations" disabled={busy} value={days} choices={[null,1,7,30]} off="Pause capture"
         change={next=>{if(!next||confirm('Remove samples older than '+next+' days at the next capture?'))save({days:next});}}/>
-      <Days name="New execution quote recordings" disabled={busy} value={quoteDays??7} choices={[1,3,7]} off="Pause capture" change={next=>save({quoteDays:next})}/>
+      <Days name="New execution quote recordings" disabled={busy} value={quoteDays??7} choices={[1,3,7]} off="Pause capture" change={next=>save({quoteDays:next,limitPreviousQuotes:false})}/>
     </div>
-    <p>Execution review matches fills with quotes recorded while the chain is active. Changing this window affects future recordings only. Existing quotes keep their original expiry. Cleanup runs hourly.</p>
+    <p>Execution review matches fills with quotes recorded while the chain is active. Changing the window affects future recordings. Cleanup runs hourly.</p>
+    {[1,3].includes(quoteDays)&&<label><input type="checkbox" disabled={busy} checked={!!limitPreviousQuotes}
+      onChange={e=>{
+        const next=e.target.checked;
+        if(!next||confirm('Permanently remove existing execution recordings older than '+quoteDays+' days during hourly cleanup?'))
+          save({limitPreviousQuotes:next,confirmExpiry:true});
+      }}/> Also shorten older recordings to {quoteDays} day{quoteDays===1?'':'s'}</label>}
     <div className="record-line">
       <Days name="Auto-archive inactive chats" disabled={busy} value={archiveDays??0} choices={[30,90,180]} off="Off" change={next=>save({archiveDays:next})}/>
       <Days name="Review inactive chats after" disabled={busy} value={reviewDays??0} choices={[7,30,90,180,365]} off="Off" change={next=>save({reviewDays:next})}/>
     </div>
     <p>Ask DESK → Manage chats flags unpinned conversations for review. You choose which to delete. Archiving keeps messages and uses a slot. Pinned or manually restored chats stay visible.</p>
+    <Days name="Delete explicitly archived chats after" disabled={busy} value={deleteArchivedDays??0}
+      choices={[30,90,180,365]} off="Never" change={next=>{
+        if(!next||confirm('Permanently delete unpinned chats after '+next+' days since you archived or last updated them? This runs hourly. Download an archive first if needed.'))
+          save({deleteArchivedDays:next,confirmExpiry:true});
+      }}/>
+    <p>Only chats you explicitly archive with a recorded date qualify. Pinned, restored, automatically archived and undated chats are kept.</p>
     <p>Lesson video and audio files are temporary and removed after processing. These settings leave release backups untouched.</p>
   </details>;
 }

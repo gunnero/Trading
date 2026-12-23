@@ -1,3 +1,4 @@
+import {BackupInventory} from './BackupInventory';
 import {useState} from 'react';
 import {useDisplayTime} from './DisplayTime';
 import {mergeReceipts} from './data/recovery-receipts.mjs';
@@ -59,6 +60,7 @@ export function RecoveryPanel({data,busy,request}){
     <h3>Backup and recovery</h3>
     <p>{receipts.length?'Last imported backup date · '+journalStamp(receipts[0].backupAt)+' '+zoneLabel:'Managed backup dates are available from release receipts.'}</p>
     <Receipts rows={receipts} request={request} busy={busy}/>
+    <BackupInventory receipts={receipts}/>
     <p>Check isolated copies of current databases, saved records and attachments. The desk stays online and removes the temporary copies after checking them.</p>
     <button type="button" className="button secondary" disabled={busy} onClick={()=>request({type:'check'})}>Verify workspace copy</button>
     <div role="status">{latest&&<Check result={latest}/>}</div>

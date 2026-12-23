@@ -27,5 +27,25 @@ try{
   expect(read('browser-preferences.json')['trading-desk.compact.v1']).toBe('"compact"');
   expect(read('manifest.json').completedAt).toBeTruthy();
   expect(Object.keys(read('ibkr_journal-00001.json')[0])).toEqual(['fills','notes','revision']);
+  expect(list.some(name=>/^(portfolio|transfers|costs)/.test(name))).toBe(false);
+  const status=runtime.url+'/api/transfers/status';
+  expect((await testFetch(status)).status).toBe(423);
+  await page.getByLabel(/Include bank/).check();
+  page.once('dialog',box=>box.accept());
+  await page.getByRole('button',{name:'Download workspace archive'}).click();
+  await expect(page.getByText(/Unlock Transfers in this tab and retry/)).toBeVisible();
+  const access=await (await testFetch(runtime.url+'/api/auth/transfers-unlock',{method:'POST',
+    headers:{'Content-Type':'application/json','X-Opening-Bell-Client':'web'},body:JSON.stringify({code:runtime.authenticatorCode()})})).json();
+  const health=await (await testFetch(status,{headers:{'X-Transfers-Token':access.token}})).json();
+  expect(Object.keys(health).sort()).toEqual(['automatic','lastSuccess','state']);
+  await page.evaluate(grant=>sessionStorage.setItem('opening-bell.transfers-grant',JSON.stringify(grant)),access);
+  await page.getByLabel(/Include portfolio/).check();
+  page.once('dialog',box=>box.accept());
+  const selected=page.waitForEvent('download',{timeout:12000});
+  await page.getByRole('button',{name:'Download workspace archive'}).click();
+  const archive=await (await selected).path();
+  const files=execFileSync('tar',['-tf',archive],{encoding:'utf8'}).split('\n');
+  for(const name of ['portfolio-balances.json','portfolio-alerts.json','transfers.json','costs.json'])expect(files).toContain(name);
+  expect(execFileSync('tar',['-xOf',archive],{maxBuffer:32*1024*1024}).includes(Buffer.from(access.token))).toBe(false);
   console.log('PASS anonymous and CSRF denial, private archive download, tar extraction, browser preferences and field boundaries');
 }finally{await browser.close();await runtime.close();}

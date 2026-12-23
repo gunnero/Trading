@@ -101,3 +101,33 @@ test('retention changes affect new quote recordings only, including multiple set
   assert.equal(review.review(trade).entry,null);
   assert.equal(readdirSync(dir).length,0);
 });
+
+test('only opt-in, explicitly dated unpinned archives expire and recordings require separate consent',t=>{
+  assert.equal(retentionUpdate({},{type:'retention',deleteArchivedDays:90}),null);
+  assert.equal(retentionUpdate({},{type:'retention',limitPreviousQuotes:true}),null);
+  let at=openAt;
+  const policy=retentionUpdate({archiveDays:30},{type:'retention',deleteArchivedDays:30,confirmExpiry:true});
+  const db=new DatabaseSync(':memory:');
+  t.after(()=>db.close());
+  const memory=createDeskMemory(db,()=>at,{read:()=>policy});
+  for(const question of ['manual','pinned','restored','automatic','active']){
+    const chat=memory.append(null,{question});
+    if(question==='automatic')continue;
+    memory.manage({id:chat.id,action:'archive',value:true});
+    if(question==='pinned')memory.manage({id:chat.id,action:'pin',value:true});
+    if(question==='restored')memory.manage({id:chat.id,action:'archive',value:false});
+    if(question==='active'){
+      at+=28*86400000;
+      memory.append(chat,{question:'recent'});
+    }
+  }
+  assert.equal(memory.expireArchived(),0);
+  at+=4*86400000;
+  assert.equal(memory.expireArchived(),1);
+  assert.deepEqual(memory.list().map(c=>c.title).sort(),['active','automatic','pinned','restored']);
+  const folder=fixture(t);
+  writeFileSync(join(folder,Math.floor((at-2*86400000)/300000)+'.jsonl'),'');
+  const review=executionReview(folder,()=>at,{read:()=>({quoteDays:1,limitPreviousQuotes:true})});
+  review.close();
+  assert.equal(readdirSync(folder).length,0);
+});

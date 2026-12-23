@@ -1,3 +1,4 @@
+import {restoreTransferGrant,saveTransferGrant} from './transfer-grant';
 import {ExpenseReview} from './ExpenseReview';
 import React,{useEffect,useRef,useState} from 'react';
 import {DownloadSimple,LinkBreak,Check,UploadSimple,Lock,LockOpen,Gear,Repeat} from '@phosphor-icons/react';
@@ -103,14 +104,6 @@ function UnlockedTransfersPage({token,onLock,trades}){
  </div>;
 }
 
-const transferGrantKey='opening-bell.transfers-grant';
-let rememberedTransferGrant=null;
-function saveTransferGrant(value){rememberedTransferGrant=value;try{if(value)sessionStorage.setItem(transferGrantKey,JSON.stringify(value));else sessionStorage.removeItem(transferGrantKey);}catch{/* Memory-only fallback when browser storage is disabled. */}}
-function restoreTransferGrant(){
- try{const value=JSON.parse(sessionStorage.getItem(transferGrantKey)||'null');if(value&&typeof value.token==='string'&&value.token.length<=128&&Number.isFinite(value.expires)&&value.expires>Date.now())return value;}catch{/* Use the in-memory grant if available. */}
- if(rememberedTransferGrant?.expires>Date.now())return rememberedTransferGrant;
- saveTransferGrant(null);return null;
-}
 export default function TransfersPage({trades}){
  const [grant,setGrant]=useState(restoreTransferGrant),[code,setCode]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);const alive=useRef(true),active=useRef(grant?.token||null);
  const revoke=token=>apiFetch('/api/auth/transfers-lock',{method:'POST',headers:{'Content-Type':'application/json','X-Opening-Bell-Client':'web','X-Transfers-Token':token},body:'{}',keepalive:true}).catch(()=>{});

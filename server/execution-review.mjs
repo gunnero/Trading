@@ -23,12 +23,14 @@ export function executionReview(directory,now=Date.now,policy){
     lastTrim=at;
     mkdirSync(directory,{recursive:true,mode:0o700});
     const files=readdirSync(directory);
+    const settings=policy?.read()||{};
+    const cap=settings.limitPreviousQuotes===true&&[1,3].includes(settings.quoteDays)?settings.quoteDays:7;
     windows.clear();
     for(const name of files){
       const parts=/^(\d+)(?:-(1|3)d)?\.jsonl$/.exec(name);
       if(!parts)continue;
       const n=Number(parts[1]),days=Number(parts[2]||7);
-      if(n<block(at-days*day))unlinkSync(join(directory,name));
+      if(n<block(at-Math.min(days,cap)*day))unlinkSync(join(directory,name));
       else register(n,days);
     }
   }

@@ -547,5 +547,9 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
       if (!signal.aborted) return send(err.status || 503, {message: err.status ? err.message : 'DESK could not complete this request. Try again shortly.'});
     }
   }
-  return Object.assign(deskAssistant,{providerStatus,close(){studies.close();ranges.close();setupAlerts.close();}});
+  const expiry=setInterval(()=>{
+    try{memory.expireArchived();}catch{/* Retry at the next scheduled check. */}
+  },3600000);
+  expiry.unref();
+  return Object.assign(deskAssistant,{providerStatus,close(){clearInterval(expiry);studies.close();ranges.close();setupAlerts.close();}});
 }

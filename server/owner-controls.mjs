@@ -84,7 +84,7 @@ export function ownerControls(account,workspace,policy){
             account.event(latest.failed?'workspace_copy_check_failed':'workspace_copy_verified');
           }finally{checking=false;}
         }else if(action.type==='archive'){
-          return await streamExport(account,workspace,res);
+          return await streamExport(account,workspace,res,action.portfolio===true);
         }else if(action.type==='export'){
           const result=await exportRecords(account,workspace);
           account.event('private_records_exported');return send(200,result);

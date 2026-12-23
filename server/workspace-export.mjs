@@ -52,14 +52,23 @@ async function* exportTables(db,sources,counts){
     }
   }
 }
-export async function* workspaceArchive({db,directory},workspace){
+const portfolioTables={
+  portfolio_valuations:'account_id,at,currency,value',
+  portfolio_cashflows:'account_id,reference,at,currency,amount,type',
+  portfolio_samples:'account_id,at,currency,pnl',
+  portfolio_fills:'account_id,fill_id,at,currency,pnl,ticker',
+  portfolio_execution_notes:'account_id,execution_id,reason,notes,updated_at'
+};
+export async function* workspaceArchive({db,directory},workspace,portfolio=false){
   const counts={},saved=workspace.read();
   const manifest={format:1,startedAt:new Date().toISOString(),revision:saved.revision,counts,
-    exclusions:['credentials and sessions','unlocked bank ledger and receipts','portfolio broker reports','market data caches'],
+    exclusions:['credentials and sessions','raw broker reports','market data caches'],
+    optionalRecords:'Browser preferences and any selected account snapshots or unlocked ledger files are assembled on the requesting device.',
     formatNote:'Numbered files are batches of saved rows. Encoded JSON fields retain their original text. Records are read in sequence.'};
   yield* tarJSON('workspace',saved);
   yield* exportTables(db,tables,counts);
   for(const [name,sources] of [
+    ...(portfolio?[['portfolio',portfolioTables]]:[]),
     ['workspace',{level_versions:'id,day,saved,sheet'}],
     ['trading212-cfd',{cfd_records:'id,type,at,currency,result,amount,data'}],
     ['chain-observations',{samples:'id,listing,day,expiry,stamp,snapshot'}]
@@ -108,13 +117,13 @@ export async function* workspaceArchive({db,directory},workspace){
   yield new Uint8Array(1024);
 }
 const exporting=new WeakSet();
-export async function streamExport(account,workspace,res){
+export async function streamExport(account,workspace,res,portfolio=false){
   if(exporting.has(account)){res.writeHead(409,{'Cache-Control':'no-store'});return res.end();}
   exporting.add(account);
   try{
     account.event('workspace_archive_requested');
     res.writeHead(200,{'Content-Type':'application/x-tar','Content-Disposition':'attachment; filename="workspace.tar"',
       'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
-    await pipeline(workspaceArchive(account,workspace),res);
+    await pipeline(workspaceArchive(account,workspace,portfolio),res);
   }catch{res.destroy();}finally{exporting.delete(account);}
 }

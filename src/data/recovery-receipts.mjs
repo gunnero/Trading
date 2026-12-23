@@ -16,3 +16,23 @@ export function mergeReceipts(current,imported,now=Date.now()){
   }
   return [...byTime.values()].sort((a,b)=>b.backupAt.localeCompare(a.backupAt));
 }
+
+// Inventory is a point-in-time report. Keep it separate from deployment receipts.
+export function parseInventory(input,now=Date.now()){
+  const only=(obj,keys)=>obj&&typeof obj==='object'&&Object.keys(obj).length===keys.length&&keys.every(k=>Object.hasOwn(obj,k));
+  const time=x=>typeof x==='string'&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString()===x;
+  if(!only(input,['format','checkedAt','backups'])||input.format!=='desk-inventory-v1'||!time(input.checkedAt)||
+    Date.parse(input.checkedAt)>now||!Array.isArray(input.backups)||input.backups.length>5000)return null;
+  const seen=new Set(),backups=[];
+  for(const item of input.backups){
+    if(!only(item,['backupAt','release','activation','files','previousBuild','rehearsal']))return null;
+    const {backupAt,release,activation,files,previousBuild,rehearsal}=item;
+    if(!time(backupAt)||backupAt>input.checkedAt||seen.has(backupAt)||typeof release!=='string'||
+      !/^(?:[a-f0-9]{12}|unknown)$/.test(release)||![activation,files,previousBuild].every(x=>typeof x==='boolean')||
+      !['passed','failed','unchecked'].includes(rehearsal)||activation&&release==='unknown'||
+      rehearsal==='passed'&&(!activation||!files||!previousBuild))return null;
+    seen.add(backupAt);
+    backups.push({backupAt,release,activation,files,previousBuild,rehearsal});
+  }
+  return {checkedAt:input.checkedAt,backups:backups.sort((a,b)=>b.backupAt.localeCompare(a.backupAt))};
+}
