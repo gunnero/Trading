@@ -12,7 +12,7 @@ export function SourceChecks({data,openContract,showChart}){
   return <div className="desk-verification">
     {data.generatedAt&&<span>Captured {clockStamp(data.generatedAt)} · </span>}
     {uncertain.length?<>Check coverage · {uncertain.map(s=>s.title).join(', ')}</>:'See individual observation times below.'}
-    {contracts.map(item=>{
+    {contracts.map((item,index)=>{
       const values=contractReading(item);
       const sum=item.ask+item.bid;
       const mid=sum/2,percent=200*(item.ask-item.bid)/sum;
@@ -21,7 +21,7 @@ export function SourceChecks({data,openContract,showChart}){
       const linked=openContract&&/^(?:[A-Z_]+:)?[A-Z][A-Z0-9.]{0,12}$/.test(listing)&&listing.split(':').at(-1)===item.symbol&&
         item.expiry>=chainClock(Date.now(),item.symbol).first;
       const recent=key=>Number.isSafeInteger(item[key])&&item[key]>=0&&item[key+'At']>=item.at-300000&&item[key+'At']<=item.at+1000;
-      return <p key={item.key}>{item.symbol} {item.strike}{item.right} · {item.expiry} · {clockStamp(item.at)} · {checked?
+      return <p key={item.key}>{data.trackedComparison&&<strong>{'ABCD'[index]} · </strong>}{item.symbol} {item.strike}{item.right} · {item.expiry} · {clockStamp(item.at)} · {checked?
         'Mid '+(+mid.toFixed(4))+' · Spread '+percent.toFixed(2)+'% · Recomputed from bid and ask at capture':'No verified bid and ask at capture'}
         {checked&&<> · Width {+(item.ask-item.bid).toFixed(4)}
           {recent('volume')&&recent('oi')&&item.oi>0&&<> · Volume / OI {+(item.volume/item.oi).toFixed(3)}×</>}
@@ -34,13 +34,16 @@ export function SourceChecks({data,openContract,showChart}){
     {data.reviewCharts?.map(chart=>{
       const bar=chart.candles.findLast(c=>c.status==='completed');
       if(!bar)return null;
+      const cited=chart.candles.filter(c=>c!==bar&&c.at&&data.answer?.text?.includes(c.at));
       return <p key={chart.id}>
         <button className="text-button" type="button" onClick={()=>showChart({id:chart.id,at:bar.at})}>Inspect {chart.key} · {chart.frame} · {clockStamp(bar.at)}</button>
         {' '}· Completed bar · Close {bar.close} · Range {+(bar.high-bar.low).toFixed(4)}
         {bar.open>0&&<> · Open to close {((bar.close/bar.open-1)*100).toFixed(2)}%</>}
+        {cited.map(c=><span key={c.at}> · <button className="text-button" type="button" onClick={()=>showChart({id:chart.id,at:c.at})}>
+          Inspect {chart.key} · {chart.frame} · {clockStamp(c.at)} · {c.status}</button></span>)}
       </p>;
     })}
-    {data.answer&&<small>{data.answer.checked?.length?'Matched to captured readings · '+data.answer.checked.join(', ')+'. ':''}Check other AI figures against the source records.</small>}
+    {data.answer&&<small>{data.answer.checked?.length?'Matched to captured readings · '+data.answer.checked.join(', ')+'. ':''}Only listed figures were checked against captured data. Review free-form calculations, scenarios and all other figures manually.</small>}
   </div>;
 }
 

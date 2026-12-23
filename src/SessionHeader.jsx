@@ -20,7 +20,7 @@ export function SessionHeader({quotes,briefing,openHours,openCalendar,openChart}
       const result=quotes[symbol],q=result?.quote;
       const age=Date.now()-Date.parse(q?.observedAt);
       const state=result?.status!=='ok'||q?.live&&age>30000?'Cached':q?.live?'Live':'May be delayed';
-      return <button key={symbol} type="button" onClick={()=>openChart(symbol)} aria-label={'Inspect '+symbol+' quote'} aria-describedby={'session-price-'+symbol+' session-source-'+symbol}>
+      return <button key={symbol} type="button" onClick={()=>openChart(symbol)} aria-label={'Inspect '+symbol+' quote'} id={'session-quote-'+symbol} aria-labelledby={'session-quote-'+symbol+' session-price-'+symbol+' session-source-'+symbol}>
         <strong id={'session-price-'+symbol}>{symbol} {quotePrice(q)} {Number.isFinite(q?.changePercent)&&<span className={quoteTone(q)}>
           {q.changePercent>0?'+':''}{q.changePercent.toFixed(2)}%</span>}</strong>
         <small id={'session-source-'+symbol}>{q?[q.provider,state,Number.isFinite(age)&&timing(q.observedAt)].filter(Boolean).join(' · '):'Quote unavailable'}</small>

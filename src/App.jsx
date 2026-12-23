@@ -1,3 +1,4 @@
+import {useBreadthHistory} from './useBreadthHistory';
 import {PrivateDesk} from './PrivateDesk';
 import {PhoneBar} from './PhoneBar';
 import {useDelivery} from './AlertDelivery';
@@ -52,7 +53,7 @@ import {canonicalRoute,routeView,routeGroup,marketTabs,portfolioTabs} from './da
 import {journalRouteTab} from './data/journal-navigation.mjs';
 import {useDisplayTime} from './DisplayTime';
 import {DisplayTimeProvider} from './DisplayTime';
-import { Briefcase, ChartBar, LockKey, UserCircle, SignOut, SquaresFour, Tag, SlidersHorizontal, CalendarBlank, Plus, UploadSimple, CaretRight, CaretDown, X, MagnifyingGlass, ArrowUpRight, Minus, FileText, Check, Info, ArrowLeft, DownloadSimple, List, Clock, Notebook, WarningCircle, Gear, Newspaper, Gauge, Copy, ListBullets } from '@phosphor-icons/react';
+import { Briefcase, ChartBar, LockKey, UserCircle, SignOut, SquaresFour, Tag, SlidersHorizontal, CalendarBlank, Plus, CaretRight, X, MagnifyingGlass, ArrowUpRight, Minus, Check, Info, DownloadSimple, List, Clock, Notebook, WarningCircle, Gear, Gauge, Copy, ListBullets } from '@phosphor-icons/react';
 import {Modal} from './DeskModal';
 import {PlanDialog} from './PlanDialog';
 import {ImportDialog} from './ImportDialog';
@@ -69,9 +70,8 @@ const TradeJournal=lazyPage(pages['journal']);
 const TransfersPage=lazyPage(()=>import('./TransfersPage'));
 const PortfolioManager=lazyPage(pages['portfolio']);
 import { PriceChart, Sparkline } from './Charts';
-import { TIMEFRAMES } from './data/candles';
 import { useBriefing, BriefingStrip, SidebarSentiment, TV_SCRIPT } from './Briefing';
-import { formatDate, formatPrice, zoneText, zoneName, parseLevels, matchingInstrument, locate, toneFor } from './data/market';
+import { formatDate, zoneText, zoneName, parseLevels, matchingInstrument, locate, toneFor } from './data/market';
 import { useWorkspace } from './useWorkspace';
 import { MarketClock, MarketHours } from './MarketClock';
 import {MarketContextChart} from './MarketContextChart';
@@ -82,7 +82,7 @@ import {DailyMove} from './DailyMove';
 import {useOptionWalls,WallBar} from './OptionWalls';
 import {marketGroups,CONTEXT_INSTRUMENTS,CONTEXT_TITLES} from './data/market-context.mjs';
 import {LEVEL_FRAMES} from './data/zone-roles.mjs';
-import {useZoneRoles,ZoneRoleStatus} from './ZoneRoles';
+import {useZoneRoles} from './ZoneRoles';
 import {useMarketQuotes, useMarketChart} from './useMarketData';
 import {IbkrIndicator,IbkrStatusProvider} from './IbkrLiveConnection';
 import {IbkrMarketPreview} from './IbkrMarketPreview';
@@ -286,6 +286,7 @@ function SessionDesk({workspace}) {
     ...contextGroups.flatMap(group=>group.items.map(item=>item.key)),
     ...(sectorsOpen&&sectorBasis==='etfs'?SECTOR_ETF_KEYS:[]),
   ],quotesActive,true,{view:sectorsOpen?'sectors':section==='overview'?'overview':undefined});
+  const breadth=useBreadthHistory(watchlist,quotes,watchlistOpen||section==='overview'||section==='markets');
   const preferLiveChart=timeframe==='2m'&&['SPY','QQQ'].includes(marketKey);
   const chart=useMarketChart(marketKey,timeframe,section==='overview'&&!gridActive,preferLiveChart?5000:60000,{view:preferLiveChart?'overview':undefined,preload:focused||dashboard.layout.some(row=>row.id==='chart'&&row.visible)});
   const quoteResult=quotes[marketKey],quote=quoteResult?.quote;
@@ -368,8 +369,8 @@ function SessionDesk({workspace}) {
   const floatingButton=pageContext&&<FloatingDesk key={topic} context={{...pageContext,topic}} marketKey={marketKey||primarySymbol} frame={timeframe}
     desk={{sheet,setupChart,setupAlerts,setupInterval,openClock:()=>setDialog('market-hours'),onReviewLevels:text=>{setDraftLevels(text);setDialog('import');}}}/>;
   const inboxButton=<button className="icon-button desk-inbox-button" title="Notification center" aria-label="Notification center" onClick={()=>setDialog('inbox')}><InboxBell size={20}/></button>;
-  const searchButton=<button className="desk-search-button" title="Search Trading Desk" aria-label="Search Trading Desk" aria-keyshortcuts={shortcut.aria}
-    onClick={()=>{setMenuOpen(false);setDialog('commands');}}><MagnifyingGlass size={19}/><span>Search</span>{shortcut.hint&&<kbd aria-hidden="true">{shortcut.hint}</kbd>}</button>;
+  const searchButton=<button className="desk-search-button" title="Search Trading Desk" aria-label={shortcut.hint?'Search '+shortcut.hint+' · Search Trading Desk':'Search Trading Desk'} aria-keyshortcuts={shortcut.aria}
+    onClick={()=>{setMenuOpen(false);setDialog('commands');}}><MagnifyingGlass size={19}/><span>Search </span>{shortcut.hint&&<kbd aria-hidden="true">{shortcut.hint}</kbd>}</button>;
   return <RiskProvider trades={workspace.data.journal?.trades}><RangeContext.Provider value={setupAlerts}><IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}><div className="app-shell" data-collapsed={desktop&&collapsed||undefined} data-section={section} data-focus={focused||undefined} data-density={density} data-compact={compact||undefined}>
     {desktop&&!focused&&<DeskRail groups={primaryGroups} collapsed={collapsed} toggle={()=>{writeView(railKey,!collapsed);setCollapsed(!collapsed);}} inactive={menuOpen} group={group} section={section} watchlistOpen={watchlistOpen}
       search={<div className="rail-tools">{searchButton}{floatingButton}{inboxButton}</div>} historyRef={setChatHistoryHost} navigate={navigate} openMenu={()=>setMenuOpen(true)}
@@ -474,7 +475,7 @@ function SessionDesk({workspace}) {
           }}</DashboardLayout>
         </>}
         <MarketReminders briefing={briefing} watchlist={watchlist}/>
-        {section==='markets'&&<React.Suspense fallback={<p>Loading markets…</p>}><MarketsHome {...{marketContext,quotes,briefing,watchlist}}/></React.Suspense>}
+        {section==='markets'&&<React.Suspense fallback={<p>Loading markets…</p>}><MarketsHome {...{marketContext,quotes,briefing,watchlist,breadth}}/></React.Suspense>}
         {section === 'briefing' && <EconomicCalendar briefing={briefing}/>}
         {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain focused={focused} desk={{briefSource,track,tracked,sheet,setupChart,setupAlerts,setupInterval,openClock:()=>setDialog('market-hours'),onReviewLevels:text=>{setDraftLevels(text);setDialog('import');}}} askContract={snapshot=>{if(navigate('ask')!==false)setContractDraft(snapshot);}} setupAlerts={setupAlerts} key={route} actions={chainActions} pending={pendingContract} calendar={briefing.calendar} onCalendar={()=>{briefing.setCalendarPeriod('upcoming');navigate('briefing');}} alertButton={levelAlerts.button} recapButton={recapButton} focusButton={focusButton} watchlist={watchlist} explicit={route.slice(8)} primary={route.slice(8)||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}
         {section === 'daily-briefing' && <DailyBriefing sheet={sheet} archives={workspace.data.levelHistory} primarySymbol={primarySymbol}/>}

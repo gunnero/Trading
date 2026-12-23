@@ -1,5 +1,5 @@
 import {Boards,GlobalQuotes,VolatilityHistory,ComparisonLines,IntradayReactions,RevenueHistory} from './MarketDashboard';
-import {appendBreadth,matchedSeries} from './data/market-dashboard.mjs';
+import {matchedSeries} from './data/market-dashboard.mjs';
 import {earningsMatches,earningsNumber} from './data/earnings.mjs';
 import {Fragment,useEffect,useState} from 'react';
 import {PageHeader} from './PageHeader';
@@ -93,31 +93,18 @@ function SectorMap(){
   </details>;
 }
 
-function Participation({watchlist,quotes,now}){
+function Participation({watchlist,quotes,now,samples}){
   const stats=watchBreadth(watchlist,quotes,{byKey:{}},now);
-  const [samples,save]=useState(()=>{
-    try{const rows=JSON.parse(sessionStorage.getItem('desk.watch-participation'));
-      if(Array.isArray(rows))return rows.filter(r=>r&&Number.isFinite(r.last)).slice(-420);
-    }catch{}
-    return [];
-  });
   const history=samples.filter(r=>r.day===stats.day);
   const {clockTime,clockStamp,zoneLabel}=useDisplayTime();
   const {day,last,up,down,flat,used,total}=stats;
-  useEffect(()=>{
-    if(!used)return;
-    save(old=>appendBreadth(old,{day,last,up,down,flat,used,total}));
-  },[day,last,up,down,flat,used,total]);
-  useEffect(()=>{
-    if(samples.length)try{sessionStorage.setItem('desk.watch-participation',JSON.stringify(samples));}catch{}
-  },[samples]);
   const movers=watchlist.map(item=>[item,listingQuote(item,quotes)]).filter(([,r])=>
     r?.status==='ok'&&isExtendedQuote(r.quote)&&r.quote.sessionDate===marketDay(now)&&Number.isFinite(r.quote.changePercent))
     .sort((a,b)=>Math.abs(b[1].quote.changePercent)-Math.abs(a[1].quote.changePercent));
   return <section className="panel record-panel market-panel">
     <h2>Watchlist participation</h2>
     <p>{day} · {used}/{total} stocks & ADRs · <strong className="green">{up} advancing</strong> · <strong className="red">{down} declining</strong> · {flat} unchanged</p>
-    <small>Regular-session change against the previous close · {stats.sources.join(' / ')||'No readings'} · Sampled while Markets is open in this tab · {zoneLabel}</small>
+    <small>Regular-session change against the previous close · {stats.sources.join(' / ')||'No readings'} · Sampled on Overview, Watchlist and Markets in this tab · {zoneLabel}</small>
     <details><summary>Participation history · {history.length} observations</summary>
       {history.slice().reverse().map(r=><div key={r.last} className="record-line">{clockTime(r.last)}
         <meter min="0" max={r.used} value={r.up}/>{r.up} up · {r.down} down · {r.flat} flat · {r.used}/{r.total} covered</div>)}
@@ -183,7 +170,7 @@ function Observations({daily,now}){
 
 const storage='trading-desk.market-pins.v1';
 const pins=['SPY','QQQ','VIX','VIX1D','VXN','DXY','US10Y','US2Y','NQ','ES','NYMEX:CL1!','COMEX:GC1!'];
-export default function MarketsHome({quotes,watchlist,marketContext,briefing}){
+export default function MarketsHome({quotes,watchlist,marketContext,briefing,breadth=[]}){
   const universe=[...symbols,'VXN','VIX1D'];
   const daily=useReturns(universe);
   const [period,choose]=useState(20),[compare,pair]=useState(symbols);
@@ -202,7 +189,7 @@ export default function MarketsHome({quotes,watchlist,marketContext,briefing}){
     'Correlation':<History daily={daily} symbols={compare} period={period} choose={choose}/>,
     'Volatility':<VolatilityHistory daily={daily}/>,
     'Sectors':<SectorMap/>,
-    'Participation':<Participation watchlist={watchlist} quotes={quotes} now={briefing.now}/>,
+    'Participation':<Participation samples={breadth} watchlist={watchlist} quotes={quotes} now={briefing.now}/>,
     'Catalysts':<CatalystList briefing={briefing} watchlist={watchlist}/>,
     'Earnings':<EarningsReactions watchlist={watchlist} now={briefing.now}/>,
     'Events & sentiment':<Observations daily={daily} now={briefing.now}/>

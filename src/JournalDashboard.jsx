@@ -1,5 +1,5 @@
 import {lazy,Suspense,useId,useMemo,useRef,useState} from 'react';
-import {ArrowDown,ArrowDownRight,ArrowUp,CalendarBlank,CaretDown,CaretLeft,CaretRight,CaretUpDown,Clock,FileText,Notebook,Play,Plus,SlidersHorizontal,X} from '@phosphor-icons/react';
+import {ArrowDown,ArrowDownRight,ArrowUp,CalendarBlank,CaretDown,CaretLeft,CaretRight,Clock,FileText,Notebook,Play,Plus,SlidersHorizontal,X} from '@phosphor-icons/react';
 import {useDisplayTime} from './DisplayTime';
 import {duration,journalDay,journalDateInRange,JOURNAL_PERIOD_OPTIONS,journalDrawdown,localStamp,money,tradeResult} from './data/journal.mjs';
 import {journalScore} from './data/journal-score.mjs';
@@ -167,7 +167,7 @@ export function JournalCalendar({month,onMonth,stats,selected,onSelect,range,lim
         const date=month+'-'+String(n).padStart(2,'0'),day=byDate.get(date),value=day?.[basis];
         const inRange=journalDateInRange(date,range);
         return <button key={i} className={day?`jt-session-day ${color(value)}`:undefined} aria-pressed={selected===date} disabled={!inRange} onClick={()=>onSelect(selected===date?'':date)}
-          aria-label={date+', '+(day?(value===null?'net P/L unavailable':(basis==='reported'?formatValue(value):money(value))+' '+basis)+', '+day.count+(basis==='reported'?' closes':' trades'):inRange?'no closed trades':'outside selected range')}>
+          aria-label={!day?n+' – '+monthFormat.format(first)+', '+(inRange?'no closed trades':'outside selected range'):date+', '+(value===null?'net P/L unavailable':(basis==='reported'?formatValue(value):money(value))+' '+basis)+', '+day.count+(basis==='reported'?' closes':' trades')}>
           <span>{n}</span><strong className={color(value)}>{value==null?'–':formatValue(value)}</strong>
           {day&&<small>{day.count} {day.count===1?'close':'closes'}</small>}
         </button>;

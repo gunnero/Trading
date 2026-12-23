@@ -81,7 +81,7 @@ function SourceCards({sources, prefix = 'desk-source-',charts,showChart}) {
           const link = externalLink(row.href);
           const candle=row.at&&charts?.find(chart=>chart.id===source.id)?.candles.some(bar=>bar.at===row.at);
           return <li key={index}>
-            {link ? <a href={link} target="_blank" rel="noreferrer">{row.title} <ArrowUpRight size={13}/></a> : row.route ? <a href={'#' + row.route}>{row.title}</a> : <strong>{row.title}</strong>}
+            {link ? <a href={link} target="_blank" rel="noreferrer">{row.title} <ArrowUpRight size={13}/></a> : row.route ? <a href={'#' + row.route}>{row.title}</a> : <strong>{source.id==='comparison'&&'ABCD'[index]+' · '}{row.title}</strong>}
             <span>{row.detail}</span>
             {candle&&<button type="button" className="text-button" onClick={()=>showChart({id:source.id,at:row.at})}>Highlight {clockStamp(row.at)} on chart</button>}
           </li>;
@@ -321,7 +321,7 @@ function TeachDesk({lessons, capabilities, onLessons, onUse, onClose}) {
       </label>)}
       <details className="desk-rules">
         <summary>Automatic playbook checks</summary>
-        <p>Add a separate line for each check in Strategy rules. Apply this lesson to a single ticker setup or attach a contract for spread. Free text stays available for review. Up to 20 checks run per answer.</p>
+        <p>Add a separate line for each check in Strategy rules. Use one setup for direction, stage, EMA and VWAP. Closes, window, fresh and widths compare configured rules. Attach a contract for spread, volume, OI, volume/OI, IV or delta. In comparisons, name the contract slot, e.g. <code>Check A volume &gt;= 500</code>. Review free text manually. Up to 20 checks run per answer.</p>
         <pre>{ruleExamples}</pre>
         <button type="button" disabled={!!busy||draft.rules.length+ruleExamples.length+1>4500} className="text-button"
           onClick={()=>setDraft({...draft,rules:[draft.rules,ruleExamples].filter(Boolean).join('\n')})}>Insert editable examples</button>

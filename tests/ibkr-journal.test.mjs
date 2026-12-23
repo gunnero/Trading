@@ -336,3 +336,16 @@ test('owner authentication, origin and CSRF gate all connection and note mutatio
   assert.equal(a.service.status().state,'ok');
   assert.deepEqual(a.service.read().journal.trades,[corrected]);
 });
+
+test('risk coverage excludes unmatched exits, withheld contracts and disconnected accounts',t=>{
+  const {service,account}=setup(t);
+  assert.equal(service.optionSnapshot().coverage.complete,false);
+  const insert=account.db.prepare('UPDATE ibkr_journal SET credential=?, result=?, fills=? WHERE id=1');
+  insert.run('fixture',JSON.stringify({state:'ok'}),JSON.stringify(parse([exit()])));
+  assert.deepEqual(service.optionSnapshot().coverage,{unmatched:1,withheld:0,complete:false});
+  insert.run('fixture',JSON.stringify({state:'ok',lifecycleReview:[{contractId:42}]}),'[]');
+  assert.deepEqual(service.optionSnapshot().coverage,{unmatched:0,withheld:1,complete:false});
+  insert.run('fixture',JSON.stringify({state:'ok'}),JSON.stringify(parse([execution()])));
+  assert.equal(service.optionSnapshot().coverage.complete,true);
+  assert.deepEqual(service.optionTrades(),service.optionSnapshot().trades);
+});

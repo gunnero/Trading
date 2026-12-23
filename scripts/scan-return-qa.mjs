@@ -23,7 +23,7 @@ try{
   await page.waitForLoadState('networkidle');
   await go('Journal');
   await go('Overview');
-  await expect(page.locator('.overview-earnings')).toHaveAccessibleDescription(/Expected/);
+  await expect(page.locator('.overview-earnings')).toHaveAccessibleName(/Expected/);
   await page.waitForTimeout(500);
   expect(scans).toBe(1);
   await go('Journal');

@@ -2,7 +2,7 @@ import {usePortfolioPrivacy} from './PortfolioPrivacy';
 import {useDisplayTime} from './DisplayTime';
 import {apiFetch} from './auth-client';
 import {useEffect,useState,useId} from 'react';
-import {ArrowUpRight,CaretRight,ArrowsClockwise,AppleLogo,Buildings,SlidersHorizontal,Tag,ChartBar,Stack,Coins,Note} from '@phosphor-icons/react';
+import {ArrowUpRight,ArrowsClockwise,AppleLogo,Buildings,SlidersHorizontal,Tag,ChartBar,Stack,Coins,Note} from '@phosphor-icons/react';
 import {PriceChart} from './Charts';
 import {ChartLegend} from './ChartLegend';
 import {ChartHeader,ChartLevels,useSavedTimeframe} from './ChartSettings';

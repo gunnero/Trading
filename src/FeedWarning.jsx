@@ -25,7 +25,7 @@ function chime(){
 
 export function WarningSound(){
   const [on,setOn]=useState(()=>readView(soundKey)===true);
-  return <button type="button" className="text-button feed-sound" aria-pressed={on} aria-label="IBKR disconnect sound"
+  return <button type="button" className="text-button feed-sound" aria-pressed={on} aria-label={'IBKR disconnect sound · '+(on?'On':'Off')}
     title="Play a chime when the live IBKR feed stops" onClick={()=>{
       if(!on)unlock();
       writeView(soundKey,!on);setOn(!on);

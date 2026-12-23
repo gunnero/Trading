@@ -89,7 +89,7 @@ async function body(req){
   throw fail(400,'Invalid options request.');
 }
 
-export function createOptionsChain({db,policy,now=Date.now,readTrades=null,reviewedTrades=()=>[],lastSync=()=>null,watchText=()=>'',
+export function createOptionsChain({db,policy,now=Date.now,readTrades=null,readRisk=null,reviewedTrades=()=>[],lastSync=()=>null,watchText=()=>'',
   python=process.env.NODE_ENV==='test'?undefined:process.env.OPENING_BELL_IBKR_MARKET_PYTHON,
   port=process.env.OPENING_BELL_IBKR_MARKET_PORT||'4001',
   clientId=Number(process.env.OPENING_BELL_IBKR_MARKET_CLIENT_ID||71)+4,
@@ -168,8 +168,9 @@ export function createOptionsChain({db,policy,now=Date.now,readTrades=null,revie
           return send(200,plans.change(input));
         }
         if(req.method==='GET'&&params.get('risk')==='1'){
-          if(!readTrades)throw fail(503,'Journal unavailable.');
-          return send(200,{...optionRisk(readTrades(),plans.all(),links.read(),now()),lastSync:lastSync()});
+          if(!readRisk)throw fail(503,'Journal unavailable.');
+          const {trades,coverage,lastSync:at}=readRisk();
+          return send(200,{...optionRisk(trades,plans.all(),links.read(),now()),coverage,lastSync:at});
         }
         if(req.method==='GET'&&params.has('monitor')){
           const keys=params.getAll('monitor');

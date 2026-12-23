@@ -65,23 +65,30 @@ export function ruleCheck(lesson,evidence){
   const rules=lesson.rules.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
   const checks=rules.filter(line=>/^check\s+/i.test(line));
   if(!checks.length)return null;
-  const setup=evidence.sources.find(s=>s.id==='setups')?.rows[0]?.setup;
+  const candidates=evidence.sources.find(s=>s.id==='setups')?.rows||[];
+  const setup=candidates.length===1?candidates[0].setup:null;
   const contract=evidence.contractDelta?.reason?null:evidence.trackedContract;
-  const reading=setup&&contract&&setup.marketKey!==(contract.listing||contract.symbol)?null:contractReading(contract);
+  const valid={frame:/^(2m|5m|15m|30m|1h|4h|d)$/,direction:/^(bullish|bearish)$/,stage:/^(confirmed|retesting|invalidated|expired|waiting-break|waiting-retest|indicator-conflict|extended)$/,ema:/^aligned$/,vwap:/^aligned$/,
+    closes:/^[1-5]$/,window:/^(?:[1-9]|[1-5]\d|60)$/,fresh:/^(?:[1-9]|1\d|20)$/,widths:/^\d(?:\.\d{1,2})?$/,
+    spread:/^\d{1,2}(?:\.\d{1,2})?%$/,iv:/^\d{1,4}(?:\.\d{1,2})?%$/,delta:/^-?(?:0(?:\.\d{1,5})?|1(?:\.0+)?)$/,
+    volume:/^\d{1,12}$/,oi:/^\d{1,12}$/,'volume/oi':/^\d{1,8}(?:\.\d{1,4})?$/};
   const rows=checks.slice(0,20).map(line=>{
-    const pattern=line.slice(6).trim().toLowerCase();
-    const matches=/^(frame|direction|stage|ema|vwap|closes|spread)\s*(=|<=|>=)\s*(.+)$/.exec(pattern);
-    const [,field,op,target]=matches||[];
-    const valid={frame:/^(2m|5m|15m|30m|1h|4h|d)$/,direction:/^(bullish|bearish)$/,stage:/^confirmed$/,ema:/^aligned$/,vwap:/^aligned$/,closes:/^[1-5]$/,spread:/^\d{1,2}(?:\.\d{1,2})?%$/};
-    const operator=field==='spread'?'<=':field==='closes'?'>=':'=';
-    if(!matches||op!==operator||!valid[field].test(target))return {title:'Unrecognized',detail:line.slice(0,120)};
+    const pattern=line.slice(6).trim().toLowerCase().replace('≤','<=').replace('≥','>=');
+    const [,slot,field,op,target]=/^(?:([a-d])\s+)?([a-z/]+)\s*(=|<=|>=)\s*(.+)$/.exec(pattern)||[];
+    const contractField=['spread','iv','volume','oi','volume/oi','delta'].includes(field);
+    const configured=['closes','window','fresh','widths'].includes(field);
+    if(!Object.hasOwn(valid,field)||!valid[field].test(target)||(slot&&!contractField)||(!configured&&!contractField&&op!=='='))return {title:'Unrecognized',detail:line.slice(0,120)};
+    const item=slot?evidence.trackedComparison?.['abcd'.indexOf(slot)]:contract;
+    const facts=contractField&&item&&(!setup||setup.marketKey===(item.listing||item.symbol))?contractFacts(item):null;
     const indicator=setup?.checks?.find(c=>c.name.toLowerCase().includes(field))?.passed;
-    const observed=({frame:setup?.timeframe?.toLowerCase(),stage:setup?.stage,direction:setup?.direction,
-      closes:setup?.rules?.confirm,spread:reading?.['Spread %'],
+    const percent=target.endsWith('%');
+    const observed=contractField?facts?.[field+(percent?' %':'')]:configured?setup?.rules?.[field==='closes'?'confirm':field]:
+      ({frame:setup?.timeframe?.toLowerCase(),stage:setup?.stage,direction:setup?.direction,
       [field==='ema'||field==='vwap'?field:'alignment']:typeof indicator==='boolean'?(indicator?'aligned':'conflict'):null})[field];
-    const passed=op==='='?observed===target:op==='>='?observed>=Number(target):observed<=parseFloat(target);
+    const diff=typeof observed==='number'?observed-parseFloat(target):null;
+    const passed=diff===null?observed===target:op==='='?Math.abs(diff)<1e-9:op==='>='?diff>=-1e-9:diff<=1e-9;
     const result=observed==null?'Unavailable':passed?'Match':'Conflict';
-    const readingText=observed==null?'No eligible reading':field==='spread'?observed.toFixed(3)+'% at contract capture':field==='closes'?observed+' configured':String(observed);
+    const readingText=observed==null?'No eligible reading':contractField?Number(observed.toFixed(6))+(percent?'%':'')+' at contract capture':configured?observed+' configured':String(observed);
     return {title:result+' · '+pattern,detail:readingText};
   });
   const conflicts=rows.filter(row=>row.title.startsWith('Conflict')).length;
@@ -103,34 +110,55 @@ export function contractFacts(c){
     'spot minus strike':values.Underlying!=null?values.Underlying-c.strike:null};
 }
 
-// Check unambiguous, explicitly labelled figures against the source precision
-// shown. Free prose, scenarios and multi-instrument comparisons remain unverified.
+// Only explicit labels are checked. Unqualified comparison values cannot
+// silently inherit the first leg. Percentage gaps use percentage points.
 export function verifyFigures(text,evidence){
   const checks=[];
-  const snapshot=evidence.trackedContract;
-  const facts=!evidence.contractDelta?.reason&&contractFacts(snapshot);
+  const comparison=evidence.trackedComparison?.map(contractFacts)??(evidence.sources?.some(s=>s.id==='comparison')?[]:null);
+  const facts=!evidence.contractDelta?.reason&&contractFacts(evidence.trackedContract);
   const charts=evidence.chartSnapshots?.filter(chart=>chart.candles?.length)||[];
-  const candle=charts.length===1?charts[0].candles.findLast(bar=>bar.status==='completed'):null;
-  const readings=candle?{...candle,...candle.indicators}:null;
   function check(sourceId,label,token,expected){
     const decimal=token.split('.')[1]?.length||0;
     const value=Number(token.replaceAll(',','').replace('−','-'));
-    const passed=Number.isFinite(expected)&&Math.abs(expected-value)<=.5*10**(-decimal)+1e-9;
+    const wellFormed=/^[−+-]?(?:\d+|\d{1,3}(?:,\d{3})+)?(?:\.\d+)?$/.test(token);
+    const passed=wellFormed&&Number.isFinite(expected)&&Math.abs(expected-value)<=.5*10**(-decimal)+1e-9;
     checks.push({sourceId,label,passed});
   }
-  if(snapshot){
-    const pattern=/\b(volume\/oi|spot minus strike|bid|ask|midpoint|premium mid|spread|delta|gamma|theta|vega|iv|underlying|volume|oi|open interest)\s*(?:is|of|at|=|:)?\s*\$?([−+-]?(?:\d[\d,]*)?\.\d+|[−+-]?\d[\d,]*)\s*(%|percent\b|[x×])?/gi;
-    for(const [,name,token,unit] of text.matchAll(pattern)){
+  if(evidence.trackedContract||comparison||evidence.sources?.some(s=>s.id==='contract')){
+    const pattern=/\b(volume\/oi|spot minus strike|bid|ask|midpoint|premium mid|spread|delta|gamma|theta|vega|iv|underlying|volume|oi|open interest)\s*(%)?\s*(?:is|of|at|=|:)?\s*(\$?)([−+-]?(?:\d[\d,]*)?\.\d+|[−+-]?\d(?:[\d,]*\d)?)\s*(percentage points?\b|pp\b|%|percent\b|x\b|×)?/gi;
+    for(const match of text.matchAll(pattern)){
+      const [,name,mark,dollar,token,suffix]=match;
+      const before=text.slice(Math.max(0,match.index-90),match.index);
+      if(/\b(?:last|latest) (?:completed|closed) (?:bar |candle )?$/i.test(before))continue;
+      const [,a,b]=comparison?/\b(?:contract\s+)?([A-D])(?:\s*(?:minus|[-−])\s*(?:contract\s+)?([A-D]))?\s*[:·]?\s*$/i.exec(before.toUpperCase())||[]:[];
       const key=name.toLowerCase().replace('open interest','oi').replace('premium mid','midpoint');
-      const label=['spread','iv'].includes(key)&&unit?key+' %':key;
-      if(label==='iv')continue;
-      check('contract',label,token,facts?.[label]);
+      const pp=/^(?:pp|percentage point)/i.test(suffix);
+      const percent=pp||mark||/^(?:%|percent)$/i.test(suffix);
+      const label=percent?key+' %':key;
+      const unitOK=(!dollar||!percent&&['bid','ask','midpoint','spread','underlying','spot minus strike'].includes(key))&&
+        (!percent||(key==='spread'||key==='iv')&&(b?pp:!pp))&&(!/^[x×]$/i.test(suffix)||key==='volume/oi');
+      const value=slot=>comparison?.['ABCD'.indexOf(slot)]?.[label];
+      const left=comparison?value(a):facts?.[label],right=value(b);
+      const expected=b?(a!==b&&Number.isFinite(left)&&Number.isFinite(right)?left-right:null):left;
+      const prefix=a?a+(b?' minus '+b:'')+' ':'';
+      check(comparison?'comparison':'contract',prefix+label,token,unitOK?expected:null);
     }
   }
-  if(readings){
-    const pattern=/\b(?:last|latest) (?:completed|closed) (?:bar |candle )?(open|close|high|low|volume|vwap|ema ?9|ema ?21)\s*(?:is|of|at|=|:)?\s*\$?([−+-]?\d[\d,]*(?:\.\d+)?)/gi;
-    for(const [,label,token] of text.matchAll(pattern)){
-      check(charts[0].id,label,token,readings[label.toLowerCase().replace(' ','')]);
+  if(charts.length){
+    const pattern=/\b(?:last|latest) (?:completed|closed) (?:bar |candle )?(open to close|open|close|high|low|range|volume|vwap|ema ?9|ema ?21)\s*(?:is|of|at|=|:)?\s*\$?([−+-]?\d(?:[\d,]*\d)?(?:\.\d+)?)\s*(%|percent\b)?/gi;
+    for(const match of text.matchAll(pattern)){
+      const [,raw,token,unit]=match;
+      const before=text.slice(Math.max(0,match.index-60),match.index);
+      const [,symbol,frame]=/(?:^|\s)((?:[A-Z_]+:)?[A-Z][A-Z0-9.]{0,12})(?:\s+(\d+[mh]|[DWM]))?\s*[:·]?\s*$/.exec(before)||[];
+      const options=charts.filter(c=>(!symbol||symbol===c.symbol||symbol===c.symbol?.split(':').at(-1))&&(!frame||frame===c.timeframe));
+      const chart=options.length===1?options[0]:null;
+      const candle=chart?.candles.findLast(bar=>bar.status==='completed');
+      const label=raw.toLowerCase();
+      const key=label.replace(' ','');
+      const expected=!candle?null:label==='open to close'?unit&&candle.open>0&&Number.isFinite(candle.close)?100*(candle.close/candle.open-1):null:
+        unit?null:label==='range'?Number.isFinite(candle.high)&&Number.isFinite(candle.low)?candle.high-candle.low:null:
+        candle[key]??candle.indicators?.[key];
+      check(chart?.id||'chart',[chart?.symbol,chart?.timeframe,label].filter(Boolean).join(' '),token,expected);
     }
   }
   return checks;

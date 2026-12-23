@@ -101,7 +101,7 @@ try{
   await expect(page.locator('.desk-rail')).toBeVisible();
   await expect(page.locator('#desk-navigation')).toBeHidden();
   await expect(page.locator('.oc-day')).toBeVisible();
-  const sound=button('IBKR disconnect sound');
+  const sound=button(/IBKR disconnect sound/);
   await expect(sound).toHaveAttribute('aria-pressed','false');
   await page.evaluate(()=>{
     window.chimes=0;

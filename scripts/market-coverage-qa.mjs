@@ -71,7 +71,7 @@ try{
   await page.getByLabel('Annual volatility assumption %').fill('15');
   await expect(page.getByText(/Parallel stress/)).toBeVisible();
   await page.setViewportSize({width:390,height:830});
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
   expect(errors).toEqual([]);
   console.log('PASS saved market dashboards, reminders, dynamic history, heat groups, local news ranking and portfolio scenarios');
 }finally{await browser.close();await runtime.close();}

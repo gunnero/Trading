@@ -12,8 +12,8 @@
   .touch-chart-shell[data-touch-active=true] .drawing-chart-frame{touch-action:none;overscroll-behavior:contain}
 }
 @media screen and (max-width:460px){
-  .oc-table[data-view=Quotes] :is(.oc-head div,.oc-pair button){grid-template-columns:repeat(2,minmax(0,1fr));font-size:12px}
-  .oc-table[data-view=Quotes] :is(.oc-head div,.oc-pair button)>span:not(.oc-price){display:none}
+  .oc-table[data-view=Quotes] :is(.oc-head div,.oc-pair .oc-values){grid-template-columns:repeat(2,minmax(0,1fr));font-size:12px}
+  .oc-table[data-view=Quotes] :is(.oc-head div,.oc-pair .oc-values)>span:not(.oc-price){display:none}
   .oc-table[data-view=Quotes] .oc-pair strong{font-size:12px}
   .oc-table[data-view=Quotes]{--oc-strike:52px}
 }
@@ -21,8 +21,8 @@
   .app-shell .oc-chart-grid[data-position=left]{grid-template-columns:minmax(0,46fr) minmax(0,54fr)}
   .app-shell .oc-chart-grid[data-position=right]{grid-template-columns:minmax(0,54fr) minmax(0,46fr)}
   .oc-chart-grid:is([data-position=left],[data-position=right]) .oc-strikes{min-width:0;border-inline:1px solid var(--border)}
-  .oc-chart-grid:is([data-position=left],[data-position=right]) :is(.oc-head div,.oc-pair button){grid-template-columns:repeat(min(var(--count),3),minmax(0,1fr))}
-  .oc-chart-grid:is([data-position=left],[data-position=right]) :is(.oc-head div,.oc-pair button)>span:not(.oc-small){display:none}
+  .oc-chart-grid:is([data-position=left],[data-position=right]) :is(.oc-head div,.oc-pair .oc-values){grid-template-columns:repeat(min(var(--count),3),minmax(0,1fr))}
+  .oc-chart-grid:is([data-position=left],[data-position=right]) :is(.oc-head div,.oc-pair .oc-values)>span:not(.oc-small){display:none}
 }
 .touch-chart-control{flex-wrap:wrap}
 .touch-chart-control [aria-pressed=true]{font-weight:650}

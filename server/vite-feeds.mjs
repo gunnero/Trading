@@ -69,7 +69,7 @@ export function marketFeeds() {
       db:account.db,massive,
       readTrades:journal=>journal==='ibkr'?ibkr.optionTrades():(store.read().data.journal?.trades||[]),
     });
-    const optionChain=createOptionsChain({policy:aiPolicy,db:account.db,readTrades:()=>ibkr.optionTrades(),reviewedTrades:()=>[...ibkr.read().journal.trades,...(store.read().data.journal?.trades||[])],lastSync:()=>ibkr.status().lastSuccess,watchText:()=>store.read().data.watchText});
+    const optionChain=createOptionsChain({policy:aiPolicy,db:account.db,readTrades:()=>ibkr.optionTrades(),readRisk:ibkr.optionSnapshot,reviewedTrades:()=>[...ibkr.read().journal.trades,...(store.read().data.journal?.trades||[])],lastSync:()=>ibkr.status().lastSuccess,watchText:()=>store.read().data.watchText});
     server.middlewares.use(marketInternals);
     server.middlewares.use(providerStatus({portfolios,optionChain,massive,assistant}));
     server.middlewares.use(optionChain.middleware);

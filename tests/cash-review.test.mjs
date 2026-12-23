@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {statementDiff,paymentDates,installmentDates,adjustedNet} from '../src/data/cash-review.mjs';
+import {statementDiff,paymentDates,installmentDates,adjustedNet,cfdTotals} from '../src/data/cash-review.mjs';
 
 test('statement occurrences stay within the selected bank source and period',()=>{
   const row={date:'2026-12-01',amount:'-10.00',currency:'USD',description:'Card'};
@@ -28,4 +28,12 @@ test('net excludes previously counted charges, commissions and unmatched account
   assert.equal(adjustedNet('100.01',costs,['A']).net,'92.79');
   assert.equal(adjustedNet('100.01',[...costs,row],['A']).net,null);
   assert.equal(adjustedNet(null,costs,['A']).net,null);
+});
+
+test('CFD currencies remain separate and incomplete results suppress their subtotal',()=>{
+  assert.deepEqual(cfdTotals([{currency:'GBP',result:930},{currency:'USD',result:0},
+    {currency:'EUR',result:null},{currency:'GBP',result:-655}]),[
+      {currency:'GBP',count:2,value:'2.75'},{currency:'USD',count:1,value:'0'},
+      {currency:'EUR',count:1,value:null}
+    ]);
 });

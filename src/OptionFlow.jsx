@@ -57,7 +57,7 @@ function VolumeAlerts({activity,now,inspect}){
   },[enabled,activity,now]);
   const recent=events.filter(e=>now-e.at<30000&&activity.some(row=>row.key===e.key));
   return <>
-    <button type="button" className="oc-date oc-volume-toggle" aria-pressed={enabled} aria-label="Volume alerts"
+    <button type="button" className="oc-date oc-volume-toggle" aria-pressed={enabled}
       onClick={()=>{writeView(alertKey,!enabled);setEnabled(!enabled);}}>
       <Bell size={16} aria-hidden="true"/> Volume alerts · {enabled?'On':'Off'}
     </button>

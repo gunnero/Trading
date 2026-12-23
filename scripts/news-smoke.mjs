@@ -19,7 +19,7 @@ try{
  await expect(page.locator('.overview-news time')).toBeVisible();await pictures();
  const title=await page.locator('.overview-news strong').innerText();
  await page.screenshot({path:'docs/qa/overview-latest-news.png',fullPage:false});
- await page.getByRole('button',{name:'Open News',exact:true}).click();await expect(page.locator('.news-lead h3')).toHaveText(title);await pictures();
+ await page.getByRole('button',{name:/^Open News(?:\s|$)/}).click();await expect(page.locator('.news-lead h3')).toHaveText(title);await pictures();
  await page.screenshot({path:'docs/qa/news-page-desktop.png',fullPage:false});
  const images=await page.locator('.news-image img').evaluateAll(nodes=>nodes.map(img=>({url:img.src,loaded:img.complete&&img.naturalWidth>0})));
  await page.setViewportSize({width:390,height:900});await pictures();

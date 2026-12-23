@@ -50,13 +50,18 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
   const row=()=>db.prepare('SELECT * FROM ibkr_journal WHERE id=1').get();
   function status(r=row()){const result=JSON.parse(r.result),retryAt=nextRetry(r,result);return {configured:!!r.credential,config:r.config?JSON.parse(r.config):null,syncing:!!pending,revision:r.revision,nextAt:retryAt?new Date(retryAt).toISOString():null,...result};}
   function read(){const r=row(),state=status(r);return {...state,...matchFills(JSON.parse(r.fills),JSON.parse(r.notes),state.lifecycleReview)};}
-  function optionTrades(){
+  function optionSnapshot(){
     const r=row(),fills=JSON.parse(r.fills);
     const contracts=new Map(fills.map(fill=>[JSON.stringify([fill.account,fill.executionId]),fill.contractId]));
-    return matchFills(fills,{},JSON.parse(r.result).lifecycleReview).journal.trades.map(trade=>({
+    const {lifecycleReview=[],lastSuccess,state,configured}=status(r);
+    const {journal,unmatched}=matchFills(fills,{},lifecycleReview);
+    const trades=journal.trades.map(trade=>({
       ...trade,conId:contracts.get(JSON.stringify([trade.account,trade.entryExecutionId])),
     }));
+    return {trades,lastSync:lastSuccess,coverage:{unmatched:unmatched.length,withheld:lifecycleReview.length,
+      complete:configured&&state==='ok'&&!unmatched.length&&!lifecycleReview.length}};
   }
+  const optionTrades=()=>optionSnapshot().trades;
   async function request(action,token,query){
     const url=new URL(action,FLEX_BASE);url.search=new URLSearchParams({t:token,q:query,v:'3'}).toString();
     const chunks=[];let size=0;
@@ -205,12 +210,12 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
     try{
       if(path==='/api/journal/ibkr/day'){
         if(req.method!=='GET')throw fail(405,'Method not supported.');
-        const day=marketDay(now()),{journal,lastSuccess,state,configured}=read();
+        const day=marketDay(now()),{journal,lastSuccess,state,configured,unmatched,lifecycleReview=[]}=read();
         const groups=ruleGroups(day,[],journal.trades).map(({source,account,firm,stats})=>{
           const {net,gross,closed,exits,entries,streak,lastLossAt}=stats;
           return {source,account,firm,stats:{net,gross,closed,entries,streak,lastLossAt,exits:exits.map(({cumulativeNet})=>({cumulativeNet}))}};
         });
-        res.end(JSON.stringify({day,groups,lastSuccess,state,configured}));
+        res.end(JSON.stringify({day,groups,lastSuccess,state,configured,incomplete:!!(unmatched.length||lifecycleReview.length)}));
         return;
       }
       if(req.method==='GET'&&path==='/api/journal/ibkr'){res.end(JSON.stringify(read()));return;}
@@ -233,5 +238,5 @@ export function createIbkrJournal(account,{fetcher=fetch,now=Date.now,delay=ms=>
   function tick(){if(!closed&&!pending&&row().credential&&row().next_at<=now())try{start();}catch{}}
   const timer=background?setInterval(tick,30000):null;
   timer?.unref();
-  return {status,read,optionTrades,start,disconnect,saveNote,middleware,tick,settled:()=>pending,close(){closed=true;clearInterval(timer);}};
+  return {status,read,optionTrades,optionSnapshot,start,disconnect,saveNote,middleware,tick,settled:()=>pending,close(){closed=true;clearInterval(timer);}};
 }

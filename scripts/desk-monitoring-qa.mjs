@@ -33,7 +33,7 @@ try{
       requested++;
       return r.fulfill({json:{at:openAt,rows:[{key:selected.key,quantities:[-3,2]}]}});
     }
-    if(r.request().url().includes('risk=1'))return r.fulfill({json:{day,lastSync:openAt,open:[plan],unmatched:0,
+    if(r.request().url().includes('risk=1'))return r.fulfill({json:{day,lastSync:openAt,open:[plan],unmatched:0,coverage:{complete:true},
       accounts:[{account:'Synthetic Test',long:2,premium:300,short:0,excluded:0,closes:1,net:-100}]}});
     return r.fulfill({json:{lots:[],plans:[],positions:[],lastSync:openAt}});
   });

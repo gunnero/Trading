@@ -13,8 +13,8 @@ export function testSession(history,day,instrument,rules,terms){
   const schedule=tradingDay(day),start=Date.parse(schedule.open)/1000,end=Date.parse(schedule.close)/1000;
   if(schedule.kind!=='session'||!(history.observedThrough>=end))return invalid('Session incomplete');
   if(![terms.fee,terms.spread,terms.slip].every(n=>Number.isFinite(n)&&n>=0&&n<=100))return invalid('Check costs');
-  const {quantity=1,maxGap=null,maxBars=0,volumePct=0}=terms;
-  if(!Number.isSafeInteger(quantity)||quantity<1||quantity>10000||!Number.isInteger(maxBars)||maxBars<0||maxBars>195||
+  const {quantity=1,maxGap=null,maxBars=0,volumePct=0,partial=false}=terms;
+  if(typeof partial!=='boolean'||!Number.isSafeInteger(quantity)||quantity<1||quantity>10000||!Number.isInteger(maxBars)||maxBars<0||maxBars>195||
     !Number.isFinite(volumePct)||volumePct<0||volumePct>100||maxGap!==null&&(!Number.isFinite(maxGap)||maxGap<0))
     return invalid('Check fill limits');
   if(instrument.zones.length>80)return invalid('More than 80 zones');
@@ -39,18 +39,24 @@ export function testSession(history,day,instrument,rules,terms){
     const out=maxBars?Math.min(i+maxBars,bars.length-1):bars.length-1;
     const entry=bars[i+1].open,exit=bars[out].close;
     previous=bar.end;
-    if(maxGap!==null&&Math.abs(entry-bar.close)>maxGap){
+    if(maxGap!==null&&Math.abs(entry-bar.close)>maxGap+1e-9){
       skipped.push({at:bar.end,reason:'Entry gap above limit'});continue;
     }
-    if(volumePct&&(!Number.isFinite(rows[i].volume)||quantity>rows[i].volume*volumePct/100)){
+    // Use only the preceding, completed bar to estimate entry capacity.
+    // Cancel any remainder. No scale-in or lookahead into the entry bar.
+    const capacity=volumePct?Number.isFinite(rows[i].volume)?Math.floor(rows[i].volume*volumePct/100):0:quantity;
+    const filled=Math.min(quantity,capacity);
+    if(filled<1||!partial&&filled<quantity){
       skipped.push({at:bar.end,reason:'Insufficient prior volume'});continue;
     }
-    if(Math.min(entry,exit)<=terms.spread/2+terms.slip){
-      skipped.push({at:bar.end,reason:'Fill cost exceeds price'});continue;
+    const friction=terms.spread/2+terms.slip;
+    if(entry<=friction&&result.direction==='bearish'){
+      skipped.push({at:bar.end,reason:'Fill cost exceeds short entry price'});continue;
     }
-    const costs=quantity*(terms.spread+2*terms.slip)+2*terms.fee;
-    const gross=(exit-entry)*(result.direction==='bullish'?1:-1)*quantity;
-    fills.push({direction:result.direction,at:bar.end,entry,exit,exitAt:bars[out].end,costs,gross,net:gross-costs});
+    if(exit<=friction&&result.direction==='bullish')return invalid('Exit costs exceed price. Session omitted.');
+    const costs=filled*(terms.spread+2*terms.slip)+2*terms.fee;
+    const gross=(exit-entry)*(result.direction==='bullish'?1:-1)*filled;
+    fills.push({direction:result.direction,at:bar.end,entry,exit,exitAt:bars[out].end,filled,requested:quantity,costs,gross,net:gross-costs});
     previous=bars[out].end;
     i=out-1;
   }

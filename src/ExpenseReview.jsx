@@ -10,7 +10,7 @@ import {csvText} from './data/statement.mjs';
 import {saveReport} from './DeskLibrary';
 
 import {StatementCheck,TransferForecast} from './CashReview';
-import {adjustedNet} from './data/cash-review.mjs';
+import {adjustedNet,cfdTotals} from './data/cash-review.mjs';
 
 const usd=v=>moneyText(v,'USD');
 const sum=items=>items.reduce((acc,c)=>addMoney(acc,c.amount),'0');
@@ -27,12 +27,13 @@ function Costs({token,rows,ledger,sources,fx,trades=[]}){
   const [start,from]=useState(today.slice(0,4)+'-01-01'),[end,to]=useState(today);
   const [document,select]=useState(''),[filter,issues]=useState(false);
   const [remote,load]=useState(null),[message,report]=useState('');
+  const [incomplete,flag]=useState(false);
   const [cfd,loadCfd]=useState(null),[scope,focus]=useState('');
   const request=useCallback((path,options)=>apiFetch(path,{...options,headers:{...options.headers,'X-Transfers-Token':token}}),[token]);
   const records=useRecords('/api/transfers/costs',request);
   useEffect(()=>{
     let alive=true;
-    ibkrRequest('/api/journal/ibkr').then(result=>{if(alive)load(result.journal.trades);}).catch(()=>{if(alive)load(false);});
+    ibkrRequest('/api/journal/ibkr').then(result=>{if(alive){flag(!!(result.unmatched?.length||result.lifecycleReview?.length));load(result.journal.trades);}}).catch(()=>{if(alive)load(false);});
     apiFetch('/api/journal/trading212-cfd?view=performance').then(async response=>{
       if(!response.ok)throw Error();
       const data=await response.json();
@@ -55,7 +56,8 @@ function Costs({token,rows,ledger,sources,fx,trades=[]}){
   const journal=groups.filter(a=>!scope||scope===a.account).flatMap(a=>a.trades.filter(t=>t.exitAt&&inPeriod(journalDay(t.exitAt))));
   const stats=journalStats(journal);
   const cfdReady=!includeCfd||(Array.isArray(cfd)&&usdCloses.every(c=>Number.isSafeInteger(c.result)));
-  const base=(scope==='cfd'||remote)&&cfdReady&&records.ready&&(journal.length||(includeCfd&&usdCloses.length))&&
+  const checkFills=incomplete&&(!scope||groups.some(a=>a.account===scope&&a.firm==='IBKR'));
+  const base=!checkFills&&(scope==='cfd'||remote)&&cfdReady&&records.ready&&(journal.length||(includeCfd&&usdCloses.length))&&
     (!journal.length||Number.isFinite(stats.net))&&(!scope||accounts.some(([k])=>k===scope))?
     (includeCfd?usdCloses:[]).reduce((net,c)=>addMoney(net,(c.result/100).toFixed(2)),journal.length?stats.net.toFixed(2):'0'):null;
   const {included:selected,net,conflicts}=adjustedNet(base,scope?costs.filter(c=>c.account===scope):costs,accounts.map(([k])=>k));
@@ -103,7 +105,8 @@ function Costs({token,rows,ledger,sources,fx,trades=[]}){
     </select></label>
     <p>{journal.length} closed options · {includeCfd?usdCloses.length:0} closed USD CFDs by Skopje date. Transfers, commissions already counted and non-USD records stay separate. Account views exclude shared costs.</p>
     {includeCfd&&other.length>0&&<p>{other.length} CFD closes excluded in {Array.from(new Set(other.map(c=>c.currency))).join(', ')}.</p>}
-    <strong>{scope!=='cfd'&&remote===false?'IBKR records unavailable':includeCfd&&cfd===false?'CFD records unavailable':conflicts.length?'Possible duplicate costs. Review before totaling.':net==null?'Adjusted result unavailable until trades, records and fees are complete':usd(base)+' − '+usd(sum(selected))+' = '+usd(net)}</strong>
+    {includeCfd&&cfdTotals(other).map(item=><p key={item.currency}>{item.count} CFD closes · {moneyText(item.value,item.currency)} · Recorded separately without conversion or shared USD expenses</p>)}
+    <strong>{checkFills?'Review unmatched or withheld IBKR records before totaling.':scope!=='cfd'&&remote===false?'IBKR records unavailable':includeCfd&&cfd===false?'CFD records unavailable':conflicts.length?'Possible duplicate costs. Review before totaling.':net==null?'Adjusted result unavailable until trades, records and fees are complete':usd(base)+' − '+usd(sum(selected))+' = '+usd(net)}</strong>
     <form className="record-line" onSubmit={add}>
       <input type="date" name="date" aria-label="Cost date" max={today} defaultValue={today} required/>
       <input name="label" aria-label="Expense name" placeholder="Expense name" required maxLength={80}/>

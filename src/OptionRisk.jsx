@@ -18,12 +18,15 @@ export function OptionRisk({limit,revision=0}){
   const include=account&&basket?.account===account.account?basket.ids:[];
   const selected=report.open.filter(p=>include.includes(p.id));
   const planned=selected.reduce((total,p)=>total+p.risk,0);
-  const distance=limit>0&&account&&Number.isFinite(account.net)?limit+account.net:null;
-  const remaining=fresh&&distance!==null&&!account.short&&!account.excluded&&!report.unmatched?
+  const distance=report.coverage?.complete===true&&fresh&&limit>0&&account&&Number.isFinite(account.net)?limit+account.net:null;
+  const remaining=distance!==null&&!account.short&&!account.excluded&&!report.unmatched?
     distance-account.premium-planned:null;
   return <section className="option-risk">
     <h3>Open exposure &amp; saved plans</h3>
     <p>IBKR Flex · {Number.isFinite(sync)?journalStamp(sync)+' '+zoneLabel:'No sync recorded'}{!fresh&&' · Refresh required for remaining risk'}</p>
+    {report.coverage?.complete!==true&&<p className="amber">Remaining risk unavailable. {report.coverage?.unmatched||report.coverage?.withheld?
+      'Review '+report.coverage.unmatched+' unmatched closes and '+report.coverage.withheld+' withheld contracts in the IBKR journal.':
+      'Check the IBKR connection and the latest sync.'}</p>}
     {account?<>
       <label>Scenario account <select value={account.account} onChange={e=>{choose(e.target.value);select(null);}}>
         {report.accounts.map(g=><option key={g.account}>{g.account}</option>)}

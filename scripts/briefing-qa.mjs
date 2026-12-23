@@ -16,7 +16,7 @@ const errors=[],checks=[];
 page.on('pageerror',e=>errors.push(e.message));
 page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
 const mark=name=>{checks.push(name);console.log('PASS '+name);};
-const nav=(name='Economic Calendar')=>name==='Fear & Greed'?page.getByRole('button',{name,exact:true}):page.getByRole('navigation',{name:name==='News'?'Markets sections':'Main navigation'}).getByRole('button',{name:name==='Economic Calendar'?'Markets':name,exact:true});
+const nav=(name='Economic Calendar')=>name==='Fear & Greed'?page.getByRole('button',{name:/^Fear & Greed/}):page.getByRole('navigation',{name:name==='News'?'Markets sections':'Main navigation'}).getByRole('button',{name:name==='Economic Calendar'?'Markets':name,exact:true});
 const snap=async name=>{await page.evaluate(async()=>{await document.fonts.ready;window.scrollTo(0,0);});await page.screenshot({path:`docs/qa/${name}.png`,fullPage:true});};
 const noOverflow=async()=>expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
 const iso=new Date().toISOString();
@@ -39,7 +39,7 @@ try {
  await page.setViewportSize({width:390,height:900});await noOverflow();await overview.scrollIntoViewIfNeeded();await expect(overview).toBeInViewport();
  await overview.screenshot({path:'docs/qa/overview-high-impact-mobile.png'});await page.setViewportSize({width:1488,height:1058});
  mark('Overview shows the next high-impact release in Skopje 24-hour time on desktop and mobile');
- await page.getByRole('button',{name:'Open News',exact:true}).click();
+ await page.getByRole('button',{name:/^Open News(?:\s|$)/}).click();
  await expect(page.getByRole('heading',{name:'News',exact:true,level:1})).toBeVisible();
  await expect(nav('News')).toHaveAttribute('aria-current','page');
  await expect(page.locator('.calendar-panel')).toHaveCount(0);
@@ -146,7 +146,7 @@ try {
  let newsResult=success({articles:[fixtureArticle('latest',{url:imageUrl,alt:'Fixture preview'}),fixtureArticle('missing',null),fixtureArticle('broken',{url:brokenImage,alt:''})]});
  await page.route('**/api/news?**',route=>route.fulfill({json:newsResult}));
  await page.reload();await nav('Overview').click();await expect(page.locator('.overview-news')).toContainText('Fixture market headline latest');
- await page.getByRole('button',{name:'Open News',exact:true}).click();
+ await page.getByRole('button',{name:/^Open News(?:\s|$)/}).click();
  await expect(page.locator('.news-lead img')).toBeVisible();
  await expect.poll(()=>page.locator('.news-lead img').evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
  await expect(page.locator('.news-article').filter({hasText:'headline missing'}).locator('.news-image')).toHaveCount(0);
@@ -164,7 +164,7 @@ try {
  await page.route(calendarRoute,route=>route.fulfill({json:success({events:[{id:'high',title:'Fixture CPI release',country:'US',currency:'USD',date:tomorrow,impact:'High',forecast:'0.3%',previous:'0.2%',actual:null},{id:'low',title:'Fixture Treasury auction',country:'US',currency:'USD',date:tomorrow,impact:'Low',forecast:null,previous:null,actual:null},{id:'medium',title:'Fixture Medium release',country:'US',currency:'USD',date:tomorrow,impact:'Medium'},{id:'holiday',title:'Fixture Holiday',country:'US',currency:'USD',date:tomorrow,impact:'Holiday'}],coverageStart:iso,coverageEnd:tomorrow})}));
  await expect(page.getByText('Workspace saved',{exact:true})).toBeVisible();await page.reload();
  await expect(page.locator('.overview-next-impact')).toContainText('Fixture CPI release');
- await page.getByRole('button',{name:'Next high-impact event: open economic calendar',exact:true}).click();
+ await page.getByRole('button',{name:/^Next high-impact event: open economic calendar(?:\s|$)/}).click();
  await expect(page.getByRole('button',{name:'Upcoming',exact:true})).toHaveAttribute('aria-pressed','true');
  await page.getByLabel('Event impact').selectOption('all');await expect(page.locator('.eco-table .eco-event-row')).toHaveCount(4);
  const legend=page.getByLabel('Economic impact legend');
@@ -210,7 +210,7 @@ try {
  const beforeRefresh=rangeRequests;await page.clock.fastForward(600001);await expect.poll(()=>rangeRequests).toBeGreaterThan(beforeRefresh);
  await expect(page.locator('.eco-table .eco-event-row')).toHaveCount(4);mark('Selected date range refreshes automatically after ten minutes without input');
  await nav('Overview').click();await expect(page.locator('.overview-news')).toContainText('Fixture market headline updated');
- await page.getByRole('button',{name:'Open News',exact:true}).click();await expect(page.locator('.news-lead h3')).toHaveText('Fixture market headline updated');
+ await page.getByRole('button',{name:/^Open News(?:\s|$)/}).click();await expect(page.locator('.news-lead h3')).toHaveText('Fixture market headline updated');
  await nav().click();await page.getByLabel('Event impact').selectOption('all');await page.getByRole('button',{name:'Choose dates',exact:true}).click();
  await page.getByLabel('Start date',{exact:true}).fill('2026-10-25');await page.getByLabel('End date',{exact:true}).fill('2026-11-07');await page.getByRole('button',{name:'Apply dates',exact:true}).click();
  await expect(page.locator('.eco-table .eco-event-row')).toHaveCount(4);mark('Overview and News share the automatically refreshed latest headline');

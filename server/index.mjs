@@ -56,7 +56,7 @@ const options=createOptionHistory({
   readTrades:journal=>journal==='ibkr'?ibkrJournal.optionTrades():(store.read().data.journal?.trades||[]),
 });
 const aiPolicy=deskRecord(account.db,'sharing-policy',{block:false});
-const optionChain=createOptionsChain({policy:aiPolicy,db:account.db,readTrades:()=>ibkrJournal.optionTrades(),reviewedTrades:()=>[...ibkrJournal.read().journal.trades,...(store.read().data.journal?.trades||[])],lastSync:()=>ibkrJournal.status().lastSuccess,watchText:()=>store.read().data.watchText});
+const optionChain=createOptionsChain({policy:aiPolicy,db:account.db,readTrades:()=>ibkrJournal.optionTrades(),readRisk:ibkrJournal.optionSnapshot,reviewedTrades:()=>[...ibkrJournal.read().journal.trades,...(store.read().data.journal?.trades||[])],lastSync:()=>ibkrJournal.status().lastSuccess,watchText:()=>store.read().data.watchText});
 const brokerTrades=()=>ibkrJournal.optionTrades();
 const capture=reviewEvidence(account.db,store,brokerTrades);
 const snapshots=process.env.NODE_ENV!=='test'&&entryMonitor({store,brokerTrades,market,capture});

@@ -34,7 +34,7 @@ import {FeedWarning,WarningSound} from './FeedWarning';
 import {usePins,PinBar,PinButton} from './OptionPins';
 import {useBriefSource} from './ReturnBrief';
 import {AwayActivity} from './AwayActivity';
-import {memo,lazy,Suspense,useEffect,useImperativeHandle,useMemo,useRef,useState} from 'react';
+import {memo,lazy,Suspense,useId,useEffect,useImperativeHandle,useMemo,useRef,useState} from 'react';
 import {ArrowClockwise,CaretLeft,CaretRight,Crosshair,BookmarkSimple,ChartLine} from '@phosphor-icons/react';
 import {PageHeader} from './PageHeader';
 import {useDisplayTime} from './DisplayTime';
@@ -136,6 +136,7 @@ const Cells=memo(function Cells({right,items,mode,leg,now,fields=items}){
   return ['askAt','bidAt','tradeTime'].every(k=>a.leg[k]===b.leg[k]&&recentReading(a.leg[k],a.now)===recentReading(b.leg[k],b.now));
 });
 function Matrix({sort,moves,data,mode,selected,pick,clock,now,matches,custom}){
+  const matrixId=useId();
   const fields=mode==='Custom'?custom:columns[mode];
   const spot=data.stock?.last,atm=closest(data.strikes,spot);
   return <div className="oc-table" data-sort={sort} data-view={mode} style={{'--count':fields.length}} aria-label="Options by strike" role="group">
@@ -152,11 +153,23 @@ function Matrix({sort,moves,data,mode,selected,pick,clock,now,matches,custom}){
         const money=moneyness(row,spot);
         const status=quoteState(row,clock,now);
         const flags=liquidityFlags(row,clock,now)?.flags.join(', ');
-        const description=contractLabel(row)+' · '+status+(row.issue?' '+row.issue:'')+' · '+money+(flags?' · '+flags:'');
+        const state=status+(row.issue?' '+row.issue:'')+' · '+money+(flags?' · '+flags:'');
+        const description=contractLabel(row)+' · '+state;
         const items=values(row,fields,status==='Live'?moves.get(row.key):null);
-        return <button type="button" title={description} data-strike={strike} data-side={right} data-liquidity={flags||undefined} aria-label={description+' · '+fields.map((name,i)=>name+' '+items[i]).join(', ')}
-          aria-pressed={selected===row.key} className={(money==='In the money'?'oc-itm ':'')+(['Stale','Restricted','Delayed','Incomplete'].includes(status)?'oc-muted':'')}
-          onClick={()=>pick(row)}><Cells right={right} items={items} mode={mode} fields={fields} leg={status==='Live'?row:null} now={now}/></button>;
+        // Keep the control's name stable as quotes tick. Read the fields in their
+        // displayed order, including values hidden on the smaller screens.
+        const id=matrixId+'-'+right+'-'+strike;
+        const readings=fields.map((name,i)=>name+' '+items[i]);
+        return <div className="oc-side">
+          <button type="button" title={description} data-strike={strike} data-side={right} data-liquidity={flags||undefined}
+            aria-label={contractLabel(row)} aria-describedby={id} aria-pressed={selected===row.key}
+            className={(money==='In the money'?'oc-itm ':'')+(['Stale','Restricted','Delayed','Incomplete'].includes(status)?'oc-muted':'')}
+            onClick={()=>pick(row)}/>
+          <div aria-hidden="true" className="oc-values">
+            <Cells right={right} items={items} mode={mode} fields={fields} leg={status==='Live'?row:null} now={now}/>
+          </div>
+          <span id={id} hidden>{state} · {(right==='C'?readings:readings.reverse()).join(', ')}</span>
+        </div>;
       }
       return <div key={strike} className={'oc-row oc-pair'+(atm===strike?' oc-atm':'')}>
         {side('C')}<strong>{strike}{atm===strike&&<small>ATM</small>}</strong>{side('P')}

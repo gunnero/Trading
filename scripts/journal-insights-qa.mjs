@@ -1,3 +1,4 @@
+import {optionIdentity} from '../src/data/model-premiums.mjs';
 import {expect} from '@playwright/test';
 import {launchBrowser} from './qa-browser.mjs';
 import {testRuntime} from './qa-runtime.mjs';
@@ -32,9 +33,9 @@ try{
   await page.route('**/api/workspace/level-evidence?*',route=>route.fulfill({json:{
     day,versions:[{id:1,date:day,saved:day+'T13:00:00Z',levelText:'LVLS '+day+'\nQQQ|1h|S 100-99'}]}}));
   await page.route('**/api/market/option-history?*',route=>route.fulfill({json:{
-    status:'archived',provider:'Fixture',observedThrough:start+24000,
-    candles:[240,360].map(delta=>({timestamp:start+delta,end:start+delta+60,observedThrough:start+24000,
-      ohlc:[1,1.1,1,1.2],volume:10,partial:false}))}}));
+    status:'archived',provider:'Fixture',comparison:optionIdentity(trade),observedThrough:start+24000,
+    candles:[180,240,300,420].map(delta=>({date:day,timestamp:start+delta,end:start+delta+60,observedThrough:start+24000,
+      ohlc:[1,delta===300?1.2:1.1,1,1.2],volume:10,partial:false}))}}));
   await page.goto(runtime.url+'/#journal/reports');
   await page.getByRole('button',{name:'Journal center'}).click();
   const center=page.getByRole('dialog',{name:'Journal center'});
@@ -53,6 +54,9 @@ try{
   await form.locator('[name=holdout]').fill('1');
   await form.locator('[name=sample]').selectOption('held');
   for(const name of ['fee','spread','slip'])await form.locator('[name='+name+']').fill('0.01');
+  await form.locator('[name=maxBars]').fill('1');
+  await form.locator('[name=quantity]').fill('8');
+  await form.locator('[name=partial]').check();
   await form.getByRole('button',{name:'Run test'}).click();
   await expect(center.getByText(/First held-out evaluation/)).toBeVisible();
   await expect(center.getByText(/1 modeled fills/)).toBeVisible();
@@ -61,6 +65,10 @@ try{
   await center.getByText('Replay recorded option premiums').click();
   await center.getByRole('combobox',{name:/Saved contract/}).selectOption({index:1});
   await center.getByRole('button',{name:'Load premiums'}).click();
+  const comparison=center.getByRole('region',{name:'Premium comparison at modeled times'});
+  await expect(comparison).toBeVisible();
+  await expect(comparison.locator('tbody td').last()).toContainText('0.10');
+  await center.getByRole('button',{name:'Next bar'}).click();
   await center.getByRole('button',{name:'Next bar'}).click();
   await expect(center.getByText(/Gap before this bar/)).toBeVisible();
   await center.getByRole('button',{name:'Hide balances'}).click();

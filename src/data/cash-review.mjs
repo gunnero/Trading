@@ -61,3 +61,17 @@ export function adjustedNet(base,costs,accounts){
   }
   return {included,total,conflicts,net:base==null||conflicts.length?null:subtractMoney(base,total)};
 }
+
+// Trading 212 returns signed integer minor units. Keep an independent ledger per
+// account currency when the statement does not identify individual accounts.
+export function cfdTotals(closes){
+  const totals=new Map();
+  for(const {currency,result} of closes){
+    const bucket=totals.get(currency)||{currency,count:0,value:'0'};
+    bucket.count++;
+    bucket.value=bucket.value!==null&&Number.isSafeInteger(result)?
+      addMoney(bucket.value,(result/100).toFixed(2)):null;
+    totals.set(currency,bucket);
+  }
+  return [...totals.values()];
+}

@@ -17,7 +17,7 @@ export function useLevelAlerts(){
     window.addEventListener('storage',sync);window.addEventListener('desk:level-rules',sync);
     return ()=>{window.removeEventListener('storage',sync);window.removeEventListener('desk:level-rules',sync);};
   },[]);
-  const button=<button className="text-button feed-sound" aria-label="Level alerts" aria-pressed={enabled}
+  const button=<button className="text-button feed-sound" aria-pressed={enabled}
     title="Notify within 0.10% of current supply or demand on Overview and Options Chain" onClick={()=>{
       writeView(key,!enabled);set(!enabled);window.dispatchEvent(new Event('desk:level-rules'));
     }}><Bell size={16}/>Level alerts · {enabled?'On':'Off'}</button>;

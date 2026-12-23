@@ -117,9 +117,9 @@ try{
   await button('Remove alert').click();
   await button('Close dialog').click();
   console.log('PASS one-shot spread alert, dismissal and removal');
-  const risk=button('Open daily risk');
+  const risk=button(/Open daily risk/);
   await expect(risk).toContainText('-$42.00');
-  await expect(risk).toHaveAccessibleDescription(/-\$42\.00/);
+  await expect(risk).toHaveAccessibleName(/-\$42\.00/);
   await risk.click();
   await page.getByLabel('Daily loss limit').fill('40');
   await page.getByLabel('Maximum entries').fill('2');
@@ -143,7 +143,7 @@ try{
   await button('Moves').click();
   await expect(page.locator('.oc-head div').first()).toContainText('15m5m1m');
   await expect(page.locator('.oc-strikes')).toContainText('midpoint change');
-  await expect(button(/^QQQ 612 Call/)).toHaveAttribute('aria-label',/1m 0.0%/);
+  await expect(button(/^QQQ 612 Call/)).toHaveAccessibleDescription(/1m 0.0%/);
   await button('Quotes').click();
   console.log('PASS midpoint move after a minute of observed contract quotes');
   console.log('PASS release countdown ignores cancelled events and advances automatically');
@@ -248,7 +248,7 @@ try{
   await search.press('Enter');
   await expect(page.locator('.oc-detail-title')).toContainText('QQQ 613 Put');
   await button('Pin contract').click();
-  await button('Search Trading Desk').click();
+  await button(/Search Trading Desk/).click();
   await search.fill('chart QQQ');
   await search.press('Enter');
   await expect(page.getByRole('dialog',{name:'QQQ details'})).toBeVisible();

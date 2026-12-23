@@ -150,7 +150,7 @@ try{
  await page.getByRole('button',{name:'4h',exact:true}).click();await page.unroute(overviewChart);
  await expect(page.getByRole('img',{name:/QQQ Yahoo Finance 4h/})).toBeVisible();
  mark('Current prices switch to Yahoo on disconnect and back to IBKR on reconnect across chart intervals');
- const vix=page.getByRole('button',{name:'Open VIX chart',exact:true});
+ const vix=page.getByRole('button',{name:/^Open VIX chart(?:\s|$)/});
  await expect(vix).toContainText('22.15');await expect(vix).toHaveAttribute('title',/Live · IBKR/);
  await vix.click();
  const vixChart=page.getByRole('dialog',{name:/Cboe Volatility Index/});

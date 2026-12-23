@@ -78,12 +78,12 @@ try{
   await expect(page.locator('[data-tick]')).toHaveCount(0);
   await page.emulateMedia({reducedMotion:'reduce'});
   console.log('PASS live bid/ask and premium highlighting clears after movement');
-  await button('Level alerts').click();
+  await button(/Level alerts/).click();
   await expect(page.locator('.level-notices')).toContainText('QQQ');
   await expect(page.locator('.level-notices')).toContainText('0.041% away');
   await button('Dismiss QQQ level alert').click();
   await expect(page.locator('.level-notices [role=status]')).toHaveCount(0);
-  await button('Level alerts').click();
+  await button(/Level alerts/).click();
   console.log('PASS proximity for a live IBKR quote near current demand, dismissal and opt-out');
   const matrix=page.locator('.oc-table');
   const height=(await matrix.boundingBox()).height;

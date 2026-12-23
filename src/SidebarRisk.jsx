@@ -43,9 +43,11 @@ export function RiskProvider({trades,children}){
   const day=marketDay(now);
   const local=useMemo(()=>ruleGroups(day,trades||[],[]),[day,trades]);
   const remote=feed?.day===day?feed.groups:[];
-  const groups=[...remote,...local].map(group=>({...group,...dailyRisk(group.stats,limits),...reminders(group.stats,limits,now)}));
   const sync=feed?.lastSuccess?new Date(feed.lastSuccess).getTime():NaN;
-  const issue=feed===false||feed&&feed.day!==day||feed?.state==='error'||feed?.state==='attention';
+  const issue=feed?.incomplete||feed===false||feed&&feed.day!==day||feed?.state==='error'||feed?.state==='attention';
+  const incomplete=issue||!feed?.configured||!Number.isFinite(sync)||sync>now+1000||now-sync>1800000||marketDay(sync)!==day;
+  const groups=[...remote,...local].map(group=>({...group,...dailyRisk(group.stats,limits),...reminders(group.stats,limits,now),
+    ...(incomplete&&remote.includes(group)&&{distance:null})}));
   const status=feed===null?'Checking IBKR…':issue?'IBKR · Check sync':!feed?.configured?'IBKR disconnected':
     !Number.isFinite(sync)?'IBKR · No sync yet':'IBKR '+(now-sync>30*60000?'old · ':'')+(marketDay(sync)===day?clockTime(sync):clockStamp(sync))+' '+zoneLabel;
   return <RiskContext.Provider value={{status,issue,sync,now,groups,limits}}>{children}</RiskContext.Provider>;
@@ -82,7 +84,7 @@ export function SidebarRisk({visible,onOpen}){
     first?.minutes>0&&'Cooldown · '+first.minutes+'m',first?.stats.closed>0&&first.stats.net===null&&'Fees missing',
     groups.some(g=>g!==first&&(g.hit||g.closeLimit||g.entryLimit||g.streakLimit||g.minutes||g.stats.closed&&g.stats.net===null))&&'Other account alerts'
   ].filter(Boolean).join(' · ');
-  return <button className="sidebar-risk" aria-label="Open daily risk" aria-describedby={[id,id+"-total",first&&id+"-account",warning&&id+"-warning",id+"-status"].filter(Boolean).join(" ")} onClick={onOpen}>
+  return <button className="sidebar-risk" id={id+"-action"} aria-label="Open daily risk" aria-labelledby={[id+"-action",id,id+"-total",first&&id+"-account",warning&&id+"-warning",id+"-status"].filter(Boolean).join(" ")} onClick={onOpen}>
     <span id={id}>Today · {stats?.closed?(stats.net===null?'gross':'net')+' USD':'Closed P/L'}</span>
     <strong id={id+"-total"} className={amount<0?'red':amount>0?'green':''}>{amount===null?'—':visible?money(amount):'Hidden'}</strong>
     {first&&<span id={id+"-account"}>{first.source}{visible&&groups.length>1?' · …'+String(first.account).slice(-3):''}{groups.length>1?' · +'+(groups.length-1)+' more':''}</span>}

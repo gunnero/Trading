@@ -1,3 +1,4 @@
+import {optionIdentity,matchesSession,comparePremium} from './data/model-premiums.mjs';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {useScanRules} from './ScanRules';
 import {defaultRules} from './data/scan-rules.mjs';
@@ -14,13 +15,36 @@ async function read(path,signal){
   return response.json();
 }
 
-function PremiumReplay({groups,verified}){
+function MatchedPremium({test,trade,history}){
+  const {clockTime,zoneLabel}=useDisplayTime();
+  const matches=useMemo(()=>test.rows.flatMap(r=>matchesSession(trade,test.symbol,r.day)?
+    (r.fills||[]).map(fill=>({day:r.day,version:r.v,fill,reading:comparePremium(history,trade,test.symbol,r.day,fill)})):[]),
+    [test,trade,history]);
+  if(!matches.length)return <p>No modeled intervals for this contract’s symbol and session dates.</p>;
+  const format=value=>Number.isFinite(value)?optionPremium(value):'—';
+  return <section aria-label="Premium comparison at modeled times">
+    <strong>{trade.symbol} {trade.expiration} {trade.strike} {trade.optionType} · {history.provider} · {history.status}</strong>
+    <p>Recorded one-minute closes at modeled entry and exit times, in USD per share. Times use {zoneLabel}. These retrospective prices can fall outside the actual hold. They do not change simulated share results or represent executable fills.</p>
+    <div className="record-table"><table>
+      <thead><tr><th>Session and rules</th><th>Entry time</th><th>Exit time</th><th>Premium change</th></tr></thead>
+      <tbody>{matches.map(({day,version,fill,reading})=><tr key={day+'-'+version+'-'+fill.at}>
+        <td>{day} · {version?'v'+version:'Default'} · {fill.direction}</td>
+        <td>{clockTime(fill.at*1000)} · {format(reading.entry)}</td>
+        <td>{clockTime(fill.exitAt*1000)} · {format(reading.exit)}</td>
+        <td>{reading.reason||(reading.missing?reading.missing+' missing minutes':format(reading.change))}</td>
+      </tr>)}</tbody>
+    </table></div>
+    <small>Each close must end exactly at the displayed time. Any missing minute blocks the difference. No prices are carried forward.</small>
+  </section>;
+}
+
+function PremiumReplay({groups,verified,test}){
   const [selected,pick]=useState(''),[result,set]=useState(null),[cursor,move]=useState(0);
   const life=useRef();
   const {journalStamp,zoneLabel}=useDisplayTime();
   useEffect(()=>()=>life.current?.abort(),[]);
   const choices=useMemo(()=>groups.flatMap(g=>g.trades.map(t=>({
-    key:JSON.stringify([g.account,t.id,t.entryAt,t.exitAt,verified.has(t)]),t,journal:verified.has(t)?'ibkr':'workspace',
+    key:JSON.stringify([g.account,optionIdentity(t),verified.has(t)]),t,journal:verified.has(t)?'ibkr':'workspace',
   }))).sort((a,b)=>Date.parse(b.t.entryAt)-Date.parse(a.t.entryAt)),[groups,verified]);
   const choice=choices.find(row=>row.key===selected);
   const data=selected===result?.key&&choice?result:null;
@@ -31,16 +55,20 @@ function PremiumReplay({groups,verified}){
     life.current=token;
     set({key:selected,busy:true});move(0);
     try{
-      const params=new URLSearchParams({trade:choice.t.id,journal:choice.journal,interval:'1m'});
+      const params=new URLSearchParams({trade:choice.t.id,journal:choice.journal,interval:'1m',compare:'1'});
       const history=await read('/api/market/option-history?'+params,AbortSignal.any([token.signal,AbortSignal.timeout(80000)]));
+      if(history.comparison!==optionIdentity(choice.t)){
+        if(!token.signal.aborted)set({key:selected,error:'Trade identity changed or missing. Reopen Journal center.'});
+        return;
+      }
       const rows=optionReplay(history,choice.t);
-      if(!token.signal.aborted)set({key:selected,rows,status:history.status,provider:history.provider,
+      if(!token.signal.aborted)set({key:selected,rows,history,status:history.status,provider:history.provider,
         error:!rows.length&&(history.message||'No complete one-minute premium bars while this position was open.')});
     }catch{if(!token.signal.aborted)set({key:selected,error:'Contract history unavailable.'});}
   }
   return <details>
     <summary>Replay recorded option premiums</summary>
-    <p>Choose an actual journal contract. Loading requests its saved data and available history from configured providers. Only completed one-minute trade bars during the holding period appear. Missing bars stay empty.</p>
+    <p>Choose an actual journal contract. Loading requests its saved data and available history from configured providers. The replay slider covers only complete one-minute bars during the actual hold. Run a share test above to compare premiums on matching days.</p>
     <div className="record-line">
       <label>Saved contract<select value={selected} onChange={e=>{life.current?.abort();pick(e.target.value);set(null);}}>
         <option value="">Choose a trade</option>
@@ -48,6 +76,7 @@ function PremiumReplay({groups,verified}){
       </select></label>
       <button className="button secondary" type="button" disabled={!choice||data?.busy} onClick={load}>{data?.busy?'Loading…':'Load premiums'}</button>
     </div>
+    {test?.rows&&data?.history&&<MatchedPremium test={test} trade={choice.t} history={data.history}/>}
     {data?.error&&<p role="status">{data.error}</p>}
     {current&&<>
       <p>{data.provider} · {data.status} · {cursor+1}/{rows.length} bars · {journalStamp(current.end*1000)} {zoneLabel} {current.gap&&' · Gap before this bar'}</p>
@@ -78,7 +107,7 @@ function Results({result}){
     {rows.map(r=><details key={r.day+'-'+r.v}>
       <summary>{r.day} · {r.v?'v'+r.v:'Default'} · {r.reason||r.fills.length+' fills · Net $'+r.net.toFixed(4)}</summary>
       {r.sheet&&<small>Pre-open sheet version {r.sheet}</small>}
-      {r.fills?.map(fill=><p key={fill.at}>{fill.direction} · {clockTime(fill.at*1000)} {fill.entry} → {clockTime(fill.exitAt*1000)} {fill.exit} · Gross {fill.gross.toFixed(4)} · Costs {fill.costs.toFixed(4)} · Net {fill.net.toFixed(4)} USD</p>)}
+      {r.fills?.map(fill=><p key={fill.at}>{fill.direction} · {fill.filled}/{fill.requested} shares{fill.filled<fill.requested?' · Partial entry':''} · {clockTime(fill.at*1000)} {fill.entry} → {clockTime(fill.exitAt*1000)} {fill.exit} · Gross {fill.gross.toFixed(4)} · Costs {fill.costs.toFixed(4)} · Net {fill.net.toFixed(4)} USD</p>)}
       {r.skipped?.map(item=><p key={item.at}>{clockTime(item.at*1000)} · {item.reason}</p>)}
       {r.reason&&<p>{r.reason}</p>}
     </details>)}
@@ -97,6 +126,7 @@ export function StrategyTest({records,groups,verified}){
     if(busy)return;
     const form=new FormData(event.currentTarget),symbol=form.get('ticker'),id=tradeListings(symbol,[])[0].id;
     const terms=Object.fromEntries(['fee','spread','slip','quantity','maxBars','volumePct','maxGap'].map(name=>[name,form.get(name)===''?null:+form.get(name)]));
+    terms.partial=form.has('partial');
     const selected=[...new Set([+form.get('first'),+form.get('second')])].map(id=>versions.find(r=>r.id===id));
     const held=form.get('sample')==='held';
     set(null);wait(true);
@@ -146,13 +176,14 @@ export function StrategyTest({records,groups,verified}){
         <label>Hold bars · 0 to close<input name="maxBars" required type="number" min={0} max={195} defaultValue={0}/></label>
         <label>Max entry gap USD<input name="maxGap" type="number" min={0} step=".0001" placeholder="No limit"/></label>
         <label>Max % prior volume · 0 off<input name="volumePct" type="number" min={0} max={100} step=".01" required defaultValue={1}/></label>
+        <label><span><input name="partial" type="checkbox"/> Allow partial entries up to volume limit</span></label>
         <button className="button secondary" disabled={!records.ready||records.busy||!profile.versions||!!profile.error}>{busy?'Testing…':'Run test'}</button>
       </fieldset>
     </form>
-    <small>Simulated shares enter at the next open after confirmation. Exit at the selected bar close or session close, with one position at a time. Fees apply twice. Each fill pays half the spread and slippage. Volume limits reference the preceding candle. Actual fills, impact and borrowing costs are unknown.</small>
+    <small>Simulated shares enter at the next open after confirmation. Exit at the selected bar close or session close, with one position at a time. Fees apply twice. Each fill pays half the spread and slippage. Entry capacity uses the preceding candle’s volume. A shortfall skips the order unless partial entries are enabled, which cancels the remainder. Exits assume a full fill. Impact and borrowing costs are unknown.</small>
     <p>Running saves the sample dates, rule versions and terms privately. Previously tested dates and later rule versions disqualify a first evaluation. Desk cannot verify prior use outside this tester.</p>
     {profile.error&&<p>{profile.error}</p>}
     {result?.error?<p role="alert">{result.error}</p>:result?.rows&&<Results result={result}/>}
-    <PremiumReplay groups={groups} verified={verified}/>
+    <PremiumReplay test={result} groups={groups} verified={verified}/>
   </details>;
 }

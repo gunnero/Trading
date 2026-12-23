@@ -1,3 +1,4 @@
+import {optionIdentity} from '../src/data/model-premiums.mjs';
 import {execFile} from 'node:child_process';
 import {isAbsolute} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -253,7 +254,8 @@ export function createOptionHistory({db,readTrades,massive,background=false,now=
     if(!id||id.length>80||!['workspace','ibkr'].includes(journal)||!Object.hasOwn(frames,frame))return send(400,{message:'Choose a saved trade and chart interval.'});
     const trade=readTrades(journal).find(trade=>trade.id===id);
     if(!trade)return send(404,{message:'This trade is no longer in the journal.'});
-    return read(trade,frame).then(result=>send(200,result),()=>send(503,unavailable('unavailable')));
+    const comparison=frame==='1m'&&url.searchParams.get('compare')==='1'?optionIdentity(trade):null;
+    return read(trade,frame).then(result=>send(200,comparison?{...result,comparison}:result),()=>send(503,unavailable('unavailable')));
   }
   const timer=enabled&&background&&readTrades?setInterval(()=>{
     try{tick()?.catch(()=>{});}catch{}
