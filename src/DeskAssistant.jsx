@@ -1,3 +1,4 @@
+import {DeskVoice} from './DeskVoice';
 import {DeskLibrary} from './DeskLibrary';
 import {SourceChecks,SessionDigest} from './DeskEvidence';
 import {MetricHelp} from './MetricHelp';
@@ -25,10 +26,13 @@ import {EventPlaybook} from './EventPlaybook';
 import {DeskSetupAlerts} from './DeskSetupAlerts';
 import './desk-assistant.css';
 
+const ruleExamples=['Check frame = 2m','Check direction = bullish','Check stage = confirmed','Check closes >= 2','Check EMA = aligned','Check VWAP = aligned','Check spread <= 5%'].join('\n');
+
 const suggestions = [
   'What’s hot today?',
   'What do you see on my current chart?',
   'What are my saved SPY and QQQ levels?',
+  'Find similar historical setups for my current ticker',
   'Analyze TSLA',
   'What economic releases are on today?',
   'Which watchlist companies report earnings this week?',
@@ -56,7 +60,7 @@ function externalLink(value) {
   } catch { return null; }
 }
 
-function SourceCards({sources, prefix = 'desk-source-'}) {
+function SourceCards({sources, prefix = 'desk-source-',charts,showChart}) {
   const {clockStamp, zoneLabel} = useDisplayTime();
   return <div className="desk-ai-sources">
     {sources.map(source => {
@@ -75,9 +79,11 @@ function SourceCards({sources, prefix = 'desk-source-'}) {
         {source.message && <p className="desk-ai-muted">{source.message}</p>}
         {!!source.rows.length && <ul>{source.rows.map((row, index) => {
           const link = externalLink(row.href);
+          const candle=row.at&&charts?.find(chart=>chart.id===source.id)?.candles.some(bar=>bar.at===row.at);
           return <li key={index}>
             {link ? <a href={link} target="_blank" rel="noreferrer">{row.title} <ArrowUpRight size={13}/></a> : row.route ? <a href={'#' + row.route}>{row.title}</a> : <strong>{row.title}</strong>}
             <span>{row.detail}</span>
+            {candle&&<button type="button" className="text-button" onClick={()=>showChart({id:source.id,at:row.at})}>Highlight {clockStamp(row.at)} on chart</button>}
           </li>;
         })}</ul>}
         {source.limited && <p className="desk-ai-muted">More records may be available in the source page.</p>}
@@ -313,6 +319,13 @@ function TeachDesk({lessons, capabilities, onLessons, onUse, onClose}) {
         {key === 'title' ? <input value={draft[key]} maxLength={max} required disabled={!!busy} onChange={event => setDraft({...draft, [key]: event.target.value})}/>
           : <textarea rows={key === 'evidence' ? 3 : 5} value={draft[key]} maxLength={max} disabled={!!busy} onChange={event => setDraft({...draft, [key]: event.target.value})}/>}
       </label>)}
+      <details className="desk-rules">
+        <summary>Automatic playbook checks</summary>
+        <p>Add a separate line for each check in Strategy rules. Apply this lesson to a single ticker setup or attach a contract for spread. Free text stays available for review. Up to 20 checks run per answer.</p>
+        <pre>{ruleExamples}</pre>
+        <button type="button" disabled={!!busy||draft.rules.length+ruleExamples.length+1>4500} className="text-button"
+          onClick={()=>setDraft({...draft,rules:[draft.rules,ruleExamples].filter(Boolean).join('\n')})}>Insert editable examples</button>
+      </details>
       <button className="button primary" type="submit" disabled={!!busy || !draft.title.trim() || !(draft.rules.trim() || draft.levelMethod.trim())}>Save to playbook</button>
     </form>}
   </section>;
@@ -353,6 +366,7 @@ function SetupSummary({setup}){
     <p>{setup.symbol} closed {setup.direction==='bullish'?'above':'below'} {setup.edge} on the {setup.timeframe} chart.
       {waiting&&' No later completed candle has confirmed the retest yet.'}</p>
     <small>{setup.source||'Source unavailable'} · {setup.sessionDate}{setup.through?' · Checked through '+clockTime(setup.through*1000)+' '+zoneLabel:''}</small>
+    {setup.rules&&<small> · {setup.version?'Rules v'+setup.version:'Default rules'} · {setup.rules.confirm} confirmation close{setup.rules.confirm===1?'':'s'} · {setup.rules.window} bar window · EMA {setup.rules.ema?'on':'off'} · VWAP {setup.rules.vwap?'on':'off'}</small>}
     <ul>{rows.map(([name,value,passed])=>{
       const Icon=passed===true?CheckCircle:passed===null?Clock:WarningCircle;
       return <li key={name}><Icon size={20} color={passed===true?'var(--green)':'var(--amber)'} weight={passed===true?'fill':'regular'}/>{name}<span>{value}</span></li>;
@@ -360,10 +374,12 @@ function SetupSummary({setup}){
   </section>;
 }
 
-function ChatReply({data, id, onReviewLevels, setupChart}) {
+function ChatReply({data, id, onReviewLevels, setupChart,openContract}) {
   const answer = data.answer;
   const drafts = answer?.drafts || (answer?.draft ? [answer.draft] : []);
   const hasCharts = !!data.reviewCharts?.length;
+  const [chartTarget,showChart]=useState(null);
+  const checks=data.sources.find(s=>s.id==='rule-check');
   const lead = data.topic === 'setups' ? data.sources.find(source => source.id === 'setups') : null;
   const setup = lead?.rows?.[0]?.setup;
   const {clockStamp,zoneLabel}=useDisplayTime();
@@ -381,15 +397,16 @@ function ChatReply({data, id, onReviewLevels, setupChart}) {
     <div className="desk-chat-byline"><span><Sparkle size={16}/></span><strong>DESK</strong>
       <small>{data.localOnly ? 'Private lookup' : answer ? 'OpenAI · DESK sources' : 'DESK sources'}</small></div>
     <ContractDelta delta={data.contractDelta}/>
-    {data.screenshotReviewed&&<small>Screenshot reviewed · image not saved</small>}
+    {data.screenshotReviewed&&<small>{data.screenshotCount===2?'Two screenshots reviewed · images discarded':'Screenshot reviewed · image not saved'}</small>}
     {answer && <p className="desk-ai-model-text">{answer.text}</p>}
     {data.aiError && <p className="desk-ai-warning">{data.aiError}</p>}
+    {checks&&<button type="button" className="text-button" onClick={()=>focusSource(checks.id)}>Playbook checks · {checks.message}</button>}
     {setup&&<SetupSummary setup={setup}/>}
     {!answer && !setup && lead?.message && <p>{lead.message}</p>}
     {!answer && ['briefing', 'general'].includes(data.topic) && <p>{data.session.schedule}</p>}
     {!answer && data.topic === 'level-draft' && <p>Use OpenAI for this message to draft zones from the completed chart candles below. Select a lesson to apply its level method.</p>}
     {!answer && data.topic === 'symbol-review' && data.aiAvailable && !data.aiError && <p>Enable Use OpenAI for a written review and level drafts. The chart, quote and fundamental sources are below.</p>}
-    {hasCharts && <DeskReview data={data} drafts={drafts} onReviewLevels={onReviewLevels} focusSource={focusSource}/>}
+    {hasCharts && <DeskReview target={chartTarget} data={data} drafts={drafts} onReviewLevels={onReviewLevels} focusSource={focusSource}/>}
     {drafts.filter(draft=>!data.reviewCharts?.some(chart=>chart.key===draft.key && chart.frame===draft.frame))
       .map(draft=><LevelDraft key={draft.key+'|'+draft.frame} draft={draft} onReviewLevels={onReviewLevels}/>)}
     {!!answer?.sourceIds.length && <div className="desk-ai-citations" aria-label="Cited sources">
@@ -397,16 +414,16 @@ function ChatReply({data, id, onReviewLevels, setupChart}) {
     </div>}
     {!!data.sources.length && <div className="ask-evidence">
       {setup&&setupChart(setup)}
-      <SourceChecks data={data}/>
+      <SourceChecks data={data} openContract={openContract} showChart={showChart}/>
       <details className="desk-chat-evidence" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
         <summary>Sources ({data.sources.length}) {data.generatedAt&&<span> · {clockStamp(data.generatedAt)} {zoneLabel}</span>}</summary>
-        <SourceCards sources={data.sources} prefix={prefix}/>
+        <SourceCards sources={data.sources} prefix={prefix} charts={data.reviewCharts} showChart={showChart}/>
       </details>
     </div>}
   </div>;
 }
 
-export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,floating,selectedLeg,contractDraft,newsDraft,chartView, onReviewLevels, setupAlerts,setupInterval,historyHost,openClock,setupChart}) {
+export function AskDeskPage({openContract,context,alertsRequested,sheet,pins,visible=true,floating,selectedLeg,contractDraft,newsDraft,chartView, onReviewLevels, setupAlerts,setupInterval,historyHost,openClock,setupChart}) {
   const changes=useChanges(sheet,pins,visible);
   const [image,setImage]=useState(null);
   const [attachment,attach]=useState(contractDraft?.comparison?null:contractDraft);
@@ -553,10 +570,11 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
     requestAnimationFrame(()=>input.current?.focus());
   }
 
+  const imageBlocked=image&&(!image.share||!useAi||!capabilities.aiAvailable||!!image.reference&&!image.reference.share);
   async function ask(event) {
     event.preventDefault();
     const prompt = (session?sessionText:question).trim();
-    if (!prompt || active.current || loading || (image&&(!image.share||!useAi||!capabilities.aiAvailable))) return;
+    if (!prompt || active.current || loading || imageBlocked) return;
     if(session){
       switchTab('Chats');
       setChat(null);
@@ -571,7 +589,7 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
         const prior=chat?.turns.at(-1)?.data.trackedContract;
         const follow=!session&&attachment?.key&&prior?.key===attachment.key;
         const current=follow?following.read():attachment;
-        const {chat: next,chats:updated} = await request('ask', {chatId: session?null:chat?.id || null, question: prompt, style, ...(image&&{screenshot:image.url,shareImage:image.share}), comparison:session?undefined:basket.read()||undefined,contract:session?undefined:current||undefined,missingContract:follow&&!current?attachment.key:undefined, ai: capabilities.aiAvailable && useAi, lessonId, chartView:view}, signal);
+        const {chat: next,chats:updated} = await request('ask', {chatId: session?null:chat?.id || null, question: prompt, style, ...(image&&{screenshot:image.url,shareImage:image.share,...(image.reference&&{comparisonImage:image.reference.url,shareComparisonImage:image.reference.share})}), comparison:session?undefined:basket.read()||undefined,contract:session?undefined:current||undefined,missingContract:follow&&!current?attachment.key:undefined, ai: capabilities.aiAvailable && useAi, lessonId, chartView:view}, signal);
         setImage(null);
         changes.remember(next.id,snapshot);
         compare(next.turns.at(-1)?.data.trackedComparison||null);
@@ -620,7 +638,7 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
         changeView({key:snapshot.listing||snapshot.symbol,frame:snapshot.frame});
         if(!text.trim())fill('Review '+contractSource(snapshot).title+' with my current chart and break and retest setup.');
       }}>{attachment?'Update snapshot':'Attach selected contract'}</button>} view={view} change={next=>{if(next.key!==view.key)attach(null);changeView(next);}} initial={contractDraft?{key:contractDraft.listing||contractDraft.symbol}:floating?initial:chartView}/>
-      <button aria-label="Ask" className="button primary" type="submit" disabled={!text.trim() || busy || !!image&&(!image.share||!useAi)}><ArrowRight/>{session&&'Ask'}</button>
+      <button aria-label="Ask" className="button primary" type="submit" disabled={!text.trim() || busy || !!imageBlocked}><ArrowRight/>{session&&'Ask'}</button>
     </div>
     <div className="desk-chat-options">
       <button type="button" className="text-button" disabled={busy} onClick={()=>showLibrary({})}>Library</button>
@@ -636,6 +654,7 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
         fill('Coach me on today’s entries and repeated mistakes compared with my last 30 days.');
       }}>Personal coach</button>}
       {!session&&<span>{useAi&&capabilities.aiAvailable?'OpenAI · DESK sources':'DESK source mode'}</span>}
+      <DeskVoice key={chat?.id||'new'} input={input} disabled={busy} available={capabilities.aiAvailable} fill={fill} text={text} request={request}/>
       {capabilities.aiAvailable&&!session&&<DeskScreenshot value={image} set={setImage} disabled={busy}/>}
       {capabilities.aiAvailable&&<label className="desk-ai-checkbox"><input type="checkbox" checked={useAi} onChange={e=>setUseAi(e.target.checked)}/>
         <Sparkle size={15}/> Use OpenAI</label>}
@@ -643,7 +662,7 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
         <option value="">Auto for reviews and levels</option>{lessons.map(l=><option key={l.id} value={l.id}>{l.title}</option>)}
       </select></label>}
     </div>
-    {useAi&&capabilities.aiAvailable&&<p className="desk-ai-muted">Shares your message, any attached contract snapshots, relevant chart and company data, the lesson used for the review, and recent OpenAI messages in this chat. Strategy history, journal, holdings, plans, drawings and transfers use private lookup.</p>}
+    {useAi&&capabilities.aiAvailable&&<p className="desk-ai-muted">Shares your message, any attached contract snapshots, relevant chart and company data, the lesson used for the review, and up to ten recent or relevant messages previously shared with OpenAI in this chat. Strategy history, journal, holdings, plans, drawings and transfers use private lookup.</p>}
   </form>;
   function removeChat(item) {
     if (busy || !window.confirm('Delete this conversation?')) return;
@@ -714,7 +733,7 @@ export function AskDeskPage({context,alertsRequested,sheet,pins,visible=true,flo
               </div>}
               {chat?.turns.map(({question: prompt, data}, index) => <article tabIndex={-1} className="desk-chat-turn" key={chat.id + '-' + index}>
                 <p className="desk-chat-user">{prompt}</p>
-                <ChatReply setupChart={setupChart} data={data} id={chat.id + '-' + index} onReviewLevels={onReviewLevels}/>
+                <ChatReply openContract={openContract} setupChart={setupChart} data={data} id={chat.id + '-' + index} onReviewLevels={onReviewLevels}/>
                 <button className="text-button" onClick={()=>showLibrary({entry:{kind:'Conclusion',title:prompt.slice(0,100),
                   text:(data.answer?.text||data.sources.map(s=>[s.title,s.message,s.rows[0]?.detail].filter(Boolean).join(' · ')).join('\n')||prompt).slice(0,6000)}})}>Pin conclusion</button>
                 {index===chat.turns.length-1&&data.trackedContract?.key&&attachment?.key===data.trackedContract.key&&

@@ -85,7 +85,7 @@ async function json(path,limit=16000000){
 const signatures={png:'89504e470d0a1a0a',jpg:'ffd8ff',pdf:'255044462d'};
 async function records(){
   phase='records';
-  const names=['scan-rules','decision-log','contract-plans','contract-alerts','verified-pins','plan-fill-links','trade-notes',
+  const names=['desk-studies','scan-rules','decision-log','contract-plans','contract-alerts','verified-pins','plan-fill-links','trade-notes',
     'range-alerts','desk-library','ai-budget','chat-flags','sharing-policy','backup-receipts'];
   for(const name of names){
     const path=join(root,name+'.json');

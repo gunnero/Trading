@@ -1,3 +1,5 @@
+import {historicalPatterns} from './desk-reasoning.mjs';
+import {defaultRules} from '../src/data/scan-rules.mjs';
 import {personalCoach} from '../src/data/personal-coach.mjs';
 import {compareStrategies,executionStats,strategyStats} from '../src/data/strategy-stats.mjs';
 import {journalCoach} from '../src/data/journal-coach.mjs';
@@ -24,6 +26,7 @@ const marketNews = 'SPY,QQQ,IWM,DIA';
 const mainSymbols = ['SPY', 'QQQ'];
 const reviewFrames = ['W','D','4h','1h'];
 const bounded = (value, limit = 240) => typeof value === 'string' ? value.slice(0, limit) : '';
+const similarQuestion=/\b(?:similar (?:historical |past |recorded )?(?:setups?|patterns?|retests?)|historical (?:matches|setups?)|setups? like (?:this|that))\b/i;
 const dateScope = /\b(?:today|tomorrow|yesterday|(?:this|next|last|current) week|\d{4}-\d{2}-\d{2})\b/;
 const otherScope = /\b(?:vanquish|ibkr|trading\s*212|cfd|15min|30min|15m|30m|1h|4h|daily|weekly)\b/g;
 
@@ -58,11 +61,14 @@ function identify(question, watchlist, sheet, journal) {
   const focusedTicker = /\b(?:fundamentals?|financials?|valuation|quote|charts?) (?:for|of|on) ([A-Z][A-Z0-9.]{0,9})\b/.exec(question)?.[1]
     || /\b([A-Z][A-Z0-9.]{1,9}) (?:fundamentals?|financials?|valuation|quote|chart)\b/.exec(question)?.[1];
   const matched = [...new Set([...specified, ...(directTicker?[directTicker]:[]), ...named, ...(!named.length&&focusedTicker?[focusedTicker]:[])])].slice(0, 4);
+  const order=[...mentions];
+  matched.sort((a,b)=>order.indexOf(a)-order.indexOf(b));
   const companyQuestion = /\b(company|fundamentals?|valuation|dividend|financials?|balance sheet|revenue)\b/;
   const fullReview = matched.length>0 && (directTicker || /\b(?:full|complete|comprehensive) (?:stock |symbol )?(?:analysis|review|report)\b/.test(q) ||
     companyQuestion.test(q) && chartQuestion.test(q));
   let topic = 'general';
-  if (/\b(paper (trading|orders?|trades?|results?|performance|simulation)|skipped (setups?|signals?)|strategy (results|analytics|history|performance|coach)|setup (outcomes?|history|performance|stats|analytics)|coach me|my mistakes|early entries|rule adherence)\b/.test(q)) topic='strategy';
+  if (similarQuestion.test(q)) topic='strategy';
+  else if (/\b(paper (trading|orders?|trades?|results?|performance|simulation)|skipped (setups?|signals?)|strategy (results|analytics|history|performance|coach)|setup (outcomes?|history|performance|stats|analytics)|coach me|my mistakes|early entries|rule adherence)\b/.test(q)) topic='strategy';
   else if (/\b(session review|review notes|session notes)\b/.test(q)) topic = 'reviews';
   else if (tag || /\b(journal|my trades?|executions|fills|p&l|pnl|cfd|win rate)\b|\b(show|list|review|find)\b.*\btrades\b/.test(q)) topic = 'journal';
   else if (!fullReview && /\b(earnings|reporting|eps)\b/.test(q)) topic = 'earnings';
@@ -99,8 +105,8 @@ function scopeDay(day, q, {defaultWeek = false, includeElapsed = false} = {}) {
   return {from: day, to: day};
 }
 
-export function createDeskContext({workspace, strategy, feeds, earnings, market, company, filings, accounts = () => [], ibkrTrades = () => [], cfdRead, transfers, orderFlow, readPrimaryChart, lessons = () => [], now = Date.now}) {
-  return async function context(question = '', {previous, lessonId, chartView} = {}) {
+export function createDeskContext({workspace, strategy, feeds, earnings, market, company, filings, accounts = () => [], ibkrTrades = () => [], cfdRead, transfers, orderFlow, readPrimaryChart, lessons = () => [], ruleVersions = async () => [], now = Date.now}) {
+  return async function context(question = '', {previous, lessonId, chartView, attachedSymbol} = {}) {
     const data = workspace();
     const at = now(), day = marketDay(at), display = createDisplayTime(data.displayTime);
     const session = marketSession(at);
@@ -113,14 +119,16 @@ export function createDeskContext({workspace, strategy, feeds, earnings, market,
     // "What about now?" requests a refresh. Keep explicit ticker syntax ($NOW, NYSE:NOW).
     const refresh=previous&&/^(?:(?:what|how) about |(?:what|and) )?now[.!?]*$/i.test(question.trim());
     const intent = refresh?{topic:'general',q:question.toLowerCase(),symbols:[]}:identify(question, watchlist, sheet, journal);
-    const followUp = previous && (refresh || /^(and\b|what about\b|why\b|how about\b|same\b|show (them|those)\b|compare (them|those)\b|what now\b|any change\b|refresh\b)/i.test(question) || /\b(those|these|same|them|it)\b/i.test(question));
+    const followUp = previous && (refresh || previous.resolved || /^(and\b|what about\b|why\b|how about\b|same\b|show (them|those)\b|compare (them|those)\b|what now\b|any change\b|refresh\b)/i.test(question) || /\b(those|these|same|them|it|that one|that chart|that setup)\b/i.test(question));
     const topic = followUp && intent.topic === 'general' ? previous.topic : intent.topic;
     const tag = intent.tag || (followUp ? previous.tag : null);
     const q = followUp ? [intent.q, !dateScope.test(intent.q) && previous.dateScope, previous.otherScope].filter(Boolean).join(' ') : intent.q;
     const group = !question ? 'briefing' : topic;
     const all = group === 'briefing' || group === 'general';
     const holdings = /\b(holdings?|portfolio|positions?|stocks? (i|we) own)\b/.test(q);
-    const localOnly = ['strategy','journal', 'portfolio', 'transfers', 'plans', 'drawings', 'reviews'].includes(group) || holdings ||
+    const ambiguous=followUp&&!intent.symbols.length&&previous.symbols?.length>1&&/\b(it|that one|that chart|that setup)\b/i.test(question);
+    const similar=similarQuestion.test(intent.q);
+    const localOnly = !!ambiguous || ['strategy','journal', 'portfolio', 'transfers', 'plans', 'drawings', 'reviews'].includes(group) || holdings ||
       /\b(journal|p&l|password|credentials?|api key|broker token|cash balance|account balance|bank statements?|deposits?|withdrawals?)\b/.test(q) || !!(followUp && previous.localOnly);
     const directFrames = requestedChartFrames(intent.q);
     const currentChart = defaultDeskChart(data,chartView);
@@ -131,6 +139,16 @@ export function createDeskContext({workspace, strategy, feeds, earnings, market,
     const usePastChart = !isCurrentChart && ['symbol-review','chart','company','quotes','levels','level-draft','setups'].includes(previous?.topic) && !previous.localOnly;
     let symbols = intent.symbols;
     if (!symbols.length && (followUp || draftRequest || ['chart','company','quotes','levels'].includes(group) && usePastChart)) symbols = previous?.symbols || [];
+    if (ambiguous){
+      return {day,generatedAt:new Date(at).toISOString(),topic:'clarify',localOnly:true,
+        focus:{...previous,localOnly:!!previous.localOnly},session:{label:session.label,schedule},
+        sources:[{id:'clarify',route:'ask',title:'Choose a ticker',status:'partial',source:'Current conversation',
+          message:'Which ticker did you mean? Name one of '+previous.symbols.join(', ')+' to continue.',rows:[]}],
+        chartSnapshots:[],draftReferences:[]};
+    }
+    if(!intent.symbols.length&&attachedSymbol&&['general','setups','chart','levels','quotes','playbook'].includes(group)&&!isCurrentChart)symbols=[attachedSymbol];
+    if(!intent.symbols.length&&(/\b(?:current|this|my|selected) (?:setup|chart|ticker|symbol|retest)\b/i.test(question)||
+      !symbols.length&&(similar||group==='playbook'&&lessonId)))symbols=[currentSymbol];
     if (group === 'chart' && !intent.symbols.length && (isCurrentChart || !symbols.length)) symbols = [currentSymbol];
     const wantsChart = !!question && !!market && !localOnly && group !== 'level-draft' &&
       (review || group === 'chart' || chartQuestion.test(intent.q) || (directFrames.length || ['setups','general'].includes(group)) && symbols.length > 0);
@@ -145,7 +163,26 @@ export function createDeskContext({workspace, strategy, feeds, earnings, market,
     const time = value => display.clockStamp(value) + ' ' + display.zoneLabel;
     const local = (id, title, route, rows, message, limited = false) => Promise.resolve(result(id, title, route,
       {status: 'ok', source: {name: 'Saved DESK records'}, message}, rows, {limited}));
-    if(group==='strategy'&&/coach me on today.{0,2} entries|repeated mistakes/.test(q)&&!q.includes('paper')){
+    async function scanSetups(){
+      let version;
+      try{version=(await ruleVersions()).at(-1);}
+      catch{return {rows:[],status:'unavailable',message:'Saved scan rules could not be read. Setup checks paused.'};}
+      const scan=await deskSetups({market,watchlist,sheet,symbols,interval:data.preferences?.setupInterval,day,at,time,ruleVersion:version});
+      for(const row of scan.rows)if(row.setup){
+        row.setup.marketKey=quoteKey({symbol:row.setup.symbol,id:row.setup.listingId,group:'STOCKS'});
+        row.setup.rules=version?.rules||defaultRules;
+        row.setup.version=version?.id||null;
+      }
+      return scan;
+    }
+    if(similar){
+      const {rows=[],truncated}=strategy?.read()||{};
+      const range=dateScope.test(intent.q)?scopeDay(day,intent.q,{includeElapsed:true}):null;
+      const scoped=range?rows.filter(r=>r.day>=range.from&&r.day<=range.to):rows;
+      work.push(scanSetups().then(scan=>scan.status==='unavailable'?
+        {id:'similar-setups',title:'Similar setups',route:'journal/strategy',source:'Recorded strategy observations',...scan}:
+        historicalPatterns(scoped,scan.rows[0]?.setup,truncated)));
+    }else if(group==='strategy'&&/coach me on today.{0,2} entries|repeated mistakes/.test(q)&&!q.includes('paper')){
       const combined=[...new Map([...journal,...ibkrTrades()].map(t=>[t.id,t])).values()];
       const result=personalCoach(combined,at,symbols);
       work.push(local('personal-coach','Personal coach','journal/coach',result.rows,result.message,result.limited));
@@ -177,7 +214,7 @@ export function createDeskContext({workspace, strategy, feeds, earnings, market,
       })),coach.improvement?coach.improvement.action+' '+coach.improvement.reason+' Saved option entries only. Tags can overlap.':'No closed option entries in the saved workspace for this scope.',records.length>10));
     }
     const inheritsDraft = draftRequest && !intent.symbols.length && !previous?.localOnly;
-    const inheritedFrames = (followUp || inheritsDraft) && !isCurrentChart && ['symbol-review','chart','level-draft'].includes(previous?.topic)
+    const inheritedFrames = (followUp || inheritsDraft) && !isCurrentChart && ['symbol-review','chart','level-draft','setups'].includes(previous?.topic)
       ? previous.chartFrames || [previous.chartFrame].filter(Boolean) : [];
     const requested = directFrames.length ? directFrames : review ? reviewFrames : inheritedFrames;
     const draftFramesForQuestion = requested.length ? requested : ['4h'];
@@ -217,7 +254,8 @@ export function createDeskContext({workspace, strategy, feeds, earnings, market,
     work.push(...charts.map(chart => chart.then(item => item.source)));
     const draftJobs = [];
     const reviewScan = review && market?.setupHistory && symbols.some(symbol=>sheet.instruments[symbol]);
-    if (selected('setups') || reviewScan) work.push(deskSetups({market, watchlist, sheet, symbols, interval: data.preferences?.setupInterval, day, at, time}).then(scan => ({
+    const checkingLesson=activeLesson&&symbols.length===1&&/^check\s+/im.test(activeLesson.rules)&&!localOnly;
+    if (selected('setups') || reviewScan || checkingLesson) work.push(scanSetups().then(scan => ({
       ...result('setups', 'Break and retest scan', 'overview', {status: 'ok', source: {name: 'DESK Top / Hot'}}, scan.rows, {limited: scan.limited}),
       status: scan.status, message: scan.message,
     })));
@@ -316,7 +354,7 @@ export function createDeskContext({workspace, strategy, feeds, earnings, market,
     if (group === 'reviews') {
       const range = scopeDay(day, q, {includeElapsed: true});
       const saved = (data.sessionReviews?.days || []).filter(review => review.date >= range.from && review.date <= range.to);
-      work.push(local('reviews', 'Session review notes', 'journal/review', saved.slice(0, 10).map(review => ({title: review.date,
+      work.push(local('reviews', 'Session review notes', 'journal/review', saved.slice(0, 10).map(review => ({title: review.date,route: `journal/review/${review.date}`,
         detail: [...SESSION_NOTE_FIELDS.map(([key, label]) => review[key] && `${label} — ${review[key]}`), review.reflection].filter(Boolean).join('\n')})),
       saved.length ? null : 'No review notes in that session date range.', saved.length > 10));
     }
@@ -392,6 +430,8 @@ export function createDeskContext({workspace, strategy, feeds, earnings, market,
             title: `${symbol} · ${quotePrice(quote)}${quote.currency ? ' ' + quote.currency : ''}`,
             detail: [quote.provider, quote.live ? 'Live' : item.liveFallback ? 'Fallback' : '', quote.session, quote.sessionDate, quote.observedAt ? time(quote.observedAt) : '', Number.isFinite(quote.changePercent) && `${quote.changePercent.toFixed(2)}% change`, item.status === 'stale' ? 'Cached or old' : '', quote.delayMinutes ? `${quote.delayMinutes} min source delay` : quote.live ? '' : 'Delivery may be delayed'].filter(Boolean).join(' · '),
             href: quote.sourceUrl,
+            ...(!question&&item.status==='ok'&&quote.sessionDate===day&&quote.price>0&&quote.currency==='USD'&&
+              quote.provider&&Date.parse(quote.observedAt)<=at&&marketDay(quote.observedAt)===day&&{observation:{symbol,price:quote.price,provider:quote.provider,observedAt:quote.observedAt}}),
           };
         });
         const available = items.filter(({item}) => item?.quote);
@@ -444,7 +484,7 @@ export function createDeskContext({workspace, strategy, feeds, earnings, market,
         return {
           title: `${trade.symbol} · ${trade.optionType} · ${trade.position}`,
           detail: [time(trade.entryAt), trade.exitAt ? `Closed ${time(trade.exitAt)}` : 'Open', trade.strike != null && `Strike ${trade.strike}`, ...trade.tags].filter(Boolean).join(' · '),
-          route: section === 'trades' ? `journal/trades/${encodeURIComponent(trade.id)}` : `journal/${section}`,
+          route: trade.id ? `journal/${section}/${encodeURIComponent(trade.id)}` : `journal/${section}`,
         };
       });
       work.push(Promise.resolve(result('journal', 'Saved journal entries', 'journal', {

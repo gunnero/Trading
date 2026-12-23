@@ -123,3 +123,11 @@
 .desk-library input,.desk-library textarea,.desk-library select,.desk-chat-options select{max-width:100%;min-width:0}
 .desk-library summary{cursor:pointer}
 .desk-chat-reply .desk-verification{font-size:13px;color:var(--muted);line-height:1.5}
+.desk-voice{display:grid;gap:6px;justify-items:start;flex:1 0 100%;max-width:100%;max-height:175px;overflow:auto;padding:8px;border:1px solid var(--border);border-radius:8px;overflow-wrap:anywhere}
+.desk-voice label,.desk-voice input{min-width:0;max-width:100%}
+.desk-voice small,.desk-studies small{color:var(--muted);font-size:13px;line-height:1.45}
+.desk-studies details{border-top:1px solid var(--border);padding-block:8px}
+.desk-studies summary,.desk-rules summary{cursor:pointer}
+.desk-studies strong{color:var(--text)}
+.desk-rules{font-size:13px;line-height:1.5}
+.desk-rules pre{white-space:pre-wrap}

@@ -75,8 +75,8 @@ export async function deskChart({market, readPrimaryChart, symbol, key, frame, d
   const rows = isDailyYield ? observations.slice(-5).reverse().map(point=>({title:point.date,detail:`${point.yieldPercent}%`})) : [
     ...(history ? [{title:'Completed chart history',
       detail:`${history.completedCount} candles · ${time(history.first)} to ${time(history.last)} · High ${history.highestHigh.price} · Low ${history.lowestLow.price}`}] : []),
-    {title:'Latest completed candle indicators', detail: indicators.length ? `${time(completed.closedAt || completed.at)} · ${indicators.join(' · ')}` : 'No completed indicator readings supplied.'},
-    ...snapshots.slice(-5).reverse().map(bar=>({title:`${time(bar.at)} · ${bar.status==='completed'?'Completed':'Unconfirmed / developing'}`,
+    {title:'Latest completed candle indicators', at:completed?.at, detail: indicators.length ? `${time(completed.closedAt || completed.at)} · ${indicators.join(' · ')}` : 'No completed indicator readings supplied.'},
+    ...snapshots.slice(-5).reverse().map(bar=>({at:bar.at,title:`${time(bar.at)} · ${bar.status==='completed'?'Completed':'Unconfirmed / developing'}`,
       detail:`Open ${bar.open} · High ${bar.high} · Low ${bar.low} · Close ${bar.close}${bar.volume==null?'':` · Volume ${bar.volume}`}`})),
   ];
   return {source:{...source,source:provider || source.source,href:quote.sourceUrl || null,asOf:chart.fetchedAt || null,message,rows,limited:!!chart.history?.nextBefore,

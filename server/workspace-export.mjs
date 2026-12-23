@@ -20,7 +20,7 @@ const tables={
   option_paper:'revision,data',
   ibkr_journal:'fills,notes,revision'
 };
-const records=['scan-rules','contract-plans','contract-alerts','trade-notes','desk-library','chat-flags',
+const records=['desk-studies','scan-rules','contract-plans','contract-alerts','trade-notes','desk-library','chat-flags',
   'decision-log','plan-fill-links','range-alerts','verified-pins','sharing-policy','ai-budget'];
 const optional=async file=>{
   try{return await lstat(file);}catch(e){if(e.code==='ENOENT')return null;throw e;}

@@ -1,6 +1,6 @@
 import {useRef} from 'react';
 
-export function DeskScreenshot({value,set,disabled}){
+export function DeskScreenshot({value,set,disabled,reference=false}){
   const picker=useRef(null);
   async function choose(file){
     if(!file)return;
@@ -24,18 +24,20 @@ export function DeskScreenshot({value,set,disabled}){
     }catch{if(picker.current)set({error:'Choose a smaller PNG, JPEG or WebP screenshot under 12 MB.'});}
   }
   return <>
-    <input hidden ref={picker} type="file" aria-label="Chart screenshot" accept="image/png,image/jpeg,image/webp"
+    <input hidden ref={picker} type="file" aria-label={reference?'Reference screenshot':'Chart screenshot'} accept="image/png,image/jpeg,image/webp"
       disabled={disabled||value?.busy} onChange={e=>{choose(e.target.files[0]);e.target.value='';}}/>
-    {!value&&<button className="text-button" type="button" disabled={disabled} onClick={()=>picker.current.click()}>Screenshot</button>}
+    {!value&&<button className="text-button" type="button" disabled={disabled} onClick={()=>picker.current.click()}>{reference?'Compare with another screenshot':'Screenshot'}</button>}
     {value&&<div className="ask-image">
       {value.busy?<span role="status">Preparing preview…</span>:<>
-        <button type="button" className="text-button" disabled={disabled} onClick={()=>set(null)}>Remove screenshot</button>
+        <button type="button" className="text-button" disabled={disabled} onClick={()=>set(null)}>{reference?'Remove reference':'Remove screenshot'}</button>
         {value.error?<span role="alert">{value.error}</span>:<>
-          <img src={value.url} alt="Screenshot preview"/>
-          <label><input type="checkbox" checked={value.share} disabled={disabled} onChange={e=>set({...value,share:e.target.checked})}/> Share this screenshot with OpenAI for this question</label>
+          <img src={value.url} alt={reference?'Reference screenshot preview':'Screenshot preview'}/>
+          <label><input type="checkbox" checked={value.share} disabled={disabled} onChange={e=>set({...value,share:e.target.checked})}/> Share this {reference?'reference screenshot':'screenshot'} with OpenAI for this question</label>
           <small>Remove account numbers and private details first. The desk saves the text only.</small>
         </>}
       </>}
     </div>}
+    {!reference&&value?.url&&<DeskScreenshot reference value={value.reference} disabled={disabled}
+      set={next=>set(current=>current?.url===value.url?{...current,reference:next}:current)}/>}
   </>;
 }

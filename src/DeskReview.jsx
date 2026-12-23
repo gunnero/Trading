@@ -1,4 +1,4 @@
-import {useMemo,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {GridChart} from './Charts';
 import {useDisplayTime} from './DisplayTime';
 import {isEquityKey} from './data/instruments.mjs';
@@ -9,7 +9,8 @@ import {DeskStrategyReplay} from './DeskStrategyReplay';
 const draftFrame = frame => Object.hasOwn(deskFrameLabels,frame);
 const ticker = key => key.split(':').at(-1);
 
-export function DeskReview({data,drafts,onReviewLevels,focusSource}) {
+export function DeskReview({target,data,drafts,onReviewLevels,focusSource}) {
+  const panel=useRef(null);
   const [expanded,setExpanded] = useState(false);
   const [selected,setSelected] = useState(data.reviewCharts[0].id);
   const [mode,setMode] = useState('chart');
@@ -27,7 +28,17 @@ export function DeskReview({data,drafts,onReviewLevels,focusSource}) {
   const inputs = edits[selected] || original || [];
   const saveInputs = next => setEdits(current=>({...current,[selected]:next}));
 
-  return <details className="desk-ai-card desk-review" onToggle={event=>setExpanded(event.currentTarget.open)}>
+  useEffect(()=>{
+    if(!target||!panel.current)return;
+    setSelected(target.id);
+    setMode('chart');
+    panel.current.open=true;
+    requestAnimationFrame(()=>{
+      panel.current?.querySelector('summary')?.focus({preventScroll:true});
+      panel.current?.scrollIntoView({block:'nearest'});
+    });
+  },[target]);
+  return <details ref={panel} className="desk-ai-card desk-review"  onToggle={event=>setExpanded(event.currentTarget.open)}>
     <summary>{symbol} chart review</summary>
     {expanded && <>
       {quote && <p className="desk-review-quote"><strong>{quote.title}</strong><span>{quote.detail}</span></p>}
@@ -43,18 +54,19 @@ export function DeskReview({data,drafts,onReviewLevels,focusSource}) {
       </div>
       {mode==='replay' && isEquityKey(chart.key)
         ? <DeskStrategyReplay key={selected} listing={chart.key} symbol={symbol} initialDay={chart.candles.at(-1)?.sessionDate || data.day} initialZone={replayZone}/>
-        : <ReviewChart key={selected} chart={chart} source={source} symbol={symbol} day={data.day} inputs={inputs}
+        : <ReviewChart target={target?.id===selected?target:null} key={selected} chart={chart} source={source} symbol={symbol} day={data.day} inputs={inputs}
           onEdit={saveInputs} onReset={()=>saveInputs(original || [])} onReviewLevels={onReviewLevels}
           onReplay={zone=>{setReplayZone(zone);setMode('replay');}}/>}
     </>}
   </details>;
 }
 
-function ReviewChart({chart,source,symbol,day,inputs,onEdit,onReset,onReviewLevels,onReplay}) {
+function ReviewChart({target,chart,source,symbol,day,inputs,onEdit,onReset,onReviewLevels,onReplay}) {
   const {clockStamp,zoneLabel}=useDisplayTime();
   const [selected,setSelected] = useState(0);
   const [fitLevels,setFitLevels] = useState(true);
-  const [inspect,highlight]=useState('');
+  const [inspect,highlight]=useState(target?.at||'');
+  useEffect(()=>{if(target)highlight(target.at);},[target]);
   const bar=chart.candles.find(row=>row.at===inspect);
   const {candles,indicators} = useMemo(()=>chartReviewSeries(chart),[chart]);
   const zones = inputs.flatMap((input,index)=> {
