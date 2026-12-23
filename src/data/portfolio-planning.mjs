@@ -31,16 +31,52 @@ export function allocationPlan(snapshot,targets={}){
 }
 export function contributionBreakdown(snapshot,executions){
   const rows=new Map();
-  const get=(ticker,name,currency)=>{const key=ticker+':'+currency;if(!rows.has(key))rows.set(key,{ticker,name,currency,open:0,realized:0,missing:0});return rows.get(key);};
-  for(const h of snapshot?.holdings||[]){const r=get(h.ticker,h.name,snapshot.currency);if(finite(h.unrealized))r.open+=h.unrealized;else r.open=null;}
-  for(const f of executions.items){if(f.side!=='SELL'&&!finite(f.realized))continue;const r=get(f.ticker,f.name,f.currency||'Unknown');if(finite(f.realized))r.realized+=f.realized;else r.missing++;}
-  return {complete:executions.complete,coveredThrough:executions.coveredThrough,rows:[...rows.values()].map(r=>({...r,total:r.open===null||r.missing?null:r.open+r.realized})).sort((a,b)=>(b.total??-Infinity)-(a.total??-Infinity))};
+  function get(record,currency,instrumentCurrency){
+    const {ticker,name,isin}=record,key=JSON.stringify([ticker,currency]);
+    if(!rows.has(key))rows.set(key,{ticker,name,currency,open:0,realized:0,missing:0,
+      sales:0,foreignSales:0,fxSales:0,closedFx:0,unknownPairs:0,pending:[]});
+    const row=rows.get(key);
+    if(isin&&row.isin&&isin!==row.isin||instrumentCurrency&&row.instrumentCurrency&&instrumentCurrency!==row.instrumentCurrency)
+      row.ambiguous=true;
+    row.isin ||= isin;
+    row.instrumentCurrency ||= instrumentCurrency;
+    return row;
+  }
+  for(const h of snapshot?.holdings||[]){
+    const row=get(h,snapshot.currency,h.instrumentCurrency);
+    row.open=finite(row.open)&&finite(h.unrealized)?row.open+h.unrealized:null;
+  }
+  for(const f of executions.items){
+    if(f.side!=='SELL'&&!finite(f.realized))continue;
+    const row=get(f,f.currency||'Unknown',f.priceCurrency);
+    if(finite(f.realized))row.realized+=f.realized;else row.missing++;
+    if(f.side!=='SELL')continue;
+    row.sales++;
+    if(!f.currency||!f.priceCurrency){row.unknownPairs++;continue;}
+    if(f.priceCurrency===f.currency)continue;
+    row.foreignSales++;
+    if(finite(f.fxImpact)){row.fxSales++;row.closedFx+=f.fxImpact;}
+    else if(f.brokerId&&Number.isSafeInteger(f.id)&&finite(f.at)&&finite(f.realized)){
+      row.pending.push({broker:String(f.brokerId),id:String(f.id),at:f.at,ticker:f.ticker,priceCurrency:f.priceCurrency,
+        currency:f.currency,realized:f.realized});
+    }
+  }
+  const data=[...rows.values()].map(r=>({...r,total:r.open===null||r.missing||r.ambiguous||r.currency==='Unknown'?null:r.open+r.realized}));
+  return {complete:executions.complete,coveredThrough:executions.coveredThrough,rows:data.sort((a,b)=>(b.total??-Infinity)-(a.total??-Infinity))};
 }
 export function performanceIndex(ledger,currency,from=0,now=Date.now()){
   const empty=reason=>({points:[],reason});
   if(!ledger.complete)return empty('Complete funding history is required.');
   const end=Math.min(now,ledger.coveredThrough||0);
-  let rows=[...new Map(ledger.values.filter(v=>v.currency===currency&&finite(v.value)&&v.value>=0&&v.at>=from&&v.at<=end).map(v=>[v.at,v])).values()].sort((a,b)=>a.at-b.at);
+  const dated=new Map();
+  for(const value of ledger.values){
+    if(value.currency!==currency||!finite(value.value)||value.value<0||!finite(value.at)||value.at<from||value.at>end)continue;
+    const other=dated.get(value.at);
+    if(other&&other.value!==value.value)return empty('Conflicting account values at the same timestamp.');
+    if(!other||other.estimated)dated.set(value.at,value);
+  }
+  if(ledger.flows.some(f=>!finite(f.at)))return empty('Undated cash movements prevent a verified comparison.');
+  let rows=[...dated.values()].sort((a,b)=>a.at-b.at);
   const funded=rows.findIndex(v=>v.value>0);rows=funded<0?[]:rows.slice(funded);
   if(rows.length<2)return empty('At least two positive dated account observations are required in this range.');
   const movements=ledger.flows.filter(f=>f.at>rows[0].at&&f.at<=rows.at(-1).at);
@@ -74,6 +110,8 @@ export function benchmarkComparison(ledger,currency,prices,from=0,now=Date.now()
   // Pair actual readings within a day. No extrapolation over a missing session,
   // no newer close applied to an earlier account observation.
   const rows=ledger.values.filter(v=>v.currency===currency&&v.at>=from&&v.at<=Math.min(now,ledger.coveredThrough||0)).sort((a,b)=>a.at-b.at),matched=[];
+  if(rows.some((r,i)=>i&&r.at===rows[i-1].at&&r.value!==rows[i-1].value))
+    return {points:[],reason:'Conflicting account values at the same timestamp.'};
   let cursor=0;
   for(const price of [...prices.points].sort((a,b)=>a.at-b.at)){while(cursor<rows.length&&rows[cursor].at<price.at)cursor++;const v=rows[cursor];if(v&&v.at-price.at<=day&&finite(price.value)&&price.value>0&&(!matched.length||v.at>matched.at(-1).at))matched.push({...v,benchmarkAt:price.at,benchmarkPrice:price.value});}
   const index=performanceIndex({...ledger,values:matched},currency,from,now);

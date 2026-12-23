@@ -4,7 +4,7 @@ import {useDisplayTime} from './DisplayTime';
 import {activityRequest} from './PortfolioNotifications';
 import {portfolioMoney as money,usePortfolioResource} from './PortfolioTools';
 import {usePortfolioPrivacy} from './PortfolioPrivacy';
-import {accountSummary,alignedHistory,dividendProjection,fundDisclosure,portfolioOverlap} from './data/account-review.mjs';
+import {accountSummary,alignedHistory,dividendProjection,fundDisclosure,portfolioOverlap,closedImpact,saleReference,matchSaleFx} from './data/account-review.mjs';
 
 export function HoldingsSummary({accounts,personName}){
   const rows=accounts.filter(a=>a.snapshot&&a.environment!=='demo');
@@ -83,10 +83,45 @@ export function FundOverlap({accounts,personName}){
 export function ContributionGroups({rows}){
   const privacy=usePortfolioPrivacy();
   if(privacy.privateMode||!rows?.length)return null;
-  return <details className="perf-details"><summary>Sector contributions &amp; open currency impact</summary>
-    {rows.map(g=><p key={g.key}>{g.sector} · {g.count} tickers · Combined {money(g.total,g.currency)}
-      {g.foreign>0&&<> · Reported FX impact {money(g.fx,g.currency)} · {g.covered}/{g.foreign} current foreign positions</>}</p>)}
-    <small>Sector uses the current verified listing. Unmapped or past holdings remain unclassified. FX impact is shown separately where supplied and is never added to open or realized results. Closed FX attribution is unavailable.</small>
+  return <ImpactTable rows={rows}/>;
+}
+
+function ImpactTable({rows}){
+  const [input,type]=useState(''),[report,apply]=useState(null),[error,tell]=useState('');
+  const pending=rows.flatMap(row=>row.pending||[]);
+  const provided=report?.rows===rows?report.values:new Map();
+  const items=rows.map(r=>({...r,closed:closedImpact(r,provided)}));
+  const cols=[['Sector',r=>r.sector],['Tickers',r=>r.tickers?.join(', ')],['Price / result',r=>r.instrumentCurrency+' / '+r.currency],
+    ['Combined',r=>r.total,'numeric'],['Open FX',r=>r.fx,'numeric'],['Closed FX',r=>r.closed.value,'numeric']];
+  return <details className="perf-details"><summary>Sector contributions &amp; currency impact</summary>
+    <RecordTable label="Sector contributions and currency impact" columns={cols} rows={items}>
+      {row=><tr key={row.key}>
+        <td>{row.sector}</td><td>{row.tickers?.join(', ')}</td><td>{row.instrumentCurrency} / {row.currency}</td>
+        <td>{money(row.total,row.currency)}</td>
+        <td>{row.foreign>0?<>{money(row.fx,row.currency)} · {row.covered}/{row.foreign} positions</>:'—'}</td>
+        <td>{row.foreignSales>0?<>{money(row.closed.value,row.currency)} · {row.closed.covered}/{row.foreignSales} sales
+          {row.closed.fromStatement>0&&' · '+row.closed.fromStatement+' from supplied records'}</>:'—'}
+          {row.unknownPairs>0&&<small> · {row.unknownPairs} sales without a verified currency pair</small>}</td>
+      </tr>}
+    </RecordTable>
+    <p>Current desk sectors use exact listings from holdings and recorded executions. Unknown or conflicting listings stay unclassified. Returns are grouped by trading and result currencies. FX impact is shown separately and never added to returns.</p>
+    <small>Only complete FX amounts are shown. A dash can mean same-currency, missing coverage or no positions. Conversion charges do not establish the FX portion of a sale.</small>
+    {pending.length>0&&<details>
+      <summary>Match closed FX from a broker statement · {pending.length} eligible sales</summary>
+      <p>Use only signed FX impact explicitly supplied in the result currency. Each comma-separated row contains broker account, fill ID, UTC time, ticker, price currency, result currency, realized result and FX impact. Keep the first seven fields unchanged. Omit sales without an FX amount.</p>
+      <button type="button" className="text-button" onClick={()=>{
+        type(pending.slice(0,1500).map(r=>saleReference(r)+',').join('\n'));tell('');apply(null);
+      }}>Load unmatched rows</button>
+      {pending.length>1500&&<small> First 1,500 references shown in the template.</small>}
+      <textarea aria-label="Supplemental closed FX amounts" rows={4} value={input} maxLength={250000}
+        onChange={e=>{type(e.target.value);tell('');apply(null);}}/>
+      <button type="button" className="button secondary" onClick={()=>{
+        try{apply({rows,values:matchSaleFx(rows,input)});tell('');}catch(e){tell(e.message);}
+      }}>Match statement</button>
+      {error&&<p role="alert">{error}</p>}
+      {!!provided.size&&<p role="status">{provided.size} statement amounts matched.</p>}
+      <small>Temporary comparison only. Refreshing history clears supplemental amounts. Reported execution results are unchanged.</small>
+    </details>}
   </details>;
 }
 

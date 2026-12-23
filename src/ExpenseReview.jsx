@@ -4,13 +4,16 @@ import {apiFetch} from './auth-client';
 import {ibkrRequest} from './IbkrConnection';
 import {unifiedJournal} from './data/review-stats.mjs';
 import {journalStats,journalDay} from './data/journal.mjs';
-import {addMoney,moneyText,validDay} from './data/transfers.mjs';
+import {addMoney,subtractMoney,moneyText,validDay} from './data/transfers.mjs';
 import {ledgerReview,monthlyCosts,forecast,validCost} from './data/expense-review.mjs';
 import {csvText} from './data/statement.mjs';
 import {saveReport} from './DeskLibrary';
 
 import {StatementCheck,TransferForecast} from './CashReview';
 import {adjustedNet,cfdTotals} from './data/cash-review.mjs';
+
+import {BankAdjustments,ForeignCloses} from './ResultAdjustments';
+import {bankCandidates,bankSelections,translatedCloses} from './data/result-adjustments.mjs';
 
 const usd=v=>moneyText(v,'USD');
 const sum=items=>items.reduce((acc,c)=>addMoney(acc,c.amount),'0');
@@ -27,6 +30,7 @@ function Costs({token,rows,ledger,sources,fx,trades=[]}){
   const [start,from]=useState(today.slice(0,4)+'-01-01'),[end,to]=useState(today);
   const [document,select]=useState(''),[filter,issues]=useState(false);
   const [remote,load]=useState(null),[message,report]=useState('');
+  const [translate,setTranslate]=useState(false),[fixings,edit]=useState('');
   const [incomplete,flag]=useState(false);
   const [cfd,loadCfd]=useState(null),[scope,focus]=useState('');
   const request=useCallback((path,options)=>apiFetch(path,{...options,headers:{...options.headers,'X-Transfers-Token':token}}),[token]);
@@ -42,7 +46,8 @@ function Costs({token,rows,ledger,sources,fx,trades=[]}){
     return ()=>{alive=false;};
   },[]);
   const inPeriod=day=>validDay(day)&&day>=start&&day<=end;
-  const bank=ledgerReview(rows,fx).filter(r=>!validDay(r.booked)||inPeriod(r.booked));
+  const reviewed=ledgerReview(rows,fx);
+  const bank=reviewed.filter(r=>!validDay(r.booked)||inPeriod(r.booked));
   const flagged=bank.filter(row=>row.checks.length);
   const all=records.entries.map(r=>({...r.value,id:r.key})).filter(validCost);
   const costs=all.filter(c=>inPeriod(c.date));
@@ -52,15 +57,28 @@ function Costs({token,rows,ledger,sources,fx,trades=[]}){
   const other=closes.filter(c=>c.currency!=='USD');
   const usdCloses=closes.filter(c=>c.currency==='USD');
   const includeCfd=!scope||scope==='cfd';
-  if((cfd||[]).some(c=>c.currency==='USD'))accounts.push(['cfd','Trading 212 · CFD in USD']);
+  if((cfd||[]).length)accounts.push(['cfd','Trading 212 · CFD statements']);
+  const converting=translate&&includeCfd&&other.length>0;
+  let translation,translationError;
+  try{translation=translatedCloses(other,fx,fixings);}catch(error){translationError=error.message;}
+  const dollars=translatedCloses(usdCloses,fx);
+  const cfdValue=converting?translation?.total==null||dollars.total===null?null:addMoney(dollars.total,translation.total):dollars.total;
   const journal=groups.filter(a=>!scope||scope===a.account).flatMap(a=>a.trades.filter(t=>t.exitAt&&inPeriod(journalDay(t.exitAt))));
   const stats=journalStats(journal);
-  const cfdReady=!includeCfd||(Array.isArray(cfd)&&usdCloses.every(c=>Number.isSafeInteger(c.result)));
-  const checkFills=incomplete&&(!scope||groups.some(a=>a.account===scope&&a.firm==='IBKR'));
-  const base=!checkFills&&(scope==='cfd'||remote)&&cfdReady&&records.ready&&(journal.length||(includeCfd&&usdCloses.length))&&
+  const cfdReady=!includeCfd||(Array.isArray(cfd)&&cfdValue!==null);
+  const needsFlex=!scope||groups.some(a=>a.account===scope&&a.firm==='IBKR');
+  const checkFills=incomplete&&needsFlex;
+  const enough=journal.length||includeCfd&&(usdCloses.length||converting);
+  const base=!checkFills&&(!needsFlex||remote)&&cfdReady&&records.ready&&enough&&
     (!journal.length||Number.isFinite(stats.net))&&(!scope||accounts.some(([k])=>k===scope))?
-    (includeCfd?usdCloses:[]).reduce((net,c)=>addMoney(net,(c.result/100).toFixed(2)),journal.length?stats.net.toFixed(2):'0'):null;
-  const {included:selected,net,conflicts}=adjustedNet(base,scope?costs.filter(c=>c.account===scope):costs,accounts.map(([k])=>k));
+    addMoney(includeCfd?cfdValue:'0',journal.length?stats.net.toFixed(2):'0'):null;
+  const manual=adjustedNet(base,scope?costs.filter(c=>c.account===scope):costs,accounts.map(([k])=>k));
+  const {included:selected,conflicts}=manual;
+  const candidates=bankCandidates(reviewed,fx);
+  const bankReview=bankSelections(candidates,records.entries,selected,start,end);
+  const blocked=!scope&&bankReview.blocked.length>0;
+  const deduction=addMoney(sum(selected),scope?'0':bankReview.total);
+  const net=blocked||manual.net===null?null:subtractMoney(base,deduction);
   async function add(e){
     e.preventDefault();report('');
     const form=e.currentTarget;
@@ -75,9 +93,20 @@ function Costs({token,rows,ledger,sources,fx,trades=[]}){
     }
   }
   function download(){
-    const data=[['Source','Booked','Original date','Description','Original','Currency','Rate to MKD','USD to MKD','USD equivalent','MKD settlement','Category','Checks','Include in expense adjustment','Expense account']];
-    for(const r of bank)data.push([r.sourceLabel,r.booked,r.date,r.description,r.amount,r.currency,r.currency==='USD'?'':r.from,r.currency==='USD'?'':r.to,r.usd,r.settlementAmount,r.settlementOnly?'Settlement only':r.review?.activity,r.checks.join(' / '),'','']);
-    for(const c of costs)data.push(['Manual expense',c.date,c.date,c.label,c.amount,'USD','','',c.amount,'',c.kind,c.repeat,selected.includes(c)?'Yes':'No',accounts.find(([key])=>key===c.account)?.[1]||(c.account?'Unmatched':'Shared')]);
+    const data=[['Source','Booked','Original date','Description','Original','Currency','Rate to MKD','USD to MKD','USD equivalent','MKD settlement','Category','Checks','Include in expense adjustment','Expense account','Net cost USD','Adjustment basis']];
+    const applied=new Map((scope?[]:bankReview.included).map(c=>[c.key,c]));
+    for(const r of bank){
+      const c=applied.get('bank-charge-'+r.id);
+      data.push([r.sourceLabel,r.booked,r.date,r.description,r.amount,r.currency,r.currency==='USD'?'':r.from,r.currency==='USD'?'':r.to,r.usd,r.settlementAmount,
+        r.settlementOnly?'Settlement only':r.review?.activity,r.checks.join(' / '),c?'Yes':'No',c?'Shared':'',c?subtractMoney('0',c.usd):'',
+        c?[c.original,c.unit,'×',c.from,'/',c.to].join(' '):'']);
+    }
+    for(const c of costs)data.push(['Manual expense',c.date,c.date,c.label,c.amount,'USD','','',c.amount,'',c.kind,c.repeat,
+      selected.includes(c)?'Yes':'No',accounts.find(([key])=>key===c.account)?.[1]||(c.account?'Unmatched':'Shared'),selected.includes(c)?c.amount:'','Manual']);
+    if(converting&&translation)for(const r of translation.entries)data.push(['CFD conversion',r.date,'',r.symbol,r.value,r.currency,r.from,r.to,r.usd,'',r.origin,'','No','CFD','','']);
+    const account=accounts.find(([key])=>key===scope)?.[1]||'Combined';
+    for(const [label,result] of [['Recorded result in scope',base],['Selected net costs',deduction],['Adjusted result',net]])
+      data.push(['Review calculation',start,end,label,result,'USD','','','','','',result===null?'Reconciliation needed':'','',account,'','']);
     saveReport(csvText(data),'review-'+start+'-'+end+'.csv','text/csv');
   }
   return <>
@@ -98,15 +127,18 @@ function Costs({token,rows,ledger,sources,fx,trades=[]}){
         {document===r.id&&<Attachments records={records} scope={'bank-'+r.id}/>}
       </div>)}
     </div>
-    <h3>Additional USD costs</h3>
+    <h3>Results after selected costs</h3>
     <label>Result scope <select value={scope} onChange={e=>focus(e.target.value)}>
       <option value="">All USD accounts and shared costs</option>
       {accounts.map(([key,name])=><option key={key} value={key}>{name}</option>)}
     </select></label>
-    <p>{journal.length} closed options · {includeCfd?usdCloses.length:0} closed USD CFDs by Skopje date. Transfers, commissions already counted and non-USD records stay separate. Account views exclude shared costs.</p>
-    {includeCfd&&other.length>0&&<p>{other.length} CFD closes excluded in {Array.from(new Set(other.map(c=>c.currency))).join(', ')}.</p>}
-    {includeCfd&&cfdTotals(other).map(item=><p key={item.currency}>{item.count} CFD closes · {moneyText(item.value,item.currency)} · Recorded separately without conversion or shared USD expenses</p>)}
-    <strong>{checkFills?'Review unmatched or withheld IBKR records before totaling.':scope!=='cfd'&&remote===false?'IBKR records unavailable':includeCfd&&cfd===false?'CFD records unavailable':conflicts.length?'Possible duplicate costs. Review before totaling.':net==null?'Adjusted result unavailable until trades, records and fees are complete':usd(base)+' − '+usd(sum(selected))+' = '+usd(net)}</strong>
+    <p>{journal.length} closed options · {includeCfd?usdCloses.length:0} closed USD CFDs by Skopje date. Deposits, withdrawals and trade commissions stay outside additional costs. Account views exclude shared costs.</p>
+    {!scope&&<BankAdjustments candidates={candidates.filter(c=>inPeriod(c.date))} review={bankReview} records={records}/>}
+    {includeCfd&&other.length>0&&<ForeignCloses checked={translate} change={setTranslate} input={fixings} update={edit} translation={translation} error={translationError}/>}
+    {includeCfd&&cfdTotals(other).map(item=><p key={item.currency}>{item.count} CFD closes · {moneyText(item.value,item.currency)} · Original statement currency</p>)}
+    <strong>{checkFills?'Review unmatched or withheld IBKR records before totaling.':needsFlex&&remote===false?'IBKR records unavailable':includeCfd&&cfd===false?'CFD records unavailable':blocked?'Review blocked bank adjustments before totaling.':converting&&cfdValue===null?'Check CFD rates and close amounts before totaling.':conflicts.length?'Possible duplicate costs. Review before totaling.':net==null?'Adjusted result unavailable until trades, records and fees are complete':usd(base)+' − ('+usd(deduction)+') = '+usd(net)}</strong>
+    <p>Manual deductions · {usd(sum(selected))}{!scope&&' · Bank costs less refunds '+usd(bankReview.total)}</p>
+    <h3>Additional USD costs</h3>
     <form className="record-line" onSubmit={add}>
       <input type="date" name="date" aria-label="Cost date" max={today} defaultValue={today} required/>
       <input name="label" aria-label="Expense name" placeholder="Expense name" required maxLength={80}/>

@@ -27,6 +27,10 @@ export function normalizeActivityPage(raw,now,orderView){
     }
     fills.push({id:fill.id,orderId:order.id,ticker:order.ticker,name:order.name,side:order.side,at,quantity:Math.abs(quantity),price,
       priceCurrency:currency(item.order.instrument?.currency)||currency(item.order.currency),currency:currency(wallet?.currency),
+      // Keep only explicit identifiers and same-wallet FX amounts. Conversion
+      // charges and exchange rates cannot determine a sale's currency return.
+      ...(/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(item.order.instrument?.isin||'')&&{isin:item.order.instrument.isin}),
+      ...(currency(wallet?.currency)&&number(wallet?.fxImpact)!==null&&{fxImpact:wallet.fxImpact}),
       netValue:number(wallet?.netValue),realized:number(wallet?.realisedProfitLoss),charges});
   }
   return {orders,fills,next};

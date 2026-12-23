@@ -1,5 +1,5 @@
 import {validDay} from './calendar.mjs';
-import {portfolioListing} from './portfolio-listings.mjs';
+import {portfolioHistoryListing} from './portfolio-listings.mjs';
 import {starterSector} from './watchlist-sectors.mjs';
 import {accountShock,accountGaps} from './account-scenarios.mjs';
 
@@ -20,20 +20,60 @@ export function groupResults(snapshot,results,watchlist=[]){
   for(const row of results.rows){
     const held=positions.get(row.ticker);
     const current=held&&row.currency===snapshot.currency;
-    const listing=current?portfolioListing(held,watchlist):null;
-    const sector=(listing&&starterSector(listing))||'Unclassified';
-    const key=JSON.stringify([row.currency,sector]);
-    const group=groups.get(key)||{key,sector,currency:row.currency,count:0,total:0,fx:0,foreign:0,covered:0};
+    const conflict=row.ambiguous||!!(current&&row.isin&&held.isin&&row.isin!==held.isin);
+    const source=conflict?null:current?held:row;
+    const listing=source&&portfolioHistoryListing(source,watchlist);
+    const sector=(listing&&starterSector(listing))||(listing?.group==='FUND'?'Funds / ETFs':'Unclassified');
+    const instrumentCurrency=source?.instrumentCurrency||'Unknown';
+    const key=JSON.stringify([row.currency,instrumentCurrency,sector]);
+    const group=groups.get(key)||{key,sector,currency:row.currency,instrumentCurrency,count:0,total:0,fx:0,foreign:0,covered:0,
+      tickers:[],closedFx:0,foreignSales:0,fxSales:0,unknownPairs:0,pending:[],sales:0};
     group.count++;
-    if(!Number.isFinite(row.total))group.total=null;
+    group.tickers.push(row.ticker);
+    if(!Number.isFinite(row.total)||conflict)group.total=null;
     else if(group.total!==null)group.total+=row.total;
-    if(current&&held.instrumentCurrency&&held.instrumentCurrency!==row.currency){
+    if(current&&!conflict&&held.instrumentCurrency&&held.instrumentCurrency!==row.currency){
       group.foreign++;
       if(Number.isFinite(held.fxImpact)){group.fx+=held.fxImpact;group.covered++;}
+    }
+    group.sales+=row.sales||0;
+    if(conflict){group.unknownPairs+=row.sales||0;}
+    else{
+      group.unknownPairs+=row.unknownPairs||0;
+      group.foreignSales+=row.foreignSales||0;
+      group.fxSales+=row.fxSales||0;
+      group.closedFx+=row.closedFx||0;
+      group.pending.push(...row.pending||[]);
     }
     groups.set(key,group);
   }
   return [...groups.values()].map(g=>({...g,fx:g.foreign&&g.covered===g.foreign?g.fx:null}));
+}
+
+// Supplemental broker-statement figures apply only to exact missing foreign
+// sales. Never infer currency attribution from net sales, rates or FX fees.
+export function saleReference(row){
+  return [row.broker,row.id,new Date(row.at).toISOString(),row.ticker,row.priceCurrency,row.currency,String(row.realized)].join(',');
+}
+export function matchSaleFx(groups,text){
+  if(!text.trim()||text.length>250000)throw Error('Paste up to 250 KB of closed FX rows.');
+  const pending=groups.flatMap(g=>g.pending||[]);
+  const keys=new Set(pending.map(saleReference)),seen=new Set(),result=new Map();
+  for(const [index,line] of text.trim().split(/\r?\n/).entries()){
+    const values=line.split(',').map(v=>v.trim());
+    const raw=values.pop(),key=values.join(','),id=JSON.stringify(values.slice(0,2));
+    if(values.length!==7||!keys.has(key)||seen.has(id)||!/^-?\d{1,12}(?:\.\d{1,8})?$/.test(raw))
+      throw Error('Check sale identity, duplicate or signed FX amount at row '+(index+1)+'.');
+    seen.add(id);result.set(key,Number(raw));
+  }
+  return result;
+}
+export function closedImpact(row,provided){
+  const values=(row.pending||[]).filter(r=>provided.has(saleReference(r)));
+  const covered=row.fxSales+values.length;
+  const complete=!row.unknownPairs&&row.foreignSales>0&&covered===row.foreignSales;
+  return {covered,fromStatement:values.length,
+    value:complete?values.reduce((sum,r)=>sum+provided.get(saleReference(r)),row.closedFx):null};
 }
 
 // Parallel moves are an explicit scenario assumption. Only use instrument

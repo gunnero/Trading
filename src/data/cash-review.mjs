@@ -1,3 +1,4 @@
+import {fromMinor} from './result-adjustments.mjs';
 import {groupInstallments,validDay,normalizeExport,decimal,addMoney,subtractMoney} from './transfers.mjs';
 
 // Match occurrences, so a second identical charge cannot reuse the first match.
@@ -70,7 +71,7 @@ export function cfdTotals(closes){
     const bucket=totals.get(currency)||{currency,count:0,value:'0'};
     bucket.count++;
     bucket.value=bucket.value!==null&&Number.isSafeInteger(result)?
-      addMoney(bucket.value,(result/100).toFixed(2)):null;
+      addMoney(bucket.value,fromMinor(result)):null;
     totals.set(currency,bucket);
   }
   return [...totals.values()];
