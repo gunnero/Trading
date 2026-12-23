@@ -9,7 +9,7 @@ const runtime=await testRuntime(),browser=await chromium.launch({headless:true,e
 page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.url().includes('/api/market/'))requests.push(new URL(r.url()));});
 const mark=s=>{checks.push(s);console.log('PASS '+s);},read=async()=>await(await fetch(runtime.url+'/api/workspace')).json(),focus=()=>page.locator('.level-focus'),dialog=()=>page.getByRole('dialog');
 const saved=()=>expect(page.locator('.workspace-save-status')).toContainText('Workspace saved'),close=()=>dialog().getByRole('button',{name:'Close dialog',exact:true}).click();
-async function pick(symbol){await page.getByLabel('Search levels').fill(symbol);await page.getByRole('button',{name:`Select ${symbol} levels`,exact:true}).click();await expect(focus()).toHaveAttribute('data-level-symbol',symbol);}
+async function pick(symbol){await page.getByLabel('Search levels').fill(symbol);await page.locator('.level-nav-item').filter({has:page.getByText(symbol,{exact:true})}).click();await expect(focus()).toHaveAttribute('data-level-symbol',symbol);}
 async function daily(text){await page.getByRole('button',{name:'Import levels',exact:true}).click();await page.getByLabel('Level sheet').fill(text);await dialog().getByRole('button',{name:'Import levels',exact:true}).click();await saved();}
 try{
  await mockMarket(page);await mockBriefing(page);await page.goto(runtime.url+'/#levels');await expect(focus().locator('.price-chart')).toBeVisible();const before=await read();
@@ -19,7 +19,7 @@ try{
  await page.getByLabel('Compare levels with').selectOption('2026-10-23');await expect(page.locator('.level-comparison-summary')).toContainText('2 changed · 38 unchanged · 1 added · 0 missing');
  await expect(focus().locator('.level-zone-removed')).toHaveCount(6);await expect(focus()).toContainText('704.00–705.00');await expect(focus().locator('.level-card-date')).toContainText('Carried forward');await expect(focus().locator('.level-card-date time')).toHaveAttribute('datetime','2026-10-26');
  await pick('NQ');await expect(focus()).toContainText('Timeframe or asset type changed');await pick('TESTX');await expect(focus()).toContainText('Added instrument');
- await page.getByLabel('Search levels').fill('');await page.getByRole('button',{name:'Select QQQ levels',exact:true}).click();await page.screenshot({path:'docs/qa/level-history-desktop.png'});
+ await page.getByLabel('Search levels').fill('');await page.locator('.level-nav-item').filter({has:page.getByText('QQQ',{exact:true})}).click();await page.screenshot({path:'docs/qa/level-history-desktop.png'});
  mark('Imports retain dated snapshots and carried source dates; comparison preserves exact added/removed zones and timeframe changes');
  await focus().getByText('Replay both saved sessions',{exact:true}).click();
  await expect(focus().locator('.level-replay-pair section')).toHaveCount(2);

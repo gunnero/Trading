@@ -1,3 +1,4 @@
+import {DeskChecks} from './DeskChecks';
 import {SaveOfflineReview} from './SaveOfflineReview';
 import {DeskGuide} from './DeskGuide';
 import {useColors,saveColors} from './appearance';
@@ -106,6 +107,7 @@ export function WorkspaceSettings({workspace,dashboard}) {
     </section>
     <SessionDisplay update={workspace.update}/>
     <DeskGuide/>
+    <DeskChecks/>
     <ServiceHealth/>
     <SaveOfflineReview workspace={workspace}/>
     <WorkspaceProfiles dashboard={dashboard} workspace={workspace}/>

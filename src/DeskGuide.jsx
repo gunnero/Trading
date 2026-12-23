@@ -57,6 +57,11 @@ export function DeskGuide(){
     <details><summary>Release history</summary>
       <h3>December 2026</h3>
       <ul>
+        <li>Review signed-in workflows in Settings → Workspace. Keep the page open while you switch tabs to test contract selection and scroll position.</li>
+        <li>Customize chart, drawing and Options Chain shortcuts. Use the alert center to manage rules and review their monitoring status.</li>
+        <li>Review Ask DESK figures against their source rows, compare statements by account and trace completed trades to the saved rules.</li>
+        <li>Compare FX and expense records with matching dates. Include portfolio or unlocked bank records in a workspace download only when needed.</li>
+        <li>View recorded exchange participation or connect permitted IBKR market statistics. Missing coverage stays visible.</li>
         <li>Expanded alerts, mobile trade monitoring, keyboard controls, accessible quote descriptions and a searchable guide.</li>
         <li>Market comparisons, journal evidence, fee rounding, statement matching and installment forecasts.</li>
         <li>Ask DESK summaries, evidence links, voice drafts and image comparisons.</li>

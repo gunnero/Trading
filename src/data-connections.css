@@ -82,3 +82,15 @@
   .connection-warning p {min-width:65%}
   .connection-warning .button {margin-left:auto}
 }
+
+.connection-row>th {position:relative}
+.connection-row>th>button {padding-bottom:0}
+.connection-row>th>button::after {content:"";position:absolute;inset:0}
+.connection-row>th>small {margin:3px 12px 14px 48px;text-align:left}
+.connection-row>th:has(button:hover) {background:var(--panel-hover)}
+@media(max-width:1050px) {
+  .connection-row>th>small {margin-left:38px}
+}
+@media(max-width:760px) {
+  .connection-row>th>small {margin:0 0 0 26px}
+}

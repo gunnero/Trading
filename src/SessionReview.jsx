@@ -38,8 +38,8 @@ function ReviewStats({summary}){
   return <dl className="session-review-stats">
     <div><dt>Closed trades</dt><dd>{stats.closed}</dd></div>
     <div><dt>{grossOnly?'Gross':'Net'} P/L</dt><dd className={tone(pnl)}>{stats.closed?signed(pnl):'—'}</dd></div>
-    <div><dt>Wins / Losses</dt><dd>{stats.wins} / {stats.losses}</dd><small>{stats.winRate!==null&&stats.winRate.toFixed(1)+'% gross'}{stats.breakeven>0&&' · '+stats.breakeven+' flat'}</small></div>
-    <div><dt>Fees</dt><dd>{money(stats.fees)}</dd>{grossOnly&&<small>Missing on {stats.missingFees} of {stats.closed} closed trades</small>}</div>
+    <div><dt>Wins / Losses</dt><dd>{stats.wins} / {stats.losses}<small>{stats.winRate!==null&&stats.winRate.toFixed(1)+'% gross'}{stats.breakeven>0&&' · '+stats.breakeven+' flat'}</small></dd></div>
+    <div><dt>Fees</dt><dd>{money(stats.fees)}{grossOnly&&<small>Missing on {stats.missingFees} of {stats.closed} closed trades</small>}</dd></div>
   </dl>;
 }
 

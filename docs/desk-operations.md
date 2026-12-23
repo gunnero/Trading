@@ -28,3 +28,13 @@ Workspace writes use optimistic revision checks. Journal reviews, practice, rese
 ## Daily regression
 
 After building, run `node scripts/daily-workflow-qa.mjs`. It uses Chromium by default. Set `DESK_ENGINE` to `firefox` or `webkit` for those Playwright engines. Optional executable paths use `DESK_FIREFOX` or `DESK_WEBKIT`. The test uses synthetic records, follows a contract to Ask DESK, saves a skipped setup and verifies the journal and chat after restarting with the isolated copy. Test real Safari and device installation separately.
+
+## Owner verification after an update
+
+Under Settings → Workspace, use Signed-in workflow checks to record what you observed. Run the return test with the current build on the target device. Check ticker, contract, timeframe and scroll position after switching apps. Leave anything you could not observe unchecked. Inspect the exported report locally before sharing it. Browser engine tests with fixtures and unauthenticated release checks cannot verify the owner's device, login, data subscriptions or screen reader.
+
+## Private records and recovery
+
+The workspace download is unencrypted. Account history is optional. Bank rows, review rules, expenses and matching receipts require a separate opt-in and the existing Transfers grant. Recheck the unlock if the download is interrupted. No session token belongs in an export. Hold a private copy before choosing an expiry policy. Explicitly dated archives can expire only after opting in. Pinned, restored, automatically archived and undated chats are excluded. Execution recordings can be capped at a shorter lifetime separately. These choices do not remove managed backups.
+
+Release receipts record successful activation checks. The optional administrator inventory is read locally to compare dated receipts, required files, prior builds and copy rehearsals. A receipt only covers its recorded date. An isolated copy check cannot verify a full restore or prove sign-in. Before accepting a release baseline, rehearse with the matching prior build and a separate private copy in an isolated environment, disable outbound feeds, verify the owner can access the expected records, then reopen and recheck. Keep all retained originals and previous applications untouched.

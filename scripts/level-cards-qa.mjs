@@ -9,14 +9,14 @@ const runtime=await testRuntime(),browser=await chromium.launch({headless:true,e
 const errors=[],checks=[],requests=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.url().includes('/api/market/'))requests.push(new URL(r.url()));});
 const read=async()=>await(await fetch(runtime.url+'/api/workspace')).json(),mark=s=>{checks.push(s);console.log('PASS '+s);};
 const focus=()=>page.locator('.level-focus'),dialog=()=>page.getByRole('dialog'),close=()=>dialog().getByRole('button',{name:'Close dialog',exact:true}).click();
-async function pick(symbol){await page.getByLabel('Search levels').fill(symbol);await page.getByRole('button',{name:`Select ${symbol} levels`,exact:true}).click();await expect(focus()).toHaveAttribute('data-level-symbol',symbol);}
+async function pick(symbol){await page.getByLabel('Search levels').fill(symbol);await page.locator('.level-nav-item').filter({has:page.getByText(symbol,{exact:true})}).click();await expect(focus()).toHaveAttribute('data-level-symbol',symbol);}
 async function chart(symbol,frame='4h'){await expect(focus().getByRole('img',{name:new RegExp(`${symbol} Yahoo Finance ${frame}`)})).toBeVisible();}
 try{
  await mockMarket(page);await mockBriefing(page);
  const cache=new Map();await page.route('**/api/market/chart?*',route=>{const u=new URL(route.request().url()),s=u.searchParams.get('symbol'),f=u.searchParams.get('interval'),k=s+f;if(!cache.has(k))cache.set(k,indicatorFixture(s,f));return route.fulfill({json:cache.get(k)});});
  await page.goto(runtime.url+'/#levels');await chart('QQQ');const before=await read();await expect(page.locator('.topbar')).toHaveCount(0);await expect(page.locator('.market-groups')).toHaveCount(0);
- await expect(page.getByRole('button',{name:'Select QQQ levels',exact:true})).toHaveAttribute('aria-pressed','true');await expect(page.getByRole('button',{name:'Select SPY levels',exact:true})).toBeVisible();
- await page.getByRole('button',{name:/more instruments/}).click();await expect(page.getByRole('button',{name:/^Select .* levels$/})).toHaveCount(40);await page.getByRole('button',{name:'Show focus list',exact:true}).click();await expect(page.getByRole('button',{name:/^Select .* levels$/})).toHaveCount(6);
+ await expect(page.locator('.level-nav-item').filter({has:page.getByText('QQQ',{exact:true})})).toHaveAttribute('aria-pressed','true');await expect(page.locator('.level-nav-item').filter({has:page.getByText('SPY',{exact:true})})).toBeVisible();
+ await page.getByRole('button',{name:/more instruments/}).click();await expect(page.locator('.level-nav-item')).toHaveCount(40);await page.getByRole('button',{name:'Show focus list',exact:true}).click();await expect(page.locator('.level-nav-item')).toHaveCount(6);
  await page.getByLabel('Search levels').fill('NOTSUPPLIED');await expect(page.getByRole('heading',{name:'No matching levels'})).toBeVisible();await page.getByRole('button',{name:'Clear search'}).click();await chart('QQQ');
  const quoteRequests=requests.filter(u=>u.pathname.endsWith('/quotes'));
  expect(quoteRequests.length).toBeGreaterThan(0);
@@ -44,7 +44,7 @@ try{
  mark('Switching symbols hides prior history while loading; stale quotes keep their chart but pause distances');
  await pick('NVDA');await chart('NVDA');
  for(const width of [1717,1488,1024,820,390,320]){
-  await page.setViewportSize({width,height:1100});await page.getByLabel('Search levels').fill('');await page.getByRole('button',{name:'Select QQQ levels',exact:true}).click();await chart('QQQ');
+  await page.setViewportSize({width,height:1100});await page.getByLabel('Search levels').fill('');await page.locator('.level-nav-item').filter({has:page.getByText('QQQ',{exact:true})}).click();await chart('QQQ');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
   const search=page.getByLabel('Search levels'),label=page.locator('.levels-search'),a=await search.boundingBox(),b=await label.boundingBox();expect(a.y).toBeGreaterThanOrEqual(b.y);expect(a.y+a.height).toBeLessThanOrEqual(b.y+b.height+1);
   await page.evaluate(()=>document.fonts.ready);await page.locator('.levels-page').screenshot({path:`docs/qa/level-focus-final-${width}.png`});

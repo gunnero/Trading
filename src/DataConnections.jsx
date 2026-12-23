@@ -137,7 +137,8 @@ export function DataConnections({briefing,settingsOpen,onSettings}){
         const tone=row.health.tone||(row.health.label==='Available'?'good':['Checking','Unavailable','Connected','Disconnected','Syncing'].includes(row.health.label)?'neutral':'warn');
         return <Fragment key={row.id}>
           <tr className={'connection-row'+(open?' expanded':'')}>
-            <th scope="row"><button type="button" aria-expanded={open} aria-controls={open?detailId:undefined} aria-label={row.name} onClick={()=>setExpanded(open?null:row.id)}>{open?<CaretDown/>:<CaretRight/>}<span><strong>{row.name}</strong><small>{row.description}</small></span></button></th>
+            <th scope="row"><button type="button" aria-expanded={open} aria-controls={open?detailId:undefined} aria-describedby={detailId+"-summary"} onClick={()=>setExpanded(open?null:row.id)}>{open?<CaretDown/>:<CaretRight/>}<strong>{row.name}</strong></button>
+              <small id={detailId+"-summary"}>{row.description}</small></th>
             <td className="con-health"><span className="connection-badge" data-tone={tone} role={row.details?'status':undefined}><Circle weight="fill" size={10}/>{row.health.label}</span><small>{row.health.message}</small></td>
             <td className="con-time"><span className="con-mobile-label">Last success</span>{when(updated)}{updated&&<small>{settings.timeZone}</small>}</td>
             <td className="con-cadence"><span className="con-mobile-label">Refresh cadence</span>{row.cadence}</td>

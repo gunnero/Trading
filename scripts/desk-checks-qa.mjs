@@ -1,0 +1,75 @@
+import {readFile} from 'node:fs/promises';
+import {expect} from '@playwright/test';
+import {launchBrowser} from './qa-browser.mjs';
+import {testRuntime} from './qa-runtime.mjs';
+import {mockMarket} from '../tests/fixtures/market.mjs';
+import {mockBriefing} from '../tests/fixtures/briefing.mjs';
+import {openAt,sampleChain} from '../tests/fixtures/chain.mjs';
+
+const runtime=await testRuntime();
+let browser;
+try{
+  browser=await launchBrowser();
+  const page=await browser.newPage({viewport:{width:1200,height:780}});
+  const errors=[],sensitive=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{
+    const url=new URL(r.url());
+    if(url.origin!==runtime.url||/positions|orders|openai|submit|webhook/.test(url.pathname))sensitive.push(url.pathname);
+  });
+  await page.clock.setFixedTime(new Date(openAt));
+  await mockMarket(page);await mockBriefing(page);
+  await page.route('**/api/options/chain?*',route=>{
+    const query=new URL(route.request().url()).searchParams;
+    return route.fulfill({json:sampleChain('QQQ',query.get('expiry')||undefined,openAt,1,+query.get('center'))});
+  });
+  const settings=runtime.url+'/#settings/workspace';
+  await page.goto(settings);
+  const checks=page.getByRole('region',{name:'Signed-in workflow checks'});
+  const open=async()=>checks.locator('summary').first().click();
+  const button=name=>checks.getByRole('button',{name,exact:true});
+  await open();
+  expect(await page.evaluate(()=>sessionStorage.getItem('desk.workflow-checks.v1'))).toBeNull();
+  await checks.getByLabel('Test device').selectOption('Emulated device');
+  await button('Start workflow checks').click();
+  await checks.getByRole('radio',{name:'Pass'}).check();
+  await button('Next check').click();
+  await checks.getByRole('radio',{name:'Fail'}).check();
+  const step=checks.getByLabel('Check to perform');
+  await step.selectOption('safari');
+  await expect(checks.getByRole('radio',{name:'Pass'})).toBeDisabled();
+  await checks.getByRole('radio',{name:'Skipped'}).check();
+  await step.selectOption('return');
+  await button('Start return counter').click();
+  await page.evaluate(()=>{location.hash='options/QQQ';});
+  await expect(page.getByRole('button',{name:/^QQQ 612 Call/}).first()).toBeVisible();
+  await page.evaluate(()=>{
+    window.dispatchEvent(new Event('blur'));
+    window.dispatchEvent(new Event('focus'));
+    sessionStorage.setItem('private-unrelated','fixture-secret');
+    location.hash='settings/workspace';
+  });
+  await open();
+  await expect(checks).toContainText('1 observed returns');
+  await expect(button('Download sanitized report')).toBeDisabled();
+  await page.reload();
+  await open();
+  await expect(checks).toContainText('1 interrupted counters');
+  await expect(checks).toContainText('1 passed · 1 failed · 1 skipped');
+  await page.setViewportSize({width:360,height:760});
+  await expect(button('Download sanitized report')).toBeVisible();
+  expect(await checks.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  const received=page.waitForEvent('download');
+  await button('Download sanitized report').click();
+  const report=JSON.parse(await readFile(await (await received).path(),'utf8'));
+  expect(report.deskBuild).toBeTruthy();expect(report.reportedVersion).toBeTruthy();
+  expect(report.observedChainReturns).toBe(1);
+  expect(report.checks.find(row=>row.id==='return').result).toBe('Pending');
+  expect(report.checks.find(row=>row.id==='safari').result).toBe('Skipped');
+  expect(report.ownerReportedSite).toBe('Other or unconfirmed');
+  expect(JSON.stringify(report)).not.toMatch(/QQQ|fixture-secret|127\.0|Mozilla/);
+  await button('Clear checks').click();await button('Confirm clear').click();
+  expect(await page.evaluate(()=>sessionStorage.getItem('desk.workflow-checks.v1'))).toBeNull();
+  expect(errors).toEqual([]);expect(sensitive).toEqual([]);
+  console.log('PASS local checklist, simulated return, interrupted counter, typed report and 360px layout');
+}finally{await browser?.close();await runtime.close();}
