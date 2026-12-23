@@ -108,6 +108,20 @@ export function contractAlerts({store,resolve,source,now,pins,findPlan}){
       history:history(book).map(({conId,...a})=>a),rules:book.rules.map(({conId,...a})=>({...a,
       state:fault?'Unavailable':states.get(a.id)||'Connecting'}))};
   }
+  function choices(current,pinned){
+    if(pinned.length>8||pinned.some(key=>!key||key.length>128))throw fail(400,'Choose up to eight pins.');
+    const legs=new Map();
+    function offer(leg,pin){
+      if(!leg||!Number.isSafeInteger(leg.id)||leg.id<=0||leg.expiry<chainClock(now(),leg.symbol).first)return;
+      const {key,listing,symbol,expiry,strike,right}=leg;
+      legs.set(key,{key,listing,symbol,expiry,strike,right,pin});
+    }
+    for(const key of pinned)offer(pins?.historyLeg(key),true);
+    for(const key of current){
+      try{offer(resolve(key),false);}catch{/* The listing or active window changed. */}
+    }
+    return {choices:[...legs.values()]};
+  }
   function change(input){
     const book=store.read();
     let rules=book.rules;
@@ -124,16 +138,18 @@ export function contractAlerts({store,resolve,source,now,pins,findPlan}){
       rules=[...rules,{id:randomUUID(),planId:plan.id,level,key:plan.key,conId:plan.conId,symbol:plan.symbol,expiry:plan.expiry,
         listing:plan.listing,strike:plan.strike,right:plan.right,
         label:contractLabel(plan)+' · '+plan.expiry+' · '+plan.side+' '+level,field,above,target,created:at}];
-    }else if(input.action==='pause'||input.action==='resume'||input.action==='edit'){
+    }else if(input.action==='pause'||input.action==='resume'||input.action==='edit'||input.action==='condition'){
       const rule=rules.find(r=>r.id===input.id);
       if(!rule||rule.hit||rule.expiry<chainClock(now(),rule.symbol).first)throw fail(409,'This rule is no longer active.');
       let patch;
-      if(input.action==='edit'){
+      if(input.action==='edit'||input.action==='condition'){
         if(rule.planId)throw fail(409,'Plan thresholds come from the saved plan.');
         if(!Number.isFinite(input.target)||input.target<0||input.target>1e7)throw fail(400,'Check alert threshold.');
-        if(rules.some(r=>r!==rule&&!r.hit&&r.key===rule.key&&r.field===rule.field&&r.above===rule.above&&r.target===input.target))
+        const {field,above}=input.action==='condition'?input:rule;
+        if(!['bid','ask','spread'].includes(field)||typeof above!=='boolean')throw fail(400,'Check alert condition.');
+        if(rules.some(r=>r!==rule&&!r.hit&&r.key===rule.key&&r.field===field&&r.above===above&&r.target===input.target))
           throw fail(409,'This alert is already set.');
-        patch={target:input.target,id:randomUUID()};
+        patch={field,above,target:input.target,id:randomUUID()};
       }else{
         if(input.action==='resume'&&!source.enabled)throw fail(503,'Background market feed unavailable.');
         patch={paused:input.action==='pause'};
@@ -156,8 +172,8 @@ export function contractAlerts({store,resolve,source,now,pins,findPlan}){
       if(typeof key!=='string'||!['bid','ask','spread'].includes(field)||typeof above!=='boolean'||
         !Number.isFinite(target)||target<0||target>1e7)throw fail(400,'Check alert threshold.');
       if(rules.length>=12)throw fail(409,'Remove a background alert first.');
-      const leg=resolve(key),at=now();
-      if(!Number.isSafeInteger(leg.id)||leg.id<=0||leg.expiry<chainClock(at,leg.symbol).first)
+      const leg=input.pin===true?pins?.historyLeg(key):resolve(key),at=now();
+      if(!leg||!Number.isSafeInteger(leg.id)||leg.id<=0||leg.expiry<chainClock(at,leg.symbol).first)
         throw fail(409,'Verify the contract again.');
       if(rules.some(a=>!a.hit&&a.key===key&&a.field===field&&a.target===target&&a.above===above))
         throw fail(409,'This alert is already set.');
@@ -167,5 +183,5 @@ export function contractAlerts({store,resolve,source,now,pins,findPlan}){
     }else throw fail(400,'Unknown alert action.');
     store.save({rules,archive:book.archive,history:history(book)});tick();return read();
   }
-  return {read,change,tick,close(){clearInterval(timer);source.close();}};
+  return {read,choices,change,tick,close(){clearInterval(timer);source.close();}};
 }

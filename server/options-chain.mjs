@@ -187,6 +187,7 @@ export function createOptionsChain({db,policy,now=Date.now,readTrades=null,readR
       }
       if(pathname==='/api/options/alerts'){
         if(req.method==='POST')return send(200,alerts.change(await body(req)));
+        if(req.method==='GET'&&params.has('choices'))return send(200,alerts.choices(feed.currentKeys(),params.getAll('pin')));
         if(req.method==='GET')return send(200,alerts.read());
         throw fail(405,'Use GET or POST.');
       }

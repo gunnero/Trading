@@ -159,3 +159,35 @@ export function ReminderControls({now}){
       <button className="text-button" onClick={()=>store(load().filter(x=>x.id!==r.id))}>Cancel reminder</button></div>)}
   </>;
 }
+
+// The inbox uses the same event identities and earnings anchors as Markets.
+// Changing a reminder's lead never changes the published event.
+export function EventPicker({now,calendar,earnings,watchlist}){
+  const {clockStamp,zoneLabel}=useDisplayTime();
+  const [selected,choose]=useState(''),[status,say]=useState('');
+  const {lead}=useReminderSettings();
+  const saved=useReminders();
+  const reports=earningsMatches(earnings.data?.events||[],watchlist).filter(e=>e.watchEntries.length).map(earningsItem);
+  const rows=[...(calendar.data?.events||[]).map(releaseItem),...reports].filter(e=>!e.cancelled&&!e.reported)
+    .map(e=>({...e,time:e.at??e.reference})).filter(e=>e.time>now).sort((a,b)=>a.time-b.time);
+  const item=rows.find(e=>e.id===selected);
+  const stamp=e=>e.reference?e.day+' · '+e.note:clockStamp(e.time)+' '+zoneLabel;
+  function save(){
+    if(!item||item.time<=Date.now())return say('Schedule changed. Select a future event.');
+    const row={id:item.id,title:item.title,start:item.time-lead*60000,until:item.time,anchor:item.anchor,
+      label:stamp(item)+' · '+lead+' min before '+(item.anchor||'release')};
+    store([...load().filter(r=>r.id!==row.id),row]);
+    say(load().some(r=>r.id===row.id&&r.start===row.start&&r.until===row.until)?'Reminder saved.':'Could not save this reminder in this browser.');
+  }
+  return <>
+    <div className="record-line">
+      <label>Upcoming event<select value={item?.id||''} onChange={e=>{choose(e.target.value);say('');}}>
+        <option value="">Choose a release or watched report</option>
+        {rows.map(e=><option key={e.id} value={e.id}>{stamp(e)} · {e.title}</option>)}
+      </select></label>
+      <button className="text-button" disabled={!item} onClick={save}>{saved.some(r=>r.id===selected)?'Update':'Add'} reminder · {lead} min</button>
+    </div>
+    <small>US calendar · {calendar.status} · Watchlist earnings · {earnings.status}</small>
+    {status&&<p role="status">{status}</p>}
+  </>;
+}

@@ -1,10 +1,10 @@
-import {chartActions,chartKeys,chartBindings,chartKeyStorage} from './data/chart-shortcuts.mjs';
+import {chainKeyStorage,chainActions,chainKeys,chainBindings,drawingActions,chartActions,chartKeys,chartBindings,chartKeyStorage} from './data/chart-shortcuts.mjs';
 import {useEffect,useState} from 'react';
 import {readView,writeView} from './useDeskView';
 import {primaryGroups} from './DeskRail';
 
 const storage='trading-desk.shortcuts.v1';
-const actions=[['commands','Search'],...primaryGroups.flatMap(([,links])=>links),['settings/workspace','Workspace settings']];
+const actions=[['commands','Search'],['inbox','Notification center'],...primaryGroups.flatMap(([,links])=>links),['settings/workspace','Workspace settings']];
 const defaults={commands:'K'};
 const keys=['K',...Array.from({length:10},(_,i)=>String((i+1)%10))];
 const label=code=>code==='K'?'⌘ / Ctrl + K':code?'Ctrl + Shift + '+code:'Off';
@@ -44,7 +44,7 @@ export function useDeskShortcuts(navigate,open){
       const route=Object.keys(bindings).find(id=>bindings[id]===key);
       if(!route)return;
       e.preventDefault();
-      if(route==='commands')open('commands');
+      if(route==='commands'||route==='inbox')open(route);
       else navigate(route);
     }
     window.addEventListener('keydown',handle);
@@ -73,8 +73,40 @@ function ChartShortcuts(){
         {chartKeys.map(key=><option key={key} disabled={key!==assigned[id]&&Object.values(assigned).includes(key)}>{key}</option>)}
       </select>
     </label>)}</div>
+    <h3>Drawing shortcuts</h3>
+    <p className="workspace-note">Choose a letter to activate a tool on the focused chart. Escape cancels, Delete removes an unlocked selection, and Ctrl or ⌘ + Z undoes. Add Shift to redo.</p>
+    <div className="shortcut-settings">{Object.entries(drawingActions).map(([id,title])=><label key={id}>{title}
+      <select aria-label={title+' drawing key'} value={assigned[id]||''} onChange={e=>save({...assigned,[id]:e.target.value})}>
+        <option value="">No extra key</option>
+        {chartKeys.map(key=><option key={key} disabled={key!==assigned[id]&&Object.values(assigned).includes(key)}>{key}</option>)}
+      </select>
+    </label>)}</div>
     {error&&<p role="alert">{error}</p>}
     <button className="button" type="button" onClick={()=>save({})}>Reset chart shortcuts</button>
+  </details>;
+}
+
+export function OptionShortcuts(){
+  const [assigned,set]=useState(()=>chainBindings(readView(chainKeyStorage)));
+  const [error,warn]=useState('');
+  function save(next){
+    const clean=chainBindings(next);
+    writeView(chainKeyStorage,clean);
+    set(chainBindings(readView(chainKeyStorage)));
+    window.dispatchEvent(new Event('desk:chain-keys'));
+    warn(JSON.stringify(readView(chainKeyStorage))===JSON.stringify(clean)?'':'Options keys could not be saved.');
+  }
+  return <details>
+    <summary>Options Chain shortcuts</summary>
+    <p className="workspace-note">Turn a key off before reassigning it. On a contract cell, arrows move between strikes and sides. Enter opens details. These navigation keys stay available while shortcuts are enabled.</p>
+    <div className="shortcut-settings">{Object.entries(chainActions).map(([id,[title]])=><label key={id}>{title}
+      <select aria-label={title+' options key'} value={assigned[id]} onChange={e=>save({...assigned,[id]:e.target.value})}>
+        <option value="">Off</option>
+        {chainKeys.map(key=><option key={key} disabled={key!==assigned[id]&&Object.values(assigned).includes(key)}>{key}</option>)}
+      </select>
+    </label>)}</div>
+    {error&&<p role="alert">{error}</p>}
+    <button className="button" type="button" onClick={()=>save({})}>Reset options shortcuts</button>
   </details>;
 }
 
@@ -99,7 +131,7 @@ export function DeskShortcuts(){
         {keys.map(code=><option key={code} value={code} disabled={code!==bindings[id]&&Object.values(bindings).includes(code)}>{label(code)}</option>)}
       </select>
     </label>)}</div>
-    <ChartShortcuts/>
+    <ChartShortcuts/><OptionShortcuts/>
     <button type="button" className="button" onClick={()=>save(defaults)}>Restore shortcuts</button>
   </section>;
 }

@@ -1,3 +1,4 @@
+import {RecordTable} from './RecordTable';
 import {useId,useRef,useState} from 'react';
 import {ArrowsClockwise,Bell,CalendarBlank,Circle,LockKey,Stack} from '@phosphor-icons/react';
 import {PageHeader} from './PageHeader';
@@ -55,12 +56,15 @@ function MonitorHistory({account}){
   const {displayDay,clockTime,zoneLabel}=useDisplayTime(),privacy=usePortfolioPrivacy(),events=account.connectionHistory||[];
   const accountLabel=[privacy.person(account.person),privacy.label(account.label,account.id),account.currency].filter(Boolean).join(' · ');
   return <section className="mon-history"><h2>Connections &amp; history</h2>
-    {events.length?<table aria-label="Recent account connection history"><thead><tr><th>Event</th><th>Status</th><th>Details</th><th>Timestamp ({zoneLabel})</th></tr></thead>
-      <tbody>{events.map(({kind,at},index)=>{
+    {events.length?<RecordTable label="Recent account connection history" rows={events} columns={[
+      ['Event',e=>historyLabels[e.kind][0]],['Status',e=>historyLabels[e.kind][1]],
+      ['Details',e=>historyLabels[e.kind][2]],['Timestamp ('+zoneLabel+')',e=>e.at]
+    ]}>{event=>{
+        const {kind,at}=event;
         const [title,status,details]=historyLabels[kind];
         return <tr key={kind+at}><th scope="row">{title}</th><td className={kind==='failed'||kind==='disconnected'?'amber':'green'}><Circle size={10} weight="fill"/> {status}</td>
-          <td>{details}{index===0&&kind==='synced'?' · '+accountLabel:''}</td><td><time dateTime={new Date(at).toISOString()}>{displayDay(at)} · {clockTime(at)}</time><span className="mon-phone-zone"> {zoneLabel}</span></td></tr>;
-      })}</tbody></table>:<p>No connection history recorded for this account yet.</p>}
+          <td>{details}{events[0]===event&&kind==='synced'?' · '+accountLabel:''}</td><td><time dateTime={new Date(at).toISOString()}>{displayDay(at)} · {clockTime(at)}</time><span className="mon-phone-zone"> {zoneLabel}</span></td></tr>;
+      }}</RecordTable>:<p>No connection history recorded for this account yet.</p>}
   </section>;
 }
 

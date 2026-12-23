@@ -117,7 +117,10 @@ try{
     expect(await drawer.getByRole('button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')))).toEqual(items);
     await drawer.getByRole('button',{name,exact:true}).click();
     await expect(drawer).toBeHidden();
-    if(name==='Watchlist')await expect(page.getByLabel('Search watchlist')).toBeVisible();
+    if(name==='Watchlist'){
+      await page.getByText(/Filters and dynamic lists/).click();
+      await expect(page.getByRole('searchbox',{name:'Listing search'})).toBeVisible();
+    }
     else await expect(page.locator('main h1:visible').first()).toContainText(name);
   }
   expect(errors).toEqual([]);

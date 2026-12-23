@@ -1,3 +1,4 @@
+import {RecordTable} from './RecordTable';
 import {useState} from 'react';
 import {useOptions} from './useOptionChain';
 import {useDisplayTime} from './DisplayTime';
@@ -35,15 +36,19 @@ function CompareWindows({result,chain,go,active,ready}){
       {active&&<button className="text-button" onClick={()=>{setStrike(String(active.strike));select(active.right);}}>Use selected strike</button>}
     </div>
     {rows.length<2&&<p role="status">{dates.length>1?'Choose two to four expirations.':'Only one expiration recorded for this session.'}</p>}
-    {!!rows.length&&<div className="chain-scroll"><table aria-label="Recorded expiration comparison">
-      <thead><tr>{['Expiry','Observed','Spot','Strike','Bid','Ask','Mid','Mid − base','Width','IV','Volume','OI','Chain'].map(name=><th key={name}>{name}</th>)}</tr></thead>
-      <tbody>{rows.map(({expiry,at,spot,row,quote,target},index)=><tr key={expiry}>
+    {!!rows.length&&<RecordTable label="Recorded expiration comparison" className="chain-scroll" rows={rows} columns={[
+      ['Expiry',r=>r.expiry],['Observed',r=>r.at],['Spot',r=>r.spot,'numeric'],['Strike',r=>r.row?r.target:null,'numeric'],
+      ['Bid',r=>r.row?.bid,'numeric'],['Ask',r=>r.row?.ask,'numeric'],['Mid',r=>r.quote?.mid,'numeric'],
+      ['Mid − base',r=>Number.isFinite(r.quote?.mid)&&Number.isFinite(baseline)?r.quote.mid-baseline:null,'numeric'],
+      ['Width',r=>r.quote?.width,'numeric'],['IV',r=>r.row?.iv,'numeric'],['Volume',r=>r.row?.volume,'numeric'],
+      ['OI',r=>r.row?.oi,'numeric'],['Chain']
+    ]}>{({expiry,at,spot,row,quote,target})=><tr key={expiry}>
         <th>{expiry}</th><td>{journalStamp(at)}</td><td>{number(spot)}</td><td>{row?number(target):'Missing'}</td>
         <td>{number(row?.bid)}</td><td>{number(row?.ask)}</td><td>{number(quote?.mid)}</td>
-        <td>{index?number(quote?.mid-baseline):'Base'}</td><td>{number(quote?.width)}</td>
+        <td>{expiry!==rows[0].expiry?(Number.isFinite(quote?.mid)&&Number.isFinite(baseline)?number(quote.mid-baseline):'—'):'Base'}</td><td>{number(quote?.width)}</td>
         <td>{percent(row?.iv)}</td><td>{number(row?.volume)}</td><td>{number(row?.oi)}</td>
         <td>{row&&chain.dates?.includes(expiry)?<button className="text-button" onClick={()=>go({...row,expiry})}>Open</button>:'—'}</td>
-      </tr>)}</tbody></table></div>}
+      </tr>}</RecordTable>}
     <small>USD per share · Width is ask minus bid. Mid differences use the first selected expiry. Missing strikes stay blank. Recorded prices can be old.</small>
   </>;
 }

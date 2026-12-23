@@ -21,6 +21,11 @@ const topics={
     ['Conversation context','Check the selected symbol and interval before asking about a setup. A contract attached from the chain identifies the exact strike, side and expiration.'],
     ['Playbook','Open Playbook to review your saved lessons. Check the source and timestamp in answers before using the numbers.']
   ],
+  Markets:[
+    ['Coverage','Each instrument shows its own source and update time. Indices, futures and daily yields can have different delays.'],
+    ['Breadth','Watchlist breadth describes only the covered listings. Exchange readings use separate observations. Missing data is excluded from the count.'],
+    ['Comparisons','Compare instruments over shared dates. A gap means a reading was unavailable for that interval.']
+  ],
   Watchlist:[
     ['Listings','A symbol and exchange identify a listing. Open a row for details. Use as Custom changes the instrument on Overview.'],
     ['Level distance','The desk compares eligible quotes with the matching session’s sheet. Missing data can pause a comparison.']

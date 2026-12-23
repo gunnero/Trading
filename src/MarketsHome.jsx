@@ -1,3 +1,4 @@
+import {RecordTable} from './RecordTable';
 import {Boards,GlobalQuotes,VolatilityHistory,ComparisonLines,IntradayReactions,RevenueHistory} from './MarketDashboard';
 import {matchedSeries} from './data/market-dashboard.mjs';
 import {earningsMatches,earningsNumber} from './data/earnings.mjs';
@@ -61,15 +62,16 @@ function History({daily,symbols,period,choose}){
         {[10,20,60].map(n=><option value={n} key={n}>{n} observations</option>)}
       </select>
     </div>
-    <div className="record-table"><table><thead><tr><th>Series</th>{symbols.map(k=><th key={k}>{k}</th>)}<th>Realized</th><th>Last close</th></tr></thead>
-      <tbody>{symbols.map(k=><tr key={k}><td>{k}</td>
+    <RecordTable label="Correlation and volatility" rows={symbols} columns={[
+      ['Series',k=>k],...symbols.map(other=>[other,k=>correlation(returns(k),returns(other),period),'numeric']),
+      ['Realized',k=>realizedVol(returns(k),period),'numeric'],['Last close',k=>[...returns(k).keys()].at(-1)]
+    ]}>{k=><tr key={k}><td>{k}</td>
         {symbols.map(other=>{
           const n=correlation(returns(k),returns(other),period);
           return <td key={other} className={tone(n)}>{n?.toFixed(2)??'—'}</td>;
         })}
         <td>{pct(realizedVol(returns(k),period))}</td>
-        <td>{[...returns(k).keys()].at(-1)||'—'} · {daily[k]?.status||'loading'}</td></tr>)}</tbody>
-    </table></div>
+        <td>{[...returns(k).keys()].at(-1)||'—'} · {daily[k]?.status||'loading'}</td></tr>}</RecordTable>
     <small>Yahoo Finance · Pearson correlations of daily percentage changes with matching start and end dates. Realized volatility uses sample log returns scaled by √252. US10Y uses changes in yield relative to its prior level. VIX is an implied volatility index. Its realized column measures changes in that index.</small>
   </section>;
 }
@@ -161,9 +163,10 @@ function Observations({daily,now}){
     <h3>Fear &amp; Greed · {sentiment.status}</h3>
     <ComparisonLines rows={aligned} keys={['Score','SPY','QQQ','VIX']} normalize
       title="Change from first common date · Score in points, prices and VIX in percent · Latest levels below"/>
-    <div className="record-table"><table><thead><tr><th>Date</th><th>Score</th><th>SPY</th><th>QQQ</th><th>VIX</th></tr></thead>
-      <tbody>{matches.slice().reverse().map(p=><tr key={p.date}><td>{p.date}</td><td><meter max="100" value={p.score}/> {p.score}</td>
-        {['SPY','QQQ','VIX'].map(k=><td key={k}>{lookup(k,p.date)?.close.toFixed(2)??'—'}</td>)}</tr>)}</tbody></table></div>
+    <RecordTable label="Dated sentiment and market readings" rows={matches.slice().reverse()} columns={[
+      ['Date',r=>r.date],['Score',r=>r.score,'numeric'],...['SPY','QQQ','VIX'].map(k=>[k,r=>lookup(k,r.date)?.close,'numeric'])
+    ]}>{p=><tr key={p.date}><td>{p.date}</td><td><meter max="100" value={p.score}/> {p.score}</td>
+        {['SPY','QQQ','VIX'].map(k=><td key={k}>{lookup(k,p.date)?.close.toFixed(2)??'—'}</td>)}</tr>}</RecordTable>
     {!matches.length&&<p>No overlapping dated observations.</p>}
   </details>;
 }

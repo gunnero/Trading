@@ -1,3 +1,4 @@
+import {RecordTable} from './RecordTable';
 import {ContributionGroups} from './AccountReview';
 import {useId,useState} from 'react';
 import {ArrowsClockwise,CalendarBlank,Info,LockKey} from '@phosphor-icons/react';
@@ -11,12 +12,15 @@ import './portfolio-performance.css';
 function Contributions({data}){
   const privacy=usePortfolioPrivacy();
   return <section className="perf-contributions"><h2>Stock return contributions</h2>
-    {data.rows.length?<div className="perf-table-wrap"><table aria-label="Stock return contributions across all imported history">
-      <thead><tr>{['Ticker','Currency','Open return','Realized return','Combined return'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
-      <tbody>{data.rows.map(row=><tr key={row.ticker+':'+row.currency}>
+    {data.rows.length?<RecordTable label="Stock return contributions across all imported history" className="perf-table-wrap" rows={data.rows}
+      key={String(privacy.hideBalances)} columns={[
+        ['Ticker',row=>row.ticker+' '+row.name],['Currency',row=>row.currency],
+        ...[['Open return','open'],['Realized return','realized'],['Combined return','total']].map(([label,key])=>
+          [label,privacy.hideBalances?null:row=>row[key],'numeric'])
+      ]}>{row=><tr key={row.ticker+':'+row.currency}>
         <th scope="row" title={row.name+' · '+row.ticker}>{row.ticker.replace(/_US_EQ$/,'')}<span className="perf-sr"> · {row.name}</span>{row.missing>0&&<small>{row.missing} sales without a result</small>}</th>
         <td>{row.currency}</td>{['open','realized','total'].map(key=><td key={key} className={privacy.hideBalances?'':portfolioTone(row[key])}>
-          {row[key]>0&&!privacy.hideBalances?'+':''}{privacy.money(row[key],row.currency)}</td>)}</tr>)}</tbody></table></div>:<p>No holdings or executions available.</p>}
+          {row[key]>0&&!privacy.hideBalances?'+':''}{privacy.money(row[key],row.currency)}</td>)}</tr>}</RecordTable>:<p>No holdings or executions available.</p>}
   </section>;
 }
 

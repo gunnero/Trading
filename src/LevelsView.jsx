@@ -1,3 +1,4 @@
+import {RecordTable} from './RecordTable';
 import {LevelConfluence} from './LevelConfluence';
 import {LevelJourney,LevelReplay} from './LevelJourney';
 import {PageHeader} from './PageHeader';
@@ -43,15 +44,16 @@ function NearZones({instrument,type,price}){
 }
 function RoleTable({imported,roles,reference}){
   const {marketTime,zoneLabel}=useDisplayTime(),rows=levelRoleRows(imported,roles,reference);
-  return <><p className="level-role-scroll-hint">Scroll for confirmation details<ArrowRight size={14}/></p><div className="level-role-table-wrap" role="region" aria-label="Zone role confirmations" tabIndex={0}><table className="level-role-table">
-    <caption className="sr-only">{imported.symbol} original zones and confirmation on the {imported.timeframe} source timeframe</caption>
-    <thead><tr><th>Zone</th><th>Original role</th><th>Current role</th><th>Confirmed close</th><th>Confirmation</th></tr></thead>
-    <tbody>{rows.map(({zone,type,label,status,evidence},index)=><tr key={index}>
+  return <><p className="level-role-scroll-hint">Scroll for confirmation details<ArrowRight size={14}/></p><RecordTable className="level-role-table-wrap" tableClassName="level-role-table" label="Zone role confirmations"
+    caption={imported.symbol+' original zones and confirmation on the '+imported.timeframe+' source timeframe'} rows={rows}
+    columns={[
+      ['Zone',r=>zoneText(r.zone)],['Original role',r=>zoneName(r.zone.type)],['Current role',r=>r.label],
+      ['Confirmed close',r=>r.evidence?.close,'numeric'],['Confirmation',r=>r.evidence?.end]
+    ]}>{({zone,type,label,status,evidence},index)=><tr key={index}>
       <th scope="row">{zoneText(zone)}</th><td><span className={`level-role-badge role-${zone.type}`}>{zoneName(zone.type)}</span></td>
       <td><span className={`level-role-badge role-${type}`}>{label}</span></td><td className="level-confirmed-close">{evidence?formatPrice(evidence.close):'—'}</td>
       <td>{evidence?<><time dateTime={new Date(evidence.end*1000).toISOString()}>{marketTime(evidence.end*1000,{year:'numeric'})} {zoneLabel}</time><small>{status} · {evidence.sessionDate===imported.sourceDate?'Sheet date':'After sheet date'} · {imported.timeframe}</small></>:<span className="muted">{status}</span>}</td>
-    </tr>)}</tbody>
-  </table></div></>;
+    </tr>}</RecordTable></>;
 }
 
 function LevelFocus({item,old,sheet,previous,historical,destination,onSelect}){

@@ -1,13 +1,16 @@
-import {ReminderControls} from './MarketReminders';
+import {ReminderControls,EventPicker} from './MarketReminders';
 import {usePortfolioPrivacy} from './PortfolioPrivacy';
-import {activityRequest} from './PortfolioNotifications';
+import {marketDay,periodRange} from './data/calendar.mjs';
+import {useFeed} from './Feeds';
 import {useLevelAlerts} from './LevelAlerts';
-import {useEffect,useState} from 'react';
+import {useEffect,useState,createContext,useContext,lazy,Suspense} from 'react';
 import {readView,writeView} from './useDeskView';
-import {optionRequest} from './useOptionChain';
-import {chainClock} from './data/option-chain.mjs';
+import {optionRequest,useOptions} from './useOptionChain';
+import {chainClock,contractLabel} from './data/option-chain.mjs';
 import {duplicate} from './data/alert-delivery.mjs';
 
+const PortfolioPriceAlerts=lazy(()=>import('./PortfolioPriceAlerts'));
+export const AlertContext=createContext(null);
 export const localRuleKey='trading-desk.contract-alerts.v1';
 const fields={bid:'Bid ($)',ask:'Ask ($)',spread:'Spread (%)'};
 const describe=a=>[a.label,a.retest&&a.retest+' retest',fields[a.field]+' '+(a.above?'≥':'≤')+' '+a.target].filter(Boolean).join(' · ');
@@ -87,38 +90,162 @@ export function ContractPresets(){
   }}/>;
 }
 
+function TriggerFields({rule={},remote}){
+  return <>
+    <label>Alert field<select name="field" defaultValue={rule.field||'bid'}>
+      {Object.entries(fields).map(([key,title])=><option key={key} value={key}>{title}</option>)}
+    </select></label>
+    <label>Trigger when<select name="direction" defaultValue={rule.above===false?'below':'above'}>
+      <option value="above">At or above</option><option value="below">At or below</option>
+    </select></label>
+    <label>Threshold <input name="target" type="number" required min="0" max="10000000" step="any" defaultValue={rule.target}/></label>
+    {!remote&&<label>Require retest<select name="retest" defaultValue={rule.retest||''}>
+      <option value="">None</option><option value="bullish">Bullish</option><option value="bearish">Bearish</option>
+    </select></label>}
+  </>;
+}
+
+function readCondition(form){
+  const {field,direction,target,retest}=form.elements;
+  return condition({field:field.value,above:direction.value==='above',target:target.valueAsNumber,retest:retest?.value});
+}
+
+function ContractPicker({busy,change,enabled,now}){
+  const [selected,choose]=useState(''),[revision,reload]=useState(0);
+  const raw=readView('trading-desk.pins.v1');
+  const query=new URLSearchParams({choices:'1'});
+  for(const p of Array.isArray(raw)?raw.slice(0,8):[])if(typeof p?.key==='string'&&p.key&&p.key.length<=128)query.append('pin',p.key);
+  const feed=useOptions('alerts?'+query,revision,15000);
+  const choices=(feed.choices||[]).filter(c=>c.expiry>=chainClock(now,c.symbol).first);
+  const current=choices.find(c=>c.key===selected);
+  return <>
+    <small>Choose a verified contract in the current IBKR window or a saved pin. Browser rules require a visible chain and live quotes. Background rules require a separate feed. Both can trigger immediately.</small>
+    <div className="record-line">
+      <label>Contract<select value={current?.key||''} onChange={e=>choose(e.target.value)}>
+        <option value="">Choose a verified contract</option>
+        {choices.map(c=><option key={c.key} value={c.key}>{contractLabel(c)} · {c.expiry}{c.pin?' · Pin':''}</option>)}
+      </select></label>
+      <button type="button" className="text-button" onClick={()=>reload(v=>v+1)}>Refresh choices</button>
+    </div>
+    {!choices.length&&<p>{feed.status==='loading'?'Checking contracts…':feed.status==='error'?'Verified contracts unavailable.':'Open a chain or pin a contract to make it available here.'}</p>}
+    {current&&<form key={current.key} onSubmit={e=>{
+      e.preventDefault();
+      const form=e.currentTarget;
+      const {symbol,strike,right,key,listing,expiry,pin}=current;
+      const rule={key,symbol,strike,right,expiry,pin,listing:listing||symbol,label:contractLabel(current)+' · '+expiry};
+      change(rule,form.elements.background.checked,'add',readCondition(form)).then(ok=>{if(ok)choose('');});
+    }}>
+      <TriggerFields/>
+      <ContractPresets/>
+      <label><input name="background" type="checkbox" disabled={!enabled}/> Background monitoring</label>
+      <button className="button secondary" disabled={busy}>Create contract rule</button>
+      <small>Retest conditions require a healthy scan and visible chain. Spread is a percentage of the midpoint.</small>
+    </form>}
+  </>;
+}
+
+function PlanPicker({busy,change,enabled,now}){
+  const data=useOptions('plans',0,60000);
+  const [id,pick]=useState('');
+  const plans=(data.plans||[]).filter(p=>p.expiry>=chainClock(now,p.symbol).first);
+  const current=plans.find(p=>p.id===id);
+  return <>
+    <small>Watch an original saved premium on fresh IBKR quotes, independently of fills. Plan values remain unchanged. No orders are placed.</small>
+    <label>Saved plan<select value={current?.id||''} onChange={e=>pick(e.target.value)}>
+      <option value="">Choose a saved plan</option>
+      {plans.map(p=><option value={p.id} key={p.id}>{contractLabel(p)} · {p.expiry} · {p.side} · {new Date(p.created).toLocaleString()}</option>)}
+    </select></label>
+    {!plans.length&&<p>{data.status==='loading'?'Checking plans…':data.plans?'No unexpired plans.':'Plans unavailable.'}</p>}
+    {!enabled&&<p>Background feed unavailable.</p>}
+    {current&&<div className="record-line">{['entry','stop','target'].map(level=>{
+      const long=current.side==='long',field=(level==='entry')===long?'ask':'bid',above=level==='target'?long:!long;
+      return <button className="text-button" key={level} disabled={busy||!enabled||!(current[level]>0)}
+        onClick={()=>change({...current,field,above,target:current[level],level},true,'plan')}>
+        Watch {level} · {field} {above?'≥':'≤'} ${current[level]}
+      </button>;
+    })}</div>}
+  </>;
+}
+
+function AdditionalRules({setup,contracts,busy,change,now}){
+  const {watchlist,calendar,listings}=useContext(AlertContext);
+  const [events,openEvents]=useState(false),[plans,openPlans]=useState(false),[picker,openPicker]=useState(false);
+  const earnings=useFeed('/api/earnings?'+new URLSearchParams(periodRange('upcoming',marketDay(now))),events);
+  return <>
+    <details onToggle={e=>openEvents(e.currentTarget.open)}><summary>Economic and earnings reminders</summary>
+      <ReminderControls now={now}/>
+      {events&&<EventPicker now={now} calendar={calendar} earnings={earnings} watchlist={watchlist}/>}
+    </details>
+    <PriceRules/>
+    <details><summary>Opening ranges · {setup.feed?.ranges?.length??'Unavailable'}</summary>
+      <small>After the opening range completes, watch one new 5-minute crossing through the regular close. Yahoo Finance bars may be delayed or missing.</small>
+      <form onSubmit={e=>{
+        e.preventDefault();
+        const {listing,minutes}=e.currentTarget.elements;
+        setup.change({action:'range-watch',listing:listing.value,minutes:Number(minutes.value)});
+      }}>
+        <label>Range listing<select name="listing" defaultValue="QQQ">
+          {[...listings.keys()].map(key=><option key={key}>{key}</option>)}
+        </select></label>
+        <label>Period<select name="minutes">{[5,15,30].map(n=><option key={n} value={n}>{n} min</option>)}</select></label>
+        <button className="text-button" disabled={!setup.feed?.ranges||setup.busy}>Watch range</button>
+      </form>
+      {setup.feed?.ranges?.map(r=><div className="record-line" key={r.id}>
+        <strong>{r.listing} · {r.minutes}m · {r.date} · {r.hit?'Triggered':r.state}</strong>
+        <button className="text-button" disabled={setup.busy} onClick={()=>setup.change({action:'range-remove',id:r.id})}>{r.hit?'Dismiss':'Remove'} range</button>
+      </div>)}
+    </details>
+    <details onToggle={e=>openPicker(e.currentTarget.open)}><summary>Create a contract rule</summary>
+      {picker&&<ContractPicker now={now} busy={busy} change={change} enabled={contracts.enabled}/>}
+    </details>
+    <details onToggle={e=>openPlans(e.currentTarget.open)}><summary>Watch a saved plan</summary>
+      {plans&&<PlanPicker now={now} busy={busy} change={change} enabled={contracts.enabled}/>}
+    </details>
+  </>;
+}
+
 export function AlertRules({contracts,setup,refresh,now}){
   const local=useBrowserRules();
   const levels=useLevelAlerts();
   const [busy,wait]=useState(false),[message,say]=useState('');
-  async function change(rule,remote,action,target){
-    if(busy)return;
+  async function change(rule,remote,action,patch){
+    if(busy)return false;
     wait(true);say('');
     try{
+      const current=browserRules(),prior=current.find(r=>r.id===rule.id);
+      if(['edit','add'].includes(action)&&!patch)throw Error('Check the alert condition.');
+      if(remote&&patch?.retest)throw Error('Turn off background monitoring to require a retest.');
+      const next={...rule,...patch};
+      if(['edit','add','rearm','plan','resume'].includes(action)){
+        const others=[...current,...contracts.rules||[]].filter(r=>action==='plan'||r.id!==rule.id);
+        if(duplicate(others,next))throw Error('Already watching this condition.');
+      }
       if(remote){
-        await optionRequest('alerts',new AbortController().signal,{action,id:rule.id,target});
+        const update=action==='plan'?{id:rule.id,level:rule.level}:action==='add'?{key:rule.key,pin:rule.pin}:{id:rule.id};
+        await optionRequest('alerts',new AbortController().signal,{action:action==='edit'?'condition':action,...update,...patch});
         refresh();
       }else{
-        const current=browserRules();
-        const prior=current.find(r=>r.id===rule.id);
-        if(!prior||action!=='remove'&&prior.hit)throw Error('The alert changed. Check its current state.');
-        const next=current.filter(r=>r!==prior);
+        if(action!=='add'&&(!prior||action!=='remove'&&!!prior.hit!==(action==='rearm')))throw Error('The alert changed. Check its current state.');
+        const list=current.filter(r=>r!==prior);
         if(action!=='remove'){
-          const updated=action==='edit'?{...prior,target,id:crypto.randomUUID()}:{...prior,paused:action==='pause'};
-          if(duplicate([...next,...contracts.rules||[]],updated))throw Error('Already watching this condition.');
-          next.push(updated);
+          if(list.length>=12)throw Error('Remove a browser rule first.');
+          if(action==='add'||action==='edit'||action==='rearm'){
+            if(next.expiry<chainClock(Date.now(),next.symbol).first)throw Error('This contract has expired.');
+            list.push({...next,id:crypto.randomUUID(),hit:false,paused:action==='edit'&&prior.paused===true});
+          }else list.push({...prior,paused:action==='pause'});
         }
-        if(!saveBrowserRules(next))throw Error('Browser storage unavailable.');
+        if(!saveBrowserRules(list))throw Error('Browser storage unavailable.');
       }
-      say('Alert updated.');
-    }catch(error){say(error.message);}
+      say('Alert updated.');return true;
+    }catch(error){say(error.message);return false;}
     finally{wait(false);}
   }
   const archive=readView('desk.alert.archive');
   return <div className="alert-rules">
     <div className="record-line">{levels.button}<span>Overview and Options Chain · near supply or demand</span></div>
-    <details><summary>Economic and earnings reminders</summary><ReminderControls now={now}/></details>
-    <PriceRules/>
+    <AdditionalRules now={now} contracts={contracts} setup={setup} busy={busy} change={change}/>
+    {message&&<p role="status">{message}</p>}
+    {setup.error&&<p role="alert">{setup.error}</p>}
     <p>Editing or resuming can trigger an alert immediately. Plan thresholds come from the saved plan.</p>
     {[[true,contracts.rules],[false,local]].map(([remote,rules])=><details key={String(remote)}>
       <summary>{remote?'Background':'Browser'} contract rules · {rules?.length??'Unavailable'}</summary>
@@ -128,10 +255,11 @@ export function AlertRules({contracts,setup,refresh,now}){
           <strong>{describe(rule)}</strong>
           <p>{remote?rule.state:expired?'Expired':rule.hit?'Triggered':rule.paused?'Paused by owner':'Requires visible chain and live quotes'}</p>
           <div className="record-line">
+            {!expired&&rule.hit&&<button className="text-button" disabled={busy} onClick={()=>change(rule,remote,'rearm')}>Rearm rule</button>}
             {!expired&&!rule.hit&&<>
               <button className="text-button" disabled={busy} onClick={()=>change(rule,remote,rule.paused?'resume':'pause')}>{rule.paused?'Resume':'Pause'} rule</button>
-              {!rule.planId&&<form onSubmit={e=>{e.preventDefault();change(rule,remote,'edit',e.currentTarget.elements.target.valueAsNumber);}}>
-                <label>Threshold <input name="target" type="number" required min="0" max="10000000" step="any" defaultValue={rule.target}/></label>
+              {!rule.planId&&<form onSubmit={e=>{e.preventDefault();change(rule,remote,'edit',readCondition(e.currentTarget));}}>
+                <TriggerFields rule={rule} remote={remote}/>
                 <button className="text-button" disabled={busy}>Update threshold</button>
               </form>}
             </>}
@@ -145,54 +273,15 @@ export function AlertRules({contracts,setup,refresh,now}){
         item?.id&&typeof item.label==='string'?<p key={item.id}>{label} · {describe(item)}</p>:null))}
       <small>Latest 100 archived rules per source. Trigger history is separate.</small>
     </details>
-    <details><summary>Opening ranges · {setup.feed?.ranges?.length??'Unavailable'}</summary>
-      {setup.feed?.ranges?.map(r=><div className="record-line" key={r.id}>
-        <strong>{r.listing} · {r.minutes}m · {r.date} · {r.hit?'Triggered':r.state}</strong>
-        <button className="text-button" disabled={setup.busy} onClick={()=>setup.change({action:'range-remove',id:r.id})}>{r.hit?'Dismiss':'Remove'} range</button>
-      </div>)}
-    </details>
-    {message&&<p role="status">{message}</p>}
-    {setup.error&&<p role="alert">{setup.error}</p>}
   </div>;
 }
 
-// Load portfolio data only when this section is explicitly opened. The
-// dedicated portfolio form still owns account selection and trigger editing.
 function PriceRules(){
   const privacy=usePortfolioPrivacy();
   const [open,show]=useState(false);
   return <details onToggle={event=>show(event.currentTarget.open)}>
     <summary>Portfolio price rules</summary>
-    {open&&(privacy.privateMode?<p>Hidden by portfolio privacy settings.</p>:<AccountRules/>)}
+    {open&&(privacy.privateMode?<p>Hidden by portfolio privacy settings.</p>:
+      <Suspense fallback={<p>Loading price rules…</p>}><PortfolioPriceAlerts embedded/></Suspense>)}
   </details>;
-}
-
-function AccountRules(){
-  const [rules,set]=useState(null),[busy,wait]=useState(false),[error,report]=useState('');
-  useEffect(()=>{
-    const life=new AbortController();
-    activityRequest('insights/alerts',undefined,AbortSignal.any([life.signal,AbortSignal.timeout(15000)]))
-      .then(data=>{if(!life.signal.aborted)set(data.rules||[]);})
-      .catch(()=>{if(!life.signal.aborted)report('Portfolio alerts unavailable.');});
-    return ()=>life.abort();
-  },[]);
-  async function change(rule){
-    if(busy)return;
-    wait(true);report('');
-    try{
-      const data=await activityRequest('insights/alerts',{id:rule.id,revision:rule.revision,action:rule.enabled?'pause':'arm'});
-      if(!Array.isArray(data.rules))throw Error();
-      set(data.rules);
-    }catch{report('Could not update the rule. Reopen portfolio price rules to check its status.');}
-    finally{wait(false);}
-  }
-  return <>
-    <small>Arming a rule resets its reference price. Editing a trigger requires the portfolio page.</small>
-    {error?<p role="alert">{error}</p>:!rules?<p>Checking price alerts…</p>:!rules.length&&<p>No price rules.</p>}
-    {rules?.map(r=><div className="record-line" key={r.id}>
-      <strong>{r.listing} · {r.mode==='zone'?r.low+'–'+r.high:r.mode+' '+r.price} {r.currency}</strong>
-      <span>{r.accountLabel} {r.environment==='demo'&&' · Demo'} · {!r.connected?'Disconnected':r.firedAt?'Triggered':r.enabled?r.error?'Check source':'Enabled':'Paused'}</span>
-      <button className="text-button" disabled={busy||!!error||!r.connected&&!r.enabled} onClick={()=>change(r)}>{r.enabled?'Pause':'Arm'} price rule</button>
-    </div>)}
-  </>;
 }

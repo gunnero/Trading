@@ -1,3 +1,4 @@
+import {RecordTable} from './RecordTable';
 import {observedStatus,providerRows,useProviderStatus} from './ProviderStatus';
 import {Fragment,useState} from 'react';
 import {ArrowSquareOut,ArrowsClockwise,CaretDown,CaretRight,Circle,SlidersHorizontal,Warning} from '@phosphor-icons/react';
@@ -126,10 +127,12 @@ export function DataConnections({briefing,settingsOpen,onSettings}){
         <button type="button" className="button primary" aria-expanded={settingsOpen} aria-controls={settingsOpen?'connection-settings':undefined} onClick={()=>onSettings(!settingsOpen)}><SlidersHorizontal size={18}/>Connection settings</button></div>
     </header>
     {settingsOpen&&<section id="connection-settings" className="connection-settings-card"><h3>CNN API connection</h3><SentimentConnection embedded onChange={briefing.sentiment.refresh}/></section>}
-    <div className="connection-table"><table aria-label="Data source status">
-      <colgroup><col className="con-source"/><col className="con-status"/><col className="con-updated"/><col/></colgroup>
-      <thead><tr>{['Source','Status','Last success','Refresh cadence'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
-      <tbody>{rows.map(row=>{
+    <RecordTable label="Data source status" className="connection-table" rows={rows} pinned={rows.find(r=>r.id===expanded)}
+      colgroup={<colgroup><col className="con-source"/><col className="con-status"/><col className="con-updated"/><col/></colgroup>}
+      columns={[
+        ['Source',r=>r.name+' '+r.description],['Status',r=>r.health.label+' '+r.health.message],
+        ['Last success',r=>r.updated||(r.feed?.data||r.feed?.quote?r.feed.fetchedAt:null)],['Refresh cadence',r=>r.cadence]
+      ]}>{row=>{
         const open=expanded===row.id,detailId='connection-detail-'+row.id,updated=row.updated||(row.feed?.data||row.feed?.quote?row.feed.fetchedAt:null);
         const tone=row.health.tone||(row.health.label==='Available'?'good':['Checking','Unavailable','Connected','Disconnected','Syncing'].includes(row.health.label)?'neutral':'warn');
         return <Fragment key={row.id}>
@@ -143,7 +146,6 @@ export function DataConnections({briefing,settingsOpen,onSettings}){
             <section className="connection-form-panel" aria-label={row.name}>{row.details}</section>:
             <SourceDetails row={row} stamp={stamp}/>}</td></tr>}
         </Fragment>;
-      })}</tbody>
-    </table></div>
+      }}</RecordTable>
   </section>;
 }

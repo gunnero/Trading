@@ -15,3 +15,20 @@
 @media(pointer:coarse){
   .app-shell .record-table-tools input,.app-shell .record-table thead button{min-height:42px}
 }
+.app-shell .record-table-tools{min-width:0;max-width:100%}
+.record-table-tools .record-mobile-order{display:none}
+.app-shell .record-table thead button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.app-shell .record-table :is(td,th)[data-numeric]{text-align:right}
+.app-shell .record-table table{min-width:100%}
+.app-shell .record-table-tools :is(input,select){min-width:0}
+@media(max-width:850px){
+  .record-table-tools .record-mobile-order{display:block;flex:1 1 145px}
+  .record-table-tools input{flex:1 1 145px}
+}
+@media print{
+  .record-table-tools{display:none}
+  .app-shell .record-table{overflow:visible;max-height:none}
+}
+/* Keep the alert action popover reachable even when there is just one row. */
+.app-shell .record-table.pr-table{overflow:visible;max-height:none}
+.app-shell .record-table.connection-table thead th{white-space:normal}

@@ -1,3 +1,4 @@
+import {RecordTable} from './RecordTable';
 import {useState} from 'react';
 import {useDisplayTime} from './DisplayTime';
 import {activityRequest} from './PortfolioNotifications';
@@ -10,17 +11,19 @@ export function HoldingsSummary({accounts,personName}){
   if(!rows.length)return null;
   return <section className="panel holdings-summary record-panel">
     <h2>Holdings &amp; concentration</h2>
-    <div className="record-table"><table><thead><tr>
-      {['Person / account','Holdings','Invested','Largest position','Weight','Open return','Snapshot'].map(k=><th key={k}>{k}</th>)}
-    </tr></thead>
-    <tbody>{rows.map(a=>{
+    <RecordTable label="Holdings and concentration" rows={rows} columns={[
+      ['Person / account',a=>personName(a.personId)+' '+a.label],['Holdings',a=>accountSummary(a.snapshot).held,'numeric'],
+      ['Invested',a=>accountSummary(a.snapshot).invested,'numeric'],['Largest position',a=>accountSummary(a.snapshot).largest],
+      ['Weight',a=>accountSummary(a.snapshot).weight,'numeric'],['Open return',a=>a.snapshot.unrealized,'numeric'],
+      ['Snapshot',a=>a.snapshot.observedAt||a.snapshot.fetchedAt]
+    ]}>{a=>{
       const s=a.snapshot,info=accountSummary(s);
       return <tr key={a.id}><td>{personName(a.personId)} · {a.label}</td><td>{info.held}</td>
         <td>{info.invested?.toFixed(1)??'—'}{info.invested!=null&&'%'}</td><td>{info.largest||'—'}</td>
         <td>{info.weight!=null?info.weight.toFixed(1)+'%':'—'}</td><td>{money(s.unrealized,s.currency)}</td>
         <td>{a.error?'Check sync':!info.complete?'Check totals':(s.observedAt||s.fetchedAt)?.slice(0,10)||'Unknown date'}</td>
       </tr>;
-    })}</tbody></table></div>
+    }}</RecordTable>
     <small>Latest recorded positions per account · Weights include cash in the denominator. Missing or inconsistent balances suppress weights. Demo accounts excluded.</small>
   </section>;
 }

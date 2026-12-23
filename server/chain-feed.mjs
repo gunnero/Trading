@@ -116,5 +116,12 @@ export function createChainFeed({python,port,clientId,now=Date.now,launch=spawn}
     if(!row)throw fail(409,'The chain changed. Select the contract again.');
     return row;
   }
-  return {read,resolve,close(){closed=true;stop();}};
+  // Alert management can inspect the current verified window without taking
+  // ownership of it or extending the chain subscription.
+  function currentKeys(){
+    const at=now();
+    return child&&!child.background&&state?.status==='ready'&&at-state.at<=10000&&at-lastBeat<=45000?
+      state.contracts.map(row=>row.key):[];
+  }
+  return {read,resolve,currentKeys,close(){closed=true;stop();}};
 }

@@ -1,3 +1,4 @@
+import {RecordTable} from './RecordTable';
 import {useEffect,useState} from 'react';
 import {marketDay,addDays} from './data/calendar.mjs';
 import {chartSnapshot} from './data/market-integrity.mjs';
@@ -96,8 +97,8 @@ export function VolatilityHistory({daily}){
     <small>Yahoo Finance · {keys.map(k=>k+' '+(daily[k]?.status||'loading')).join(' · ')} · Index levels represent different markets or horizons.</small>
     {series.length>=2?<ComparisonLines rows={rows} keys={series} title="Completed daily closes · index points"/>:<p>Awaiting two covered series.</p>}
     {rows.length>0&&<details><summary>Daily readings</summary>
-      <div className="record-table"><table><thead><tr><th>Date</th>{keys.map(k=><th key={k}>{k}</th>)}</tr></thead>
-        <tbody>{rows.slice().reverse().map(row=><tr key={row.date}><td>{row.date}</td>{keys.map(k=><td key={k}>{row[k]?.toFixed(2)??'—'}</td>)}</tr>)}</tbody></table></div>
+      <RecordTable label="Daily volatility readings" rows={rows.slice().reverse()}
+        columns={[['Date',r=>r.date],...keys.map(k=>[k,r=>r[k],'numeric'])]}>{row=><tr key={row.date}><td>{row.date}</td>{keys.map(k=><td key={k}>{row[k]?.toFixed(2)??'—'}</td>)}</tr>}</RecordTable>
     </details>}
   </section>;
 }
@@ -137,9 +138,12 @@ export function IntradayReactions({events,now}){
   return <><h3>Intraday changes after timed releases</h3>
     <label><input type="checkbox" checked={extended} onChange={e=>include(e.target.checked)}/> Include premarket and after-hours bars</label>
     <small>Yahoo Finance · SPY · {spy.status} · QQQ · {qqq.status} · From the completed five-minute bar ending at the scheduled release, in {zoneLabel}. Only contiguous available bars qualify. Missing periods stay blank.</small>
-    {rows.length>0&&<div className="record-table"><table><thead><tr><th>Release</th><th>At</th><th>SPY +5m</th><th>+15m</th><th>+30m</th><th>QQQ +5m</th><th>+15m</th><th>+30m</th></tr></thead>
-      <tbody>{rows.map(e=><tr key={e.id}><td>{e.title}</td><td>{clockStamp(e.date)}</td>
-        {[spy,qqq].flatMap((series,i)=>[5,15,30].map(m=><td key={i+'-'+m}>{pct(eventWindow(series.candles,Date.parse(e.date),m))}</td>))}</tr>)}</tbody></table></div>}
+    {rows.length>0&&<RecordTable label="Intraday release reactions" rows={rows} columns={[
+      ['Release',r=>r.title],['At',r=>r.date],
+      ...[spy,qqq].flatMap((series,i)=>[5,15,30].map(m=>[(i?'QQQ':'SPY')+' +'+m+'m',
+        e=>eventWindow(series.candles,Date.parse(e.date),m),'numeric']))
+    ]}>{e=><tr key={e.id}><td>{e.title}</td><td>{clockStamp(e.date)}</td>
+        {[spy,qqq].flatMap((series,i)=>[5,15,30].map(m=><td key={i+'-'+m}>{pct(eventWindow(series.candles,Date.parse(e.date),m))}</td>))}</tr>}</RecordTable>}
   </>;
 }
 export function RevenueHistory({event}){

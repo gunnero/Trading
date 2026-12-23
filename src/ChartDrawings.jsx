@@ -1,3 +1,5 @@
+import {drawingCommand,chartKeyStorage} from './data/chart-shortcuts.mjs';
+import {readView} from './useDeskView';
 import {CaptureChart} from './JournalCharts';
 import {LineTools} from './LineTools';
 import {LINE_VARIANTS,LINE_FACTORS,translateDrawings,canCopyDrawing} from './data/drawings.mjs';
@@ -68,7 +70,21 @@ export function DrawingChart({scope,symbol,timeframe,times,instance,formatValue,
   const select=id=>{setSelected(id);setTool('select');setHidden(false);setDraft(null);if(!open)saveConfig({panel:'drawings'});};
   const focusChart=()=>frame.current?.querySelector('.price-chart')?.focus({preventScroll:true});
   function keydown(event){
-    if(event.target.closest('input,textarea,select,.confirm-dialog'))return;
+    if(event.isComposing||event.target.isContentEditable||event.target.closest('input,textarea,select,.confirm-dialog,[role=textbox]'))return;
+    const action=store&&event.target.closest('.price-chart')&&drawingCommand(event,readView(chartKeyStorage));
+    if(action){
+      event.preventDefault();event.stopPropagation();
+      if(action==='undo'||action==='redo'){setDraft(null);store.change(scope,null,action);}
+      else if(action==='remove'){if(selectedItem)remove();}
+      else if(action==='copy'){if(remaining>0&&selectedItem)copyTo(scope);}
+      else if(action==='lock'){if(selectedItem)updateSelected({locked:!selectedItem.locked});}
+      else if(action==='visible')setHidden(!hidden);
+      else if(action==='select'||remaining>0){
+        if(!open)saveConfig({panel:'drawings'});
+        choose(action);
+      }
+      return;
+    }
     if(event.key==='Escape'&&(tool!=='select'||draft||selected||clear)){event.preventDefault();event.stopPropagation();choose('select');}
     else if((event.key==='Delete'||event.key==='Backspace')&&selectedItem){event.preventDefault();event.stopPropagation();remove();}
     else if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='z'){

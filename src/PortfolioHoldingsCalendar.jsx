@@ -83,9 +83,11 @@ function EventTable({rows,today,empty}){
 function UnavailableDates({rows,loading}){
   return <section className="hc-unavailable"><h2>Dates unavailable</h2>
     <p>Upcoming dates the source hasn’t supplied for these holdings.</p>
-    <div className="hc-card hc-table"><table aria-label="Unavailable holdings dates"><thead><tr>{['Holding','Event','Status','Source'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead>
-      <tbody>{rows.map(({holding,missing})=><tr key={holding.ticker}><th scope="row"><Holding holding={holding}/></th>
-        <td><div className="hc-families">{missing.map(family=><EventLabel key={family} family={family}/>)}</div></td><td><span className="hc-status hc-unknown">{holding.status==='unavailable'?'Unavailable':'No date'}</span></td><td><Source holding={holding}/></td></tr>)}</tbody></table>
+    <div><RecordTable label="Unavailable holdings dates" className="hc-card hc-table" rows={rows} columns={[
+      ['Holding',r=>[r.holding.listing||r.holding.ticker,r.holding.name].join(' ')],['Event',r=>r.missing.join(' ')],
+      ['Status',r=>r.holding.status==='unavailable'?'Unavailable':'No date'],['Source',r=>r.holding.status]
+    ]}>{({holding,missing})=><tr key={holding.ticker}><th scope="row"><Holding holding={holding}/></th>
+        <td><div className="hc-families">{missing.map(family=><EventLabel key={family} family={family}/>)}</div></td><td><span className="hc-status hc-unknown">{holding.status==='unavailable'?'Unavailable':'No date'}</span></td><td><Source holding={holding}/></td></tr>}</RecordTable>
       {!rows.length&&<p className="hc-empty">{loading?'Checking holdings…':'No missing earnings or dividend dates among the holdings checked.'}</p>}</div></section>;
 }
 

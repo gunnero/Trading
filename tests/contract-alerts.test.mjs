@@ -131,3 +131,32 @@ test('central controls pause and edit verified rules without accepting replaceme
   assert.equal(alerts.change({action:'resume',id:edited.id}).rules[0].paused,false);
   assert.deepEqual(ids,[5544]);
 });
+
+test('inbox choices use verified identities only and editing never overrides saved plan levels',t=>{
+  const leg={...sampleChain().contracts[0],id:94};
+  const active={...sampleChain().contracts[1],id:95};
+  const pins={historyLeg:key=>key===leg.key?leg:null,allocate:()=>()=>{}};
+  const source={enabled:true,read:()=>({}),close(){}};
+  const book=contractAlerts({store:deskRecord({},'rules',{rules:[]}),now:()=>openAt,pins,source,
+    findPlan:()=>({...active,id:'plan-id',conId:active.id,side:'long',stop:2.1}),
+    resolve:key=>{if(key!==active.key)throw Error('Inactive');return active;}});
+  t.after(()=>book.close());
+  const {choices}=book.choices([active.key,'stale'],[leg.key,'unknown']);
+  assert.equal(choices.length,2);
+  assert.equal(choices[0].pin,true);
+  assert.deepEqual(Object.keys(choices[0]).sort(),['expiry','key','listing','pin','right','strike','symbol']);
+  assert.throws(()=>book.choices([],Array(9).fill('x')));
+  const input={action:'add',field:'bid',above:false,target:4,key:leg.key,pin:true};
+  assert.throws(()=>book.change({...input,key:'invalid'}));
+  const [a]=book.change(input).rules;
+  assert.equal(a.key,leg.key);
+  assert.throws(()=>book.change({...input,action:'condition',field:'unsupported',id:a.id}));
+  assert.throws(()=>book.change({...input,action:'condition',above:1,id:a.id}));
+  const [edited]=book.change({action:'condition',field:'spread',above:true,id:a.id,target:3}).rules;
+  assert.equal(edited.field,'spread');
+  assert.equal(edited.above,true);
+  assert.notEqual(edited.id,a.id);
+  assert.throws(()=>book.change({...input,action:'condition',id:a.id}));
+  const plan=book.change({action:'plan',level:'stop',id:'plan-id'}).rules.at(-1);
+  assert.throws(()=>book.change({action:'condition',id:plan.id,field:'ask',target:1}));
+});

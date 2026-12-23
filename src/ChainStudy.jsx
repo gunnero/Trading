@@ -1,3 +1,4 @@
+import {RecordTable} from './RecordTable';
 import {ExpiryWorkspace} from './ExpiryWorkspace';
 import {useState} from 'react';
 import {useOptions} from './useOptionChain';
@@ -44,13 +45,14 @@ function Greeks({rows,now,clock,pick}){
         })}
       </svg>
     </figure>}
-    <div className="chain-scroll"><table><thead><tr><th>Contract</th>{keys.map(k=><th key={k}>{k==='iv'?'IV':k}</th>)}</tr></thead>
-      <tbody>{rows.map(r=><tr key={r.key}><th><button className="text-button" onClick={()=>pick(r)}>{r.strike} {r.right}</button></th>
+    <RecordTable label="Contract Greeks" className="chain-scroll" rows={rows} columns={[
+      ['Contract',r=>r.strike+' '+r.right],...keys.map(k=>[k==='iv'?'IV':k,r=>live.includes(r)?r.model[k]:null,'numeric'])
+    ]}>{r=><tr key={r.key}><th><button className="text-button" onClick={()=>pick(r)}>{r.strike} {r.right}</button></th>
         {keys.map((k,i)=>{
           const n=live.includes(r)?r.model[k]:null;
           return <td key={k} style={{backgroundColor:peaks[i]&&Number.isFinite(n)?'rgba(160,120,225,'+(.03+.35*Math.abs(n)/peaks[i])+')':undefined}}>
             {k==='iv'?percent(n):format(n,4)}</td>;
-        })}</tr>)}</tbody></table></div>
+        })}</tr>}</RecordTable>
   </>;
 }
 
@@ -69,14 +71,14 @@ function Overview({chain,rows,clock,now,pick}){
     </div>
     <h3>Activity rank</h3>
     <p>One point per peer beaten on each measure. Narrower spread, higher volume, larger two-sided size and a last trade within 60 seconds score equally. Only complete live readings qualify.</p>
-    {!rank.length?<p>Waiting for fresh quotes, size and volume.</p>:<div className="chain-scroll">
-      <table><thead><tr>{['Contract','Points','Spread','Volume','Min size','Recent trade'].map(k=><th key={k}>{k}</th>)}</tr></thead><tbody>
-        {rank.map(({row:r,points})=><tr key={r.key}>
+    {!rank.length?<p>Waiting for fresh quotes, size and volume.</p>:<RecordTable label="Contract activity rank" className="chain-scroll" rows={rank} columns={[
+      ['Contract',r=>r.row.strike+' '+r.row.right],['Points',r=>r.points,'numeric'],['Spread',r=>spread(r.row).percent,'numeric'],
+      ['Volume',r=>r.row.volume,'numeric'],['Min size',r=>Math.min(r.row.askSize,r.row.bidSize),'numeric'],
+      ['Recent trade',r=>fresh(r.row.tradeTime,now,60000)?'Yes':'No']
+    ]}>{({row:r,points})=><tr key={r.key}>
           <th><button className="text-button" onClick={()=>pick(r)}>{r.strike} {r.right}</button></th><td>{points}</td>
           <td>{format(spread(r).percent)}%</td><td>{format(r.volume)}</td><td>{Math.min(r.bidSize,r.askSize)}</td><td>{fresh(r.tradeTime,now,60000)?'Yes':'No'}</td>
-        </tr>)}
-      </tbody></table>
-    </div>}
+        </tr>}</RecordTable>}
   </>;
 }
 
@@ -155,14 +157,18 @@ function Archive({listing,chain,active}){
       <p>Bars count qualifying contracts in each observed window. Qualifying means out of the money with volume above OI.</p>
       <h3>Expiration comparison · ATM IV by expiry</h3>
       <p>Latest sample per expiry through this point. Captures are asynchronous. ATM uses the nearest observed strike to its recorded spot.</p>
-      <div className="chain-scroll"><table>
-        <thead><tr>{['Expiry','Observed','Spot','Strike','Call IV','Put IV','C + P mid'].map(k=><th key={k}>{k}</th>)}</tr></thead>
-        <tbody>{[...latest.keys()].sort().map(date=>{
-          const r=latest.get(date),strike=closest(r.rows.map(c=>c.strike),r.spot);
-          const [call,put]=['C','P'].map(side=>r.rows.find(c=>c.strike===strike&&c.right===side));
-          return <tr key={date}><th>{date}</th><td>{journalStamp(r.at)}</td><td>{format(r.spot)}</td><td>{format(strike)}</td>
-            <td>{percent(call?.iv)}</td><td>{percent(put?.iv)}</td><td>{format((call&&spread(call)?.mid)+(put&&spread(put)?.mid))}</td></tr>;
-        })}</tbody></table></div>
+      <RecordTable label="Recorded ATM volatility" className="chain-scroll" rows={[...latest.keys()].sort().map(date=>{
+        const r=latest.get(date),strike=closest(r.rows.map(c=>c.strike),r.spot);
+        const [call,put]=['C','P'].map(side=>r.rows.find(c=>c.strike===strike&&c.right===side));
+        const a=call&&spread(call)?.mid,b=put&&spread(put)?.mid;
+        return {date,at:r.at,spot:r.spot,strike,call:call?.iv,put:put?.iv,
+          premium:Number.isFinite(a)&&Number.isFinite(b)?a+b:null};
+      })} columns={[
+        ['Expiry',r=>r.date],['Observed',r=>r.at],['Spot',r=>r.spot,'numeric'],['Strike',r=>r.strike,'numeric'],
+        ['Call IV',r=>r.call,'numeric'],['Put IV',r=>r.put,'numeric'],['C + P mid',r=>r.premium,'numeric']
+      ]}>{r=><tr key={r.date}><th>{r.date}</th><td>{journalStamp(r.at)}</td><td>{format(r.spot)}</td>
+        <td>{format(r.strike)}</td><td>{percent(r.call)}</td><td>{percent(r.put)}</td><td>{format(r.premium)}</td></tr>}
+      </RecordTable>
       {active&&<section><h3>{contractLabel(active)} · {active.expiry}</h3>
         {historical?<p>As recorded {journalStamp(historical.at)} · Bid {format(historical.leg.bid)} · Ask {format(historical.leg.ask)} · IV {percent(historical.leg.iv)} · Volume {format(historical.leg.volume)} · OI {format(historical.leg.oi)} · OI change to current receipt {format(dayChange)}</p>
         :<p>This contract was not observed by this time.</p>}
@@ -170,9 +176,11 @@ function Archive({listing,chain,active}){
       </section>}
       <h3>Observed activity · {frame.expiry}</h3>
       <p>{prior?'Volume change since '+journalStamp(prior.at)+' '+zoneLabel:'No earlier window for this expiry'} · Cumulative volume changes can include corrections.</p>
-      <div className="chain-scroll"><table><thead><tr>{['Contract','Volume','Change','OI','Qualified'].map(k=><th key={k}>{k}</th>)}</tr></thead>
-        <tbody>{frame.rows.map(r=><tr key={r.key}><th>{r.strike} {r.right}</th><td>{format(r.volume)}</td>
-          <td>{format(deltas.find(d=>d.row===r)?.difference)}</td><td>{format(r.oi)}</td><td>{r.qualified?'Yes':'—'}</td></tr>)}</tbody></table></div>
+      <RecordTable label="Observed contract activity" className="chain-scroll" rows={frame.rows} columns={[
+        ['Contract',r=>r.strike+' '+r.right],['Volume',r=>r.volume,'numeric'],
+        ['Change',r=>deltas.find(d=>d.row===r)?.difference,'numeric'],['OI',r=>r.oi,'numeric'],['Qualified',r=>r.qualified?'Yes':'—']
+      ]}>{r=><tr key={r.key}><th>{r.strike} {r.right}</th><td>{format(r.volume)}</td>
+          <td>{format(deltas.find(d=>d.row===r)?.difference)}</td><td>{format(r.oi)}</td><td>{r.qualified?'Yes':'—'}</td></tr>}</RecordTable>
     </>}
   </>;
 }

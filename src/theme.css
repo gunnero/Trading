@@ -546,3 +546,27 @@ button.feed-sound { display:inline-flex; align-items:center; gap:6px; font-size:
     font-size:16px
   }
 }
+
+/* Keep controls in one type family even in densely styled page toolbars. */
+:root .app-shell[data-section] :is(button,input,select,textarea,summary){
+  font-family:Inter,ui-sans-serif,system-ui,sans-serif;
+}
+.app-shell[data-section] .metric-help{padding:0}
+.app-shell[data-section] .earnings-page :is(.source-link,summary,.earnings-more.button){font-size:12px}
+.app-shell[data-section] table{font-variant-numeric:tabular-nums}
+.app-shell[data-section] :is(.panel,.record-panel,.modal) table thead th{font-weight:600;line-height:1.4}
+.app-shell[data-section] .main-shell main .text-button{overflow-wrap:anywhere}
+@media(pointer:coarse){
+  /* Native touch keyboards should not force a viewport zoom on focus. */
+  :root .app-shell[data-section] :is(select,textarea,input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file])){
+    font-size:16px;min-width:0;max-width:100%
+  }
+}
+
+/* Reserve space for the full scan action in both densities. */
+.app-shell .scan-table>div{grid-template-columns:minmax(48px,auto) minmax(0,1fr) max-content}
+.app-shell .scan-table>div>span{overflow-wrap:anywhere}
+@media(max-width:420px){
+  .app-shell .scan-table>div{grid-template-columns:1fr auto}
+  .app-shell .scan-table>div>span{grid-row:2;grid-column:1/-1}
+}

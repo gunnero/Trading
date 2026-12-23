@@ -1,3 +1,4 @@
+import {RecordTable} from './RecordTable';
 import {MatchedAccounts,FundOverlap} from './AccountReview';
 import {volatilityRange} from './data/account-review.mjs';
 import {useState} from 'react';
@@ -87,15 +88,15 @@ export function AccountScenarios({accounts,personName}){
           <p>Recorded assets {amount(g.value,g.currency)} · Cash {amount(g.cash,g.currency)} · {g.values.length} accounts</p>
         </article>)}
         <small>Account values only. Excludes unrecorded assets and liabilities. No currency conversion. {dates.size>1||dates.has(undefined)?'Dates differ or are unavailable.':'Same recorded UTC date.'}</small>
-        <div className="record-table"><table>
-          <thead><tr><th>Account</th><th>Snapshot</th><th>Value</th><th>Value gap</th><th>Holdings gap</th></tr></thead>
-          <tbody>{included.map(a=>{
+        <RecordTable label="Account balance checks" rows={included} columns={[
+          ['Account',name],['Snapshot',stamp],['Value',a=>a.snapshot.accountValue,'numeric'],
+          ['Value gap',a=>accountGaps(a.snapshot).value,'numeric'],['Holdings gap',a=>accountGaps(a.snapshot).invested,'numeric']
+        ]}>{a=>{
             const s=a.snapshot,gaps=accountGaps(s);
             return <tr key={a.id}><td>{name(a)}</td><td>{stamp(a)?clockStamp(stamp(a)):'Unknown'} {a.error&&' · Check sync'}</td>
               <td>{amount(s.accountValue,s.currency)}</td>
               {[gaps.value,gaps.invested].map((n,i)=><td key={i} className={Math.abs(n)>.01?'amber':''}>{amount(n,s.currency)}</td>)}</tr>;
-          })}</tbody>
-        </table></div>
+          }}</RecordTable>
         <small>Value gap subtracts investments and cash from reported account value. Holdings gap subtracts listed holding values from investments. Partial records and rounding can produce differences.</small>
         <MatchedAccounts accounts={included} name={name}/>
         <FundOverlap accounts={included} personName={personName}/>

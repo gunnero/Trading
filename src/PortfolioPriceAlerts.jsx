@@ -1,3 +1,4 @@
+import {RecordTable} from './RecordTable';
 import {useEffect,useId,useRef,useState} from 'react';
 import {ArrowClockwise,Bell,Check,CheckCircle,DotsThree,Info,LockKey,Pause,PencilSimple,Play,Stack} from '@phosphor-icons/react';
 import {PageHeader} from './PageHeader';
@@ -46,7 +47,7 @@ function RuleRow({rule,privacy,busy,canEdit,onEdit,onAction}){
     <td>{Number.isFinite(rule.observedAt)?<><b>{price(rule.lastPrice)}</b><small title={rule.session}>{clockStamp(rule.observedAt)} {zoneLabel}</small></>:<span className="pr-muted">{rule.enabled&&rule.connected?'Awaiting first quote':'—'}</span>}{rule.error&&<small className="amber">{rule.error}</small>}</td>
     <td><Actions rule={rule} busy={busy} canEdit={canEdit} onEdit={onEdit} onAction={onAction}/></td></tr>;
 }
-export default function PortfolioPriceAlerts({navigation,onJournal,onPortfolios}){
+export default function PortfolioPriceAlerts({navigation,onJournal,onPortfolios,embedded=false}){
   const view=usePortfolioResource('insights/alerts'),privacy=usePortfolioPrivacy(),{clockStamp,zoneLabel}=useDisplayTime();
   const [draft,setDraft]=useState(initial),[pending,setPending]=useState(false),[error,setError]=useState(''),[showPrivacy,setShowPrivacy]=useState(false);
   const form=useRef(null),privacyId=useId();
@@ -77,14 +78,15 @@ export default function PortfolioPriceAlerts({navigation,onJournal,onPortfolios}
     if(await mutate(body))setDraft({...initial,holding:holdingKey(choice),mode:draft.mode});
   }
   const refresh=<button className="button outline" disabled={view.busy||pending} onClick={()=>{setError('');view.refresh();}}><ArrowClockwise size={18}/>Refresh alerts</button>;
-  return <section className="planning-view pr-view" aria-label="Price alert rules">
-    <PageHeader title="Portfolio insights" actions={refresh}/>{navigation}
+  const Header=embedded?'div':'section';
+  return <Header className={embedded?'price-editor':'planning-view pr-view'} aria-label="Price alert rules">
+    {embedded?refresh:<PageHeader title="Portfolio insights" actions={refresh}/>}{navigation}
     <div className="pr-heading"><div><h2>Price &amp; level alerts</h2><p>One alert on the next observed crossing.</p></div>
       <div className="pr-zone"><label><input type="checkbox" role="switch" checked={zoned} disabled={locked||!choice} onChange={e=>change({mode:e.target.checked?'zone':'above'})}/>Saved zone</label>
         <Info size={16} aria-label="Saved zones keep their original prices and sheet date"><title>Saved zones keep their original prices and sheet date.</title></Info>
         <span>Zone: <b>{zoned&&zone?types[zone.type]:'—'}</b></span><span>Timeframe: <b>{zoned&&zone?zone.timeframe:'—'}</b></span>
       </div></div>
-    <form className="pr-form pr-card" ref={form} onSubmit={submit}>
+    <form className={embedded?'rule-form':'pr-form pr-card'} ref={form} onSubmit={submit}>
       <label>Holding<select aria-label="Holding" disabled={locked||!!editing||!choices.length} required value={choice?holdingKey(choice):''} onChange={e=>change({holding:e.target.value,zone:'',price:''})}>
         {!choice&&<option value="">Choose a connected stock</option>}{choices.map(c=><option key={holdingKey(c)} value={holdingKey(c)}>{accountText(c,privacy)} · {symbol(c)} · {c.listing.split(':')[0]} · {c.currency}</option>)}</select></label>
       <label>Notify when<select name="mode" disabled={locked} value={draft.mode} onChange={e=>change({mode:e.target.value})}><option value="above">Price crosses above</option><option value="below">Price crosses below</option><option value="zone">Price enters a saved zone</option></select></label>
@@ -99,9 +101,28 @@ export default function PortfolioPriceAlerts({navigation,onJournal,onPortfolios}
     {privacy.privateMode&&<p className="pr-feedback">Show names and balances in Privacy settings to create or edit an alert.</p>}
     {!privacy.privateMode&&view.data&&!choices.length&&<p className="pr-feedback">A connected holding with a verified market listing is needed to create an alert.</p>}
     {(error||view.error)&&<p className="pr-feedback amber" role="alert">{error||view.error}</p>}
-    <div className="pr-table pr-card"><table aria-label="Saved price alerts"><thead><tr>{['Holding','Trigger','Status','Last observed','Actions'].map(h=><th scope="col" key={h}>{h}</th>)}</tr></thead>
-      <tbody>{rules.map(r=><RuleRow key={r.id} rule={r} privacy={privacy} busy={pending} canEdit={!privacy.privateMode&&choices.some(c=>holdingKey(c)===holdingKey(r)&&c.listing===r.listing&&c.currency===r.currency)}
-        onEdit={()=>edit(r)} onAction={async action=>{if(await mutate({action,id:r.id,revision:r.revision})&&editing?.id===r.id)setDraft(initial);}}/>)}</tbody></table>
+    {embedded?<div>
+      <small>Arming or editing sets a new price baseline. Each rule fires once. Prices may be delayed.</small>
+      {rules.map(r=>{
+        const act=async action=>{if(await mutate({action,id:r.id,revision:r.revision})&&editing?.id===r.id)setDraft(initial);};
+        const eligible=choices.some(c=>holdingKey(c)===holdingKey(r)&&c.listing===r.listing&&c.currency===r.currency);
+        return <div className="record-line" key={r.id}>
+          <strong>{r.listing} · {r.mode==='zone'?r.low+'–'+r.high:r.mode+' '+r.price} {r.currency}</strong>
+          <span>{accountText(r,privacy)} · {!r.connected?'Disconnected':r.firedAt?'Triggered':r.enabled?r.error?'Check source':'Enabled':'Paused'}</span>
+          <button className="text-button" disabled={locked||!r.connected&&!r.enabled} onClick={()=>act(r.enabled?'pause':'arm')}>{r.enabled?'Pause':'Arm'} price rule</button>
+          <button className="text-button" disabled={locked||!eligible} onClick={()=>edit(r)}>Edit trigger</button>
+          <button className="text-button" disabled={locked} onClick={()=>act('delete')}>Remove price rule</button>
+        </div>;
+      })}
+      {!rules.length&&<p>{view.busy?'Checking price alerts…':'No price rules.'}</p>}
+    </div>:<>
+    <div><RecordTable label="Saved price alerts" className="pr-table pr-card" rows={rules}
+      key={String(privacy.privateMode)} columns={[
+        ['Holding',r=>r.listing+' '+accountText(r,privacy)],['Trigger',privacy.hideBalances?null:r=>r.mode+' '+(r.price??r.low)],
+        ['Status',r=>!r.connected?'Disconnected':r.firedAt?'Triggered':r.enabled?'Armed':'Paused'],
+        ['Last observed',r=>r.observedAt],['Actions']
+      ]}>{r=><RuleRow key={r.id} rule={r} privacy={privacy} busy={pending} canEdit={!privacy.privateMode&&choices.some(c=>holdingKey(c)===holdingKey(r)&&c.listing===r.listing&&c.currency===r.currency)}
+        onEdit={()=>edit(r)} onAction={async action=>{if(await mutate({action,id:r.id,revision:r.revision})&&editing?.id===r.id)setDraft(initial);}}/>}</RecordTable>
       {!rules.length&&<div className="pr-empty"><Bell size={22}/><strong>{view.data?'No alert rules yet.':view.error?'Alert rules unavailable.':'Loading alert rules…'}</strong></div>}
     </div>
     <div className="pr-notes">
@@ -114,5 +135,6 @@ export default function PortfolioPriceAlerts({navigation,onJournal,onPortfolios}
       <button className="text-button" aria-controls={privacyId} aria-expanded={showPrivacy} onClick={()=>setShowPrivacy(!showPrivacy)}><LockKey size={14}/>Privacy settings</button>
       <button className="text-button" onClick={onJournal}>Broker trade journal</button>{onPortfolios&&<button className="text-button" onClick={onPortfolios}>Portfolios</button>}</footer>
     <div id={privacyId} hidden={!showPrivacy}>{showPrivacy&&<PortfolioPrivacyControls/>}</div>
-  </section>;
+    </>}
+  </Header>;
 }

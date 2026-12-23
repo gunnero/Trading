@@ -1,3 +1,4 @@
+import {AlertContext} from './AlertRules';
 import {deviceNotice} from './device-notices';
 import {Delivery,recordOpen} from './AlertDelivery';
 import {optionListings} from './data/option-listings.mjs';
@@ -35,9 +36,11 @@ export function DeskInbox({setup,portfolio,onClose,navigate,watchlist,openContra
       </button>})}
     </section>;
   }
-  return <Modal title="Notification center" subtitle="Opening a source keeps its original alert controls." onClose={onClose}>
+  return <Modal title="Notification center" subtitle="Manage rules, delivery and recent activity." onClose={onClose}>
     <div className="desk-inbox">
+      <AlertContext.Provider value={{watchlist,calendar,listings}}>
       <Delivery now={now} refresh={()=>reload(n=>n+1)} rows={recent} setup={setup} contracts={contracts} go={route=>{onClose();navigate(route);}}/>
+      </AlertContext.Provider>
       <label>Filter notifications <select value={selected} onChange={e=>select(e.target.value)}>
         {['All','Setup','Contract','Price','Economic'].map(k=><option key={k}>{k}</option>)}
       </select></label>

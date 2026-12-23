@@ -1,3 +1,4 @@
+import {RecordTable} from './RecordTable';
 import {useMemo,useState} from 'react';
 import {ArrowClockwise,CalendarBlank,CaretDown,CaretLeft,CaretRight,Check,FloppyDisk,Notebook} from '@phosphor-icons/react';
 import {useDisplayTime} from './DisplayTime';
@@ -47,8 +48,9 @@ function EntryEvidence({adherence,entries,results,refresh,onTrade}){
   return <details className="sr-disclosure"><summary>Automatic entry checks{adherence.complete>0&&<span>{adherence.matched} / {adherence.complete} matched</span>}</summary>
     <div className="sr-evidence"><p>Completed 2m candles before entry, compared with dated levels and enabled indicators.</p>
       <button className="text-button" aria-label="Recheck session strategy" disabled={!adherence.total||!!adherence.loading} onClick={refresh}><ArrowClockwise/>Recheck</button></div>
-    <table className="sr-rule-table"><thead><tr><th>Rule</th><th>Met</th><th>Missed</th><th>Unknown</th></tr></thead>
-      <tbody>{adherence.rules.map(r=><tr key={r.id}><th scope="row">{r.label}</th><td>{r.met}</td><td>{r.missed}</td><td>{r.unknown}</td></tr>)}</tbody></table>
+    <RecordTable label="Entry rule outcomes" tableClassName="sr-rule-table" rows={adherence.rules} columns={[
+      ['Rule',r=>r.label],['Met',r=>r.met,'numeric'],['Missed',r=>r.missed,'numeric'],['Unknown',r=>r.unknown,'numeric']
+    ]}>{r=><tr key={r.id}><th scope="row">{r.label}</th><td>{r.met}</td><td>{r.missed}</td><td>{r.unknown}</td></tr>}</RecordTable>
     {!!entries.length&&<ul className="sr-entries">{entries.map(trade=>{
       const result=results[trade.id];
       return <li key={trade.id}><button className="text-button" onClick={()=>onTrade(trade.id)}>{clockTime(trade.entryAt)} · {contract(trade)}</button>
@@ -70,9 +72,11 @@ function ReviewTrades({day,summary,results,onTrade,onJournal}){
   return <section className="sr-card session-review-trades">
     <header><h2>Trades in this session</h2><small>Manual journal · U.S. options · USD</small></header>
     <p className="sr-caption">Entries and exits for {tradingDate(day)} (New York). Results use the exit date.</p>
-    {related.length?<table className="sr-trade-table"><thead><tr>
-      <th>Time ({zoneLabel})</th><th>Contract</th><th>Opening side</th><th>Entry</th><th>Exit</th><th>Qty</th><th>{basis==='net'?'Net':'Gross'} result</th><th>Details</th>
-    </tr></thead><tbody>{related.map(t=>{
+    {related.length?<RecordTable label="Session trades" tableClassName="sr-trade-table" rows={related} columns={[
+      ['Time ('+zoneLabel+')',timeFor],['Contract',contract],['Opening side',t=>t.position==='long'?'Buy':'Sell'],
+      ['Entry',t=>t.entryPrice,'numeric'],['Exit',t=>t.exitAt?t.exitPrice:null,'numeric'],['Qty',t=>t.quantity,'numeric'],
+      [(basis==='net'?'Net':'Gross')+' result',t=>t.exitAt&&marketDay(t.exitAt)===day?tradeResult(t)[basis]:null,'numeric'],['Details']
+    ]}>{t=>{
       const entered=marketDay(t.entryAt)===day,exited=!!t.exitAt&&marketDay(t.exitAt)===day;
       const amount=exited?tradeResult(t)[basis]:null,review=results[t.id]?.review;
       const status=!entered?'Entry from another session':review?.headline||'Checking entry…';
@@ -87,7 +91,7 @@ function ReviewTrades({day,summary,results,onTrade,onJournal}){
         <td data-label={basis==='net'?'Net result':'Gross result'}><b className={tone(amount)}>{signed(amount)}</b>{!exited&&<small>{t.exitAt?'Exit '+clockDate(t.exitAt):'Still open'}</small>}</td>
         <td className="sr-view"><button className="text-button" onClick={()=>onTrade(t.id)} aria-label={'View '+contract(t)+' trade at '+journalStamp(instant)} title={t.firm+' · '+t.account+' · '+status}>View trade<CaretRight/></button></td>
       </tr>;
-    })}</tbody></table>:<div className="sr-empty"><Notebook/><h3>No trades recorded for this session</h3><p>Choose another account or date, or add a trade to your journal.</p>
+    }}</RecordTable>:<div className="sr-empty"><Notebook/><h3>No trades recorded for this session</h3><p>Choose another account or date, or add a trade to your journal.</p>
       <button className="text-button" onClick={onJournal}>Go to journal<CaretRight/></button></div>}
   </section>;
 }
