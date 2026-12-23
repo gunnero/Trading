@@ -12,7 +12,7 @@ export function entryMonitor({store,brokerTrades,market,capture,now=Date.now}){
     const trades=[...(data.journal?.trades||[]),...brokerTrades()];
     return {watch:readWatchlist(data.watchText),trades};
   };
-  const identity=t=>reviewIdentity(t,t.symbol);
+  const identity=t=>JSON.stringify([reviewIdentity(t,t.symbol),t.exitAt,t.exitPrice,t.exitExecutionId]);
   let known=new Set(read().trades.map(identity));
   async function check(){
     if(closed||busy)return;
@@ -23,14 +23,18 @@ export function entryMonitor({store,brokerTrades,market,capture,now=Date.now}){
       for(const trade of trades){
         const id=identity(trade);
         current.add(id);
-        const age=time-Date.parse(trade.entryAt);
-        if(age<0||age>30*86400000||known.has(id))continue;
+        if(known.has(id))continue;
         const listings=tradeListings(trade.symbol,watch);
         if(listings.length!==1)continue;
-        const listing=listings[0].id,{day,from}=replayDates({...trade,exitAt:null});
-        const key=listing+'|'+day;
-        if(!pending.has(key))pending.set(key,{listing,day,from,tries:0,next:0,ids:new Set()});
-        pending.get(key).ids.add(reviewIdentity(trade,listing));
+        const listing=listings[0].id;
+        for(const side of trade.exitAt?['entry','exit']:['entry']){
+          const when=trade[side+'At'],age=time-Date.parse(when);
+          if(age<0||age>30*86400000)continue;
+          const {day,from}=replayDates({...trade,entryAt:when,exitAt:null});
+          const key=listing+'|'+day;
+          if(!pending.has(key))pending.set(key,{listing,day,from,tries:0,next:0,ids:new Set()});
+          pending.get(key).ids.add(side+':'+reviewIdentity(trade,listing));
+        }
       }
       known=current;
       for(const [key,job] of pending){
@@ -44,8 +48,11 @@ export function entryMonitor({store,brokerTrades,market,capture,now=Date.now}){
         const history=await market.tradeHistory(listing,'2m',from,day);
         if(closed)return;
         if(history.status!=='ok')continue;
-        const records=capture(history,listing,day);
-        for(const r of records)if(r.snapshot)job.ids.delete(r.identity);
+        const records=capture(history,listing,day,{includeExits:true});
+        for(const r of records){
+          if(r.snapshot)job.ids.delete('entry:'+r.identity);
+          if(r.exitSnapshot)job.ids.delete('exit:'+r.identity);
+        }
         if(!job.ids.size)pending.delete(key);
       }
     }finally{busy=false;}

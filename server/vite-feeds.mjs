@@ -75,7 +75,7 @@ export function marketFeeds() {
     server.middlewares.use(optionChain.middleware);
     server.httpServer?.once('close',optionChain.close);
     server.middlewares.use(options.middleware);
-    const brokerTrades=()=>ibkr.read().journal.trades;
+    const brokerTrades=()=>ibkr.optionTrades();
     const capture=reviewEvidence(account.db,store,brokerTrades);
     const snapshots=process.env.NODE_ENV!=='test'&&entryMonitor({store,brokerTrades,market,capture});
     if(snapshots)server.httpServer?.once('close',snapshots.close);

@@ -2,7 +2,7 @@ import {useDisplayTime} from './DisplayTime';
 import {zoneText,zoneName} from './data/market';
 
 const price=n=>Number.isFinite(n)?n.toFixed(2):'—';
-export function EntrySnapshot({snapshot}){
+export function EntrySnapshot({snapshot,side='entry'}){
   const {journalStamp,clockTime,zoneLabel}=useDisplayTime();
   if(!snapshot?.bars?.length)return null;
   const {bars,reference,zone}=snapshot;
@@ -10,9 +10,9 @@ export function EntrySnapshot({snapshot}){
   const y=n=>15+(high-n)*130/Math.max(.001,high-low);
   const step=550/bars.length;
   return <details className="entry-capture">
-    <summary>Saved entry snapshot · {snapshot.listing} · 2m</summary>
+    <summary>Saved {side} snapshot · {snapshot.listing} · 2m</summary>
     <p>Reconstructed from {snapshot.provider} · Saved {journalStamp(snapshot.savedAt)} {zoneLabel}. Completed candles through {clockTime(snapshot.through*1000,true)}.</p>
-    <svg viewBox="0 0 630 170" role="img" aria-label={bars.length+' completed underlying candles before entry. Last close '+price(reference.close)}>
+    <svg viewBox="0 0 630 170" role="img" aria-label={bars.length+' completed underlying candles before '+side+'. Last close '+price(reference.close)}>
       {zone&&zone.high>=low&&zone.low<=high&&<rect x="0" width="550" y={y(Math.min(zone.high,high))}
         height={Math.max(2,y(Math.max(zone.low,low))-y(Math.min(zone.high,high)))} fill="var(--primary)" opacity=".16"/>}
       {[high,(low+high)/2,low].map((n,i)=><g key={i}>

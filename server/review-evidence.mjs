@@ -1,3 +1,4 @@
+import {fillEvidence} from './journal-fills.mjs';
 import {dirname} from 'node:path';
 import {entryRules} from './scan-rules.mjs';
 import {ruleDefaults,versionAt} from '../src/data/scan-rules.mjs';
@@ -14,13 +15,14 @@ export function reviewEvidence(db,store,brokerTrades){
   )`);
   const keep=db.prepare('INSERT OR IGNORE INTO entry_evidence VALUES(?,?)');
   const prior=db.prepare('SELECT data FROM entry_evidence WHERE identity=?');
-  return function capture(history,listing,day){
+  const readFills=fillEvidence(db,store,prior,keep);
+  return function capture(history,listing,day,{includeExits=false}={}){
     const data=store.read().data;
     const symbol=listing.split(':').at(-1);
     const listings=tradeListings(symbol,readWatchlist(data.watchText));
     if(!listings.some(item=>item.id===listing))return [];
     const trades=[...(data.journal?.trades||[]),...brokerTrades()].filter(trade=>
-      trade.symbol===symbol&&marketDay(trade.entryAt)===day);
+      trade.symbol===symbol&&(marketDay(trade.entryAt)===day||includeExits&&trade.exitAt&&marketDay(trade.exitAt)===day));
     const archive=store.archive.history(day);
     const saved=[];
     let versions;
@@ -43,6 +45,11 @@ export function reviewEvidence(db,store,brokerTrades){
         (storedRules?JSON.parse(storedRules.data):existing||snapshot?ruleDefaults:savedRules(trade));
       if(!storedRules&&!existing&&!snapshot&&ruleVersion.id&&Date.parse(trade.entryAt)<=Date.now())
         keep.run(ruleKey,JSON.stringify(ruleVersion));
+      const extra=readFills(trade,listing,history,data,ruleVersion);
+      if(marketDay(trade.entryAt)!==day){
+        if(extra.exitSnapshot)saved.push({identity,...extra});
+        continue;
+      }
       const valid=history.status==='ok'&&history.symbol===listing&&history.timeframe==='2m';
       const levels=tradeLevelContext(trade,data,archive);
       const review=valid&&(!existing||!snapshot)?reviewTrade(trade,history,levels,ruleVersion):null;
@@ -55,7 +62,7 @@ export function reviewEvidence(db,store,brokerTrades){
         keep.run(chartKey,JSON.stringify(snapshot));
       }
       if(existing||levels.status!=='ok'||!review?.through||!review.reference){
-        if(existing||snapshot||ruleVersion.id)saved.push({...existing,identity,snapshot,ruleVersion});
+        if(existing||snapshot||ruleVersion.id||Object.keys(extra).length)saved.push({...existing,identity,snapshot,ruleVersion,...extra});
         continue;
       }
       const record={identity,listing,ruleVersion,rule:ruleVersion.id?'Rules v'+ruleVersion.id+' · 2m':'Desk defaults · 2m',provider:history.provider,fetchedAt:history.fetchedAt??null,
@@ -63,7 +70,7 @@ export function reviewEvidence(db,store,brokerTrades){
         zone:review.pattern?.zone??null,breakAt:review.pattern?.breakAt??null,confirmedAt:review.pattern?.confirmedAt??null,
         through:review.through,reference:review.reference,checks:review.checks};
       keep.run(identity,JSON.stringify(record));
-      saved.push({...record,snapshot});
+      saved.push({...record,snapshot,...extra});
     }
     return saved;
   };

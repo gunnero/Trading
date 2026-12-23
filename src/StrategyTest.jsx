@@ -1,60 +1,158 @@
-import {useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {useScanRules} from './ScanRules';
-import {levelSnapshots} from './data/level-history.mjs';
 import {defaultRules} from './data/scan-rules.mjs';
-import {parseLevels} from './data/market';
 import {tradeListings} from './data/journal-chart.mjs';
-import {addDays} from './data/calendar.mjs';
-import {testSession} from './data/strategy-test.mjs';
+import {optionPremium} from './data/journal.mjs';
+import {addDays,marketDay} from './data/calendar.mjs';
+import {testSession,sampleDates,sampleUse,testInstrument,optionReplay} from './data/strategy-test.mjs';
 import {apiFetch} from './auth-client';
+import {useDisplayTime} from './DisplayTime';
 
-export function StrategyTest({workspace}){
+async function read(path,signal){
+  const response=await apiFetch(path,{signal});
+  if(!response.ok)throw Error('Requested history is unavailable.');
+  return response.json();
+}
+
+function PremiumReplay({groups,verified}){
+  const [selected,pick]=useState(''),[result,set]=useState(null),[cursor,move]=useState(0);
+  const life=useRef();
+  const {journalStamp,zoneLabel}=useDisplayTime();
+  useEffect(()=>()=>life.current?.abort(),[]);
+  const choices=useMemo(()=>groups.flatMap(g=>g.trades.map(t=>({
+    key:JSON.stringify([g.account,t.id,t.entryAt,t.exitAt,verified.has(t)]),t,journal:verified.has(t)?'ibkr':'workspace',
+  }))).sort((a,b)=>Date.parse(b.t.entryAt)-Date.parse(a.t.entryAt)),[groups,verified]);
+  const choice=choices.find(row=>row.key===selected);
+  const data=selected===result?.key&&choice?result:null;
+  const rows=data?.rows||[],current=rows[cursor];
+  async function load(){
+    life.current?.abort();
+    const token=new AbortController();
+    life.current=token;
+    set({key:selected,busy:true});move(0);
+    try{
+      const params=new URLSearchParams({trade:choice.t.id,journal:choice.journal,interval:'1m'});
+      const history=await read('/api/market/option-history?'+params,AbortSignal.any([token.signal,AbortSignal.timeout(80000)]));
+      const rows=optionReplay(history,choice.t);
+      if(!token.signal.aborted)set({key:selected,rows,status:history.status,provider:history.provider,
+        error:!rows.length&&(history.message||'No complete one-minute premium bars while this position was open.')});
+    }catch{if(!token.signal.aborted)set({key:selected,error:'Contract history unavailable.'});}
+  }
+  return <details>
+    <summary>Replay recorded option premiums</summary>
+    <p>Choose an actual journal contract. Loading requests its saved data and available history from configured providers. Only completed one-minute trade bars during the holding period appear. Missing bars stay empty.</p>
+    <div className="record-line">
+      <label>Saved contract<select value={selected} onChange={e=>{life.current?.abort();pick(e.target.value);set(null);}}>
+        <option value="">Choose a trade</option>
+        {choices.map(({t,key})=><option key={key} value={key}>{t.firm} · {t.account} · {journalStamp(t.entryAt)} · {t.symbol} {t.expiration} {t.strike} {t.optionType}</option>)}
+      </select></label>
+      <button className="button secondary" type="button" disabled={!choice||data?.busy} onClick={load}>{data?.busy?'Loading…':'Load premiums'}</button>
+    </div>
+    {data?.error&&<p role="status">{data.error}</p>}
+    {current&&<>
+      <p>{data.provider} · {data.status} · {cursor+1}/{rows.length} bars · {journalStamp(current.end*1000)} {zoneLabel} {current.gap&&' · Gap before this bar'}</p>
+      <div className="record-line">
+        <button type="button" className="button secondary" disabled={!cursor} onClick={()=>move(cursor-1)}>Previous bar</button>
+        <input type="range" aria-label="Premium replay position" min={0} max={rows.length-1} value={cursor} onChange={e=>move(Number(e.target.value))}/>
+        <button type="button" className="button secondary" disabled={cursor===rows.length-1} onClick={()=>move(cursor+1)}>Next bar</button>
+      </div>
+      <p>Open {optionPremium(current.ohlc[0])} · High {optionPremium(current.ohlc[3])} · Low {optionPremium(current.ohlc[2])} · Close {optionPremium(current.ohlc[1])} · Volume {current.volume}</p>
+      <small>USD per share. Actual trades can differ from executable quotes. This replay stays separate from the hypothetical share test.</small>
+    </>}
+  </details>;
+}
+
+function Results({result}){
+  const {clockTime,zoneLabel}=useDisplayTime();
+  const {symbol,held,usage,rows,selected,source,cached}=result;
+  return <>
+    <p role="status">{symbol} · {held?usage.eligible?'First held-out evaluation':'Exploratory replay':'Development'} · {source} · {cached?'Cached candles':'Historical candles'} · {zoneLabel}</p>
+    {held&&usage.repeated.length>0&&<p>Previously used dates · {usage.repeated.join(', ')}. This sample no longer qualifies as unseen.</p>}
+    {usage.newer&&<p>A selected rule version postdates the start of this sample.</p>}
+    {selected.map(version=>{
+      const sample=rows.filter(row=>row.v===version.id),fills=sample.flatMap(r=>r.fills||[]);
+      const days=sample.filter(r=>r.fills||r.reason==='No eligible confirmation').length;
+      return <p key={version.id}><strong>{version.id?'v'+version.id:'Default'}</strong> · {days}/{sample.length} sessions evaluated · {fills.length} modeled fills
+        {fills.length>0&&' · Net $'+fills.reduce((s,f)=>s+f.net,0).toFixed(4)+' · Costs $'+fills.reduce((s,f)=>s+f.costs,0).toFixed(4)}</p>;
+    })}
+    {rows.map(r=><details key={r.day+'-'+r.v}>
+      <summary>{r.day} · {r.v?'v'+r.v:'Default'} · {r.reason||r.fills.length+' fills · Net $'+r.net.toFixed(4)}</summary>
+      {r.sheet&&<small>Pre-open sheet version {r.sheet}</small>}
+      {r.fills?.map(fill=><p key={fill.at}>{fill.direction} · {clockTime(fill.at*1000)} {fill.entry} → {clockTime(fill.exitAt*1000)} {fill.exit} · Gross {fill.gross.toFixed(4)} · Costs {fill.costs.toFixed(4)} · Net {fill.net.toFixed(4)} USD</p>)}
+      {r.skipped?.map(item=><p key={item.at}>{clockTime(item.at*1000)} · {item.reason}</p>)}
+      {r.reason&&<p>{r.reason}</p>}
+    </details>)}
+  </>;
+}
+
+export function StrategyTest({records,groups,verified}){
   const [open,show]=useState(false),[result,set]=useState(),[busy,wait]=useState(false);
+  const life=useRef();
+  useEffect(()=>()=>life.current?.abort(),[]);
   const profile=useScanRules(open);
   const versions=[{id:0,rules:defaultRules},...profile.versions||[]];
-  const sheets=levelSnapshots(workspace);
+  const today=marketDay(Date.now());
   async function run(event){
     event.preventDefault();
     if(busy)return;
     const form=new FormData(event.currentTarget),symbol=form.get('ticker'),id=tradeListings(symbol,[])[0].id;
-    const costs={fee:+form.get('fee'),spread:+form.get('spread'),slip:+form.get('slip')};
-    const chosen=[...new Set([+form.get('first'),+form.get('second')])];
-    const holdout=form.get('sample')==='held';
-    const sample=holdout?sheets.slice(0,1):sheets.slice(1);
+    const terms=Object.fromEntries(['fee','spread','slip','quantity','maxBars','volumePct','maxGap'].map(name=>[name,form.get(name)===''?null:+form.get(name)]));
+    const selected=[...new Set([+form.get('first'),+form.get('second')])].map(id=>versions.find(r=>r.id===id));
+    const held=form.get('sample')==='held';
     set(null);wait(true);
+    const token=new AbortController();life.current=token;
     try{
-      if(!sample.length)throw Error();
-      const query=new URLSearchParams({symbol:id,interval:'2m',from:addDays(sample.at(-1).date,-7),to:sample[0].date});
-      const response=await apiFetch('/api/market/trade-history?'+query,{signal:AbortSignal.timeout(35000)});
-      const history=await response.json();
-      if(!response.ok||history.symbol!==id)throw Error();
-      const rows=sample.flatMap(sheet=>{
-        const instrument=parseLevels(sheet.levelText,sheet.levelSourceDates).instruments[symbol];
-        return chosen.map(v=>({v,...testSession(history,sheet.date,instrument,versions.find(r=>r.id===v).rules,costs)}));
-      });
-      set({symbol,rows,holdout,cached:history.status!=='ok'});
-    }catch{set({error:'No matching history or dated sheets for this sample.'});}
+      const split=sampleDates(form.get('from'),form.get('to'),+form.get('holdout'));
+      const days=held?split.holdout:split.development;
+      const usage=sampleUse(days,records.entries,selected,held);
+      const params=new URLSearchParams({symbol:id,interval:'2m',from:addDays(days[0],-7),to:days.at(-1)});
+      const signal=AbortSignal.any([token.signal,AbortSignal.timeout(45000)]);
+      const history=await read('/api/market/trade-history?'+params,signal);
+      if(history.symbol!==id||history.timeframe!=='2m'||!['ok','stale'].includes(history.status))throw Error('No verified 2m history for this selection.');
+      const rows=[];
+      for(const day of days){
+        const archive=await read('/api/workspace/level-evidence?day='+day,signal);
+        const item=testInstrument(archive,day,symbol);
+        for(const version of selected){
+          const test=item?testSession(history,day,item,version.rules,terms):{day,reason:'No verified pre-open sheet'};
+          rows.push({v:version.id,sheet:item?.version,...test});
+        }
+      }
+      if(signal.aborted)throw Error('History timed out.');
+      if(rows.some(r=>r.fills||r.reason==='No eligible confirmation')){
+        const record={symbol,days:days.join(','),sample:held?'held':'development',terms:JSON.stringify(terms),
+          rules:JSON.stringify(selected),eligible:String(usage.eligible)};
+        if(!await records.change('sample-'+crypto.randomUUID(),record))throw Error('Could not record these sample dates. Reopen the journal before retrying.');
+      }
+      if(!token.signal.aborted)set({symbol,usage,selected,rows,held,source:history.provider||'Market history',cached:history.status!=='ok'});
+    }catch(error){if(!token.signal.aborted)set({error:error.message});}
     finally{wait(false);}
   }
   return <details onToggle={e=>show(e.currentTarget.open)}>
     <summary>Historical strategy test · 2m</summary>
-    <p>First confirmed retest per session using saved daily levels. Enter one hypothetical share at the next candle open and exit at regular close. Assumes a fill and excludes financing and market impact.</p>
-    <small>Corrections may postdate a setup. Keep the latest sheet out of development and test it separately. This split cannot verify prior use.</small>
-    <form onSubmit={run} onChange={()=>set(null)} className="record-line">
-      <label>Symbol<select name="ticker"><option>QQQ</option><option>SPY</option></select></label>
-      {['first','second'].map((name,i)=><label key={name}>Rule set {i+1}<select name={name}>
-        {versions.map(v=><option key={v.id} value={v.id}>{v.id?'v'+v.id:'Default'}</option>)}</select></label>)}
-      <select name="sample" aria-label="Test sample"><option value="earlier">Earlier sheets</option><option value="held">Latest sheet only</option></select>
-      {[['spread','Full spread'],['fee','Fee per side'],['slip','Slippage per side']].map(([name,label])=>
-        <label key={name}>{label} USD<input required name={name} type="number" step=".0001" min="0" max="100"/></label>)}
-      <button className="button secondary" disabled={busy}>{busy?'Testing…':'Run test'}</button>
+    <p>Compare saved rules on completed sessions using only versions of levels saved by the open. Choose up to 24 calendar days. Reserve the newest closed sessions as a separate sample.</p>
+    <form onSubmit={run} onChange={()=>set(null)}>
+      <fieldset disabled={busy} className="record-line">
+        <label>Symbol<select name="ticker"><option>QQQ</option><option>SPY</option></select></label>
+        <label>From<input type="date" name="from" required defaultValue={addDays(today,-13)} max={today}/></label>
+        <label>Through<input type="date" name="to" required defaultValue={today} max={today}/></label>
+        {['first','second'].map((name,i)=><label key={name}>Rule set {i+1}<select name={name}>
+          {versions.map(v=><option key={v.id} value={v.id}>{v.id?'v'+v.id:'Default'}</option>)}</select></label>)}
+        <label>Reserve sessions<input name="holdout" required type="number" min={1} max={17} defaultValue={2}/></label>
+        <label>Test sample<select name="sample"><option value="earlier">Development</option><option value="held">Reserved sessions</option></select></label>
+        {[['spread','Full spread per share'],['fee','Order fee per side'],['slip','Slippage per share each side']].map(([name,label])=>
+          <label key={name}>{label} USD<input required name={name} type="number" step=".0001" min="0" max="100"/></label>)}
+        <label>Shares<input name="quantity" required type="number" min={1} max={10000} defaultValue={1}/></label>
+        <label>Hold bars · 0 to close<input name="maxBars" required type="number" min={0} max={195} defaultValue={0}/></label>
+        <label>Max entry gap USD<input name="maxGap" type="number" min={0} step=".0001" placeholder="No limit"/></label>
+        <label>Max % prior volume · 0 off<input name="volumePct" type="number" min={0} max={100} step=".01" required defaultValue={1}/></label>
+        <button className="button secondary" disabled={!records.ready||records.busy||!profile.versions||!!profile.error}>{busy?'Testing…':'Run test'}</button>
+      </fieldset>
     </form>
+    <small>Simulated shares enter at the next open after confirmation. Exit at the selected bar close or session close, with one position at a time. Fees apply twice. Each fill pays half the spread and slippage. Volume limits reference the preceding candle. Actual fills, impact and borrowing costs are unknown.</small>
+    <p>Running saves the sample dates, rule versions and terms privately. Previously tested dates and later rule versions disqualify a first evaluation. Desk cannot verify prior use outside this tester.</p>
     {profile.error&&<p>{profile.error}</p>}
-    {result?.error||result?.rows&&<>
-      <p>{result.symbol} · {result.holdout?'Latest':'Earlier'} · {result.cached?'Cached history':'Historical candles'}</p>
-      {result.rows.map(r=><p key={r.day+r.v}>{r.day} · {r.v?'v'+r.v:'Default'} · {r.reason||
-        r.direction+' · '+r.entry+' → '+r.exit+' · Costs $'+r.costs.toFixed(4)+' · Net $'+r.net.toFixed(4)}</p>)}
-    </>}
-    <small>Share simulations only. For captured option premiums use the Options Chain activity replay.</small>
+    {result?.error?<p role="alert">{result.error}</p>:result?.rows&&<Results result={result}/>}
+    <PremiumReplay groups={groups} verified={verified}/>
   </details>;
 }

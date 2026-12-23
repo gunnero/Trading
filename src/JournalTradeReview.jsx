@@ -38,6 +38,14 @@ export default function JournalTradeReview({trade,replay,form,edit,view,onView,o
       <div><span>Realized gross P/L</span><strong className={result.gross>0?'green':result.gross<0?'red':''}>{result.gross>0?'+':''}{money(result.gross)} {result.returnPct!=null&&<small>({result.returnPct>0?'+':''}{result.returnPct.toFixed(2)}%)</small>}</strong></div>
     </div>
     <EntrySnapshot snapshot={replay.snapshot}/>
+    {trade.exitAt&&<EntrySnapshot snapshot={replay.exitSnapshot} side="exit"/>}
+    {(replay.entryPremium||replay.exitPremium)&&<details className="entry-capture">
+      <summary>Recorded contract premiums near fills</summary>
+      {[['Entry',replay.entryPremium],['Exit',replay.exitPremium]].map(([label,bar])=>bar&&<p key={label}>
+        {label} · {bar.provider} · {journalStamp(bar.end)} {zoneLabel} · Last trade {optionPremium(bar.close)} · Volume {bar.volume}
+      </p>)}
+      <small>Completed one-minute trade bars ending within five minutes before each fill. These closes may differ from the execution and available quotes.</small>
+    </details>}
     {replay.listings.length>1&&<label className="journal-listing-choice">Choose the underlying listing<select value={replay.choice} onChange={e=>replay.setChoice(e.target.value)}><option value="">Choose listing</option>{replay.listings.map(row=><option key={row.id} value={row.id}>{row.id}</option>)}</select></label>}
     {details&&<button type="button" className="text-button review-note-shortcut" onClick={()=>notesRef.current?.focus()}><NotePencil size={14}/>Go to my notes</button>}
     <div className={'review-columns'+(details?' details-columns':'')}>

@@ -95,11 +95,17 @@ export function planJournalImport(existing,incoming){
   for(const trade of incoming){const key=tradeIdentity(trade);if(ids.has(trade.id)&&ids.get(trade.id)!==key)fail('An imported trade ID already exists with different values. Edit the saved trade instead.');if(identities.has(key)){duplicates++;continue;}const same=values.get(JSON.stringify(executionValues(trade)))||[];if(same.some(t=>!distinctExecutions(t,trade)&&(!t.entryOrderId||!t.exitOrderId||!trade.entryOrderId||!trade.exitOrderId)))fail('A record already matches these executions, but order IDs differ or are missing. Review its order IDs before importing or adding another record.');identities.add(key);ids.set(trade.id,key);register(trade);added.push(trade);}
   return {added,duplicates};
 }
-export const roundMoney=value=>Math.round((value+Math.sign(value)*Number.EPSILON)*100)/100;
+// Round signed half cents symmetrically. The tolerance scales with the
+// calculation to absorb floating point error when summing fee allocations.
+export function roundMoney(value){
+  const cents=Math.abs(value)*100;
+  const rounded=Math.round(cents+Math.min(cents*Number.EPSILON,1e-7));
+  return rounded===0?0:Math.sign(value)*rounded/100;
+}
 export function tradeResult(t){
   if(!t.exitAt)return {gross:null,net:null,returnPct:null,seconds:null,r:null};
   const gross=roundMoney((Math.round(t.exitPrice*10000)-Math.round(t.entryPrice*10000))/10000*t.quantity*t.multiplier*(t.position==='short'?-1:1));
-  return {gross,net:t.fees===null?null:roundMoney(gross-t.fees),returnPct:t.position==='long'?gross/(t.entryPrice*t.quantity*t.multiplier)*100:null,seconds:(Date.parse(t.exitAt)-Date.parse(t.entryAt))/1000,r:t.risk===null?null:gross/t.risk};
+  return {gross,net:t.fees===null?null:roundMoney(gross-roundMoney(t.fees)),returnPct:t.position==='long'?gross/(t.entryPrice*t.quantity*t.multiplier)*100:null,seconds:(Date.parse(t.exitAt)-Date.parse(t.entryAt))/1000,r:t.risk===null?null:gross/t.risk};
 }
 export function journalStats(trades){
   const closed=trades.filter(t=>t.exitAt),results=closed.map(tradeResult),wins=results.filter(r=>r.gross>0),losses=results.filter(r=>r.gross<0),gross=roundMoney(results.reduce((s,r)=>s+r.gross,0)),missingFees=results.filter(r=>r.net===null).length;
