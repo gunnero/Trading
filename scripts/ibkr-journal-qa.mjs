@@ -69,7 +69,7 @@ try{
   await custom.getByLabel('From',{exact:true}).fill('2026-11-28');await custom.getByLabel('To',{exact:true}).fill('2026-11-27');
   await custom.getByRole('button',{name:'Apply dates'}).click();await expect(custom.getByRole('alert')).toBeVisible();await expect(journalRows).toHaveCount(1);
   await custom.getByLabel('From',{exact:true}).fill('2026-01-01');await custom.getByRole('button',{name:'Apply dates'}).click();
-  await expect(page.getByRole('button',{name:'2026-11-28, outside selected range'})).toBeDisabled();
+  await expect(page.getByRole('button',{name:'28 – November 2026, outside selected range'})).toBeDisabled();
   await page.getByRole('button',{name:'Previous journal month'}).click();await expect(page.getByRole('heading',{name:'October 2026 P/L calendar'})).toBeVisible();
   await expect(journalRows).toHaveCount(1);await expect(dateButton).toHaveAccessibleName(/Jan 1.*Nov 27, 2026/);
   await expect(score).toContainText('The score requires at least one winning and one losing close after fees.');

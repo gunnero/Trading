@@ -106,3 +106,58 @@ export function statementRows(trades,entries,{include=true,details=false,process
         questions(record.extra).map(q=>q.label+' = '+q.answer).join(' · '),t.notes]:[])];
   })];
 }
+
+// Missing account IDs must never merge different accounts just because the
+// currency matches. Owner labels and statement identifiers stay separate.
+export function cfdAccounts(closes,month,entries){
+  const labels=new Map(),groups=new Map();
+  for(const {key,value} of entries){
+    if(!key.startsWith('cfd-group-')||!value.references)continue;
+    for(const ref of value.references.split(','))if(!labels.has(ref))labels.set(ref,value.label||'');
+  }
+  for(const row of closes){
+    if(!journalDay(row.at).startsWith(month))continue;
+    const account=row.account||labels.get(row.reference)||'';
+    const origin=row.account?'Statement':account?'Owner label':'Unassigned';
+    const key=JSON.stringify([origin,account,row.currency]);
+    if(!groups.has(key))groups.set(key,{key,account,origin,currency:row.currency,rows:[]});
+    groups.get(key).rows.push(row);
+  }
+  return [...groups.values()].map(group=>({...group,
+    reported:group.account||group.rows.length===1?group.rows.reduce((s,r)=>s+r.result,0)/100:null}));
+}
+
+// Group overlapping lots only within the exact contract, direction, firm and
+// account. A fresh position at the flattening timestamp stays separate.
+export function positionRuns(trades){
+  const active=new Map(),runs=[];
+  for(const lot of openingLots(trades).reverse()){
+    const [t]=lot.rows;
+    const key=JSON.stringify([journalAccountKey(t),t.symbol,t.strike,t.expiration,t.optionType,t.position,t.multiplier]);
+    let run=active.get(key);
+    const start=Date.parse(t.entryAt);
+    if(!run||start>=run.end){
+      run={lots:[],rows:[],total:0,end:start};
+      runs.push(run);active.set(key,run);
+    }
+    run.lots.push(lot);
+    run.rows.push(...lot.rows);
+    run.total+=lot.total;
+    run.end=lot.remaining?Infinity:Math.max(run.end,Date.parse(lot.exited.at(-1).exitAt));
+  }
+  return runs.reverse().map(run=>{
+    const events=run.lots.flatMap(lot=>[
+      {entry:true,at:Date.parse(lot.rows[0].entryAt),quantity:lot.total,price:lot.rows[0].entryPrice},
+      ...lot.exited.map(row=>({entry:false,at:Date.parse(row.exitAt),quantity:row.quantity,price:row.exitPrice}))
+    ]).sort((a,b)=>a.at-b.at||Number(b.entry)-Number(a.entry));
+    let remaining=0;
+    for(const event of events){
+      remaining+=event.entry?event.quantity:-event.quantity;
+      event.remaining=remaining;
+    }
+    const exited=run.rows.filter(t=>t.exitAt).sort((a,b)=>Date.parse(a.exitAt)-Date.parse(b.exitAt));
+    const gross=roundMoney(exited.reduce((s,t)=>s+tradeResult(t).gross,0));
+    const fees=exited.some(t=>t.fees==null)?null:roundMoney(exited.reduce((s,t)=>s+t.fees,0));
+    return {...run,events,exited,remaining,gross,fees,net:fees==null?null:roundMoney(gross-fees)};
+  });
+}

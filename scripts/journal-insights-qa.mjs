@@ -25,8 +25,8 @@ try{
   const data={...initial.data,journal:{version:1,trades:[trade]}};
   expect((await testFetch(workspace,{method:'PUT',headers:{'Content-Type':'application/json','X-Opening-Bell-Client':'web'},
     body:JSON.stringify({revision:initial.revision,data})})).ok).toBe(true);
-  await page.route('**/api/journal/trading212-cfd?view=performance',route=>route.fulfill({json:{
-    closes:[{currency:'EUR',at:start*1000,opened:(start-120)*1000,symbol:'TEST',result:135}]} }));
+  await page.route('**/api/journal/trading212-cfd?view=performance&journal=1',route=>route.fulfill({json:{
+    closes:[{currency:'EUR',at:start*1000,opened:(start-120)*1000,symbol:'TEST',reference:'qa1',orderId:'QA111',result:135}]} }));
   await page.route('**/api/market/trade-history?*',route=>route.fulfill({json:{
     status:'ok',symbol:'NASDAQ:QQQ',timeframe:'2m',provider:'Fixture',observedThrough:start+23400,
     candles:[...bars('2026-12-09',start-86400,true),...bars(day,start)]}}));
@@ -40,6 +40,17 @@ try{
   await page.getByRole('button',{name:'Journal center'}).click();
   const center=page.getByRole('dialog',{name:'Journal center'});
   await expect(center.getByText(/EUR · 1 closed · 1.35 reported/)).toBeVisible();
+  await center.locator('summary').filter({hasText:'Assign CFD account'}).click();
+  await center.getByRole('checkbox',{name:'Unassigned'}).check();
+  await center.getByRole('textbox',{name:'Account label',exact:true}).fill('Practice');
+  await center.getByRole('button',{name:'Assign selected'}).click();
+  await expect(center.getByText(/Owner label Practice/)).toBeVisible();
+  await center.locator('summary').filter({hasText:'Compare broker executions'}).click();
+  await center.getByLabel(/Execution CSV or IBKR/).setInputFiles({name:'qa.csv',mimeType:'text/csv',buffer:Buffer.from(
+    'Firm,Account,Execution ID,Timestamp UTC,Symbol,Expiration,Type,Strike,Multiplier,Side,Quantity,Price\n'+
+    'Other,Private,missing,2026-12-10T15:00:00Z,QQQ,2026-12-10,CALL,100,100,BUY,1,1.44')});
+  await expect(center.getByText(/Statement only · no matching journal ID/)).toBeVisible();
+  await center.getByRole('button',{name:'Clear comparison'}).click();
   await center.locator('summary').filter({hasText:'Trade lifecycle'}).click();
   await expect(center.getByText(/Final exit/)).toBeVisible();
   await center.locator('summary').filter({hasText:'Export account statement'}).click();
@@ -60,6 +71,10 @@ try{
   await form.getByRole('button',{name:'Run test'}).click();
   await expect(center.getByText(/First held-out evaluation/)).toBeVisible();
   await expect(center.getByText(/1 modeled fills/)).toBeVisible();
+  await center.locator('summary').filter({hasText:'Previous tests'}).click();
+  await form.locator('[name=quantity]').fill('2');
+  await center.getByRole('button',{name:'Load test'}).click();
+  await expect(form.locator('[name=quantity]')).toHaveValue('8');
   await form.getByRole('button',{name:'Run test'}).click();
   await expect(center.getByText(/Previously used dates/)).toBeVisible();
   await center.getByText('Replay recorded option premiums').click();

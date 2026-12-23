@@ -40,6 +40,11 @@ test('CFD charts use reported close results and the record filter follows Skopje
     store.importReports([report(closed('70','12.34'),late,differentCurrency,order('70'),deposit)]);
     const performance=store.read(new URLSearchParams({view:'performance'}));
     assert.equal(performance.closes.length,3);
+    assert.equal(performance.closes[0].orderId,undefined);
+    const labeled=store.read(new URLSearchParams({view:'performance',journal:'1'}));
+    assert.equal(labeled.closes[0].orderId,'70');
+    assert.equal(labeled.closes[0].account,'');
+    assert.equal(new Set(labeled.closes.map(c=>c.reference)).size,3);
     assert.deepEqual(performance.symbols,['SAMPLE']);
     const usd=performance.closes.filter(row=>row.currency==='USD').map(row=>({...row,date:journalDay(row.at)}));
     const summary=cfdPerformance(usd);

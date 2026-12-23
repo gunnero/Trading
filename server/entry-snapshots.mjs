@@ -10,34 +10,41 @@ export function entryMonitor({store,brokerTrades,market,capture,now=Date.now}){
   const read=()=>{
     const data=store.read().data;
     const trades=[...(data.journal?.trades||[]),...brokerTrades()];
-    return {watch:readWatchlist(data.watchText),trades};
+    return {watch:readWatchlist(data.watchText),text:data.watchText,trades};
   };
   const identity=t=>JSON.stringify([reviewIdentity(t,t.symbol),t.exitAt,t.exitPrice,t.exitExecutionId]);
-  let known=new Set(read().trades.map(identity));
+  // Rebuild the short queue on restart. Already archived charts need no network.
+  let known=new Set(),lastWatch;
   async function check(){
     if(closed||busy)return;
     busy=true;
     try{
-      const {watch,trades}=read(),current=new Set(),time=now();
+      const {watch,text,trades}=read(),current=new Set(),time=now();
+      if(text!==lastWatch){known.clear();pending.clear();lastWatch=text;}
+      const present=new Set(trades.map(t=>reviewIdentity(t,t.symbol)));
+      for(const [key,job] of pending){
+        for(const [id,trade] of job.ids)if(!present.has(trade))job.ids.delete(id);
+        if(!job.ids.size)pending.delete(key);
+      }
       const jobs=new Map();
       for(const trade of trades){
         const id=identity(trade);
-        current.add(id);
-        if(known.has(id))continue;
+        if(known.has(id)){current.add(id);continue;}
+        if(Date.parse(trade.exitAt||trade.entryAt)<=time)current.add(id);
         const listings=tradeListings(trade.symbol,watch);
         if(listings.length!==1)continue;
         const listing=listings[0].id;
         for(const side of trade.exitAt?['entry','exit']:['entry']){
           const when=trade[side+'At'],age=time-Date.parse(when);
-          if(age<0||age>30*86400000)continue;
+          if(age<0||age>30*86400000||capture.hasChart?.(trade,listing,side))continue;
           const {day,from}=replayDates({...trade,entryAt:when,exitAt:null});
           const key=listing+'|'+day;
-          if(!pending.has(key))pending.set(key,{listing,day,from,tries:0,next:0,ids:new Set()});
-          pending.get(key).ids.add(side+':'+reviewIdentity(trade,listing));
+          if(!pending.has(key))pending.set(key,{listing,day,from,tries:0,next:0,ids:new Map()});
+          pending.get(key).ids.set(side+':'+reviewIdentity(trade,listing),reviewIdentity(trade,trade.symbol));
         }
       }
       known=current;
-      for(const [key,job] of pending){
+      for(const [key,job] of [...pending].sort((a,b)=>b[1].day.localeCompare(a[1].day))){
         if(job.next<=time)jobs.set(key,job);
         if(jobs.size===3)break;
       }
@@ -45,9 +52,13 @@ export function entryMonitor({store,brokerTrades,market,capture,now=Date.now}){
         const {listing,day,from}=job;
         job.next=time+120000;
         if(++job.tries>=3)pending.delete(key);
-        const history=await market.tradeHistory(listing,'2m',from,day);
+        // An unavailable feed must not prevent saving the contemporaneous
+        // rule profile or already archived option observations.
+        let history;
+        try{history=await market.tradeHistory(listing,'2m',from,day);}
+        catch{history={status:'unavailable'};}
         if(closed)return;
-        if(history.status!=='ok')continue;
+
         const records=capture(history,listing,day,{includeExits:true});
         for(const r of records){
           if(r.snapshot)job.ids.delete('entry:'+r.identity);

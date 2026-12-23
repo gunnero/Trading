@@ -1,4 +1,4 @@
-import {fillEvidence} from './journal-fills.mjs';
+import {fillEvidence,fillKey} from './journal-fills.mjs';
 import {dirname} from 'node:path';
 import {entryRules} from './scan-rules.mjs';
 import {ruleDefaults,versionAt} from '../src/data/scan-rules.mjs';
@@ -16,7 +16,7 @@ export function reviewEvidence(db,store,brokerTrades){
   const keep=db.prepare('INSERT OR IGNORE INTO entry_evidence VALUES(?,?)');
   const prior=db.prepare('SELECT data FROM entry_evidence WHERE identity=?');
   const readFills=fillEvidence(db,store,prior,keep);
-  return function capture(history,listing,day,{includeExits=false}={}){
+  function capture(history,listing,day,{includeExits=false}={}){
     const data=store.read().data;
     const symbol=listing.split(':').at(-1);
     const listings=tradeListings(symbol,readWatchlist(data.watchText));
@@ -54,7 +54,7 @@ export function reviewEvidence(db,store,brokerTrades){
       const levels=tradeLevelContext(trade,data,archive);
       const review=valid&&(!existing||!snapshot)?reviewTrade(trade,history,levels,ruleVersion):null;
       if(!snapshot&&review?.through&&review.reference){
-        const bars=history.candles.filter(c=>c.sessionDate===day&&c.complete===true&&c.end<=review.through&&c.ohlc?.length===4&&c.ohlc.every(Number.isFinite))
+        const bars=history.candles.filter(c=>c.sessionDate===day&&c.complete===true&&!c.partial&&c.end<=review.through&&c.ohlc?.length===4&&c.ohlc.every(Number.isFinite))
           .sort((a,b)=>a.end-b.end).slice(-45).map(c=>[c.end,...c.ohlc]);
         snapshot={bars,listing,ruleVersion,provider:history.provider,savedAt:new Date().toISOString(),through:review.through,
           reference:review.reference,zone:review.pattern?.zone??null,headline:review.headline,
@@ -74,4 +74,8 @@ export function reviewEvidence(db,store,brokerTrades){
     }
     return saved;
   };
+  const exists=db.prepare('SELECT 1 FROM entry_evidence WHERE identity=?');
+  capture.hasChart=(trade,listing,side)=>!!exists.get(side==='entry'?
+    'chart:'+reviewIdentity(trade,listing):'exit:'+fillKey(trade,listing,side));
+  return capture;
 }

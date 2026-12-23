@@ -11,6 +11,7 @@ import {printReport} from './DeskLibrary';
 import {ibkrRequest} from './IbkrConnection';
 import {useOptions} from './useOptionChain';
 import {marketDay} from './data/calendar.mjs';
+import {StatementCheck} from './StatementCheck';
 import {StrategyTest} from './StrategyTest';
 
 export function ExtraReview({trade}){
@@ -99,7 +100,7 @@ function Center({workspace,close}){
   useEffect(()=>{
     let live=true;
     const life=new AbortController();
-    apiFetch('/api/journal/trading212-cfd?view=performance',{signal:AbortSignal.any([life.signal,AbortSignal.timeout(12000)])})
+    apiFetch('/api/journal/trading212-cfd?view=performance&journal=1',{signal:AbortSignal.any([life.signal,AbortSignal.timeout(12000)])})
       .then(reply=>{if(!reply.ok)throw Error();return reply.json();})
       .then(data=>{if(live)setCFD(data);}).catch(()=>{if(live)setCFD(false);});
     ibkrRequest('/api/journal/ibkr').then(value=>{if(live)set(value);}).catch(()=>{if(live)set(false);});
@@ -118,7 +119,8 @@ function Center({workspace,close}){
       <EntryNote key={month} id={'skipped-'+month} records={records} title="Skipped setups · excluded from results" initial=""/>
       <Documents key={'documents-'+month} {...{records,month,groups}}/>
       <StrategyTest workspace={workspace.data} records={records} groups={groups} verified={verified}/>
-      <OtherSources month={month} flex={remote} cfd={cfd}/>
+      <StatementCheck key={'statement-'+month} groups={groups} month={month} flex={remote}/>
+      <OtherSources key={'cfd-'+month} records={records} month={month} flex={remote} cfd={cfd}/>
       {!groups.length&&remote!==undefined&&<p>No option trades recorded.</p>}
       {groups.map(group=><Account key={month+group.account} {...{group,month,records,spreads,verified}}/>)}
       <small>Outcomes use net when fees are complete. Streaks use earlier exit times in the selected month. Recovery runs from the first negative drawdown observation to the next peak.</small></>}

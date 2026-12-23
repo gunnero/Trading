@@ -1,12 +1,13 @@
 import {useEffect,useMemo,useState} from 'react';
 import {apiFetch} from './auth-client';
+import {RecordTable} from './RecordTable';
 import {Attachments} from './PrivateRecords';
 import {saveReport,printReport} from './DeskLibrary';
 import {csvText,excelXml} from './data/statement.mjs';
 import {journalDay,money,optionPremium} from './data/journal.mjs';
 import {marketDay} from './data/calendar.mjs';
 import {reviewKey} from './data/review-stats.mjs';
-import {closedInMonth,inMonth,openingLots,reconciliation,reviewProgress,questions,statementRows} from './data/journal-insights.mjs';
+import {cfdAccounts,inMonth,openingLots,positionRuns,reconciliation,reviewProgress,questions,statementRows} from './data/journal-insights.mjs';
 import {useDisplayTime} from './DisplayTime';
 
 export function AdditionalFields({records,values,change}){
@@ -87,10 +88,37 @@ export function Documents({records,month,groups}){
   </details>;
 }
 
-export function OtherSources({month,flex,cfd}){
+function CfdAssignment({groups,records}){
+  const [picked,choose]=useState([]),[label,name]=useState(''),[notice,note]=useState('');
+  const rows=groups.flatMap(g=>g.rows.map(row=>({...row,label:g.account}))).filter(r=>!r.account&&r.reference);
+  if(!rows.length)return null;
+  async function assign(value){
+    if(!picked.length||picked.length>60||!await records.change('cfd-group-'+crypto.randomUUID(),{label:value,references:picked.join(',')}))return;
+    note(picked.length+' closes updated.');choose([]);name('');
+  }
+  return <details>
+    <summary>Assign CFD account labels · {picked.length} selected</summary>
+    <p>Check the statement and select up to 60 closes from the same account. Labels stay in your private review records. Supplied account IDs take precedence.</p>
+    <div className="record-line">
+      <label>Account label<input value={label} maxLength={60} disabled={records.busy} onChange={e=>name(e.target.value)}/></label>
+      <button className="text-button" type="button" disabled={records.busy||!picked.length||!label.trim()} onClick={()=>assign(label.trim())}>Assign selected</button>
+      <button className="text-button" type="button" disabled={records.busy||!picked.length} onClick={()=>assign('')}>Remove selected labels</button>
+      {notice&&<small role="status">{notice}</small>}
+    </div>
+    <RecordTable label="CFD account labels" columns={[['Account',r=>r.label||'Unassigned'],['Order ID',r=>r.orderId],['Ticker',r=>r.symbol],['Closed UTC',r=>new Date(r.at).toISOString()],['Result',r=>r.result/100,'numeric']]} rows={rows}>
+      {r=><tr key={r.reference}>
+        <td><label><input type="checkbox" checked={picked.includes(r.reference)} disabled={records.busy||picked.length>=60&&!picked.includes(r.reference)}
+          onChange={e=>{note('');choose(e.target.checked?[...picked,r.reference]:picked.filter(v=>v!==r.reference));}}/> {r.label||'Unassigned'}</label></td>
+        <td>{r.orderId||'—'}</td><td>{r.symbol}</td><td>{new Date(r.at).toISOString()}</td><td>{(r.result/100).toFixed(2)} {r.currency}</td>
+      </tr>}
+    </RecordTable>
+  </details>;
+}
+
+export function OtherSources({month,flex,cfd,records}){
   const unmatched=flex?.unmatched?.filter(row=>journalDay(row.at).startsWith(month))||[];
   const lifecycle=flex?.lifecycleReview||[];
-  const groups=closedInMonth(cfd?.closes||[],month);
+  const groups=cfdAccounts(cfd?.closes||[],month,records.entries);
   const {journalStamp,zoneLabel}=useDisplayTime();
   return <>
     {flex&&<details>
@@ -101,10 +129,11 @@ export function OtherSources({month,flex,cfd}){
     </details>}
     <article><strong>Trading 212 · CFD statements</strong>
       {cfd===false?<p>CFD history unavailable.</p>:!cfd?<p>Loading statements…</p>:!groups.length?<p>No CFD closes this month.</p>:<>
-        <p>Reported results by account currency. The export has no separate account identifier. CFD totals stay separate from USD option results.</p>
-        {groups.map(({currency,rows,reported})=><details key={currency}>
-          <summary>{currency} · {rows.length} closed · {reported.toFixed(2)} reported</summary>
-          <ExportButtons name={'cfd-'+currency+'-'+month} rows={[['Ticker','Opened UTC','Closed UTC','Currency','Reported result'],...rows.map(r=>[r.symbol,new Date(r.opened).toISOString(),new Date(r.at).toISOString(),currency,r.result/100])]}/>
+        <p>Results stay separate by account, label source and currency. Unassigned closes have no combined total.</p>
+        <CfdAssignment groups={groups} records={records}/>
+        {groups.map(({key,currency,rows,reported,origin,account})=><details key={key}>
+          <summary>{origin} {account} · {currency} · {rows.length} closed{reported!==null&&' · '+reported.toFixed(2)+' reported'}</summary>
+          <ExportButtons name={'cfd-'+currency+'-'+month} rows={[['Source','Account','Ticker','Opened UTC','Closed UTC','Currency','Reported result'],...rows.map(r=>[origin,account,r.symbol,new Date(r.opened).toISOString(),new Date(r.at).toISOString(),currency,r.result/100])]}/>
         </details>)}
       </>}
     </article>
@@ -158,17 +187,19 @@ function Timeline({lot,records,verified}){
       });
     return ()=>life.abort();
   },[lot,verified]);
-  const timed=[{at:Date.parse(first.entryAt),label:'Entry · '+lot.total+' × '+optionPremium(first.entryPrice)}];
+  const timed=lot.events?lot.events.map((row,i)=>({at:row.at,
+    label:(row.entry?i?'Scale in':'Entry':row.remaining?'Partial exit':'Final exit')+' · '+row.quantity+' × '+optionPremium(row.price)+' · '+row.remaining+' remaining'
+  })):[{at:Date.parse(first.entryAt),label:'Entry · '+lot.total+' × '+optionPremium(first.entryPrice)}];
   for(const row of extra?.fill?.plans||[])timed.push({at:row.created,label:'Matching pre-entry plan · '+row.quantity+' × '+optionPremium(row.entry)+' · '+row.note});
   for(const row of extra?.fill?.notes||[])timed.push({at:row.at,label:'Contract note · '+[row.reason,row.mood,row.waiting].filter(Boolean).join(' · ')});
   const start=Date.parse(first.entryAt),end=last&&!lot.remaining?Date.parse(last.exitAt):Date.now();
   for(const alert of extra?.alerts||[]){
     const at=Date.parse(alert.lostAt||alert.confirmedAt);
-    if(alert.symbol===first.symbol&&alert.day===marketDay(first.entryAt)&&at>=start-1800000&&at<=end)
+    if(alert.symbol===first.symbol&&alert.day===marketDay(at)&&at>=start-1800000&&at<=end)
       timed.push({at,label:'Ticker alert · '+alert.direction+' · '+(alert.lostAt?'Setup lost':'Confirmed')});
   }
   let remaining=lot.total;
-  for(const row of lot.exited){
+  if(!lot.events)for(const row of lot.exited){
     remaining-=row.quantity;
     timed.push({at:Date.parse(row.exitAt),label:(remaining?'Partial exit':'Final exit')+' · '+row.quantity+' × '+optionPremium(row.exitPrice)+' · '+remaining+' remaining'});
   }
@@ -181,21 +212,25 @@ function Timeline({lot,records,verified}){
       return text&&<p key={row.id}>Journal · {text}</p>;
     })}
     {lot.exited.length>0&&<p>Realized gross {money(lot.gross)} · Fees {money(lot.fees)} · Net {money(lot.net)}</p>}
-    <small>{extra&&!extra.alerts?'Alerts unavailable. ':''}Recent ticker alerts are context from 30 minutes before entry through the same session. Matching contract plans and notes require Flex evidence and do not prove intent. Only lots sharing a verified opening execution ID are combined.</small>
+    <small>{extra&&!extra.alerts?'Alerts unavailable. ':''}Recent ticker alerts are context from 30 minutes before entry through the last exit or now. Matching plans and contract notes refer to the last closed Flex leg when available and do not prove intent. {lot.events?'Positions group overlapping holds in the same account, direction and contract. Equal-time entries are shown before exits. Independent strategies may overlap.':'Only rows with the same opening execution ID are combined.'}</small>
   </>;
 }
 
 export function Lifecycle({group,month,records,verified}){
   const [selected,pick]=useState(0),[open,expand]=useState(false);
-  const lots=useMemo(()=>openingLots(group.trades).filter(lot=>lot.rows.some(t=>inMonth(t,month))),[group,month]);
+  const [positions,grouped]=useState(true);
+  const lots=useMemo(()=>(positions?positionRuns:openingLots)(group.trades)
+    .filter(lot=>lot.rows.some(t=>inMonth(t,month)||journalDay(t.entryAt).startsWith(month))),[group,month,positions]);
   const {journalStamp}=useDisplayTime();
   const lot=lots[selected]||lots[0];
   if(!lot)return null;
   return <details onToggle={e=>expand(e.currentTarget.open)}>
-    <summary>Trade lifecycle · {lots.length} opening lots</summary>
+    <summary>Trade lifecycle · {lots.length} {positions?'positions':'opening lots'}</summary>
+    <label><input type="checkbox" checked={positions} onChange={e=>{grouped(e.target.checked);pick(0);}}/> Group overlapping lots</label>
+    <small>Includes the full history of positions with an entry or exit this month. Realized amounts include all displayed closes.</small>
     <label>Opening execution <select value={selected} onChange={e=>pick(+e.target.value)}>
       {lots.map(({rows:[t]},i)=><option key={t.id} value={i}>{journalStamp(t.entryAt)} · {t.symbol} {t.strike} {t.optionType} · {i+1}</option>)}
     </select></label>
-    {open&&<Timeline key={lot.rows[0].id} lot={lot} records={records} verified={verified}/>}
+    {open&&<Timeline key={String(positions)+lot.rows[0].id} lot={lot} records={records} verified={verified}/>}
   </details>;
 }

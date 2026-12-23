@@ -64,7 +64,7 @@ export function reviewTrade(trade,history,levels,ruleVersion){
   if(!finite(history.observedThrough)||history.observedThrough<entry)return unknown('The source had not observed the entry time. A later clock does not complete cached candles.');
   // Use completed candles only. Never evaluate the final OHLC of the candle
   // containing an intra-candle entry, or any candle after entry.
-  const rows=history.candles.filter(c=>c.complete===true&&c.end<=entry&&c.end<=history.observedThrough&&c.ohlc?.length===4&&c.ohlc.every(finite)).sort((a,b)=>a.timestamp-b.timestamp);
+  const rows=history.candles.filter(c=>c.complete===true&&!c.partial&&c.end<=entry&&c.end<=history.observedThrough&&c.ohlc?.length===4&&c.ohlc.every(finite)).sort((a,b)=>a.timestamp-b.timestamp);
   const bars=rows.filter(c=>c.sessionDate===day),requiredEnd=open+Math.floor((entry-open)/120)*120;
   const covered=requiredEnd===open?bars.length===0:bars.length>0&&bars[0].timestamp===open&&bars.at(-1).end===requiredEnd&&bars.every((bar,i)=>bar.start===open&&bar.end-bar.timestamp===120&&(!i||bars[i-1].end===bar.timestamp));
   if(!covered)return unknown('Missing or unfinished 2m candles before entry. The review pauses rather than assuming a break or retest.');

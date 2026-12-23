@@ -86,7 +86,7 @@ export function openTrading212Cfd(directory,{stockHistory}={}){
   const existing=db.prepare('SELECT data FROM cfd_records WHERE record_key=?');
   const insert=db.prepare('INSERT INTO cfd_records(record_key,type,at,currency,result,amount,data) VALUES(?,?,?,?,?,?,?)');
   const summary=db.prepare('SELECT type,currency,COUNT(*) AS records,MIN(at) AS first,MAX(at) AS last,SUM(result) AS result,SUM(amount) AS amount FROM cfd_records GROUP BY type,currency');
-  const closes=db.prepare(`SELECT at,result,currency,json_extract(data,'$.Symbol') AS symbol,
+  const closes=db.prepare(`SELECT at,result,currency,record_key,json_extract(data,'$."Order ID"') AS orderId,json_extract(data,'$."Account ID"') AS account,json_extract(data,'$.Symbol') AS symbol,
     json_extract(data,'$."Date opened (UTC)"') AS opened
     FROM cfd_records WHERE type='Closed position' ORDER BY at,id`);
   const symbols=db.prepare(`SELECT DISTINCT json_extract(data,'$.Symbol') AS symbol FROM cfd_records
@@ -124,7 +124,9 @@ export function openTrading212Cfd(directory,{stockHistory}={}){
     const view=params.get('view');
     if(view==='performance'){
       return {summary:summary.all(),symbols:symbols.all().map(row=>row.symbol),
-        closes:closes.all().map(row=>({...row,opened:timestamp(row.opened)}))};
+        closes:closes.all().map(({record_key,account,orderId,...row})=>({...row,opened:timestamp(row.opened),
+          ...(params.get('journal')==='1'&&{reference:hash(record_key),orderId,
+            account:typeof account==='string'&&account.length<=80?account.trim():''})}))};
     }
     if(view!==null)return null;
     const type=params.get('type')??CFD_TYPES[0],query=params.get('query')?.trim().toLowerCase()||'';

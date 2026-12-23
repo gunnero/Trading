@@ -1,3 +1,4 @@
+import {TradeEvidence} from './TradeEvidence';
 import {TradeRules} from './ScanRules';
 import {ArrowClockwise,ChartLineUp,CheckCircle,Clock,Info,MinusCircle,XCircle} from '@phosphor-icons/react';
 import {zoneText} from './data/market';
@@ -44,6 +45,7 @@ export default function JournalStrategyReview({trade,replay}){
       <button type="button" className="text-button" disabled={!replay.symbol||loading} onClick={replay.refresh}><ArrowClockwise size={16}/>Recheck strategy</button>
     </header>
     <TradeRules entryAt={trade.entryAt} ruleVersion={review.ruleVersion}/>
+    {!loading&&<TradeEvidence key={trade.id} trade={trade} replay={replay}/>}
     {loading?<p role="status" className="evidence-loading">Loading dated candles for this entry…</p>:<>
       <div className="evidence-summary">
         <div className="evidence-counts">{Object.entries(outcomes).map(([key,{label,Icon}])=>

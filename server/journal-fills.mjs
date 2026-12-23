@@ -26,13 +26,16 @@ export function archivePremium(db,trade,when){
   return result;
 }
 
+export function fillKey(trade,listing,side){
+  return JSON.stringify([reviewIdentity(trade,listing),side,trade[side+'At'],trade[side+'Price'],trade.multiplier,trade.conId??null,trade[side+'ExecutionId']??null]);
+}
+
 export function fillEvidence(db,store,prior,keep){
   return (trade,listing,history,data,ruleVersion)=>{
-    const identity=reviewIdentity(trade,listing);
     const extra={};
     for(const side of trade.exitAt?['entry','exit']:['entry']){
       const when=trade[side+'At'],day=marketDay(when);
-      const key=JSON.stringify([identity,side,when,trade[side+'Price'],trade.multiplier,trade.conId??null,trade[side+'ExecutionId']??null]);
+      const key=fillKey(trade,listing,side);
       const priceKey='price:'+key;
       let premium=prior.get(priceKey)?.data;
       if(!premium){

@@ -784,7 +784,7 @@ export function marketDataMiddleware(service=defaultMarketService(),{readPrimary
       const history=await service.tradeHistory(symbol,frame,from,to,session==='extended');
       const day=url.searchParams.get('reviewDay');
       if(capture&&frame==='2m'&&!session&&validDay(day)&&day>=from&&day<=to){
-        try{return send(200,{...history,evidence:capture(history,symbol,day)});}
+        try{return send(200,{...history,evidence:capture(history,symbol,day,{includeExits:url.searchParams.get('exitReview')==='1'})});}
         catch{return send(200,{...history,evidenceUnavailable:true});}
       }
       return send(200,history);
