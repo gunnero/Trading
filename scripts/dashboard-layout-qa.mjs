@@ -34,7 +34,7 @@ try{
   await expect(summary.getByRole('progressbar',{name:'Session progress'})).toHaveAttribute('aria-valuetext',/Pre-market/);
   await expect(summary).toContainText('May be delayed');
   await expect(summary).toContainText('Yahoo Finance');
-  await click('Inspect SPY quote');
+  await summary.getByRole('button',{name:/^Inspect SPY quote\b/}).click();
   await expect(page.getByRole('dialog',{name:'SPY details'})).toBeVisible();
   await click('Close dialog');
   await click('Morning prep');

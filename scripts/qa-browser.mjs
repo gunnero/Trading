@@ -1,9 +1,14 @@
-import {chromium} from '@playwright/test';
+import {chromium,firefox,webkit} from '@playwright/test';
 import {existsSync,readdirSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 
 export function launchBrowser(){
+  const engine=process.env.DESK_ENGINE||'chromium';
+  if(engine==='webkit')return webkit.launch({headless:true,executablePath:process.env.DESK_WEBKIT});
+  if(engine==='firefox')return firefox.launch({headless:true,executablePath:process.env.DESK_FIREFOX});
+  if(engine==='chrome'||engine==='msedge')return chromium.launch({headless:true,channel:engine});
+  if(engine!=='chromium')throw Error('Unknown browser engine.');
   const cache=join(homedir(),'.cache');
   const libs=join(cache,'mediahub/browser-libs/root/usr/lib/x86_64-linux-gnu');
   const browsers=join(cache,'ms-playwright');

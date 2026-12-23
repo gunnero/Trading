@@ -31,3 +31,11 @@
 .touch-inspect-layer i:first-child{height:100%;border-left:1px dashed var(--primary)}
 .touch-inspect-layer i:last-child{width:100%;border-top:1px dashed var(--primary)}
 .touch-inspector{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;padding:6px 10px;background:var(--panel-hover);font-variant-numeric:tabular-nums;font-size:13px;line-height:1.5}
+.touch-inspector{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;padding:4px;gap:6px}
+.touch-inspector [role=status]{display:flex;flex-wrap:wrap;gap:2px 8px;overflow-wrap:anywhere}
+.touch-inspector button{display:grid;place-items:center;min-height:44px;border-radius:6px;background:var(--surface);color:var(--primary)}
+.touch-inspector button svg{width:18px;height:18px}
+@media(pointer:coarse){
+  .touch-chart-shell[data-touch-active=true] .drawing-chart-frame{touch-action:none;overscroll-behavior:contain}
+  .touch-chart-shell .touch-chart-control button{min-height:44px}
+}

@@ -1,3 +1,4 @@
+import {SkipContent} from './SkipContent';
 import {useEffect,useRef} from 'react';
 import {warmPage} from './route-loading';
 import {CaretDoubleLeft,CaretDoubleRight,BookmarkSimple,ChartBar,ChatCircleDots,DotsThree,Gear,Newspaper,Notebook,SquaresFour,Stack,Table,UserCircle} from '@phosphor-icons/react';
@@ -35,7 +36,7 @@ export function DeskRail({groups,collapsed,toggle,inactive,group,section,watchli
       <Icon/><span>{label}</span>{count>0&&<small>{count>99?'99+':count}</small>}
     </button>;
   }
-  return <nav inert={inactive||undefined} className="desk-rail" aria-label="Main navigation">
+  return <><SkipContent/><nav inert={inactive||undefined} className="desk-rail" aria-label="Main navigation">
     <div className="rail-brand">{!collapsed&&<><ChartBar weight="fill"/>Trading Desk</>}
       <button type="button" className="rail-toggle" aria-label={label} title={label} onClick={toggle} aria-expanded={!collapsed}>
         {collapsed?<CaretDoubleRight/>:<CaretDoubleLeft/>}
@@ -54,5 +55,5 @@ export function DeskRail({groups,collapsed,toggle,inactive,group,section,watchli
         aria-controls="desk-navigation" aria-haspopup="dialog"><DotsThree weight="bold"/></button>
       <button type="button" aria-label="Account settings" title="Account settings" onClick={()=>navigate('settings/account')}><UserCircle/></button>
     </div>
-  </nav>;
+  </nav></>;
 }

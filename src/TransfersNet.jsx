@@ -1,5 +1,5 @@
 import {visiblePoll} from './visiblePoll';
-import React,{useEffect,useState} from 'react';
+import {useEffect,useState} from 'react';
 import './transfers.css';
 import {apiFetch} from './auth-client';
 import {moneyText} from './data/transfers.mjs';

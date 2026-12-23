@@ -89,3 +89,28 @@ test('Returning to a completed scan keeps its deadline, while an expired or inte
   start(63000)();
   assert.equal(calls,4);
 });
+
+test('a cached page restoration resumes readers once with or without a visibility transition',t=>{
+  const hide=browser(t);
+  globalThis.window=new EventTarget();
+  t.after(()=>{delete globalThis.window;});
+  const page=(type,persisted=true)=>window.dispatchEvent(Object.assign(new Event(type),{persisted}));
+  let calls=0;
+  const stop=visiblePoll(()=>calls++,60000);
+  page('pageshow',false);
+  t.mock.timers.tick(300);
+  assert.equal(calls,1);
+  page('pagehide');page('pageshow');
+  t.mock.timers.tick(300);
+  assert.equal(calls,2);
+  page('pagehide');hide(true);hide(false);page('pageshow');
+  t.mock.timers.tick(300);
+  assert.equal(calls,3);
+  hide(true);page('pagehide');page('pageshow');hide(false);
+  t.mock.timers.tick(300);
+  assert.equal(calls,4);
+  stop();
+  page('pagehide');page('pageshow');
+  t.mock.timers.tick(300);
+  assert.equal(calls,4);
+});
