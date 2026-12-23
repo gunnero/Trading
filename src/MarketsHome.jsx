@@ -1,5 +1,7 @@
+import {Boards,GlobalQuotes,VolatilityHistory,ComparisonLines,IntradayReactions,RevenueHistory} from './MarketDashboard';
+import {appendBreadth,matchedSeries} from './data/market-dashboard.mjs';
 import {earningsMatches,earningsNumber} from './data/earnings.mjs';
-import {useEffect,useState} from 'react';
+import {Fragment,useEffect,useState} from 'react';
 import {PageHeader} from './PageHeader';
 import {marketRead} from './market-read';
 import {visiblePoll} from './visiblePoll';
@@ -51,8 +53,7 @@ function useReturns(keys){
   return state;
 }
 
-function History({daily}){
-  const [period,choose]=useState(20);
+function History({daily,symbols,period,choose}){
   const returns=k=>daily[k]?.values||blank;
   return <section className="panel record-panel market-panel">
     <div className="record-line"><h2>Correlation & volatility</h2>
@@ -94,23 +95,32 @@ function SectorMap(){
 
 function Participation({watchlist,quotes,now}){
   const stats=watchBreadth(watchlist,quotes,{byKey:{}},now);
-  const [history,save]=useState([]);
+  const [samples,save]=useState(()=>{
+    try{const rows=JSON.parse(sessionStorage.getItem('desk.watch-participation'));
+      if(Array.isArray(rows))return rows.filter(r=>r&&Number.isFinite(r.last)).slice(-420);
+    }catch{}
+    return [];
+  });
+  const history=samples.filter(r=>r.day===stats.day);
   const {clockTime,clockStamp,zoneLabel}=useDisplayTime();
   const {day,last,up,down,flat,used,total}=stats;
   useEffect(()=>{
     if(!used)return;
-    save(old=>[...old.filter(r=>r.day===day&&Math.floor(r.last/60000)!==Math.floor(last/60000)),{day,last,up,down,flat,used}].slice(-420));
-  },[day,last,up,down,flat,used]);
+    save(old=>appendBreadth(old,{day,last,up,down,flat,used,total}));
+  },[day,last,up,down,flat,used,total]);
+  useEffect(()=>{
+    if(samples.length)try{sessionStorage.setItem('desk.watch-participation',JSON.stringify(samples));}catch{}
+  },[samples]);
   const movers=watchlist.map(item=>[item,listingQuote(item,quotes)]).filter(([,r])=>
     r?.status==='ok'&&isExtendedQuote(r.quote)&&r.quote.sessionDate===marketDay(now)&&Number.isFinite(r.quote.changePercent))
     .sort((a,b)=>Math.abs(b[1].quote.changePercent)-Math.abs(a[1].quote.changePercent));
   return <section className="panel record-panel market-panel">
     <h2>Watchlist participation</h2>
     <p>{day} · {used}/{total} stocks & ADRs · <strong className="green">{up} advancing</strong> · <strong className="red">{down} declining</strong> · {flat} unchanged</p>
-    <small>Regular-session change against the previous close · {stats.sources.join(' / ')||'No readings'} · Observations during this visit in {zoneLabel}</small>
+    <small>Regular-session change against the previous close · {stats.sources.join(' / ')||'No readings'} · Sampled while Markets is open in this tab · {zoneLabel}</small>
     <details><summary>Participation history · {history.length} observations</summary>
       {history.slice().reverse().map(r=><div key={r.last} className="record-line">{clockTime(r.last)}
-        <meter min="0" max={r.used} value={r.up}/>{r.up} up · {r.down} down · {r.flat} flat</div>)}
+        <meter min="0" max={r.used} value={r.up}/>{r.up} up · {r.down} down · {r.flat} flat · {r.used}/{r.total} covered</div>)}
     </details>
     <h3>Extended-hours movers</h3>
     {movers.slice(0,12).map(([item,{quote:q}])=><div className="record-line" key={item.id}>
@@ -137,8 +147,9 @@ function EarningsReactions({now,watchlist}){
       {matches.filter(r=>r.watchEntries[0].id===listing).map(r=>{
         const expected=earningsNumber(r.epsForecast);
         const move=[...prices?.values||[]].find(([date,row])=>r.window==='after'?row.prior===r.date:date===r.date);
-        return <p key={r.id}>{r.date} · EPS {r.epsActual} · Forecast {r.epsForecast??'—'} · Difference {expected===null?'—':(earningsNumber(r.epsActual)-expected).toFixed(3)}
-          {' · '}Close change {pct(move?.[1].pct)} {move?.[0]} · Yahoo Finance {prices?.status||'loading'}</p>;
+        return <div key={r.id}><p>{r.date} · EPS {r.epsActual} · Forecast {r.epsForecast??'—'} · Difference {expected===null?'—':(earningsNumber(r.epsActual)-expected).toFixed(3)}
+          {' · '}Close change {pct(move?.[1].pct)} {move?.[0]} · Yahoo Finance {prices?.status||'loading'}</p>
+          <RevenueHistory event={r}/></div>;
       })}
       <small>Uses the next close for after-market reports and the same date for other windows. Changes can reflect other events.</small>
     </>}
@@ -151,13 +162,18 @@ function Observations({daily,now}){
   const events=useFeed('/api/calendar?'+new URLSearchParams({from:addDays(marketDay(now),-13),to:marketDay(now)}),show);
   const points=sentiment.data?.history?.data?.points||[];
   const lookup=(k,date)=>daily[k]?.values.get(date);
-  const matches=points.filter(p=>symbols.some(k=>lookup(k,p.date))).sort((a,b)=>a.date.localeCompare(b.date)).slice(-30);
+  const matches=points.filter(p=>['SPY','QQQ','VIX'].some(k=>lookup(k,p.date))).sort((a,b)=>a.date.localeCompare(b.date)).slice(-30);
+  const aligned=matchedSeries(matches,daily,['SPY','QQQ','VIX']).map(p=>({date:p.date,Score:p.score,
+    SPY:lookup('SPY',p.date).close,QQQ:lookup('QQQ',p.date).close,VIX:lookup('VIX',p.date).close}));
   return <details className="panel market-panel" onToggle={e=>open(e.target.open)}>
     <summary>Event reactions & sentiment history</summary>
     <p>US high-impact releases · {events.status} · Yahoo Finance close-to-close changes on release dates. These changes include other events.</p>
     {(events.data?.events||[]).filter(e=>e.impact==='High'&&e.status!=='cancelled').map(e=><p key={e.id}>{eventDay(e)} · {e.title} · SPY {pct(lookup('SPY',eventDay(e))?.pct)} · QQQ {pct(lookup('QQQ',eventDay(e))?.pct)}</p>)}
     {!events.data?.events?.some(e=>e.impact==='High')&&<p>No covered releases in the last 14 days.</p>}
-    <h3>Fear & Greed · {sentiment.status}</h3>
+    {show&&<IntradayReactions events={events.data?.events||[]} now={now}/>}
+    <h3>Fear &amp; Greed · {sentiment.status}</h3>
+    <ComparisonLines rows={aligned} keys={['Score','SPY','QQQ','VIX']} normalize
+      title="Change from first common date · Score in points, prices and VIX in percent · Latest levels below"/>
     <div className="record-table"><table><thead><tr><th>Date</th><th>Score</th><th>SPY</th><th>QQQ</th><th>VIX</th></tr></thead>
       <tbody>{matches.slice().reverse().map(p=><tr key={p.date}><td>{p.date}</td><td><meter max="100" value={p.score}/> {p.score}</td>
         {['SPY','QQQ','VIX'].map(k=><td key={k}>{lookup(k,p.date)?.close.toFixed(2)??'—'}</td>)}</tr>)}</tbody></table></div>
@@ -168,7 +184,9 @@ function Observations({daily,now}){
 const storage='trading-desk.market-pins.v1';
 const pins=['SPY','QQQ','VIX','VIX1D','VXN','DXY','US10Y','US2Y','NQ','ES','NYMEX:CL1!','COMEX:GC1!'];
 export default function MarketsHome({quotes,watchlist,marketContext,briefing}){
-  const daily=useReturns(symbols);
+  const universe=[...symbols,'VXN','VIX1D'];
+  const daily=useReturns(universe);
+  const [period,choose]=useState(20),[compare,pair]=useState(symbols);
   const {clockStamp}=useDisplayTime();
   const [selected,set]=useState(()=>{
     const list=readView(storage);
@@ -178,8 +196,24 @@ export default function MarketsHome({quotes,watchlist,marketContext,briefing}){
     const next=selected.includes(k)?selected.filter(item=>item!==k):[...selected,k];
     set(next);writeView(storage,next);
   }
+  const panels={
+    'World markets':<GlobalQuotes/>,
+    'Market overview':marketContext,
+    'Correlation':<History daily={daily} symbols={compare} period={period} choose={choose}/>,
+    'Volatility':<VolatilityHistory daily={daily}/>,
+    'Sectors':<SectorMap/>,
+    'Participation':<Participation watchlist={watchlist} quotes={quotes} now={briefing.now}/>,
+    'Catalysts':<CatalystList briefing={briefing} watchlist={watchlist}/>,
+    'Earnings':<EarningsReactions watchlist={watchlist} now={briefing.now}/>,
+    'Events & sentiment':<Observations daily={daily} now={briefing.now}/>
+  };
+  const [order,arrange]=useState(()=>Object.keys(panels));
+  function apply(board){
+    set(board.pins);writeView(storage,board.pins);pair(board.compare);choose(board.period);arrange(board.panels);
+  }
   return <div className="markets-home record-panel">
     <PageHeader title="Markets" description="Indices, futures, funds and US yields"/>
+    <Boards profile={{period,panels:order,pins:selected,compare}} panels={Object.keys(panels)} pins={pins} symbols={universe} apply={apply}/>
     <details><summary>Customize pinned markets</summary><div className="record-line">
       {pins.map(k=><label key={k}><span><input type="checkbox" checked={selected.includes(k)} onChange={()=>toggle(k)}/> {k}</span></label>)}
     </div></details>
@@ -188,12 +222,6 @@ export default function MarketsHome({quotes,watchlist,marketContext,briefing}){
       return <div key={k}><strong>{k} · {quotePrice(q)}</strong><span className={tone(q?.change)}>{pct(q?.changePercent)}</span>
         <small>{q?q.provider+' · '+(result.status==='stale'?'Cached':quoteDelay(q))+' · '+(q.observedAt?clockStamp(q.observedAt):q.sessionDate):result?.status||'Unavailable'}</small></div>;
     })}</div>
-    {marketContext}
-    <History daily={daily}/>
-    <SectorMap/>
-    <Participation watchlist={watchlist} quotes={quotes} now={briefing.now}/>
-    <CatalystList briefing={briefing} watchlist={watchlist}/>
-    <EarningsReactions watchlist={watchlist} now={briefing.now}/>
-    <Observations daily={daily} now={briefing.now}/>
+    {order.map(key=><Fragment key={key}>{panels[key]}</Fragment>)}
   </div>;
 }

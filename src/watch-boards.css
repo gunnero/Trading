@@ -12,3 +12,6 @@
 .layout-Heatmap article[data-tone=red]{background:color-mix(in srgb,var(--red) var(--move),var(--panel))}
 @media(max-width:1130px){.layout-Table article{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){.layout-Table article{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.watch-heat{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}
+.watch-heat>div{padding:12px;border-radius:8px;border:1px solid var(--border);background:color-mix(in srgb,currentColor var(--heat),var(--panel))}
+.watch-heat small{display:block;color:var(--text);margin-top:4px}

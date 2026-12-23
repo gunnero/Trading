@@ -1,3 +1,4 @@
+import {groupResults} from '../src/data/account-review.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {marketDay} from '../src/data/calendar.mjs';
 import {parseWatchlist} from '../src/data/market.js';
@@ -77,10 +78,14 @@ export function createPortfolioPlanning(db,{now,account,accounts,credential,acti
     const ledger=funding.ledger(a.id),index=performanceIndex(ledger,currency,from,time);let comparison={points:[],reason:index.reason};
     if(!index.reason&&currency==='USD')try{const prices=await benchmarkPrices(symbol,index.start,index.end);comparison=benchmarkComparison(ledger,currency,prices,from,time);}catch{comparison={points:[],reason:'Benchmark history is temporarily unavailable. Account results remain available.'};}
     else if(currency!=='USD')comparison={points:[],reason:'Benchmark comparison is available for USD accounts. No FX conversion is assumed.'};
-    return {accountId:a.id,currency,range,benchmark:symbol,index,drawdown:drawdownSummary(index.points),comparison,contributions:contributionBreakdown(a.snapshot,activity.ledger(a.id)),generatedAt:time};
+    const contributions=contributionBreakdown(a.snapshot,activity.ledger(a.id));
+    let watchlist=[];
+    try{watchlist=parseWatchlist(workspace()?.watchText||'',{allowEmpty:true});}catch{}
+    return {accountId:a.id,currency,range,benchmark:symbol,index,drawdown:drawdownSummary(index.points),comparison,contributions,
+      sectors:groupResults(a.snapshot,contributions,watchlist),generatedAt:time};
   }
   function calendarChoices(id){const a=account(id);let watchlist=[];try{watchlist=parseWatchlist(workspace()?.watchText||'',{allowEmpty:true});}catch{}
-    return (a.snapshot?.holdings||[]).map(h=>({ticker:h.ticker,name:h.name,listing:portfolioListing(h,watchlist)?.id||null}));
+    return (a.snapshot?.holdings||[]).map(h=>({ticker:h.ticker,name:h.name,quantity:h.quantity,currency:h.instrumentCurrency,listing:portfolioListing(h,watchlist)?.id||null}));
   }
   async function calendar(filters){
     const choices=calendarChoices(filters.account),offset=Number(filters.offset||0);if(!Number.isSafeInteger(offset)||offset<0||offset>500)throw fail(400,'Invalid calendar page.');
@@ -88,7 +93,10 @@ export function createPortfolioPlanning(db,{now,account,accounts,credential,acti
     const worker=async()=>{while(cursor<queue.length){const i=cursor++,h=queue[i];let result;try{result=h.listing?await company(h.listing):null;}catch{}const d=result?.data,events=[];
       for(const date of d?.earnings?.dates||[])if(date>=today)events.push({type:'Earnings',date,estimated:d.earnings.estimated??null});
       for(const [key,type] of [['exDividend','Ex-dividend'],['dividendDate','Dividend payment']])if(d?.[key]>=today)events.push({type,date:d[key],estimated:false});
-      items[i]={...h,events,status:result?.status||'unavailable',fetchedAt:result?.fetchedAt||null,message:!h.listing?'No verified market listing.':!d?'Company dates are unavailable.':!events.length?'No upcoming dates supplied.':null};
+      const rate=d?.metrics?.dividendRate;
+      const forecast=h.quantity>0&&h.currency?{quantity:h.quantity,currency:h.currency,
+        annual:rate?.currency===h.currency&&Number.isFinite(rate.value)&&rate.value>0?rate.value:null}:null;
+      items[i]={ticker:h.ticker,name:h.name,listing:h.listing,forecast,events,status:result?.status||'unavailable',fetchedAt:result?.fetchedAt||null,message:!h.listing?'No verified market listing.':!d?'Company dates are unavailable.':!events.length?'No upcoming dates supplied.':null};
     }};
     await Promise.all([worker(),worker()]);
     const holdingsKey=createHash('sha256').update(JSON.stringify(choices)).digest('hex');

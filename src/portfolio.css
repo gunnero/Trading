@@ -41,3 +41,7 @@
 .pm-listing-checks{margin-top:12px;overflow-wrap:anywhere}.pm-listing-checks ul{padding-left:18px;margin:8px 0}.pm-listing-checks li{padding:7px 0}.pm-listing-checks strong{color:var(--text)}
 
 }
+
+.holdings-summary{padding:16px;min-width:0;max-width:100%}
+.holdings-summary h2{font-size:17px;margin:0}
+.holdings-summary small{color:var(--muted)}

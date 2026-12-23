@@ -1,3 +1,4 @@
+import {ContributionGroups} from './AccountReview';
 import {useId,useState} from 'react';
 import {ArrowsClockwise,CalendarBlank,Info,LockKey} from '@phosphor-icons/react';
 import {PageHeader} from './PageHeader';
@@ -43,7 +44,7 @@ function PerformanceResults({account,range,benchmark,accountView}){
     </dl>}
     {data.comparison.reason?<p className="perf-empty">{data.comparison.reason}</p>:<PortfolioPerformanceChart comparison={data.comparison} benchmark={benchmark}/>}</>}
   </section>
-    {data&&<><Contributions data={data.contributions}/>
+    {data&&<><Contributions data={data.contributions}/><ContributionGroups rows={data.sectors}/>
       <footer className="perf-coverage">{data.index.start&&<span><CalendarBlank aria-hidden="true" size={17}/>{data.index.estimated?'Recorded / reconstructed observations':'Observed interval'} · {clockDate(data.index.start)} – {clockDate(data.index.end)} ({settings.timeZone})</span>}
         <span><Info aria-hidden="true" size={17}/>{data.contributions.complete?'Contributions cover all imported executions.':'Incomplete execution history. Earlier realized returns may be missing.'}</span></footer>
       <PerformanceDetails data={data} benchmark={benchmark}/></>}

@@ -1,3 +1,4 @@
+import {useReminderSettings} from './MarketReminders';
 import {useDisplayTime} from './DisplayTime';
 import { useState } from 'react';
 import { Gauge, Newspaper, CaretRight, Factory, ArrowUpRight } from '@phosphor-icons/react';
@@ -17,9 +18,10 @@ export function useBriefing({manual,setManual,section='overview',searchOpen=fals
   const news=useFeed(MARKET_NEWS,searchOpen||['overview','markets'].includes(section)||section==='news'||connectionsOpen);
   const now=useMinuteClock();
   const range=periodRange('upcoming',marketDay(now));
-  const calendar=useFeed(`/api/calendar?${new URLSearchParams(range)}`,['overview','markets'].includes(section)||section==='options'||section==='briefing'||connectionsOpen);
+  const reminders=useReminderSettings();
+  const calendar=useFeed(`/api/calendar?${new URLSearchParams(range)}`,reminders.macro||['overview','markets'].includes(section)||section==='options'||section==='briefing'||connectionsOpen);
   const [calendarPeriod,setCalendarPeriod]=useState('week');
-  const earnings=useFeed(`/api/earnings?${new URLSearchParams(range)}`,['overview','markets'].includes(section)||connectionsOpen);
+  const earnings=useFeed(`/api/earnings?${new URLSearchParams(range)}`,reminders.reports||['overview','markets'].includes(section)||connectionsOpen);
   return {sentiment,calendar,news,manual,setManual,now,calendarPeriod,setCalendarPeriod,earnings};
 }
 export function SidebarSentiment({briefing,active,onOpen}) {

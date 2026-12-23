@@ -31,3 +31,24 @@ export function parseBoardImport(value,entries){
   if(unknown.length)throw Error('Add these exact listings under Manage symbols first · '+unknown.join(', '));
   return ids;
 }
+
+export function heatGroups(rows,field){
+  const groups=new Map();
+  for(const row of rows){
+    const name=row[field]||'Unclassified';
+    if(!groups.has(name))groups.set(name,{name,total:0,covered:0,up:0,down:0,sum:0});
+    const group=groups.get(name);
+    group.total++;
+    if(!Number.isFinite(row.move)||row.result?.status!=='ok'||!row.quote?.sessionDate)continue;
+    group.covered++;
+    group.sum+=row.move;
+    if(row.move>0)group.up++;
+    if(row.move<0)group.down++;
+  }
+  return [...groups.values()].map(g=>({...g,mean:g.covered?g.sum/g.covered:null}))
+    .sort((a,b)=>(b.mean??-Infinity)-(a.mean??-Infinity)||a.name.localeCompare(b.name));
+}
+export function membershipChanges(before,after){
+  if(!before||!after)return null;
+  return {added:after.filter(id=>!before.includes(id)),removed:before.filter(id=>!after.includes(id))};
+}

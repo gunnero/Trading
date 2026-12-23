@@ -1,3 +1,5 @@
+import {MatchedAccounts,FundOverlap} from './AccountReview';
+import {volatilityRange} from './data/account-review.mjs';
 import {useState} from 'react';
 import {Modal} from './DeskModal';
 import {useRecords} from './PrivateRecords';
@@ -7,8 +9,10 @@ import {accountGaps,accountShock,ownerBalances,sharedHoldings} from './data/acco
 const amount=(n,currency)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:2,minimumFractionDigits:2})+' '+currency:'—';
 function Simulation({account}){
   const [market,move]=useState('-10'),[fx,convert]=useState('0'),[ticker,select]=useState(''),[transfer,shift]=useState('0');
+  const [vol,setVol]=useState(''),[days,setDays]=useState('1');
   const s=account.snapshot;
   const model=market!==''&&fx!==''&&transfer!==''&&accountShock(s,{market:+market,fx:+fx,transfer:+transfer,ticker});
+  const range=model&&vol!==''&&volatilityRange(s,{market:+market,fx:+fx,transfer:+transfer,ticker},+vol,+days);
   const money=n=>amount(n,s.currency);
   return <section>
     <h3>Hypothetical scenario</h3>
@@ -21,7 +25,14 @@ function Simulation({account}){
       <label>Prices %<input type="number" step="any" value={market} onChange={e=>move(e.target.value)}/></label>
       <label>Foreign currency %<input type="number" step="any" value={fx} onChange={e=>convert(e.target.value)}/></label>
     </div>
-    <small>Transfers use recorded available cash before price changes. Negative transfers reduce the holding. Each foreign holding gets the same relative FX move. Cash stays flat. Excludes fees, volatility repricing and taxes. No order is created.</small>
+    <div className="record-line">
+      <label>Annual volatility assumption %<input type="number" min="0" max="500" step="any" value={vol} onChange={e=>setVol(e.target.value)}/></label>
+      <label>Sessions<input type="number" min="1" max="252" value={days} onChange={e=>setDays(e.target.value)}/></label>
+    </div>
+    {vol!==''&&(range?<p>Parallel stress ±{range.width.toFixed(2)} percentage points around your price move · {money(range.low)} to {money(range.high)}</p>:
+      <p>Check volatility, sessions and the price range. Prices cannot fall more than 100%.</p>)}
+    <small>Stress uses annual volatility × √(sessions / 252) for every invested holding. This is a hypothetical price range with no probabilities or derivative repricing.</small>
+    <small>Transfers use recorded available cash before price changes. Negative transfers reduce the holding. Each foreign holding gets the same relative FX move. Cash stays flat. Excludes fees and taxes. No order is created.</small>
     {model?<><p>Projected account value <strong>{money(model.value)}</strong> · Change {money(model.change)}</p>
       <details><summary>Contribution by holding</summary>
         {model.projected.map(h=><p key={h.ticker}>{h.ticker} · {money(h.before)} → {money(h.after)} · {money(h.delta)}</p>)}
@@ -86,8 +97,10 @@ export function AccountScenarios({accounts,personName}){
           })}</tbody>
         </table></div>
         <small>Value gap subtracts investments and cash from reported account value. Holdings gap subtracts listed holding values from investments. Partial records and rounding can produce differences.</small>
+        <MatchedAccounts accounts={included} name={name}/>
+        <FundOverlap accounts={included} personName={personName}/>
         <details><summary>Shared holdings · {overlap.length} matching ISINs</summary>
-          <small>Direct identifiers only. Fund constituents are unavailable.</small>
+          <small>Direct identifiers only. Use the ETF section for published constituents.</small>
           {overlap.map(h=><p key={h.isin}>{h.name} · {h.isin} · {included.filter(a=>h.accounts.has(a.id)).map(name).join(', ')}</p>)}
         </details>
         {current&&<>

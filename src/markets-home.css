@@ -7,3 +7,6 @@
 .market-timeline{max-height:390px;overflow:auto}
 .market-timeline>div{display:grid;grid-template-columns:minmax(140px,24%) minmax(0,1fr) auto;align-items:center;border-bottom:1px solid var(--border);gap:10px;padding:9px 0}
 @media(max-width:680px){.market-timeline>div{grid-template-columns:1fr}.market-timeline button{justify-self:start}}
+.market-lines{margin:12px 0;display:grid;gap:6px;min-width:0}
+.market-lines svg{width:100%;max-height:280px;fill:var(--muted);font-size:14px}
+.market-lines figcaption{font-weight:600}

@@ -1,3 +1,4 @@
+import {worldMarkets} from '../src/data/market-dashboard.mjs';
 import {PORTFOLIO_RANGES,portfolioRangeStart} from '../src/data/portfolio-history.mjs';
 import {XMLParser} from 'fast-xml-parser';
 import {readFileSync, mkdirSync, writeFileSync, renameSync} from 'node:fs';
@@ -12,12 +13,16 @@ import {validTradeHistory} from '../src/data/journal-chart.mjs';
 import {SECTOR_ETF_KEYS} from '../src/data/sector-etfs.mjs';
 
 export const FRAMES = {'2m':['2m','5d',120],'5m':['5m','5d',120],'15m':['15m','1mo',100],'30m':['30m','1mo',100],'1h':['1h','3mo',100],'4h':['1h','3mo',80],D:['1d','5y',120],W:['1d','5y',104],M:['1d','5y',48]};
-const chartSymbols=['QQQ','SPY','NQ','ES','VIX','VIX1D','DXY','US10Y','US2Y',...EXTRA_FUTURES_CHART_KEYS];
+const chartSymbols=['QQQ','SPY','NQ','ES','VIX','VXN','VIX1D','DXY','US10Y','US2Y',...EXTRA_FUTURES_CHART_KEYS];
 export const supportsChart=(symbol,frame)=>(chartSymbols.includes(symbol)||isEquityKey(symbol))&&Object.hasOwn(FRAMES,frame)&&(symbol!=='US2Y'||frame==='D');
 export const supportsSetup=(symbol,frame)=>isEquityKey(symbol)&&['2m','5m','15m','30m','1h','4h','D'].includes(frame);
 const aliases={NQ:['NQ=F','future',10],ES:['ES=F','future',10],VIX:['^VIX','index',15],VXN:['^VXN','index',null],VIX1D:['^VIX1D','index',null],DXY:['DX-Y.NYB','index',null],US10Y:['^TNX','yield',15],US2Y:['US2Y','treasury',null],'CME_MINI:NQ1!':['NQ=F','future',10],'CME_MINI:ES1!':['ES=F','future',10],'CME_MINI:RTY1!':['RTY=F','future',10],'NYMEX:CL1!':['CL=F','future',30],'COMEX:GC1!':['GC=F','future',30]};
 const usListingExchanges={NMS:'NASDAQ',NGM:'NASDAQ',NCM:'NASDAQ',NYQ:'NYSE',ASE:'AMEX',PCX:'NYSEARCA',BTS:'BATS',BATS:'BATS',CBOE:'CBOE'};
 export function resolveSymbol(key){
+  if(Object.hasOwn(worldMarkets,key)){
+    const market=worldMarkets[key];
+    return {key,symbol:market.symbol,kind:market.fx?'currency':'index',delayMinutes:null,market};
+  }
   if(Object.hasOwn(aliases,key)){const [symbol,kind,delayMinutes]=aliases[key];return {key,symbol,kind,delayMinutes};}
   if(['QQQ','SPY'].includes(key))return {key,symbol:key,kind:'equity',delayMinutes:null};
   const earnings=/^EARNINGS:([A-Z][A-Z0-9.-]{0,14})$/.exec(key);
@@ -31,6 +36,9 @@ function resultOf(payload,asset){
   const r=payload?.chart?.result?.[0];
   if(payload?.chart?.error||!r||r.meta?.symbol!==asset.symbol)throw new Error('Yahoo did not return this symbol.');
   const type=r.meta.instrumentType;
+  if(asset.market&&(r.meta.currency!==asset.market.currency||
+     (asset.market.fx?type!=='CURRENCY':r.meta.exchangeTimezoneName!==asset.market.zone)))
+    throw Error('Market identity mismatch.');
   if(asset.kind==='equity'&&!['EQUITY','ETF','MUTUALFUND'].includes(type))throw new Error('Yahoo instrument type does not match this listing.');
   if(asset.kind==='index'&&type!=='INDEX')throw new Error('Yahoo instrument type does not match this index.');
   if(asset.kind==='future'&&type!=='FUTURE')throw new Error('Yahoo instrument type does not match this future.');
@@ -43,12 +51,15 @@ export function parseYahoo(payload,asset,now=Date.now(),{extended=false}={}){
   const previous=validNumber(m.previousClose)&&m.previousClose>0?m.previousClose:null;
   const change=previous===null?null:m.regularMarketPrice-previous;
   const q=r.indicators?.quote?.[0];
-  const day=marketDay(m.regularMarketTime*1000);
+  const local=asset.market&&new Intl.DateTimeFormat('en-CA',{timeZone:asset.market.zone,year:'numeric',month:'2-digit',day:'2-digit'});
+  const dateOf=t=>local?local.format(t*1000):marketDay(t*1000);
+  const day=dateOf(m.regularMarketTime);
   const regularPeriods=(Array.isArray(m.tradingPeriods)?m.tradingPeriods:m.tradingPeriods?.regular||[]).flat(Infinity).concat(m.currentTradingPeriod?.regular||[]);
-  const points=(r.timestamp||[]).flatMap((t,i)=>validNumber(q?.close?.[i])&&t<=m.regularMarketTime&&marketDay(t*1000)===day&&(!extended||asset.kind!=='equity'||regularPeriods.some(p=>t>=p.start&&t<=p.end))?[q.close[i]]:[]);
+  const points=(r.timestamp||[]).flatMap((t,i)=>validNumber(q?.close?.[i])&&t<=m.regularMarketTime&&dateOf(t)===day&&(!extended||asset.kind!=='equity'||regularPeriods.some(p=>t>=p.start&&t<=p.end))?[q.close[i]]:[]);
   const stride=Math.max(1,Math.ceil(points.length/48));
   const trend=points.filter((_,i)=>i%stride===0||i===points.length-1);
   const regular={provider:'Yahoo Finance',providerSymbol:asset.symbol,name:m.shortName||m.longName||asset.symbol,kind:asset.kind,currency:m.currency||null,price:m.regularMarketPrice,previousClose:previous,change,changePercent:previous===null?null:change/previous*100,observedAt:iso(m.regularMarketTime),sessionDate:day,sessionEnd:validNumber(m.currentTradingPeriod?.regular?.end)?iso(m.currentTradingPeriod.regular.end):null,delayMinutes:asset.delayMinutes,volume:validNumber(m.regularMarketVolume)?m.regularMarketVolume:null,trend,sourceUrl:`https://finance.yahoo.com/quote/${encodeURIComponent(asset.symbol)}/`,session:asset.kind==='equity'?'Regular session':'Market quote',sessionType:'regular'};
+  if(asset.market)regular.marketZone=asset.market.zone;
   regular.exchangeName=typeof m.exchangeName==='string'?m.exchangeName:null;
   regular.instrumentType=m.instrumentType;
   if(!extended||asset.kind!=='equity')return regular;
@@ -91,7 +102,7 @@ export function parseCandles(payload,asset,frame,now=Date.now(),{full=false,exte
     const suppliedEnd=validNumber(sourceEnd)&&marketDay((sourceEnd-1)*1000)===day?sourceEnd:null;
     // DXY trades beyond the U.S. equity close; VIX1D can publish through the
     // quarter-hour after it. Do not project those final daily closes at 16:00.
-    const indexEnd=asset.symbol==='DX-Y.NYB'?Date.parse(exchangeInstant(addDays(day,1),0))/1000:asset.symbol==='^VIX1D'?Date.parse(tradingDay(day).close||`${day}T21:00:00Z`)/1000+900:null;
+    const indexEnd=asset.symbol==='DX-Y.NYB'?Date.parse(exchangeInstant(addDays(day,1),0))/1000:['^VIX1D','^VXN'].includes(asset.symbol)?Date.parse(tradingDay(day).close||`${day}T21:00:00Z`)/1000+900:null;
     const dailyEnd=indexEnd?Math.max(indexEnd,suppliedEnd||0):suppliedEnd??(asset.kind==='future'?Date.parse(exchangeInstant(addDays(day,1),0))/1000:Date.parse(tradingDay(day).close||`${day}T21:00:00Z`)/1000);
     const end=intraday?Math.min(t+seconds,period.end):dailyEnd;
     return [{timestamp:t,date:day,sessionDate:period?marketDay((period.end-1)*1000):day,ohlc:[o,c,l,h],volume:validNumber(v)&&v>=0?v:null,start:period?.start,end,sessionEnd:period?.end,complete:now/1000>=end,partial:now/1000<end||(intraday&&end-t<seconds),...(extended&&{sessionType:period?.type||'regular'})}];
@@ -222,6 +233,7 @@ export function parseTreasury(xml,now=Date.now()){return treasuryQuote(parseTrea
 export function quoteIsOld(quote,now=Date.now()){
   const today=marketDay(now);
   if(quote.sessionDate<addDays(today,-7))return true;
+  if(quote.marketZone)return now-Date.parse(quote.observedAt)>24*3600000;
   if(quote.kind==='treasury')return quote.sessionDate<addDays(today,-4);
   if(quote.kind==='equity'&&['pre','post'].includes(quote.sessionType))return quote.sessionDate!==today||now-Date.parse(quote.observedAt)>30*60000||now>=Date.parse(quote.sessionEnd);
   if(quote.kind==='future')return now-Date.parse(quote.observedAt)>(([0,6].includes(new Date(`${today}T12:00Z`).getUTCDay()))?72:28)*3600000;

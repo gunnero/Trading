@@ -1,14 +1,14 @@
 import {useEffect,useState} from 'react';
 import {readView,writeView} from './useDeskView';
 import {useDisplayTime} from './DisplayTime';
-import {tradingDay} from './data/market-session.mjs';
+import {announcementClock} from './data/market-dashboard.mjs';
 import {releaseItem,calendarFile} from './data/market-research.mjs';
 import {reportWindow,earningsMatches} from './data/earnings.mjs';
 
 const key='trading-desk.market-reminders.v1';
 function load(){
   const saved=readView(key);
-  return Array.isArray(saved)?saved.filter(r=>r?.id&&Number.isFinite(r.start)&&Number.isFinite(r.until)&&typeof r.title==='string'):[];
+  return Array.isArray(saved)?saved.filter(r=>typeof r?.id==='string'&&Number.isFinite(r.start)&&Number.isFinite(r.until)&&typeof r.title==='string'):[];
 }
 function store(values){
   writeView(key,values);
@@ -24,26 +24,72 @@ function useReminders(){
   return saved;
 }
 
-export function MarketReminders({now}){
-  const saved=useReminders();
-  const current=saved.filter(r=>now>=r.start&&now<r.until);
-  if(!current.length)return null;
-  return <aside className="record-line" aria-label="Event reminders" role="status">
-    {current.map(r=><span key={r.id}>{r.title} · {r.label} <button className="text-button"
-      onClick={()=>store(load().filter(v=>v.id!==r.id))}>Dismiss</button></span>)}
-  </aside>;
+const prefsKey=key+'.settings';
+function readPreferences(){
+  const value=readView(prefsKey);
+  return {macro:value?.macro===true,reports:value?.reports===true,
+    lead:[5,15,30,60,720,1440].includes(value?.lead)?value.lead:30};
+}
+export function useReminderSettings(){
+  const [settings,set]=useState(readPreferences);
+  useEffect(()=>{
+    const change=()=>set(readPreferences());
+    window.addEventListener('storage',change);
+    window.addEventListener('market-reminders',change);
+    return ()=>{window.removeEventListener('storage',change);window.removeEventListener('market-reminders',change);};
+  },[]);
+  return settings;
 }
 
 function earningsItem(e){
-  const session=tradingDay(e.date);
   return {id:'report-'+e.symbol+'-'+e.date,day:e.date,title:e.symbol+' earnings',note:reportWindow(e.window),
-    reference:session.kind==='session'?Date.parse(session.open):null,at:null};
+    ...announcementClock(e),at:null,reported:e.status==='reported'};
 }
+export function MarketReminders({briefing,watchlist}){
+  const {now,calendar,earnings}=briefing;
+  const {clockStamp,zoneLabel}=useDisplayTime();
+  const saved=useReminders(),settings=useReminderSettings();
+  const reports=earningsMatches(earnings.data?.events||[],watchlist).filter(e=>e.watchEntries.length).map(earningsItem);
+  const macro=(calendar.data?.events||[]).filter(e=>e.impact==='High').map(releaseItem);
+  const automatic=[...(settings.reports?reports:[]),...(settings.macro?macro:[])].filter(e=>!e.cancelled&&!e.reported);
+  const [silenced,set]=useState(()=>readView(key+'.dismissed')||{});
+  const active=new Map();
+  for(const e of automatic){
+    const at=e.at??e.reference;
+    if(at>now&&now>=at-settings.lead*60000&&silenced[e.id]!==at)active.set(e.id,{id:e.id,title:e.title,until:at,
+      label:[e.anchor||'Release',clockStamp(at),zoneLabel,'Automatic'].join(' · ')});
+  }
+  for(const r of saved){
+    const report=reports.find(e=>e.id===r.id);
+    if(report?.reported||r.id.startsWith('report-')&&!r.anchor&&!report)continue;
+    const until=report?.reference??r.until;
+    if(now>=until-(r.until-r.start)&&now<until&&silenced[r.id]!==until)
+      active.set(r.id,report?{...r,until,label:[report.anchor,clockStamp(until),zoneLabel].join(' · ')}:r);
+  }
+  if(!active.size)return null;
+  function dismiss(r){
+    const next=Object.fromEntries(Object.entries({...silenced,[r.id]:r.until}).filter(([,until])=>until>now).slice(-300));
+    set(next);writeView(key+'.dismissed',next);
+    if(saved.some(v=>v.id===r.id))store(saved.filter(v=>v.id!==r.id));
+  }
+  return <aside className="record-line" aria-label="Event reminders" role="status">
+    {[...active.values()].map(r=><span key={r.id}>{r.title} · {r.label} <button className="text-button" onClick={()=>dismiss(r)}>Dismiss</button></span>)}
+  </aside>;
+}
+
 export function CatalystList({briefing,watchlist}){
   const {news,calendar,earnings,now}=briefing;
   const {clockStamp,zoneLabel}=useDisplayTime();
   const saved=useReminders().filter(v=>v.until>now);
-  const [lead,set]=useState(30),[checked,select]=useState([]),[all,expand]=useState(false);
+  const settings=useReminderSettings();
+  const [problem,tell]=useState('');
+  function update(patch){
+    const next={...settings,...patch};
+    writeView(prefsKey,next);
+    tell(JSON.stringify(readPreferences())===JSON.stringify(next)?'':'Browser storage unavailable.');
+    window.dispatchEvent(new Event('market-reminders'));
+  }
+  const [lead,set]=useState(settings.lead),[checked,select]=useState([]),[all,expand]=useState(false);
   const macro=(calendar.data?.events||[]).map(releaseItem).filter(e=>e.day&&!e.cancelled);
   const reports=earningsMatches(earnings.data?.events||[],watchlist).filter(e=>e.watchEntries.length).map(earningsItem);
   const headlines=(news.data?.articles||[]).slice(0,10).map(e=>({id:'news-'+e.url+'-'+e.title,at:Date.parse(e.publishedAt),title:e.title,note:e.publisher,news:true}));
@@ -59,11 +105,16 @@ export function CatalystList({briefing,watchlist}){
     <small>Upcoming US events · {calendar.status} · Nasdaq watchlist earnings · {earnings.status} · Yahoo market headlines · {news.status}</small>
     <div className="record-line">
       <button className="button secondary" disabled={!rows.some(e=>checked.includes(e.id))} onClick={download}>Export selected (.ics)</button>
-      <label>Remind me before<select value={lead} onChange={e=>set(+e.target.value)}>
+      <label>Remind me before<select value={lead} onChange={e=>{set(+e.target.value);update({lead:+e.target.value});}}>
         {[5,15,30,60,720,1440].map(n=><option key={n} value={n}>{n} min</option>)}
       </select></label>
     </div>
-    <small>On-screen reminders use the schedule saved on this device and require an open desk. Earnings use the regular open as a reference because reporting times are unknown. Times in {zoneLabel}. Verify schedule changes.</small>
+    <div className="record-line">
+      <label><span><input type="checkbox" checked={settings.macro} onChange={e=>update({macro:e.target.checked})}/> Auto · High-impact US releases</span></label>
+      <label><span><input type="checkbox" checked={settings.reports} onChange={e=>update({reports:e.target.checked})}/> Auto · Watchlist earnings</span></label>
+      {problem&&<span role="alert">{problem}</span>}
+    </div>
+    <small>On-screen reminders run in this open desk. Earnings times are approximate. Premarket and unknown windows use midnight NY at the start of the report date. Other windows use the regular open or close. Verify schedule changes. Display in {zoneLabel}.</small>
     {saved.map(r=><div className="record-line" key={r.id}>{r.title} · {r.label}
       <button className="text-button" onClick={()=>store(saved.filter(x=>x.id!==r.id))}>Cancel reminder</button></div>)}
     <div className="market-timeline">
@@ -74,8 +125,8 @@ export function CatalystList({briefing,watchlist}){
           <span>{!e.news&&<input type="checkbox" aria-label={'Export '+e.title+' '+label} checked={checked.includes(e.id)}
             onChange={event=>select(event.target.checked?[...checked,e.id]:checked.filter(id=>id!==e.id))}/>} {label}</span>
           <span><a href={e.news?'#markets/news':e.reference?'#markets/earnings':'#markets/calendar'}>{e.title}</a> {e.at&&<small>{e.note}</small>}</span>
-          {time>now&&!e.news&&!saved.some(r=>r.id===e.id)&&<button className="text-button" onClick={()=>store([...saved,
-            {id:e.id,title:e.title,start:time-lead*60000,until:time,label:label+' · '+lead+' min before '+(e.at?'release':'open')}])}>Remind</button>}
+          {time>now&&!e.news&&!e.reported&&!saved.some(r=>r.id===e.id)&&<button className="text-button" onClick={()=>store([...saved,
+            {id:e.id,title:e.title,start:time-lead*60000,until:time,anchor:e.anchor,label:label+' · '+lead+' min before '+(e.anchor||'release')}])}>Remind</button>}
         </div>;
       })}
     </div>

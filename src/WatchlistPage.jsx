@@ -7,7 +7,7 @@ import {useMarketChart} from './useMarketData';
 import {useDisplayTime} from './DisplayTime';
 import {quotePrice,quoteSourceLabel,quoteTone,quoteDelay,quoteKey} from './data/quotes.mjs';
 import {stageLabel} from './data/retests.mjs';
-import {boardRow,defaultFilter,matchesBoard,sortBoard,parseBoardImport} from './data/watch-boards.mjs';
+import {boardRow,defaultFilter,matchesBoard,sortBoard,parseBoardImport,heatGroups,membershipChanges} from './data/watch-boards.mjs';
 import {saveReport} from './DeskLibrary';
 import './watch-boards.css';
 
@@ -15,7 +15,7 @@ const pct=n=>Number.isFinite(n)?n.toFixed(2)+'%':'—';
 function saved(value){
   try{
     const ids=JSON.parse(value.ids||'[]'),rules=JSON.parse(value.rules||'null');
-    return {name:value.name,ids:Array.isArray(ids)?ids:[],rules:rules&&typeof rules==='object'?rules:null};
+    return {name:value.name,captured:value.captured==='true',ids:Array.isArray(ids)?ids:[],rules:rules&&typeof rules==='object'?rules:null};
   }catch{return {ids:[]};}
 }
 function Trend({r,period}){
@@ -39,6 +39,7 @@ function Notes({id,records,close}){
   </Modal>;
 }
 export default function WatchlistPage({watchlist,sheet,quotes,scan,onInspect,manage}){
+  const [groupBy,group]=useState('sector');
   const records=useRecords('/api/watchlist/boards');
   const [filter,change]=useState(defaultFilter),[order,sort]=useState(''),[selected,choose]=useState([]);
   const [list,set]=useState(''),[layout,view]=useState('Table'),[period,frame]=useState('session');
@@ -55,7 +56,7 @@ export default function WatchlistPage({watchlist,sheet,quotes,scan,onInspect,man
     const title=name.trim();
     if(!title||lists.some(r=>r.name.toLowerCase()===title.toLowerCase())){report('Choose a unique list name.');return;}
     const key='list-'+crypto.randomUUID();
-    if(await records.change(key,{name:title,ids:JSON.stringify(dynamic?[]:selected),rules:JSON.stringify(dynamic?filter:null)})){
+    if(await records.change(key,{name:title,ids:JSON.stringify(dynamic?all.filter(r=>matchesBoard(r,filter)).map(r=>r.id):selected),captured:'true',rules:JSON.stringify(dynamic?filter:null)})){
       switchList(key);rename('');
     }
   }
@@ -111,6 +112,9 @@ export default function WatchlistPage({watchlist,sheet,quotes,scan,onInspect,man
       <input aria-label="List name" placeholder="List name" value={name} onChange={e=>rename(e.target.value)} maxLength={60}/>
       <button className="button secondary" disabled={records.busy||!name.trim()} onClick={()=>create(false)}>Save selection</button>
       <button className="button secondary" disabled={records.busy||!name.trim()} onClick={()=>create(true)}>Save dynamic list</button>
+      {active?.rules&&<button className="text-button" disabled={records.busy}
+        onClick={()=>records.change(active.key,{name:active.name,ids:JSON.stringify(rows.map(r=>r.id)),captured:'true',rules:JSON.stringify(active.rules)})}>
+        Record current matches</button>}
       {active&&!active.rules&&<>
         <button className="text-button" disabled={!selected.length||records.busy} onClick={()=>members([...active.ids,...selected])}>Add selected</button>
         <button className="text-button" disabled={!selected.length||records.busy} onClick={()=>members(active.ids.filter(id=>!selected.includes(id)))}>Remove selected</button>
@@ -119,6 +123,16 @@ export default function WatchlistPage({watchlist,sheet,quotes,scan,onInspect,man
       {active&&<button className="text-button" disabled={records.busy} onClick={async()=>{if(confirm('Delete this named list? Master listings and saved notes stay available.')&&await records.change(active.key,null))switchList('');}}>Delete list</button>}
     </div>
     {(records.error||error)&&<p role="alert">{records.error||error}</p>}
+    {layout==='Heatmap'&&<>
+      <label>Aggregate by <select value={groupBy} onChange={e=>group(e.target.value)}>
+        <option value="sector">Sector</option><option value="group">Asset group</option></select></label>
+      <div className="watch-heat">{heatGroups(shown,groupBy).map(g=>
+        <div key={g.name} className={g.mean>0?'green':g.mean<0?'red':'muted'} style={{'--heat':Math.min(32,5+Math.abs(g.mean||0)*6)+'%'}}>
+          <strong>{g.name} · {pct(g.mean)}</strong>
+          <small>{g.up} up · {g.down} down · {g.covered}/{g.total} covered</small>
+        </div>)}</div>
+      <small>Equal-weight mean of available percentage changes across all matches. Excludes cached or missing readings. Session dates can differ.</small>
+    </>}
     <div className={'board-grid layout-'+layout}>
       {visible.map(r=>{
         const research=records.entries.find(n=>n.key==='note-'+r.id)?.value;
@@ -141,9 +155,18 @@ export default function WatchlistPage({watchlist,sheet,quotes,scan,onInspect,man
     {visible.length<shown.length&&period!=='daily'&&<button className="button secondary" onClick={()=>more(count+24)}>Show more · {visible.length} of {shown.length}</button>}
     {!visible.length&&<p>No matching listings.</p>}
     <details><summary>Saved list history · last 150 edits</summary>
+      <small>Dynamic membership is captured when saved or when you record matches. Earlier rule-only edits have no member snapshot.</small>
       {records.history.map((event,i)=>{
         const before=saved(event.before||{}),after=saved(event.after||{});
-        return <p key={i}>{clockStamp(event.at)} · {after.name||before.name} · {event.after?after.rules?'Dynamic rule saved':after.ids.join(', ')||'Empty':'Deleted · '+before.ids.join(', ')}</p>;
+        const prior=before.rules&&!before.captured?null:before.ids;
+        const next=after.rules&&!after.captured?null:after.ids;
+        const diff=membershipChanges(prior,next);
+        return <details key={i}>
+          <summary>{clockStamp(event.at)} · {after.name||before.name} · {!event.after?'Deleted':after.rules?'Dynamic':'Named'} · {diff?'+'+diff.added.length+' / −'+diff.removed.length:'Members unavailable'}</summary>
+          <p>Before · {prior?.join(', ')||(prior?'Empty':'Unavailable')}</p>
+          <p>After · {next?.join(', ')||(next?'Empty':'Unavailable')}</p>
+          {diff&&<small>Added · {diff.added.join(', ')||'None'} · Removed · {diff.removed.join(', ')||'None'}</small>}
+        </details>;
       })}
     </details>
     {note&&<Notes records={records} id={note} close={()=>edit(null)}/>}

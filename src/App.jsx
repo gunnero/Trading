@@ -473,7 +473,7 @@ function SessionDesk({workspace}) {
             watch:<WatchlistActivity count={Number((arrangement||dashboard.layout).find(p=>p.id==='watch').size)} watchlist={watchlist} sheet={currentSheet} quotes={quotes} now={briefing.now} view={watchlistView} onView={setWatchlistView} sectorBasis={sectorBasis} onSectorBasis={setSectorBasis} onInspect={inspect} onViewAll={() => navigate('watchlist')}/>
           }}</DashboardLayout>
         </>}
-        <MarketReminders now={briefing.now}/>
+        <MarketReminders briefing={briefing} watchlist={watchlist}/>
         {section==='markets'&&<React.Suspense fallback={<p>Loading markets…</p>}><MarketsHome {...{marketContext,quotes,briefing,watchlist}}/></React.Suspense>}
         {section === 'briefing' && <EconomicCalendar briefing={briefing}/>}
         {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain focused={focused} desk={{briefSource,track,tracked,sheet,setupChart,setupAlerts,setupInterval,openClock:()=>setDialog('market-hours'),onReviewLevels:text=>{setDraftLevels(text);setDialog('import');}}} askContract={snapshot=>{if(navigate('ask')!==false)setContractDraft(snapshot);}} setupAlerts={setupAlerts} key={route} actions={chainActions} pending={pendingContract} calendar={briefing.calendar} onCalendar={()=>{briefing.setCalendarPeriod('upcoming');navigate('briefing');}} alertButton={levelAlerts.button} recapButton={recapButton} focusButton={focusButton} watchlist={watchlist} explicit={route.slice(8)} primary={route.slice(8)||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}

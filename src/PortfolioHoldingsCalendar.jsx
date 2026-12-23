@@ -1,3 +1,4 @@
+import {DividendForecast} from './AccountReview';
 import {RecordTable} from './RecordTable';
 import {useId,useState} from 'react';
 import {ArrowsClockwise,CaretLeft,CaretRight,ChartBar,Coins,Info,LockKey} from '@phosphor-icons/react';
@@ -105,6 +106,7 @@ function AccountSchedule({data,calendar}){
           {later&&<button className="text-button hc-later" onClick={()=>chooseMonth(later.event.date.slice(0,7))}>Next event after this period · {holdingDateLabel(later.event.date)} <CaretRight size={13}/></button>}</>
           :!calendar.error&&<p role="status">Loading company dates…</p>}</section>
         <MonthCalendar today={today} month={shownMonth} day={day} events={events} onMonth={chooseMonth} onDay={d=>{setMonth(d.slice(0,7));setDay(d===day?null:d);}}/></div>
+        {data?.items.length>0&&<DividendForecast items={data.items} today={today}/>}
         {data?.items.length>0&&<UnavailableDates rows={unavailable} loading={data.more}/>}
         {data&&<footer className="hc-footer"><Info size={16} aria-hidden="true"/><span>{from?'Snapshots fetched · '+from+(from!==to?' – '+to:'')+' '+zoneLabel:'Snapshot time unavailable'}</span><span>Source · Yahoo Finance company snapshots</span></footer>}</>;
 }
