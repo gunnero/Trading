@@ -1,3 +1,5 @@
+import {externalFunding,valuationWindow} from './portfolio-rate.mjs';
+
 // Cash-flow adjusted estimates use linked Modified Dietz intervals. Historical
 // valuations are required; deposits must never masquerade as investment gains.
 const day=86400000,finite=Number.isFinite;
@@ -68,26 +70,18 @@ export function performanceIndex(ledger,currency,from=0,now=Date.now()){
   const empty=reason=>({points:[],reason});
   if(!ledger.complete)return empty('Complete funding history is required.');
   const end=Math.min(now,ledger.coveredThrough||0);
-  const dated=new Map();
-  for(const value of ledger.values){
-    if(value.currency!==currency||!finite(value.value)||value.value<0||!finite(value.at)||value.at<from||value.at>end)continue;
-    const other=dated.get(value.at);
-    if(other&&other.value!==value.value)return empty('Conflicting account values at the same timestamp.');
-    if(!other||other.estimated)dated.set(value.at,value);
-  }
-  if(ledger.flows.some(f=>!finite(f.at)))return empty('Undated cash movements prevent a verified comparison.');
-  let rows=[...dated.values()].sort((a,b)=>a.at-b.at);
+  const values=valuationWindow(ledger.values.filter(v=>v.currency===currency),from,end);
+  if(values.reason)return empty(values.reason);
+  let {rows}=values;
   const funded=rows.findIndex(v=>v.value>0);rows=funded<0?[]:rows.slice(funded);
   if(rows.length<2)return empty('At least two positive dated account observations are required in this range.');
-  const movements=ledger.flows.filter(f=>f.at>rows[0].at&&f.at<=rows.at(-1).at);
-  if(movements.some(f=>!['DEPOSIT','WITHDRAW','FEE','INTEREST_ON_FREE_CASH','LENDING_INTEREST'].includes(f.type)))return empty('Transfers or unsupported cash movements prevent a verified comparison.');
-  const flows=movements.filter(f=>['DEPOSIT','WITHDRAW'].includes(f.type)).sort((a,b)=>a.at-b.at);
-  if(flows.some(f=>f.currency!==currency||!finite(f.amount)))return empty('Foreign-currency or incomplete funding cannot be converted reliably.');
+  const {flows,reason}=externalFunding(ledger.flows,currency,rows[0].at,rows.at(-1).at);
+  if(reason)return empty(reason);
   let index=100,cursor=0,estimated=rows.some(v=>v.estimated),flowAdjusted=false;
   const points=[{at:rows[0].at,value:index,accountValue:rows[0].value}];
   for(let i=1;i<rows.length;i++){
     const a=rows[i-1],b=rows[i];let net=0,weighted=0;
-    while(cursor<flows.length&&flows[cursor].at<=b.at){const f=flows[cursor++],amount=f.type==='WITHDRAW'?-Math.abs(f.amount):f.amount;net+=amount;weighted+=amount*(b.at-f.at)/(b.at-a.at);flowAdjusted=true;}
+    while(cursor<flows.length&&flows[cursor].at<=b.at){const {at,amount}=flows[cursor++];net+=amount;weighted+=amount*(b.at-at)/(b.at-a.at);flowAdjusted=true;}
     const capital=a.value+weighted;if(!(capital>0))return empty('A zero or negative capital interval prevents a reliable return index.');
     const factor=1+(b.value-a.value-net)/capital;
     if(!finite(factor)||factor<=0)return empty('A depleted account interval prevents a continuous return index.');
@@ -107,13 +101,23 @@ export function drawdownSummary(points){
 export function benchmarkComparison(ledger,currency,prices,from=0,now=Date.now()){
   if(currency!=='USD')return {reason:'SPY and QQQ are USD benchmarks. Comparison requires a USD account; no FX conversion is assumed.',points:[]};
   if(prices?.currency!=='USD'||!prices.points?.length)return {reason:'Verified benchmark history is unavailable.',points:[]};
-  // Pair actual readings within a day. No extrapolation over a missing session,
-  // no newer close applied to an earlier account observation.
-  const rows=ledger.values.filter(v=>v.currency===currency&&v.at>=from&&v.at<=Math.min(now,ledger.coveredThrough||0)).sort((a,b)=>a.at-b.at),matched=[];
-  if(rows.some((r,i)=>i&&r.at===rows[i-1].at&&r.value!==rows[i-1].value))
-    return {points:[],reason:'Conflicting account values at the same timestamp.'};
+  // Pair each valuation with the latest known close. Iterating closes first
+  // could reserve the same account observation for yesterday's price.
+  const end=Math.min(now,ledger.coveredThrough||0);
+  const {rows,reason}=valuationWindow(ledger.values.filter(v=>v.currency===currency),from,end);
+  if(reason)return {points:[],reason};
+  const matched=[];
+  const closes=prices.points.filter(p=>finite(p.at)&&p.at>=from-day&&p.at<=end).sort((a,b)=>a.at-b.at);
+  if(closes.some((p,i)=>i&&p.at===closes[i-1].at&&p.value!==closes[i-1].value))
+    return {points:[],reason:'Conflicting benchmark closes at the same timestamp.'};
   let cursor=0;
-  for(const price of [...prices.points].sort((a,b)=>a.at-b.at)){while(cursor<rows.length&&rows[cursor].at<price.at)cursor++;const v=rows[cursor];if(v&&v.at-price.at<=day&&finite(price.value)&&price.value>0&&(!matched.length||v.at>matched.at(-1).at))matched.push({...v,benchmarkAt:price.at,benchmarkPrice:price.value});}
+  for(const v of rows){
+    while(cursor<closes.length&&closes[cursor].at<=v.at)cursor++;
+    if(!cursor)continue;
+    const price=closes[cursor-1];
+    if(v.at-price.at>day||!finite(price.value)||price.value<=0||matched.at(-1)?.benchmarkAt===price.at)continue;
+    matched.push({...v,benchmarkAt:price.at,benchmarkPrice:price.value});
+  }
   const index=performanceIndex({...ledger,values:matched},currency,from,now);
   if(index.reason)return {reason:'Not enough overlapping account observations and benchmark closes. '+index.reason,points:[]};
   const byTime=new Map(matched.map(p=>[p.at,p])),first=byTime.get(index.start),points=index.points.map(p=>({...p,benchmark:(byTime.get(p.at).benchmarkPrice/first.benchmarkPrice)*100,benchmarkAt:byTime.get(p.at).benchmarkAt}));

@@ -95,12 +95,43 @@ export function planJournalImport(existing,incoming){
   for(const trade of incoming){const key=tradeIdentity(trade);if(ids.has(trade.id)&&ids.get(trade.id)!==key)fail('An imported trade ID already exists with different values. Edit the saved trade instead.');if(identities.has(key)){duplicates++;continue;}const same=values.get(JSON.stringify(executionValues(trade)))||[];if(same.some(t=>!distinctExecutions(t,trade)&&(!t.entryOrderId||!t.exitOrderId||!trade.entryOrderId||!trade.exitOrderId)))fail('A record already matches these executions, but order IDs differ or are missing. Review its order IDs before importing or adding another record.');identities.add(key);ids.set(trade.id,key);register(trade);added.push(trade);}
   return {added,duplicates};
 }
-// Round signed half cents symmetrically. The tolerance scales with the
-// calculation to absorb floating point error when summing fee allocations.
+// Round signed half cents symmetrically.
 export function roundMoney(value){
   const cents=Math.abs(value)*100;
   const rounded=Math.round(cents+Math.min(cents*Number.EPSILON,1e-7));
   return rounded===0?0:Math.sign(value)*rounded/100;
+}
+
+// Preserve the decimal precision of stored fees and rebates. For example,
+// eleven $1.005 fees total $11.055, even when a floating-point sum lands
+// just below the half-cent boundary. Only the requested subtotal is rounded.
+export function feeAccumulator(){
+  let total=0n,places=3;
+  return {
+    add(fee){
+      if(total===null)return;
+      if(!Number.isFinite(fee)){total=null;return;}
+      const [digits,exponent='0']=String(fee).split('e');
+      const [whole,fraction='']=digits.split('.');
+      const scale=fraction.length-Number(exponent);
+      if(scale>places){
+        total*=10n**BigInt(scale-places);
+        places=scale;
+      }
+      total+=BigInt(whole+fraction)*10n**BigInt(places-scale);
+    },
+    rounded(){
+      if(total===null)return null;
+      const divisor=10n**BigInt(places-2);
+      const cents=((total<0n?-total:total)+divisor/2n)/divisor;
+      return Number(total<0n?-cents:cents)/100;
+    }
+  };
+}
+export function totalFees(trades){
+  const fees=feeAccumulator();
+  for(const trade of trades)fees.add(trade.fees);
+  return fees.rounded();
 }
 export function tradeResult(t){
   if(!t.exitAt)return {gross:null,net:null,returnPct:null,seconds:null,r:null};
@@ -111,32 +142,31 @@ export function journalStats(trades){
   const closed=trades.filter(t=>t.exitAt),results=closed.map(tradeResult),wins=results.filter(r=>r.gross>0),losses=results.filter(r=>r.gross<0),gross=roundMoney(results.reduce((s,r)=>s+r.gross,0)),missingFees=results.filter(r=>r.net===null).length;
   const winning=roundMoney(wins.reduce((s,r)=>s+r.gross,0)),losing=roundMoney(-losses.reduce((s,r)=>s+r.gross,0));
   const days=new Map(),exits=[];
-  const addFees=(total,fee)=>total===null||fee===null?null:total+fee;
-  // Keep allocations at source precision until the total fee for each scope is rounded.
-  const netAfterFees=(gross,fees)=>fees===null?null:roundMoney(gross-roundMoney(fees));
-  let fees=0,realizedGross=0;
+  const netAfterFees=(gross,fees)=>fees===null?null:roundMoney(gross-fees);
+  const fees=feeAccumulator();
+  let realizedGross=0;
   for(const trade of [...closed].sort((a,b)=>a.exitAt.localeCompare(b.exitAt))){
     const date=journalDay(trade.exitAt);
-    const day=days.get(date) || {date,gross:0,fees:0,count:0};
+    const day=days.get(date) || {date,gross:0,fees:feeAccumulator(),count:0};
     const result=tradeResult(trade);
     realizedGross=roundMoney(realizedGross+result.gross);
-    fees=addFees(fees,trade.fees);
-    const point={at:trade.exitAt,cumulative:realizedGross,cumulativeNet:netAfterFees(realizedGross,fees)};
+    fees.add(trade.fees);
+    const point={at:trade.exitAt,cumulative:realizedGross,cumulativeNet:netAfterFees(realizedGross,fees.rounded())};
     if(exits.at(-1)?.at===point.at)exits[exits.length-1]=point;
     else exits.push(point);
     day.gross=roundMoney(day.gross+result.gross);
-    day.fees=addFees(day.fees,trade.fees);
+    day.fees.add(trade.fees);
     day.cumulative=point.cumulative;
     day.cumulativeNet=point.cumulativeNet;
     day.count++;
     days.set(date,day);
   }
-  const series=[...days.values()].map(({fees:dayFees,...day})=>({...day,net:netAfterFees(day.gross,dayFees)}));
+  const series=[...days.values()].map(({fees:dayFees,...day})=>({...day,net:netAfterFees(day.gross,dayFees.rounded())}));
   const winningDays=series.filter(day=>day.gross>0).length,losingDays=series.filter(day=>day.gross<0).length;
   return {closed:closed.length,open:trades.length-closed.length,gross,missingFees,
     winningDays,losingDays,flatDays:series.length-winningDays-losingDays,dayWinRate:series.length?winningDays/series.length*100:null,
     averageWin:wins.length?winning/wins.length:null,averageLoss:losses.length?-losing/losses.length:null,
-    fees:closed.length&&fees!==null?roundMoney(fees):null,net:exits.at(-1)?.cumulativeNet??null,wins:wins.length,losses:losses.length,breakeven:closed.length-wins.length-losses.length,winRate:closed.length?wins.length/closed.length*100:null,profitFactor:losing>0?winning/losing:null,averageHold:closed.length?results.reduce((s,r)=>s+r.seconds,0)/closed.length:null,series,exits};
+    fees:closed.length?fees.rounded():null,net:exits.at(-1)?.cumulativeNet??null,wins:wins.length,losses:losses.length,breakeven:closed.length-wins.length-losses.length,winRate:closed.length?wins.length/closed.length*100:null,profitFactor:losing>0?winning/losing:null,averageHold:closed.length?results.reduce((s,r)=>s+r.seconds,0)/closed.length:null,series,exits};
 }
 export function journalDrawdown(exits,basis){
   const field=basis==='net'?'cumulativeNet':'cumulative';

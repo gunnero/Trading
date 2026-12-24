@@ -1,3 +1,5 @@
+import {roundMoney,totalFees} from './journal.mjs';
+
 export function summarizeLots(fills,mid){
   const groups=new Map();
   for(const fill of fills){
@@ -11,10 +13,12 @@ export function summarizeLots(fills,mid){
     const remaining=open.reduce((sum,t)=>sum+t.quantity,0);
     const exited=closed.reduce((sum,t)=>sum+t.quantity,0);
     const basis=open.reduce((sum,t)=>sum+t.quantity*t.entryPrice,0);
-    return {...group,remaining,exited,average:remaining?basis/remaining:null,
-      realized:closed.every(t=>Number.isFinite(t.net))?closed.reduce((sum,t)=>sum+t.net,0):null,
-      gross:closed.reduce((sum,t)=>sum+t.gross,0),
-      commissions:closed.every(t=>Number.isFinite(t.fees))?closed.reduce((sum,t)=>sum+t.fees,0):null,
+    // Each exit carries part of the opening fee. As in the journal, round
+    // the allocated fees once for this account, side and contract.
+    const gross=closed.every(t=>Number.isFinite(t.gross))?roundMoney(closed.reduce((sum,t)=>sum+t.gross,0)):null;
+    const commissions=totalFees(closed);
+    const realized=gross!==null&&commissions!==null&&closed.every(t=>Number.isFinite(t.net))?roundMoney(gross-commissions):null;
+    return {...group,remaining,exited,average:remaining?basis/remaining:null,gross,commissions,realized,
       unrealized:remaining&&Number.isFinite(mid)?(side==='short'?-1:1)*(mid*remaining-basis)*100:null};
   });
 }

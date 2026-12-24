@@ -65,6 +65,9 @@ export function bankCandidates(bank,fx){
     if(!validDay(row.booked)||installment&&!validDay(row.bookingDate))issue='No booking date';
     else if(row.possibleChange||row.possibleDuplicate||counts.get(reference(row))>1||row.checks?.includes('Possible repeat'))issue='Resolve possible duplicate or correction';
     else if(!original||!unit||!Number(original)||original.startsWith('-')===refund)issue=installment?'Check installment settlement':'Check payment direction';
+    // convertMoney defaults to an MKD target. A missing USD fixing can
+    // never use that default, even when the original charge was in MKD.
+    else if(!from||!to)issue='No valid dated conversion';
     else{
       try{usd=convertMoney(original,from,to);}catch{issue='No valid dated conversion';}
     }

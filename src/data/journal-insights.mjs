@@ -1,4 +1,4 @@
-import {journalAccountKey,journalDay,tradeResult,roundMoney,localStamp} from './journal.mjs';
+import {journalAccountKey,journalDay,tradeResult,roundMoney,localStamp,totalFees} from './journal.mjs';
 import {reviewKey} from './review-stats.mjs';
 
 export const inMonth=(t,month)=>journalDay(t.exitAt||t.entryAt).startsWith(month);
@@ -27,7 +27,7 @@ export function openingLots(trades){
     const exited=rows.filter(t=>t.exitAt).sort((a,b)=>Date.parse(a.exitAt)-Date.parse(b.exitAt));
     const remaining=total-exited.reduce((sum,t)=>sum+t.quantity,0);
     const gross=roundMoney(exited.reduce((s,t)=>s+tradeResult(t).gross,0));
-    const fees=exited.some(t=>t.fees==null)?null:roundMoney(exited.reduce((s,t)=>s+t.fees,0));
+    const fees=totalFees(exited);
     return {rows,total,exited,remaining,gross,fees,net:fees==null?null:roundMoney(gross-fees)};
   }).sort((a,b)=>Date.parse(b.rows[0].entryAt)-Date.parse(a.rows[0].entryAt));
 }
@@ -157,7 +157,7 @@ export function positionRuns(trades){
     }
     const exited=run.rows.filter(t=>t.exitAt).sort((a,b)=>Date.parse(a.exitAt)-Date.parse(b.exitAt));
     const gross=roundMoney(exited.reduce((s,t)=>s+tradeResult(t).gross,0));
-    const fees=exited.some(t=>t.fees==null)?null:roundMoney(exited.reduce((s,t)=>s+t.fees,0));
+    const fees=totalFees(exited);
     return {...run,events,exited,remaining,gross,fees,net:fees==null?null:roundMoney(gross-fees)};
   });
 }

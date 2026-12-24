@@ -1,0 +1,19 @@
+.desk-rule-results {
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.desk-rule-results summary { color: var(--primary); cursor: pointer; }
+.desk-rule-results summary > * { display: inline-block; margin-inline-end: 12px; }
+.desk-rule-results summary span:not(.desk-ai-warning) { color: var(--text); }
+.desk-rule-results p { margin: 6px 0 0; }
+.desk-rule-results ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.desk-rule-results li { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; padding-block: 7px; border-top: 1px solid var(--border); }
+.desk-rule-results li strong:not(.desk-ai-warning) { color: var(--text); }
+.desk-rule-results li span { flex: 1 1 190px; min-width: 0; }
+.desk-rule-results .text-button { font-size: inherit; }

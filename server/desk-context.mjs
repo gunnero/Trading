@@ -254,7 +254,7 @@ export function createDeskContext({workspace, strategy, feeds, earnings, market,
     work.push(...charts.map(chart => chart.then(item => item.source)));
     const draftJobs = [];
     const reviewScan = review && market?.setupHistory && symbols.some(symbol=>sheet.instruments[symbol]);
-    const checkingLesson=activeLesson&&symbols.length===1&&/^check\s+/im.test(activeLesson.rules)&&!localOnly;
+    const checkingLesson=activeLesson&&symbols.length===1&&/^\s*check\s+/im.test(activeLesson.rules)&&!localOnly;
     if (selected('setups') || reviewScan || checkingLesson) work.push(scanSetups().then(scan => ({
       ...result('setups', 'Break and retest scan', 'overview', {status: 'ok', source: {name: 'DESK Top / Hot'}}, scan.rows, {limited: scan.limited}),
       status: scan.status, message: scan.message,
@@ -431,7 +431,9 @@ export function createDeskContext({workspace, strategy, feeds, earnings, market,
             detail: [quote.provider, quote.live ? 'Live' : item.liveFallback ? 'Fallback' : '', quote.session, quote.sessionDate, quote.observedAt ? time(quote.observedAt) : '', Number.isFinite(quote.changePercent) && `${quote.changePercent.toFixed(2)}% change`, item.status === 'stale' ? 'Cached or old' : '', quote.delayMinutes ? `${quote.delayMinutes} min source delay` : quote.live ? '' : 'Delivery may be delayed'].filter(Boolean).join(' · '),
             href: quote.sourceUrl,
             ...(item.status==='ok'&&quote.sessionDate===day&&quote.price>0&&quote.currency==='USD'&&
-              quote.provider&&Date.parse(quote.observedAt)<=at&&marketDay(quote.observedAt)===day&&{observation:{symbol,price:quote.price,provider:quote.provider,observedAt:quote.observedAt,...(Number.isFinite(quote.changePercent)&&{changePercent:quote.changePercent})}}),
+              quote.provider&&Date.parse(quote.observedAt)<=at&&marketDay(quote.observedAt)===day&&{observation:{symbol,price:quote.price,provider:quote.provider,observedAt:quote.observedAt,
+                ...(Number.isFinite(quote.previousClose)&&quote.previousClose>0&&{previousClose:quote.previousClose}),
+                ...(Number.isFinite(quote.changePercent)&&{changePercent:quote.changePercent})}}),
           };
         });
         const available = items.filter(({item}) => item?.quote);

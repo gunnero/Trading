@@ -30,7 +30,9 @@ export function AnswerAudit({data,focusSource,showChart}){
           const source=sources.find(s=>s.id===check.sourceId);
           const chart=showChart&&check.at&&data.reviewCharts?.find(c=>c.id===source?.id&&c.candles.some(bar=>bar.at===check.at));
           return <div key={check.start} className="desk-audit-row">
-            <span>{check.label} = {answer.text.slice(check.start,check.end)}{check.scenario?' · Hypothetical math only':''}</span>
+            <span>{check.label} = {answer.text.slice(check.start,check.end)}{check.scenario?' · Hypothetical math only':''}
+              {check.formula&&<small style={{display:'block'}}>Calculated from {check.formula}</small>}
+            </span>
             {chart?<button type="button" className="text-button" onClick={()=>showChart({id:source.id,at:check.at})}>Inspect candle</button>:
               source&&((check.records||[]).length?check.records:[null]).map(index=><button type="button" key={index??'source'} className="text-button"
                 onClick={()=>focusSource(source.id,index)}>{index==null?source.title:source.rows[index]?.title||'Record '+(index+1)}</button>)}

@@ -63,10 +63,14 @@ export async function deskSetups({market, watchlist, sheet, symbols, interval = 
     ruleVersion?`Scan rules v${ruleVersion.id} · ${ruleVersion.rules.confirm} confirmation closes · EMA ${ruleVersion.rules.ema?'on':'off'} · VWAP ${ruleVersion.rules.vwap?'on':'off'}.`:'Ranking uses closed candles, EMA and VWAP alignment, and price proximity.'].filter(Boolean).join(' ');
   return {status: partial ? 'partial' : 'ok', message, coverage,histories,patterns,confirmed:patterns.filter(item=>item.stage==='confirmed').sort(compareSetups), rows: ranked.slice(0, 10).map(item => ({
     title: `${item.entry.symbol} · ${stageLabel(item.stage)}`,
+    ...(symbols.length===1 && ranked.length===1 && item.stage==='waiting-break' && {waiting:{
+      stage:item.stage,marketKey:quoteKey(item.entry),timeframe:item.timeframe,sessionDate:item.sessionDate,
+      rules:item.rules,version:ruleVersion?.id,
+    }}),
     ...(symbols.length===1 && ranked.length===1 && item.breakAt && {setup:{
       listingId:item.entry.id, symbol:item.entry.symbol, stage:item.stage, timeframe:item.timeframe, sessionDate:item.sessionDate,
       direction:item.direction, edge:item.evidence.edge, close:item.breakClose, checks:item.checks,
-      through:item.through, source:setupSource(item),
+      through:item.through, source:setupSource(item),distance:item.distance,barsSinceConfirmation:item.evidence.barsSinceConfirmation,
     }}),
     detail: [item.sessionDate && (item.sessionDate === day ? item.sessionDate : `Last regular session ${item.sessionDate}`), item.direction, item.zone && `${zoneName(item.zone.type)} ${item.zone.low}–${item.zone.high}`, item.timeframe, setupSource(item),
       item.breakAt && `Closed break ${item.breakClose} at ${time(item.breakAt * 1000)}`,

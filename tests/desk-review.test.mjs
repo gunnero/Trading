@@ -66,6 +66,7 @@ test('a single setup exposes verified break and indicator checks without manufac
   assert.deepEqual(rows[0].setup,{
     symbol:'QQQ',listingId:'NASDAQ:QQQ',stage:'waiting-retest',timeframe:'2m',sessionDate:day,
     direction:'bullish',edge:101,close:101.2,through:end,source:'Fixture',
+    distance:101.2-101,barsSinceConfirmation:null,
     checks:[{name:'9 / 21 EMA',passed:true},{name:'Session VWAP',passed:true}],
   });
   assert.equal((await scan(['QQQ','SPY'])).rows[0].setup,undefined);

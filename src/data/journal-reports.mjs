@@ -1,5 +1,5 @@
 import {addDays} from './calendar.mjs';
-import {journalDay,journalPeriodRange,localStamp,roundMoney,tradeResult} from './journal.mjs';
+import {feeAccumulator,journalDay,journalPeriodRange,localStamp,roundMoney,totalFees,tradeResult} from './journal.mjs';
 import {JOURNAL_ENTRY_GROUPS,journalEntryEvidence} from './journal-coach.mjs';
 
 export function reportRows(trades) {
@@ -18,7 +18,7 @@ export function summarizeReport(rows, basis) {
   const days = new Set(rows.map(row => row.day)).size;
   const contracts = sum(rows.map(row => row.trade.quantity));
   const missingFees = rows.filter(row => row.net === null).length;
-  const fees = count && !missingFees ? roundMoney(sum(rows.map(row => row.trade.fees))) : null;
+  const fees = count && !missingFees ? totalFees(rows.map(row => row.trade)) : null;
   const gross = count ? roundMoney(sum(rows.map(row => row.gross))) : null;
   const available = count > 0 && (basis === 'gross' || !missingFees);
   const total = available ? basis === 'gross' ? gross : roundMoney(gross - fees) : null;
@@ -115,14 +115,15 @@ export function groupReport(rows, dimension, basis) {
 }
 
 export function reportSeries(groups, basis) {
-  let cumulativeGross = 0, cumulativeFees = 0, peak = 0;
+  let cumulativeGross = 0, peak = 0;
+  const fees=feeAccumulator();
   // Each point aggregates source fees before rounding, including across buckets.
   return groups.map(group => {
     const gross = sum(group.rows.map(row => row.gross));
     cumulativeGross = roundMoney(cumulativeGross + gross);
-    if (cumulativeFees !== null) cumulativeFees = group.missingFees ? null
-      : cumulativeFees + sum(group.rows.map(row => row.trade.fees));
-    const cumulative = basis === 'net' ? cumulativeFees === null ? null : roundMoney(cumulativeGross - roundMoney(cumulativeFees)) : cumulativeGross;
+    for (const row of group.rows) fees.add(row.trade.fees);
+    const cumulativeFees=fees.rounded();
+    const cumulative = basis === 'net' ? cumulativeFees === null ? null : roundMoney(cumulativeGross - cumulativeFees) : cumulativeGross;
     if (cumulative !== null) peak = Math.max(peak,cumulative);
     return {...group,cumulative, drawdown:cumulative === null ? null : roundMoney(cumulative-peak)};
   });

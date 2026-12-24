@@ -25,7 +25,7 @@ export function accountReview(trades,entries){
     else if(peak!==null){longest=Math.max(longest,Date.parse(row.x)-peak);peak=null;}
   }
   const records=new Map(entries.map(r=>[r.key,r.value]));
-  const groups=new Map(),days=new Map();
+  const groups=new Map();
   let reviewed=0,graded=0,grade=0;
   const rows=trades.filter(t=>t.exitAt).sort((a,b)=>Date.parse(a.exitAt)-Date.parse(b.exitAt));
   function add(name,result){
@@ -53,10 +53,8 @@ export function accountReview(trades,entries){
     if(record?.emotion)add('Emotion · '+record.emotion,result);
     if(record?.setup)add('Setup · '+record.setup,result);
     if(record){reviewed++;if(record.grade&&Number.isFinite(+record.grade)){graded++;grade+=+record.grade;}}
-    const exitDay=journalDay(t.exitAt);
-    days.set(exitDay,(days.get(exitDay)||0)+result);
   }
   return {stats,basis,low,longest,unrecovered:peak!==null,reviewed,grade:graded?grade/graded:null,
-    positive:[...days.values()].filter(v=>v>0).length,days:days.size,
+    positive:stats.series.filter(d=>d[basis]>0).length,days:stats.series.length,
     expectancy:stats.closed?stats[basis]/stats.closed:null,groups:[...groups.values()]};
 }

@@ -1,5 +1,6 @@
 import {AnswerAudit,focusEvidence} from './DeskAnswerAudit';
 import {reviewRules} from './data/desk-playbook.mjs';
+import {PlaybookReview,RuleIssues} from './PlaybookReview';
 import {DeskVoice} from './DeskVoice';
 import {DeskLibrary} from './DeskLibrary';
 import {SourceChecks,SessionDigest} from './DeskEvidence';
@@ -182,14 +183,16 @@ export function DailyBriefing({sheet, archives, primarySymbol}) {
 const emptyLesson = {title: '', rules: '', levelMethod: '', evidence: ''};
 
 function ReviewRules({rules,disabled,add}){
-  const {proposals,manual,count}=reviewRules(rules);
+  const {proposals,manual,count,issues}=reviewRules(rules);
   if(!rules.trim())return null;
   return <div className="desk-rule-review">
     <strong>{count} check lines · {proposals.length} suggestions · {manual.length} need review</strong>
+    <RuleIssues issues={issues}/>
     {(count>20||proposals.length>0)&&<small>Only the first 20 check lines run. Adding a suggestion keeps your original text. Save the lesson to activate it.</small>}
     {proposals.map(({line,check})=><div key={check}>
       <span>{line}</span>
       <code>{check}</code>
+      {check.startsWith('Check closes ')&&<small>Compares the configured requirement for closes.</small>}
       <button type="button" className="text-button" disabled={disabled||count>=20||rules.length+1+check.length>4500}
         onClick={()=>add(check)}>Add to draft</button>
     </div>)}
@@ -345,7 +348,8 @@ function TeachDesk({lessons, capabilities, onLessons, onUse, onClose}) {
       <ReviewRules rules={draft.rules} disabled={!!busy} add={check=>setDraft({...draft,rules:draft.rules+'\n'+check})}/>
       <details className="desk-rules">
         <summary>Automatic playbook checks</summary>
-        <p>Add a separate line for each check in Strategy rules. Use one setup for direction, stage, EMA and VWAP. Closes, window, fresh and widths compare configured rules. Attach a contract for spread, volume, OI, volume/OI, IV or delta. In comparisons, name the contract slot, e.g. <code>Check A volume &gt;= 500</code>. Review free text manually. Up to 20 checks run per answer.</p>
+        <p>Add a separate line for each check in Strategy rules. Use one setup for direction, stage, EMA and VWAP. Closes, window, fresh and widths compare configured rules. Age measures completed bars since confirmation, starting at zero. Distance measures zone widths from the break edge, using the scanner’s minimum width. Attach a contract for side, spread, volume, OI, volume/OI, IV or delta. In comparisons, name the contract slot, e.g. <code>Check A volume &gt;= 500</code>. Review free text manually. Up to 20 checks run per answer.</p>
+        <p>For example, <code>Check age &lt; 3</code>, <code>Check distance &lt;= 1</code> and <code>Check side = call</code>. Spread and IV use percentages. Spread is relative to the midpoint.</p>
         <pre>{ruleExamples}</pre>
         <button type="button" disabled={!!busy||draft.rules.length+ruleExamples.length+1>4500||reviewRules(draft.rules).count+ruleExamples.split('\n').length>20} className="text-button"
           onClick={()=>setDraft({...draft,rules:[draft.rules,ruleExamples].filter(Boolean).join('\n')})}>Insert editable examples</button>
@@ -421,7 +425,7 @@ function ChatReply({data, id, onReviewLevels, setupChart,openContract}) {
     {answer && <p className="desk-ai-model-text">{answer.text}</p>}
     <AnswerAudit data={data} focusSource={focusSource} showChart={showChart}/>
     {data.aiError && <p className="desk-ai-warning">{data.aiError}</p>}
-    {checks&&<button type="button" className="text-button" onClick={()=>focusSource(checks.id)}>Playbook checks · {checks.message}</button>}
+    {checks&&<PlaybookReview report={checks} focusSource={focusSource}/>}
     {setup&&<SetupSummary setup={setup}/>}
     {!answer && !setup && lead?.message && <p>{lead.message}</p>}
     {!answer && ['briefing', 'general'].includes(data.topic) && <p>{data.session.schedule}</p>}

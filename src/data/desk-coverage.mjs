@@ -6,7 +6,7 @@ export function figureCoverage(answer){
     Number.isInteger(check.end)&&check.start>=0&&check.start<check.end&&check.end<=text.length);
   const unverified=[];
   const verified=new Set(matched.map(({start,end})=>start+'-'+end));
-  for(const hit of text.matchAll(/[−+-]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)/g)){
+  for(const hit of text.matchAll(/(?:[−+-]\$|[−+-]?)(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)/g)){
     const end=hit.index+hit[0].length;
     if(!verified.has(hit.index+'-'+end)){
       unverified.push({start:hit.index,end,value:hit[0],context:text.slice(Math.max(0,hit.index-22),end+22)});

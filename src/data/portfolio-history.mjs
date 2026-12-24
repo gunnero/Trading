@@ -1,4 +1,4 @@
-import {moneyWeightedReturn} from './portfolio-rate.mjs';
+import {externalFunding,moneyWeightedReturn,valuationWindow} from './portfolio-rate.mjs';
 export const PORTFOLIO_RANGES=['1D','1W','1M','3M','YTD','1Y','MAX'];
 export function portfolioRangeStart(range,now=Date.now()){
   if(!PORTFOLIO_RANGES.includes(range))throw Error('Choose a supported performance range.');
@@ -26,20 +26,19 @@ export function sampledPerformance(samples,range,now=Date.now()){
   if(latest.at<=baseline.at)return {amount:null,points:[],coverage:'insufficient',from,to:latest.at,baselineAt:baseline?.at||null};
   return {amount:latest.pnl-baseline.pnl,points:compact(rows.filter(r=>r.at>=baseline.at).map(r=>({at:r.at,value:r.pnl-baseline.pnl}))),coverage:'sampled',from,to:latest.at,baselineAt:baseline.at};
 }
-export function accountPerformance(valuations,transactions,currency,range,now=Date.now()){
-  const latest=valuations.filter(v=>v.at<=now).sort((a,b)=>a.at-b.at).at(-1);
+export function accountPerformance(observations,transactions,currency,range,now=Date.now()){
+  const {rows:valuations,reason}=valuationWindow(observations,-Infinity,now);
+  const latest=valuations?.at(-1);
   const unavailable={amount:null,points:[],coverage:'unavailable',netDeposits:null,totalReturn:null,ratePercent:null,accountValue:latest?.value??null,reason:null};
+  if(reason)return {...unavailable,reason};
   if(!latest)return {...unavailable,reason:'No account valuation has been recorded.'};
-  const movements=transactions.filter(t=>t.at<=latest.at);
-  // TRANSFER does not identify external funding vs internal movement. Unknown
-  // transaction types and foreign funding must never be counted as profit.
-  if(movements.some(t=>!['DEPOSIT','WITHDRAW','FEE','INTEREST_ON_FREE_CASH','LENDING_INTEREST'].includes(t.type)))return {...unavailable,reason:'Funding history contains transfers or unsupported movements. Their effect on net deposits cannot be verified.'};
-  const funding=movements.filter(t=>['DEPOSIT','WITHDRAW'].includes(t.type)).sort((a,b)=>a.at-b.at);
+  const {flows:funding,reason:fundingError}=externalFunding(transactions,currency,-Infinity,latest.at);
+  if(fundingError)return {...unavailable,reason:fundingError};
   if(!funding.length)return {...unavailable,reason:'No deposits or withdrawals were supplied; net deposits cannot be verified.'};
-  if(funding.some(t=>t.currency!==currency))return {...unavailable,reason:'Deposits or withdrawals use another currency. The API does not supply the conversion needed to verify net deposits.'};
   let index=0,netDeposits=0;const rows=[];
-  for(const valuation of valuations.filter(v=>v.at>=funding[0].at&&v.at<=now).sort((a,b)=>a.at-b.at)){
-    while(index<funding.length&&funding[index].at<=valuation.at){const movement=funding[index++];netDeposits+=movement.type==='DEPOSIT'?movement.amount:-Math.abs(movement.amount);}
+  for(const valuation of valuations){
+    if(valuation.at<funding[0].at)continue;
+    while(index<funding.length&&funding[index].at<=valuation.at)netDeposits+=funding[index++].amount;
     rows.push({at:valuation.at,pnl:valuation.value-netDeposits,...(valuation.estimated?{estimated:true}:{})});
   }
   let performance=sampledPerformance(rows,range,now);
@@ -52,7 +51,7 @@ export function accountPerformance(valuations,transactions,currency,range,now=Da
   }
   const startAt=range==='MAX'?funding[0].at:performance.baselineAt;
   const startValue=range==='MAX'?0:valuations.find(v=>v.at===startAt)?.value;
-  const flows=funding.filter(t=>range==='MAX'||t.at>startAt).map(t=>({at:t.at,amount:t.type==='DEPOSIT'?t.amount:-Math.abs(t.amount)}));
+  const flows=funding.filter(t=>range==='MAX'||t.at>startAt);
   const ratePercent=Number.isFinite(performance.amount)?moneyWeightedReturn({startAt,endAt:latest.at,startValue,endValue:latest.value,flows}):null;
   const estimated=!!valuations.find(v=>v.at===performance.baselineAt)?.estimated||!!latest.estimated;
   return {...performance,estimated,netDeposits,totalReturn:latest.value-netDeposits,accountValue:latest.value,ratePercent,rateMethod:ratePercent===null?null:'calculated-mwrr',reason:null};

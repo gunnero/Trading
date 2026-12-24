@@ -1,6 +1,6 @@
 import {portfolioListing} from './portfolio-listings.mjs';
 import {activityDateBounds} from './portfolio-activity.mjs';
-import {moneyWeightedReturn} from './portfolio-rate.mjs';
+import {externalFunding,moneyWeightedReturn,valuationWindow} from './portfolio-rate.mjs';
 
 export function portfolioExposure(data,watchlist=[]){
   const buckets=new Map();let missingAccounts=0,demoAccounts=0,latestSnapshotAt=null;
@@ -31,15 +31,16 @@ export function monthBounds(month,timeZone='Europe/Skopje'){
 export function monthlyReturn(ledger,currency,bounds,now=Date.now()){
   const empty={amount:null,ratePercent:null,coverage:'unavailable',start:null,end:null,netFunding:null};
   if(!ledger.complete)return {...empty,reason:'Complete funding history is required.'};
-  const end=Math.min(bounds.to-1,now,ledger.coveredThrough||0),rows=ledger.values.filter(v=>v.currency===currency&&v.at<=end).sort((a,b)=>a.at-b.at);
+  const end=Math.min(bounds.to-1,now,ledger.coveredThrough||0);
+  const values=valuationWindow(ledger.values.filter(v=>v.currency===currency),bounds.from-36*3600000,end);
+  if(values.reason)return {...empty,reason:values.reason};
+  const {rows}=values;
   const boundary=rows.filter(v=>v.at<=bounds.from).at(-1),tolerance=v=>v?.estimated?36*3600000:30*60000;
   const first=boundary&&bounds.from-boundary.at<=tolerance(boundary)?boundary:rows.find(v=>v.at>=bounds.from),last=rows.at(-1);
   if(!first||!last||last.at<=first.at||last.at<bounds.from)return {...empty,reason:'Earlier account values are unavailable for this period.'};
-  const movements=ledger.flows.filter(t=>t.at>first.at&&t.at<=last.at);
-  if(movements.some(t=>!['DEPOSIT','WITHDRAW','FEE','INTEREST_ON_FREE_CASH','LENDING_INTEREST'].includes(t.type)))return {...empty,reason:'Transfers or unsupported cash movements prevent a verified return.'};
-  const funding=movements.filter(t=>['DEPOSIT','WITHDRAW'].includes(t.type));
-  if(funding.some(t=>t.currency!==currency))return {...empty,reason:'Foreign-currency funding cannot be converted reliably.'};
-  const flows=funding.map(t=>({at:t.at,amount:t.type==='DEPOSIT'?t.amount:-Math.abs(t.amount)})),netFunding=flows.reduce((n,f)=>n+f.amount,0);
+  const {flows,reason}=externalFunding(ledger.flows,currency,first.at,last.at);
+  if(reason)return {...empty,reason};
+  const netFunding=flows.reduce((n,f)=>n+f.amount,0);
   const complete=first===boundary&&Math.min(bounds.to-1,now)-last.at<=tolerance(last),estimated=!!first.estimated||!!last.estimated;
   return {amount:last.value-first.value-netFunding,ratePercent:moneyWeightedReturn({startAt:first.at,endAt:last.at,startValue:first.value,endValue:last.value,flows}),netFunding,start:first,end:last,coverage:complete?(estimated?'estimated':'recorded'):'partial',reason:null};
 }
