@@ -1,3 +1,4 @@
+import {PasskeyLogin} from './Passkeys';
 import {useRef,useState} from 'react';
 import {ArrowLeft,ChartBar,Clock,Key,LockKey,Plugs,ShieldCheck,Stack,UserPlus,WarningCircle} from '@phosphor-icons/react';
 import {authRequest} from './auth-client';
@@ -43,7 +44,7 @@ function VerificationCode({value,onChange,...props}){
   </div>;
 }
 
-export function AccessScreen({activation,onAuthenticated,locked=false,configured=true,onRetry,connectionError}){
+export function AccessScreen({passkeys,activation,onAuthenticated,locked=false,configured=true,onRetry,connectionError}){
   const [step,setStep]=useState(locked?'expired':'credentials');
   const [identifier,setIdentifier]=useState(''),[password,setPassword]=useState('');
   const [confirmation,setConfirmation]=useState(''),[code,setCode]=useState('');
@@ -125,6 +126,7 @@ export function AccessScreen({activation,onAuthenticated,locked=false,configured
             </div>
             {verifying&&<><button type="button" className="access-link" disabled={busy} onClick={()=>changeStep(view==='verification'?'recovery':'verification')}>{view==='verification'?'Use recovery code':'Use authenticator code'}</button>
               <div className="access-back"><button type="button" className="access-link" disabled={busy} onClick={()=>changeStep('credentials')}><ArrowLeft size={16}/>Back to sign in</button></div></>}
+            {passkeys&&view==='credentials'&&<PasskeyLogin {...{busy,setBusy,setError,onAuthenticated}}/>}
             {view==='credentials'&&<details className="access-help"><summary>Need help signing in?</summary><p>You can use a saved recovery code at the verification step. For a forgotten password, use a private owner recovery link created on the server. Sign-in lasts up to 30 days on this browser.</p></details>}
           </form>}
       </section>

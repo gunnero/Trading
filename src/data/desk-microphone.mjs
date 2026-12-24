@@ -38,7 +38,7 @@ export function recordVoice(browser,{started,complete,failed}){
       recorder.stop();
       release();
       // A device change can prevent a final data event.
-      timer=setTimeout(fail,4000);
+      if(!finished)timer=setTimeout(fail,4000);
     }catch(error){fail(error);}
   }
   async function start(){
@@ -69,5 +69,5 @@ export function recordVoice(browser,{started,complete,failed}){
     }catch(error){fail(error);}
   }
   void start();
-  return {cancel,stop};
+  return finished?null:{cancel,stop};
 }

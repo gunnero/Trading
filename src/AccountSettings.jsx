@@ -1,3 +1,4 @@
+import {Passkeys} from './Passkeys';
 import {useRef,useState} from 'react';
 import {DeviceMobile,Laptop,LockKey,ShieldCheck} from '@phosphor-icons/react';
 import {useAuth} from './Auth';
@@ -15,7 +16,7 @@ function SecurityRow({icon:Icon,title,description,label,value,tone,action,select
 }
 
 export function AccountSettings({workspace}){
-  const {user,session,accept,signOut}=useAuth();
+  const {user,session,locked,accept,signOut}=useAuth();
   const {clockDate,clockTime,zoneLabel}=useDisplayTime();
   const [selected,select]=useState(null),[password,setPassword]=useState(''),[code,setCode]=useState('');
   const [nextPassword,setNextPassword]=useState(''),[repeat,setRepeat]=useState('');
@@ -71,6 +72,7 @@ export function AccountSettings({workspace}){
   return <section className="security-page" aria-labelledby="account-title">
     <header className="security-heading"><h2 id="account-title">Account &amp; security</h2><p>Private access to your workspace.</p></header>
     <section className="security-identity"><h3>Account identity</h3><div><strong>{user.name}</strong><span>{user.email} · @{user.username}</span></div></section>
+    {session.passkeys&&!locked&&<Passkeys key={session.startedAt}/>}
     <div className="security-methods">
       <SecurityRow icon={LockKey} title="Password" description="Keep your workspace secure with a strong password." label="Last changed"
         value={Number.isFinite(session.passwordChangedAt)?clockDate(session.passwordChangedAt):'Date unavailable'} action="Change password" selected={selected==='password'} disabled={blocked} onSelect={()=>choose('password')}/>

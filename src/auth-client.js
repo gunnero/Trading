@@ -16,5 +16,7 @@ export async function apiFetch(url,options={}){
 export async function authRequest(action,data){
   const response=await fetch('/api/auth/'+action,{method:data===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-Opening-Bell-Client':'web',...(csrf?{'X-CSRF-Token':csrf}:{})},...(data===undefined?{}:{body:JSON.stringify(data)}),signal:AbortSignal.timeout(20000)});
   let result;try{result=await response.json();}catch{throw Error('The account service is unavailable. Please try again.');}
-  if(!response.ok)throw Error(result.message||'The account request failed.');return result;
+  if(!response.ok)throw Error(result.message||'The account request failed.');
+  if(action==='session'&&result?.authenticated===false&&response.headers.get('X-Desk-Passkeys')==='1')result.passkeys=true;
+  return result;
 }

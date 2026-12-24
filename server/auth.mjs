@@ -1,3 +1,4 @@
+import {passkeys} from './passkeys.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {randomBytes,createHash,createHmac,scrypt,timingSafeEqual,createCipheriv,createDecipheriv} from 'node:crypto';
 import {promisify} from 'node:util';
@@ -72,12 +73,13 @@ export function openAuthStore({directory=process.env.OPENING_BELL_DATA_DIR||file
   function decrypt(secret,purpose='totp'){const bytes=Buffer.from(secret,'base64url'),cipher=createDecipheriv('aes-256-gcm',key,bytes.subarray(0,12));cipher.setAAD(Buffer.from(`opening-bell:${purpose}:v1`));cipher.setAuthTag(bytes.subarray(12,28));return Buffer.concat([cipher.update(bytes.subarray(28)),cipher.final()]).toString('utf8');}
   function event(name){db.prepare('INSERT INTO events(at,event) VALUES(?,?)').run(now(),name);db.prepare('DELETE FROM events WHERE id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT 100)').run();}
   function cleanup(){db.prepare(`DELETE FROM sessions WHERE ${sessionDeadlineSql}<=?`).run(now());db.prepare('DELETE FROM attempts WHERE started<?').run(now()-15*60_000);}
-  function throttle(ip){
+  function throttle(ip,scope=''){
     cleanup();
-    transaction(()=>{for(const [bucket,limit] of [[hash('ip:'+ip),8],['global',24]]){
+    const local=hash(scope+'ip:'+ip),global=scope+'global';
+    transaction(()=>{for(const [bucket,limit] of [[local,8],[global,24]]){
       const old=db.prepare('SELECT * FROM attempts WHERE bucket=?').get(bucket);
       if(old&&old.count>=limit)throw fail(429,'Too many attempts. Wait 15 minutes before trying again.');
-    }for(const bucket of [hash('ip:'+ip),'global'])db.prepare('INSERT INTO attempts(bucket,started,count) VALUES(?,?,1) ON CONFLICT(bucket) DO UPDATE SET count=count+1').run(bucket,now());});
+    }for(const bucket of [local,global])db.prepare('INSERT INTO attempts(bucket,started,count) VALUES(?,?,1) ON CONFLICT(bucket) DO UPDATE SET count=count+1').run(bucket,now());});
   }
   function csrf(id){return createHmac('sha256',key).update('csrf:'+id).digest('base64url');}
   function session(token){
@@ -137,6 +139,14 @@ async function body(req){
   if(!data||typeof data!=='object'||Array.isArray(data))throw fail(400,'Invalid request.');return data;
 }
 export function authMiddleware(store,{config=authConfig(),development=false}={}){
+  const enabled=config.secure&&process.env.OPENING_BELL_PASSKEYS==='1';
+  const microphone=config.secure&&process.env.OPENING_BELL_MICROPHONE==='1';
+  const keys=enabled?passkeys(store,config.origin):null;
+  function clearKeys(){
+    // Recovery remains available, even if the feature was subsequently disabled.
+    if(keys)keys.clear();
+    else if(store.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='owner_passkeys'").get())store.db.exec('DELETE FROM owner_passkeys');
+  }
   let hashing=0;
   const transferGrants=new Map();
   const cookie=(res,token,expires=0)=>{
@@ -145,7 +155,8 @@ export function authMiddleware(store,{config=authConfig(),development=false}={})
   };
   async function costly(work){if(hashing>=2)throw fail(429,'Sign-in is busy. Try again shortly.');hashing++;try{return await work();}finally{hashing--;}}
   function current(row){if(!row||!store.db.prepare(`SELECT id FROM sessions WHERE id=? AND ${sessionDeadlineSql}>?`).get(row.id,store.now()))throw fail(401,'Your session expired. Sign in again.');}
-  function signedIn(res,result){cookie(res,result.token,result.row.expires);return json(res,200,store.profile(result.row));}
+  const profile=row=>({...store.profile(row),...(enabled?{passkeys:true}:{}),...(microphone?{microphone:true}:{})});
+  function signedIn(res,result){cookie(res,result.token,result.row.expires);return json(res,200,profile(result.row));}
   async function reauthenticate(row,data,ip){
     store.throttle(ip);const user=store.owner();
     if(!await costly(()=>passwordMatches(data.password,user.password)))throw fail(401,'Check your password and verification code.');
@@ -155,7 +166,7 @@ export function authMiddleware(store,{config=authConfig(),development=false}={})
   }
   return async(req,res,next)=>{
     try{
-      res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cross-Origin-Opener-Policy','same-origin');res.setHeader('Cross-Origin-Resource-Policy','same-origin');res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');
+      res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cross-Origin-Opener-Policy','same-origin');res.setHeader('Cross-Origin-Resource-Policy','same-origin');res.setHeader('Permissions-Policy',microphone?'camera=(), microphone=(self), geolocation=()':'camera=(), microphone=(), geolocation=()');
       res.setHeader('Content-Security-Policy',`default-src 'self'; script-src 'self'${development?" 'unsafe-inline'":''}; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://s.yimg.com https://g.foolcdn.com https://cdn.content.foolcdn.com https://images.mktw.net https://247wallst.com; font-src 'self'; connect-src 'self'${development?' ws://127.0.0.1:* ws://localhost:*':''}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`);
       if(config.secure)res.setHeader('Strict-Transport-Security','max-age=31536000');
       const url=new URL(req.url,'http://localhost'),path=decodeURIComponent(url.pathname),host=req.headers.host||'';
@@ -165,8 +176,13 @@ export function authMiddleware(store,{config=authConfig(),development=false}={})
       if(path.startsWith('/api/')&&(req.headers['sec-fetch-site']==='cross-site'||req.headers.origin&&req.headers.origin!==expected))throw fail(403,'Use this app’s own origin.');
       const tokens=(req.headers.cookie||'').split(';').map(v=>v.trim()).filter(v=>v.startsWith(config.cookieName+'='));
       const row=tokens.length===1?store.session(tokens[0].slice(config.cookieName.length+1)):null;
-      if(path==='/api/auth/session'&&req.method==='GET')return json(res,200,row?store.profile(row):{authenticated:false,configured:!!store.owner().password});
-      const publicAuth=['/api/auth/login','/api/auth/setup'].includes(path);
+      if(path==='/api/auth/session'&&req.method==='GET'){
+        // The deployment health check expects the exact anonymous JSON shape.
+        // Advertise only the site capability, independent of enrolled keys.
+        if(enabled)res.setHeader('X-Desk-Passkeys','1');
+        return json(res,200,row?profile(row):{authenticated:false,configured:!!store.owner().password});
+      }
+      const publicAuth=['/api/auth/login','/api/auth/setup'].includes(path)||!!keys&&['/api/auth/passkey/start','/api/auth/passkey/login'].includes(path);
       if(config.secure&&path.startsWith('/api/')&&path!=='/api/auth/setup'&&(!store.owner().password||!store.owner().totp))throw fail(503,'Account protection must be completed locally before public access is enabled.');
       if(path.startsWith('/api/')&&!publicAuth&&!row)throw fail(401,'Sign in to access your workspace.');
       if(!['GET','HEAD'].includes(req.method)){
@@ -177,13 +193,33 @@ export function authMiddleware(store,{config=authConfig(),development=false}={})
         if(config.secure&&path==='/api/auth/setup')throw fail(403,'Owner activation and recovery are available only in local mode.');
         if(req.method!=='POST')throw fail(405,'Use POST for this action.');
         const data=await body(req),ip=req.socket.remoteAddress||'unknown';
+        if(keys&&path.startsWith('/api/auth/passkey/')){
+          const kind=path.slice('/api/auth/passkey/'.length);
+          // Dismissed device prompts should never consume password fallback attempts.
+          if(kind==='start'){store.throttle(ip,'passkey-start:');return json(res,200,await keys.start());}
+          if(kind==='login'){
+            store.throttle(ip,'passkey-login:');
+            try{return signedIn(res,await keys.signIn(data,row?.id));}
+            catch{store.event('passkey_failed');throw fail(403,'Check your passkey and authenticator code.');}
+          }
+          current(row);
+          if(['register','revoke'].includes(kind)&&!(typeof data.code==='string'&&/^\d{6}$/.test(data.code)))throw fail(403,'Enter a current authenticator code.');
+          if(kind==='register')return json(res,200,await keys.register(await reauthenticate(row,data,ip),row.id));
+          if(kind==='save'){
+            try{await keys.save(data,row.id,()=>current(row));}
+            catch{throw fail(403,'Unable to register this passkey.');}
+          }else if(kind==='revoke'){
+            await reauthenticate(row,data,ip);current(row);keys.revoke(data.id);
+          }else if(kind!=='list')throw fail(404,'Unavailable.');
+          return json(res,200,{items:keys.list()});
+        }
         if(path==='/api/auth/setup'){
           store.throttle(ip);if(!store.validSetup(data.token))throw fail(400,'This activation link is invalid or expired.');
           const password=await costly(()=>passwordHash(data.password));
           const result=store.transaction(()=>{
             if(!store.validSetup(data.token))throw fail(400,'This activation link is invalid or expired.');
             store.db.prepare('UPDATE owner SET password=?,totp=NULL,last_counter=-1,pending_totp=NULL,pending_until=NULL,pending_session=NULL WHERE id=1').run(password);
-            store.db.exec('DELETE FROM setup; DELETE FROM sessions; DELETE FROM recovery; DELETE FROM attempts;');store.event('owner_activated');return store.newSession();
+            store.db.exec('DELETE FROM setup; DELETE FROM sessions; DELETE FROM recovery; DELETE FROM attempts;');clearKeys();store.event('owner_activated');return store.newSession();
           });
           for(const file of ['owner-setup.json','owner-setup.html']){try{unlinkSync(join(store.directory,file));}catch{}}
           return signedIn(res,result);
@@ -220,10 +256,10 @@ export function authMiddleware(store,{config=authConfig(),development=false}={})
         if(path==='/api/auth/transfers-lock'){
           transferGrants.delete(hash(String(req.headers['x-transfers-token']||'')));return json(res,200,{locked:true});
         }
-        if(path==='/api/auth/activity'){store.db.prepare('UPDATE sessions SET active=? WHERE id=?').run(store.now(),row.id);row.active=store.now();return json(res,200,store.profile(row));}
+        if(path==='/api/auth/activity'){store.db.prepare('UPDATE sessions SET active=? WHERE id=?').run(store.now(),row.id);row.active=store.now();return json(res,200,profile(row));}
         if(path==='/api/auth/password'){
           const user=await reauthenticate(row,data,ip);validatePassword(data.newPassword);const password=await costly(()=>passwordHash(data.newPassword));
-          const result=store.transaction(()=>{current(row);if(store.owner().password!==user.password)throw fail(401,'Your account changed. Sign in again.');store.db.prepare('UPDATE owner SET password=?,pending_totp=NULL,pending_until=NULL,pending_session=NULL WHERE id=1').run(password);store.db.exec('DELETE FROM sessions; DELETE FROM setup;');store.event('password_changed');return store.newSession();});return signedIn(res,result);
+          const result=store.transaction(()=>{current(row);if(store.owner().password!==user.password)throw fail(401,'Your account changed. Sign in again.');store.db.prepare('UPDATE owner SET password=?,pending_totp=NULL,pending_until=NULL,pending_session=NULL WHERE id=1').run(password);store.db.exec('DELETE FROM sessions; DELETE FROM setup;');clearKeys();store.event('password_changed');return store.newSession();});return signedIn(res,result);
         }
         if(path==='/api/auth/totp/start'){
           const user=await reauthenticate(row,data,ip),secret=new Secret({size:20});
@@ -239,12 +275,12 @@ export function authMiddleware(store,{config=authConfig(),development=false}={})
             const delta=typeof data.code==='string'&&/^\d{6}$/.test(data.code)?totp.validate({token:data.code,timestamp:store.now(),window:1}):null;
             if(delta===null)throw fail(400,'Enter the current six-digit code from your authenticator.');
             store.db.prepare('UPDATE owner SET totp=pending_totp,last_counter=?,pending_totp=NULL,pending_until=NULL,pending_session=NULL WHERE id=1').run(Math.floor(store.now()/30000)+delta);
-            const recoveryCodes=store.recoveryCodes();store.db.exec('DELETE FROM sessions; DELETE FROM setup;');store.event('two_step_enabled');return {...store.newSession(),recoveryCodes};
-          });cookie(res,result.token,result.row.expires);return json(res,200,{...store.profile(result.row),recoveryCodes:result.recoveryCodes});
+            const recoveryCodes=store.recoveryCodes();store.db.exec('DELETE FROM sessions; DELETE FROM setup;');clearKeys();store.event('two_step_enabled');return {...store.newSession(),recoveryCodes};
+          });cookie(res,result.token,result.row.expires);return json(res,200,{...profile(result.row),recoveryCodes:result.recoveryCodes});
         }
         if(path==='/api/auth/recovery-codes'){
           const user=await reauthenticate(row,data,ip);if(!user.totp)throw fail(400,'Enable two-step verification first.');
-          const result=store.transaction(()=>{const recoveryCodes=store.recoveryCodes();store.db.exec('DELETE FROM sessions;');store.event('recovery_codes_replaced');return {...store.newSession(),recoveryCodes};});cookie(res,result.token,result.row.expires);return json(res,200,{...store.profile(result.row),recoveryCodes:result.recoveryCodes});
+          const result=store.transaction(()=>{const recoveryCodes=store.recoveryCodes();store.db.exec('DELETE FROM sessions;');store.event('recovery_codes_replaced');return {...store.newSession(),recoveryCodes};});cookie(res,result.token,result.row.expires);return json(res,200,{...profile(result.row),recoveryCodes:result.recoveryCodes});
         }
         throw fail(404,'Unknown account action.');
       }

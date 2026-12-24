@@ -136,6 +136,15 @@ test('dual images need separate sharing, audio requires consent, and conflicting
     blocked=true;
     assert.match((await post('voice',clip)).message,/blocked/);
     blocked=false;
+    let disconnect;
+    const response={setHeader(){},once(event,fn){assert.equal(event,'close');disconnect=fn;},end:assert.fail};
+    await handler({url:'/api/desk/voice',method:'POST',headers:{'content-type':'application/json'},
+      async *iterator(){yield Buffer.from(JSON.stringify(clip));disconnect();}},response,assert.fail);
+    const capped=await post('library',{kind:'budget',limit:0});
+    assert.equal(capped.usage.requests,0);
+    assert.equal(capped.usage.estimated,0);
+    assert.match((await post('voice',clip)).message,/budget/);
+    assert.equal((await post('library',{kind:'budget',limit:5})).usage.requests,0);
     assert.equal(inputs.length,0);
     const result=await post('ask',request);
     assert.equal(result.chat.turns[0].data.screenshotCount,2);

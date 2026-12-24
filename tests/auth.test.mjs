@@ -224,3 +224,59 @@ test('Transfers accepts only fresh enrolled TOTP, never password or recovery-cod
  a.advance(30000);
  assert.equal((await a.post('transfers-unlock',{code:new TOTP({secret}).generate({timestamp:a.now()})})).response.status,200);
 });
+
+test('local owner recovery clears previously registered passkeys even with passkeys disabled',async t=>{
+  const a=await app(t);
+  const loggedOut=await fetch(a.url+'/api/auth/session');
+  assert.equal(loggedOut.headers.get('X-Desk-Passkeys'),null);
+  assert.match(loggedOut.headers.get('Permissions-Policy'),/microphone=\(\)/);
+  a.auth.db.exec("CREATE TABLE owner_passkeys(id TEXT PRIMARY KEY); INSERT INTO owner_passkeys VALUES('fixture')");
+  const {token}=a.auth.issueSetup({recover:true});
+  const result=await a.post('setup',{token,password});
+  assert.equal(result.body.authenticated,true);
+  assert.equal(result.body.microphone,undefined);
+  assert.equal(a.auth.db.prepare('SELECT count(*) n FROM owner_passkeys').get().n,0);
+});
+
+test('passkey capability survives activity and session rotation without weakening authenticator requirements',async t=>{
+  const old=process.env.OPENING_BELL_PASSKEYS;
+  const oldMic=process.env.OPENING_BELL_MICROPHONE;
+  process.env.OPENING_BELL_MICROPHONE='1';
+  process.env.OPENING_BELL_PASSKEYS='1';
+  t.after(()=>{if(oldMic===undefined)delete process.env.OPENING_BELL_MICROPHONE;else process.env.OPENING_BELL_MICROPHONE=oldMic;});
+  t.after(()=>{if(old===undefined)delete process.env.OPENING_BELL_PASSKEYS;else process.env.OPENING_BELL_PASSKEYS=old;});
+  const a=await app(t,{config:authConfig({OPENING_BELL_ORIGIN:'https://desk.example'})});
+  assert.equal((await a.post('passkey/start')).response.status,503);
+  const secret=new Secret({size:20});
+  a.auth.db.prepare('UPDATE owner SET totp=? WHERE id=1').run(a.auth.encrypt(secret.base32));
+  const status=await new Promise((resolve,reject)=>{
+    request(a.url+'/api/auth/session',{headers:{Host:new URL(a.origin).host}},res=>{
+      const chunks=[];
+      res.on('data',data=>chunks.push(data));
+      res.on('end',()=>resolve(new Response(Buffer.concat(chunks),{status:res.statusCode,headers:res.headers})));
+    }).on('error',reject).end();
+  });
+  assert.equal(status.status,200);
+  assert.equal(status.headers.get('cache-control'),'no-store');
+  assert.equal(status.headers.get('X-Desk-Passkeys'),'1');
+  assert.match(status.headers.get('Permissions-Policy'),/microphone=\(self\)/);
+  assert.deepEqual(await status.json(),{authenticated:false,configured:true});
+  const code=()=>new TOTP({secret}).generate({timestamp:a.now()});
+  for(let i=0;i<8;i++)assert.equal((await a.post('passkey/start')).response.status,200);
+  assert.equal((await a.post('passkey/start')).response.status,429);
+  assert.equal((await a.post('passkey/register')).response.status,401);
+  assert.equal((await a.login({code:code()})).body.passkeys,true);
+  const activity=await a.post('activity');
+  assert.equal(activity.body.passkeys,true);
+  assert.equal(activity.body.microphone,true);
+  assert.equal((await a.post('passkey/list',{}, {'X-CSRF-Token':'invalid'})).response.status,403);
+  assert.deepEqual((await a.post('passkey/list')).body.items,[]);
+  a.advance(30000);
+  assert.equal((await a.post('recovery-codes',{password,code:code()})).body.passkeys,true);
+  a.advance(30000);
+  const pending=await a.post('passkey/register',{password,code:code()});
+  assert.equal(pending.body.options.rp.id,'desk.example');
+  assert.equal(pending.body.options.authenticatorSelection.userVerification,'required');
+  assert.equal((await a.post('passkey/save',{ticket:pending.body.ticket,response:{}})).response.status,403);
+  assert.deepEqual((await a.post('passkey/list')).body.items,[]);
+});

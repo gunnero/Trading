@@ -1,4 +1,5 @@
 import {microphoneIssue,recordVoice} from './data/desk-microphone.mjs';
+import {useAuth} from './Auth';
 import {useEffect,useRef,useState} from 'react';
 
 // Decode the selected file or an explicitly recorded clip locally to
@@ -21,14 +22,15 @@ async function clipSamples(file){
 }
 
 export function DeskVoice({input,available,disabled,fill,text,request}){
+  const {session,locked}=useAuth();
   const [open,toggle]=useState(false),[file,setFile]=useState(null),[consent,share]=useState(false);
   const [preview,setPreview]=useState(null),[notice,say]=useState(''),[busy,setBusy]=useState(false);
   const controller=useRef(null);
   const recording=useRef(null);
   const [phase,setPhase]=useState('');
   const [fileKey,refreshInput]=useState(0);
-  const issue=open?microphoneIssue(window):'';
-  const supported=available&&typeof OfflineAudioContext!=='undefined';
+  const issue=session?.microphone!==true?'This site blocks microphone access.':open?microphoneIssue(window):'';
+  const supported=available&&!locked&&typeof OfflineAudioContext!=='undefined';
   useEffect(()=>()=>{
     controller.current?.abort();
     recording.current?.cancel();
@@ -47,7 +49,7 @@ export function DeskVoice({input,available,disabled,fill,text,request}){
       window.removeEventListener('pagehide',abandon);
     };
   },[]);
-  useEffect(()=>{if(disabled||!available)discard();},[disabled,available]);
+  useEffect(()=>{if(disabled||!supported||issue&&recording.current)discard();},[disabled,supported,issue]);
   function reset(){
     controller.current?.abort();
     recording.current?.cancel();recording.current=null;setPhase('');

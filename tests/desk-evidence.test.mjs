@@ -93,6 +93,9 @@ test('recording respects the host policy and denial, with no device prompt on a 
   recordVoice(browser,sink);
   await next();
   assert.match(messages[1],/denied/);
+  browser.navigator.mediaDevices.getUserMedia=()=>{throw Error('device unavailable');};
+  assert.equal(recordVoice(browser,sink),null);
+  assert.match(messages[2],/Recording failed/);
 });
 
 test('recording releases the track and returns only a local blob, discarding pending or cancelled clips',async()=>{

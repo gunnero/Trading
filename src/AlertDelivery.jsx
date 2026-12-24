@@ -1,3 +1,4 @@
+import {DevicePush} from './DevicePush';
 import {deliveryTypes,deviceNotice} from './device-notices';
 import {AlertRules,AlertPresets} from './AlertRules';
 import {useState,useEffect,useRef} from 'react';
@@ -60,7 +61,7 @@ export function Delivery({setup,contracts,go,rows,refresh,now}){
     const next={...settings(),...change};
     writeView(deviceKey,next);
     if(JSON.stringify(readView(deviceKey))!==JSON.stringify(next)){report('Browser storage unavailable. Changes were not saved.');return false;}
-    set(next);return true;
+    set(next);window.dispatchEvent(new Event('desk-delivery-changed'));return true;
   };
   const count=rows.filter(r=>r.kind!=='Economic'&&Date.now()-r.at<=86400000).length;
   const stats=readView('desk.alert.reviews')||[];
@@ -90,8 +91,9 @@ export function Delivery({setup,contracts,go,rows,refresh,now}){
     </div>
     {cfg.notify&&<div className="record-line">{Object.entries(deliveryTypes).map(([key,label])=>
       <label key={key}><input type="checkbox" checked={cfg[key]===true} onChange={e=>save({[key]:e.target.checked})}/>{label}</label>)}</div>}
-    {cfg.notify&&<p>Only while the desk is open. Contract delivery requires the chain, compact monitor or notification center to receive the event. Background tabs can pause. Closing the app stops device notifications.</p>}
+    {cfg.notify&&<p>Only while the desk is open. Contract delivery requires the chain, compact monitor or notification center to receive the event. Background tabs can pause. Background setup alerts have separate controls below.</p>}
     <p role="status">{note} Quiet hours follow device time and mute all optional browser notifications and sounds. On-screen warnings remain visible.</p>
+    <DevicePush/>
     <AlertPresets kind="Delivery" capture={()=>({retest:cfg.retest||'Off',loss:cfg.loss||'Off',start:cfg.start||'',end:cfg.end||''})}
       apply={({retest,loss,start,end})=>{
         if(![retest,loss].every(t=>t==='Off'||Object.hasOwn(tones,t))||![start,end].every(v=>v===''||/^([01]\d|2[0-3]):[0-5]\d$/.test(v)))return false;

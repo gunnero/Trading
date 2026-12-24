@@ -1,3 +1,4 @@
+import {deskPush,pushConfig} from './desk-push.mjs';
 import {providerStatus} from './provider-status.mjs';
 import {marketInternals} from './market-internals.mjs';
 import {ownerControls} from './owner-controls.mjs';
@@ -85,16 +86,18 @@ async function assets(req,res){
   if(req.method==='HEAD'){res.end();return;}
   const stream=createReadStream(file);stream.on('error',()=>res.destroy());stream.pipe(res);
 }
+const push=deskPush(account,{config:pushConfig(config.secure)});
 const providers=providerStatus({portfolios,optionChain,massive,assistant,marketInternals});
 const server=createServer();
 const health=serviceHealth(dirname(store.filename));
 server.on('request',health.observe);
 const close=gracefulServer(server,async(req,res)=>{
     if(clientBuild&&req.url.startsWith('/api/'))res.setHeader('X-Desk-Build',clientBuild);
-    const handlers=[health.middleware,controls,providers,marketInternals,optionChain.middleware,assistant,ibkrJournal.middleware,sentimentConnection.middleware,massive.middleware,workspace,chartJournal,nlb.middleware,portfolios.middleware,rules,journalDrafts,trading212Cfd.middleware,ibkrMarket.middleware,options.middleware,markets,companies,earnings,feeds,assets];
+    const handlers=[health.middleware,controls,push.middleware,providers,marketInternals,optionChain.middleware,assistant,ibkrJournal.middleware,sentimentConnection.middleware,massive.middleware,workspace,chartJournal,nlb.middleware,portfolios.middleware,rules,journalDrafts,trading212Cfd.middleware,ibkrMarket.middleware,options.middleware,markets,companies,earnings,feeds,assets];
     const dispatch=index=>handlers[index](req,res,()=>dispatch(index+1));
     await auth(req,res,()=>dispatch(0));
 },async()=>{
+  push.close();
   snapshots?.close();
   optionChain.close();
   assistant.close();

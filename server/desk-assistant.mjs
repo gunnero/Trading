@@ -268,6 +268,9 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
   let busy = false, videoBusy = false, cache = null, retryAt = 0, retryMessage = '';
 
   async function upstream(url, payload, signal, options = {}) {
+    // A tab can close while its clip is being decoded or its request is read.
+    // Never reserve spending or initiate a provider call for a cancelled request.
+    signal?.throwIfAborted();
     if (dependencies.aiPolicy?.read().block) throw error(403, 'External AI sharing is blocked in Account settings.');
     if (!key) throw error(503, 'OpenAI is not connected. Your DESK records are still available.');
     if (retryAt > now()) throw error(429, retryMessage);
