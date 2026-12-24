@@ -51,3 +51,48 @@ test('App and tab returns count exactly once per visible focus cycle and stop on
   win.location.hash='#options';stop();blur();focus();assert.equal(count,2);
   watch();timeout();blur();focus();assert.equal(count,2);assert.equal(expired,true);
 });
+
+test('new acceptance steps start pending in a resumed checklist without replacing existing results',()=>{
+  const run=cleanRun({...initial,outcomes:{session:'Pass',overview:'Pass',chain:'Fail'},step:'chain'});
+  assert.equal(run.step,'chain');
+  assert.equal(run.outcomes.session,'Pass');
+  assert.equal(run.outcomes.chain,'Fail');
+  for(const id of ['signin','levels','transfers','controls'])assert.equal(run.outcomes[id],'Pending');
+  assert.equal(new Set(checks.map(([key])=>key)).size,checks.length);
+});
+
+test('a restored Options Chain tab counts one return even if the browser omits visibility events',()=>{
+  const win=new EventTarget(),doc=new EventTarget();
+  let count=0;
+  win.location={hash:'#options'};
+  win.setTimeout=()=>1;win.clearTimeout=()=>{};
+  doc.hasFocus=()=>true;
+  const stop=observeReturns(win,doc,()=>count++,()=>{});
+  const event=(name,persisted=true)=>win.dispatchEvent(Object.assign(new Event(name),{persisted}));
+  event('pagehide',false);event('pageshow',false);
+  assert.equal(count,0);
+  event('pagehide');event('pageshow');event('focus');
+  assert.equal(count,1);
+  event('blur');event('pagehide');doc.hidden=true;
+  doc.dispatchEvent(new Event('visibilitychange'));event('pageshow');
+  assert.equal(count,1);
+  doc.hidden=false;doc.dispatchEvent(new Event('visibilitychange'));event('focus');
+  assert.equal(count,2);
+  stop();event('pagehide');event('pageshow');
+  assert.equal(count,2);
+});
+
+test('a frozen return counter expires before it can record a late restore',t=>{
+  const win=new EventTarget(),doc=new EventTarget();
+  t.mock.timers.enable({apis:['Date'],now:at});
+  win.location={hash:'#options'};
+  win.setTimeout=()=>1;win.clearTimeout=()=>{};
+  doc.hasFocus=()=>true;
+  let expired=0;
+  observeReturns(win,doc,assert.fail,()=>expired++);
+  win.dispatchEvent(Object.assign(new Event('pagehide'),{persisted:true}));
+  t.mock.timers.tick(16*60000);
+  win.dispatchEvent(Object.assign(new Event('pageshow'),{persisted:true}));
+  win.dispatchEvent(new Event('focus'));
+  assert.equal(expired,1);
+});

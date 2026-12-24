@@ -36,6 +36,14 @@ try{
   await button('Next check').click();
   await checks.getByRole('radio',{name:'Fail'}).check();
   const step=checks.getByLabel('Check to perform');
+  await expect(step).toHaveValue('signin');
+  await button('Next pending check').click();
+  await expect(step).toHaveValue('levels');
+  await checks.getByText('Review all observations').click();
+  await button('Review Transfers privately').click();
+  await expect(step).toHaveValue('transfers');
+  await expect(checks.getByRole('heading',{name:/Review Transfers privately/})).toBeFocused();
+  await expect(checks.getByText(/Do not sync, import/)).toBeVisible();
   await step.selectOption('safari');
   await expect(checks.getByRole('radio',{name:'Pass'})).toBeDisabled();
   await checks.getByRole('radio',{name:'Skipped'}).check();

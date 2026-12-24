@@ -7,27 +7,40 @@ export function usePriceScale(key,automatic,{top=5,bottom=68,persist}={}){
   const selected=persist?persist.range:state.key===key?state.range:null,manual=!!selected,range=selected||automatic;
   const change=next=>persist?persist.onChange(next):setState({key,range:next});
   current.current={key,range,change};
-  const reset=()=>{drag.current=null;change(null);};
-  useEffect(()=>{drag.current=null;},[key]);
+  function cancel(){
+    const start=drag.current;
+    if(start){delete start.element.dataset.priceCursor;drag.current=null;}
+  }
+  const reset=()=>{cancel();change(null);};
+  useEffect(()=>{cancel();},[key]);
   useEffect(()=>{
     function move(event){
       const start=drag.current;if(!start||start.id!==event.pointerId)return;
-      if(start.key!==current.current.key){drag.current=null;return;}
+      if(start.key!==current.current.key){cancel();return;}
       const dy=event.clientY-start.y;if(Math.abs(dy)<3)return;
       const span=start.max-start.min;
       const offset=dy/start.height*span;
       current.current.change(start.mode==='scale'?scaledRange(start,Math.exp(Math.max(-5,Math.min(5,dy/start.height*3)))):{min:start.min+offset,max:start.max+offset});
     }
-    function end(event){const start=drag.current;if(start&&(event.type==='blur'||start.id===event.pointerId)){delete start.element.dataset.priceCursor;drag.current=null;}}
-    window.addEventListener('pointermove',move,true);window.addEventListener('pointerup',end,true);window.addEventListener('pointercancel',end,true);window.addEventListener('blur',end);
-    return()=>{window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',end,true);window.removeEventListener('pointercancel',end,true);window.removeEventListener('blur',end);};
+    function end(event){if(drag.current?.id===event.pointerId)cancel();}
+    function visibility(){if(document.hidden)cancel();}
+    window.addEventListener('pagehide',cancel);
+    document.addEventListener('visibilitychange',visibility);
+    window.addEventListener('pointermove',move,true);window.addEventListener('pointerup',end,true);window.addEventListener('pointercancel',end,true);window.addEventListener('blur',cancel);
+    return()=>{
+      window.removeEventListener('pagehide',cancel);
+      document.removeEventListener('visibilitychange',visibility);
+      window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',end,true);window.removeEventListener('pointercancel',end,true);window.removeEventListener('blur',cancel);};
   },[]);
   function position(event){const rect=event.currentTarget.getBoundingClientRect(),x=event.clientX-rect.left,y=event.clientY-rect.top;return {height:Math.max(1,rect.height-top-bottom),axis:x>=rect.width-68&&y>=top&&y<=rect.height-bottom,plot:x>=10&&x<rect.width-68&&y>=top&&y<=rect.height-bottom};}
   function onPointerDownCapture(event){
-    if(!event.isPrimary){drag.current=null;return;}
+    if(!event.isPrimary){cancel();return;}
     if(event.button!==0)return;
     const hit=position(event);if(!hit.axis&&!(hit.plot&&event.pointerType==='mouse'))return;
-    if(hit.axis){event.preventDefault();event.stopPropagation();event.currentTarget.setPointerCapture(event.pointerId);}
+    if(hit.axis){
+      event.preventDefault();event.stopPropagation();
+      try{event.currentTarget.setPointerCapture(event.pointerId);}catch{return;}
+    }
     drag.current={...range,key,id:event.pointerId,y:event.clientY,height:hit.height,element:event.currentTarget,mode:hit.axis?'scale':'pan'};
     event.currentTarget.dataset.priceCursor=hit.axis?'scale':'pan';
   }

@@ -49,6 +49,8 @@ function Workflow({session,context}){
   const changed=['browser','version','platform','build'].some(field=>session[field]!==context[field]);
   const safari=key==='safari'&&(context.browser!=='Safari'||context.platform!=='Mac'||session.device!=='Physical device');
   const [confirm,ask]=useState(false);
+  const pending=checks.find(([id],i)=>i>index&&session.outcomes[id]==='Pending')||
+    checks.find(([id],i)=>i<index&&session.outcomes[id]==='Pending');
   function select(step){
     change({step});ask(false);
     requestAnimationFrame(()=>heading.current?.focus());
@@ -87,12 +89,14 @@ function Workflow({session,context}){
         <div className="desk-check-actions">
           <button className="button secondary" type="button" disabled={index===0} onClick={()=>select(checks[index-1][0])}>Previous check</button>
           <button className="button secondary" type="button" disabled={index===checks.length-1} onClick={()=>select(checks[index+1][0])}>Next check</button>
+          {pending&&<button className="text-button" type="button" onClick={()=>select(pending[0])}>Next pending check</button>}
         </div>
       </section>
     </>}
     <details>
       <summary>Review all observations</summary>
-      <ol>{checks.map(([id,title])=><li key={id}><strong>{session.outcomes[id]}</strong> · {title}</li>)}</ol>
+      <ol>{checks.map(([id,title])=><li key={id}><strong>{session.outcomes[id]}</strong> · {changed?title:
+        <button type="button" className="text-button" onClick={()=>select(id)}>{title}</button>}</li>)}</ol>
     </details>
     <p>Started {new Date(session.started).toISOString().slice(0,16).replace('T',' ')} UTC · {session.site} · {session.device}</p>
     <p>Skipped and pending checks remain unverified. This file records your observations only. It cannot approve a release.</p>

@@ -1,8 +1,8 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {HandTap,Check,CaretLeft,CaretRight} from '@phosphor-icons/react';
 
-function Crosshair({instance,rows,format}){
+function Crosshair({instance,rows,format,dismiss}){
   const [anchor,choose]=useState(null),[,update]=useState(0);
   const index=rows.findIndex(r=>(r.timestamp??r.date)===anchor);
   const row=rows[index];
@@ -38,7 +38,8 @@ function Crosshair({instance,rows,format}){
     }
   }
   function keyboard(e){
-    if(e.defaultPrevented||e.isComposing||e.metaKey||e.ctrlKey||e.altKey)return;
+    if(e.defaultPrevented||e.nativeEvent?.isComposing||e.metaKey||e.ctrlKey||e.altKey)return;
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dismiss();return;}
     if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
     e.preventDefault();
     step(e.key==='ArrowLeft'||e.key==='End'?-1:1,e.key==='Home'||e.key==='End');
@@ -48,8 +49,11 @@ function Crosshair({instance,rows,format}){
       <button type="button" aria-label="Previous visible reading" onClick={()=>step(-1)}><CaretLeft/></button>
       <div role="status" aria-atomic="true">
       {shown?<><strong>{row.time||row.date}</strong>
-        {row.ohlc?<span>O {format(row.ohlc[0])} · H {format(row.ohlc[3])} · L {format(row.ohlc[2])} · C {format(close)}{row.complete===true?'':' · Unconfirmed'}</span>
-          :<span>{close.toFixed(3)}%</span>}</>:<span>Touch the plot or use the arrows.</span>}
+        {row.ohlc?<span>
+          <span aria-hidden="true">O {format(row.ohlc[0])} · H {format(row.ohlc[3])} · L {format(row.ohlc[2])} · C {format(close)}</span>
+          <span className="sr-only">Open {format(row.ohlc[0])}, high {format(row.ohlc[3])}, low {format(row.ohlc[2])}, close {format(close)}</span>
+          {row.complete===true?'':' · Unconfirmed'}
+        </span>:<span>{close.toFixed(3)}%</span>}</>:<span>Choose a point or use the arrow keys. Home and End jump to the edges.</span>}
       </div>
       <button type="button" aria-label="Next visible reading" onClick={()=>step(1)}><CaretRight/></button>
     </div>
@@ -69,17 +73,30 @@ export function TouchChart({scope,panel,children,instance,rows,format}){
   const [touch,setTouch]=useState(()=>matchMedia('(pointer:coarse)').matches);
   const [active,setActive]=useState(false);
   const [inspect,setInspect]=useState(false);
+  const toggle=useRef(null);
+  function dismiss(){
+    setInspect(false);
+    toggle.current?.focus({preventScroll:true});
+  }
   useEffect(()=>{const query=matchMedia('(pointer:coarse)'),update=()=>setTouch(query.matches);query.addEventListener('change',update);return()=>query.removeEventListener('change',update);},[]);
   useEffect(()=>{setActive(false);setInspect(false);},[scope]);
   useEffect(()=>{if(panel==='drawings'||panel==='navigation'){setActive(true);setInspect(false);}},[panel]);
-  const available=active&&panel!=='drawings'&&instance&&!instance.isDisposed()&&rows?.length>0;
+  const available=(touch?active&&panel!=='drawings':panel==='navigation')&&instance&&!instance.isDisposed()&&rows?.length>0;
+  const control=available&&<button ref={toggle} type="button" className="text-button" aria-pressed={inspect}
+    onKeyDown={e=>{
+      if(inspect&&e.key==='Escape'){e.preventDefault();e.stopPropagation();dismiss();}
+    }} onClick={()=>setInspect(v=>!v)}>Crosshair</button>;
   return <div className="touch-chart-shell" data-touch-active={!touch||active}>
     {touch&&<div className="touch-chart-control">
       <span>{active&&available&&inspect?'Drag to inspect':active?panel==='drawings'?'Tap to draw':'Pinch to zoom · drag to pan':'Scroll the page freely'}</span>
-      {available&&<button type="button" className="text-button" aria-pressed={inspect} onClick={()=>setInspect(v=>!v)}>Crosshair</button>}
+      {control}
       <button type="button" className="text-button" aria-pressed={active} onClick={()=>{setActive(value=>!value);setInspect(false);}}>{active?<Check size={17}/>:<HandTap size={17}/>} {active?'Done':'Interact with chart'}</button>
     </div>}
-    {touch&&available&&inspect&&<Crosshair key={scope} instance={instance} rows={rows} format={format}/>}
+    {!touch&&available&&<div className="touch-chart-control">
+      <span>Turn on Crosshair, then press Tab and use the arrow keys</span>
+      {control}
+    </div>}
+    {available&&inspect&&<Crosshair key={scope} instance={instance} rows={rows} format={format} dismiss={dismiss}/>}
     {children}
   </div>;
 }

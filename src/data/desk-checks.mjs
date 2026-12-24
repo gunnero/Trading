@@ -1,6 +1,8 @@
 // Only these labels and outcomes can appear in a downloaded report.
 export const checks=[
   ['session','Confirm the current desk','Check the address and the signed-in account privately. Confirm the correct desk is open and the sidebar shows all expected destinations.'],
+  ['signin','Confirm normal sign-in','In your own private browser window, confirm you reached the right desk through your usual sign-in and verification prompt. If you resumed an existing session, skip this check. Never include codes or credentials in a report.'],
+  ['levels','Reopen Key Levels','From the sidebar, open Key Levels. Confirm the instrument, level date and timeframe. Once any pending saves finish, refresh once and confirm the same page and levels return. Do not import or edit levels.'],
   ['overview','Check session data','Open Overview. Check the session clock, a source timestamp, the next event and the date of your saved levels. Delayed or missing readings should be clearly labeled.'],
   ['chain','Inspect a contract','In Options Chain, pick a ticker, expiration and strike. Open contract details and compare bid, ask, spread and observation time with the visible row. Leave the selection in place.'],
   ['return','Switch tabs and apps','Start the return counter here. In Options Chain, note your selection and scroll position. Switch to another tab, then back. Switch to IBKR or TradingView and back twice. Verify the view stays in place without a reload and timestamps recover. Return here to stop the counter.'],
@@ -10,6 +12,8 @@ export const checks=[
   ['ask','Inspect an existing conversation','In Ask DESK, open a saved conversation and check the ticker, time and source labels. Keep questions, screenshots and audio private. Do not send a message.'],
   ['journal','Review a recorded execution','Open Journal center. Compare an existing execution with its source account, fees and available evidence. A missing snapshot should be identified. Skip if no existing record is available.'],
   ['portfolio','Inspect portfolio boundaries','Open Portfolio Manager and review an existing account. Check the account label, reporting currency and snapshot date. Stay away from order and sync controls.'],
+  ['transfers','Review Transfers privately','Open Transfers and inspect the account boundary and date of an existing record. If access is locked or no record is available, skip this step. Do not sync, import, edit or send anything.'],
+  ['controls','Check conditional controls','Open a read-only details dialog and a page with a missing or delayed source. Check that controls are reachable, disabled actions have explanations and links lead to usable destinations. Skip any unavailable scenario.'],
   ['navigation','Check research navigation','Use the sidebar to switch among Markets, Watchlist, News and Ask DESK. Confirm News remains reachable and each view opens the expected destination.'],
   ['keyboard','Navigate without a mouse','Use Tab and Shift+Tab to move through controls. Verify focus is visible. Open search with the keyboard, close it with Escape and confirm focus returns to the prior control.'],
   ['reader','Check screen reader output','With VoiceOver or your usual screen reader, check headings and navigation. Read a contract row, including call or put, strike, bid and ask. Skip if no screen reader is available.'],
@@ -88,23 +92,32 @@ export function checkReport(value,now=Date.now()){
 // Observe the Options Chain only. A single tab switch can trigger both focus
 // and visibility changes. Record one return after visibility and focus agree.
 export function observeReturns(win,doc,record,expire){
+  const duration=15*60000,deadline=Date.now()+duration;
   let away=false;
   const chain=()=>/^#options(?:\/|$)/.test(win.location.hash);
   function leave(){away=chain();}
   function enter(){
+    // A frozen page may resume before its previously scheduled timeout.
+    if(Date.now()>=deadline){stop();expire();return;}
     if(!away||doc.hidden||!doc.hasFocus())return;
     away=false;
     if(chain())record();
   }
   function visibility(){if(doc.hidden)leave();else enter();}
   function navigate(){away=false;}
+  function hide(event){if(event.persisted)leave();}
+  function show(event){if(event.persisted)enter();}
+  win.addEventListener('pagehide',hide);
+  win.addEventListener('pageshow',show);
   win.addEventListener('blur',leave);
   win.addEventListener('focus',enter);
   win.addEventListener('hashchange',navigate);
   doc.addEventListener('visibilitychange',visibility);
-  const timer=win.setTimeout(()=>{stop();expire();},15*60000);
+  const timer=win.setTimeout(()=>{stop();expire();},duration);
   function stop(){
     win.clearTimeout(timer);
+    win.removeEventListener('pagehide',hide);
+    win.removeEventListener('pageshow',show);
     win.removeEventListener('blur',leave);
     win.removeEventListener('focus',enter);
     win.removeEventListener('hashchange',navigate);

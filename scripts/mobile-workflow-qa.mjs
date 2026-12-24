@@ -43,13 +43,16 @@ try{
     const popup=page.getByRole('dialog',{name});
     await expect(popup).toBeVisible();
     await expect.poll(()=>popup.evaluate(d=>d.contains(document.activeElement))).toBe(true);
-    for(const [width,height] of widths){
+    // Keep the controls reachable when the user enlarges text and rotates a phone.
+    const style=await page.addStyleTag({content:'html{font-size:200%!important}'});
+    for(const [width,height] of [...widths,[740,360]]){
       await page.setViewportSize({width,height});
       await expect.poll(()=>popup.evaluate(d=>{
         const b=d.getBoundingClientRect();
         return Math.max(d.scrollWidth-d.clientWidth,-b.left,b.right-innerWidth,b.bottom-innerHeight,-b.top);
       })).toBeLessThanOrEqual(2);
     }
+    await style.evaluate(node=>node.remove());
     await page.setViewportSize({width:390,height:844});
     await page.keyboard.press('Escape');
     await expect(popup).toHaveCount(0);
@@ -90,6 +93,9 @@ try{
   await checkDialog('Morning prep');
   const panel=page.locator('.chart-panel').first(),chart=panel.locator('.price-chart').first();
   await button('Interact with chart',panel).tap();
+  const reserved=await chart.evaluate(el=>[['+','metaKey'],['=','ctrlKey'],['0','ctrlKey'],['ArrowLeft','altKey']]
+    .map(([key,flag])=>el.dispatchEvent(new KeyboardEvent('keydown',{key,[flag]:true,bubbles:true,cancelable:true}))));
+  expect(reserved).toEqual([true,true,true,true]);
   await button('Crosshair',panel).tap();
   const read=panel.getByRole('group',{name:'Chart readings'}),status=read.getByRole('status');
   const prev=button('Previous visible reading',read),next=button('Next visible reading',read);
@@ -103,7 +109,9 @@ try{
   const layer=panel.locator('.touch-inspect-layer');
   await layer.tap({position:{x:119,y:80}});
   await expect(layer.locator('i')).toHaveCount(2);
-  await button('Crosshair',panel).tap();
+  await expect(status.locator('.sr-only')).toHaveText(/Open .*high .*low .*close/);
+  await next.press('Escape');
+  await expect(button('Crosshair',panel)).toBeFocused();
   await expect(layer).toHaveCount(0);
   if(engine==='chromium'){
     // Touch injection here targets an isolated fixture. Other engines run the
@@ -128,7 +136,25 @@ try{
   }
   await button('Drawing tools',panel).tap();
   await button('Horizontal level',panel).tap();
+  if(engine==='chromium'){
+    const cdp=await page.context().newCDPSession(page);
+    const overlay=panel.locator('.drawing-overlay');
+    await overlay.evaluate(node=>node.scrollIntoView({block:'center'}));
+    const box=await overlay.boundingBox(),x=Math.round(box.x+box.width*.4),y=Math.round(box.y+90);
+    const pinch=distance=>[{x:x-distance,y,id:1},{x:x+distance,y,id:2}];
+    for(const [type,touchPoints] of [['touchStart',pinch(20)],['touchMove',pinch(50)],['touchEnd',[]]]){
+      await cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+    }
+    await cdp.detach();
+    await expect(panel.locator('.drawing-shape')).toHaveCount(0);
+  }
   await panel.locator('.drawing-overlay').tap({position:{x:106,y:96}});
+  await expect(panel.locator('.drawing-shape')).toHaveCount(1);
+  const clear=button('Clear drawings',panel);
+  await clear.press('Enter');
+  await expect(button('Cancel',page.getByRole('dialog',{name:'Clear drawings?'}))).toBeFocused();
+  await checkDialog('Clear drawings?');
+  await expect(clear).toBeFocused();
   await expect(panel.locator('.drawing-shape')).toHaveCount(1);
   await button('Undo drawing',panel).tap();
   await expect(panel.locator('.drawing-shape')).toHaveCount(0);
@@ -159,5 +185,5 @@ try{
   expect(navigations-initialRequests).toBe(0);
   expect(await page.evaluate(()=>window.deskTestDocument)).toBe(documentId);
   expect(errors).toEqual([]);expect(orders).toEqual([]);
-  console.log(JSON.stringify({engine,dialogs,widths:widths.length,restoredSelection:true,initialRequests,additionalNavigations:navigations-initialRequests,gestures:engine==='chromium'?'pinch, pan, tap, drawing, crosshair':'tap, drawing, crosshair'}));
+  console.log(JSON.stringify({engine,dialogs,widths:widths.length+1,restoredSelection:true,initialRequests,additionalNavigations:navigations-initialRequests,gestures:engine==='chromium'?'pinch, pan, tap, drawing, crosshair':'tap, drawing, crosshair'}));
 }finally{await browser.close();await runtime.close();}

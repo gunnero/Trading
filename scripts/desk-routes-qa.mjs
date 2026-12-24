@@ -53,6 +53,19 @@ try{
           Array.from(el.labels||[]).some(label=>label.textContent.trim())||el.querySelector('img[alt]')?.alt;
         const missing=[...root.querySelectorAll('button,input:not([type=hidden]),select,textarea,a[href]')]
           .filter(el=>visible(el)&&!named(el)).map(el=>[el.tagName,el.className,el.placeholder]);
+        const brokenRefs=[];
+        const attributes=['aria-labelledby','aria-describedby','aria-controls','aria-activedescendant'];
+        for(const el of root.querySelectorAll(attributes.map(name=>'['+name+']').join(','))){
+          if(!visible(el))continue;
+          for(const key of attributes){
+            if(key==='aria-controls'&&el.getAttribute('aria-expanded')!=='true')continue;
+            const value=el.getAttribute(key);
+            if(value==null)continue;
+            for(const id of value.trim().split(/\s+/)){
+              if(!document.getElementById(id))brokenRefs.push([el.tagName,key,id]);
+            }
+          }
+        }
         const external=[...root.querySelectorAll('a[href]:not([href^="#"])')].filter(a=>{
           try{
             const url=new URL(a.href);
@@ -61,7 +74,7 @@ try{
           }catch{return true;}
         }).map(a=>a.textContent.trim().slice(0,40));
         const ids=[...root.querySelectorAll('[id]')].filter(visible).map(el=>el.id);
-        return {missing,external,duplicates:ids.filter((id,i)=>ids.indexOf(id)!==i),width:document.documentElement.scrollWidth,route:location.hash,
+        return {missing,external,brokenRefs,duplicates:ids.filter((id,i)=>ids.indexOf(id)!==i),width:document.documentElement.scrollWidth,route:location.hash,
           buttons:root.querySelectorAll('button').length,
           unfinished:/\b(coming soon|not implemented|under construction)\b/i.test(root.innerText),
           links:[...root.querySelectorAll('a[href^="#"]')].map(a=>a.getAttribute('href'))};
@@ -69,6 +82,7 @@ try{
       count+=report.buttons;
       if(report.missing.length||report.duplicates.length||report.external.length)
         problems.push([width,path,report.missing,report.duplicates,report.external]);
+      if(report.brokenRefs.length)problems.push([width,path,report.brokenRefs]);
       if(report.width>width+1||report.unfinished||canonicalRoute(report.route)!==path)
         problems.push([width,path,report.width,report.route,report.unfinished]);
       for(const link of report.links){

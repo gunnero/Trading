@@ -177,7 +177,31 @@ function DrawingOverlay({instance,times,items,tool,color,selected,hidden,draft,s
     instance.on('rendered',render);render();
     return()=>{instance.off('rendered',render);cancelAnimationFrame(raf);};
   },[instance]);
-  useEffect(()=>{gesture.current=null;setEditing(null);},[tool,hidden,times[0],times.at(-1)]);
+  function cancel(){
+    gesture.current=null;
+    setEditing(null);
+  }
+  useEffect(()=>{cancel();},[tool,hidden,times[0],times.at(-1)]);
+  useEffect(()=>{
+    // A second finger can land outside the drawing overlay. Abandon the
+    // uncommitted drag or tap before its primary pointer is released.
+    function interrupt(event){
+      if(!gesture.current)return;
+      if(event.type==='pointerdown'&&event.isPrimary)return;
+      if(event.type==='visibilitychange'&&!document.hidden)return;
+      cancel();
+    }
+    window.addEventListener('pointerdown',interrupt,true);
+    window.addEventListener('blur',interrupt);
+    window.addEventListener('pagehide',interrupt);
+    document.addEventListener('visibilitychange',interrupt);
+    return ()=>{
+      window.removeEventListener('pointerdown',interrupt,true);
+      window.removeEventListener('blur',interrupt);
+      window.removeEventListener('pagehide',interrupt);
+      document.removeEventListener('visibilitychange',interrupt);
+    };
+  },[]);
   if(!instance||instance.isDisposed())return null;
   const width=instance.getWidth(),height=instance.getHeight(),left=10,right=width-68,base=height-bottom;
   const xy=point=>{
@@ -200,9 +224,10 @@ function DrawingOverlay({instance,times,items,tool,color,selected,hidden,draft,s
     if(item)select(item.id);
     if(item?.locked)return;
     gesture.current={id:event.pointerId,start:point,x:event.clientX,y:event.clientY,item,handle:event.target.dataset.handle,moved:false};
-    svg.current.setPointerCapture(event.pointerId);
+    try{svg.current.setPointerCapture(event.pointerId);}catch{cancel();}
   }
   function move(event){
+    if(!event.isPrimary)return;
     const point=pointAt(event);if(!point)return;
     const g=gesture.current;
     if(!g){if(draft)setDraft({...draft,points:[draft.points[0],anchor(point)]});return;}
@@ -228,7 +253,7 @@ function DrawingOverlay({instance,times,items,tool,color,selected,hidden,draft,s
     if(tool==='position'&&point.price===draft.points[0].price)return;
     onCommit({...draft,points:[draft.points[0],anchor(point)]});
   }
-  const cancel=()=>{gesture.current=null;setEditing(null);};
+
   // Keep the selected handles reachable even when annotations overlap.
   const visible=editing||items;
   const drawings=[...visible.filter(item=>item.id!==selected),...visible.filter(item=>item.id===selected)];

@@ -12,3 +12,4 @@
 .desk-check-step { border-block:1px solid var(--border); margin:14px 0; }
 .desk-check-step h3 { font-size:16px; margin:14px 0 8px; }
 .desk-checks .button { white-space:normal; height:auto; min-height:38px; }
+.desk-checks li .text-button { text-align:left; white-space:normal; overflow-wrap:anywhere; min-height:40px; max-width:100%; }
