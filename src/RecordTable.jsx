@@ -1,3 +1,4 @@
+import {TableScroll} from './TableScroll';
 import {Children,cloneElement,useState} from 'react';
 import {orderedRows} from './data/record-table.mjs';
 import './record-table.css';
@@ -37,7 +38,8 @@ export function RecordTable({label,columns,rows,children,className='',tableClass
       <small role="status">{results.length} of {rows.length}</small>
       {(filter||current)&&<button type="button" className="text-button" disabled={locked} onClick={()=>{setFilter('');setSort(null);}}>Reset table</button>}
     </div>
-    <div className={'record-table '+className} tabIndex={0} role="region" aria-label={label}>
+    <TableScroll className={'record-table '+className} label={label}
+      resetOn={JSON.stringify([filter,current?.index,current?.desc])}>
       <table className={tableClassName} aria-label={label}>{caption&&<caption className="sr-only">{caption}</caption>}{colgroup}<thead><tr>
         {columns.map(([name,read,type],i)=>{
           const order=current?.index===i?(current.desc?'descending':'ascending'):undefined;
@@ -47,6 +49,6 @@ export function RecordTable({label,columns,rows,children,className='',tableClass
       </tr></thead>
       <tbody>{results.map(render)}</tbody></table>
       {!results.length&&!!filter&&<p role="status">No matching records</p>}
-    </div>
+    </TableScroll>
   </>;
 }

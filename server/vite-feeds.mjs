@@ -72,7 +72,7 @@ export function marketFeeds() {
     const optionChain=createOptionsChain({policy:aiPolicy,db:account.db,readTrades:()=>ibkr.optionTrades(),readRisk:ibkr.optionSnapshot,reviewedTrades:()=>[...ibkr.read().journal.trades,...(store.read().data.journal?.trades||[])],lastSync:()=>ibkr.status().lastSuccess,watchText:()=>store.read().data.watchText});
     server.middlewares.use(marketInternals);
     server.httpServer?.once('close',marketInternals.close);
-    server.middlewares.use(providerStatus({portfolios,optionChain,massive,assistant}));
+    server.middlewares.use(providerStatus({portfolios,optionChain,massive,assistant,marketInternals}));
     server.middlewares.use(optionChain.middleware);
     server.httpServer?.once('close',optionChain.close);
     server.middlewares.use(options.middleware);

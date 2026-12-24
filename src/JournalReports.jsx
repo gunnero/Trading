@@ -1,3 +1,4 @@
+import {TableScroll} from './TableScroll';
 import {JournalCenter} from './JournalCenter';
 import {RecordTable} from './RecordTable';
 import {visiblePoll} from './visiblePoll';
@@ -192,7 +193,7 @@ function CrossAnalysis({groups,basis}) {
     <Switches label="Cross analysis metric" value={value} onChange={setValue} items={ [['total','P/L'],['winRate','Win rate'],['count','Records']] }/>
   </header>
     {symbols.length>top.length&&<small>Showing the 8 underlyings with the most closed records.</small>}
-    <div className="jr-table-scroll" tabIndex={0} role="region" aria-label="Entry review by underlying"><table><thead><tr>
+    <TableScroll className="jr-table-scroll" label="Entry review by underlying"><table><thead><tr>
       <th scope="col">Entry review</th>{top.map(symbol=><th scope="col" key={symbol.key}>{symbol.label}</th>)}
     </tr></thead><tbody>{groups.map(group=>{
       const bySymbol=new Map(groupReport(group.rows,'symbol',basis).map(symbol=>[symbol.key,symbol]));
@@ -200,7 +201,7 @@ function CrossAnalysis({groups,basis}) {
         const cell=bySymbol.get(symbol.key)?.[value]??null;
         return <td key={symbol.key} className={value==='total'?tone(cell):''}>{metricValue(cell,metrics[value].format)}</td>;
       })}</tr>;
-    })}</tbody></table></div>
+    })}</tbody></table></TableScroll>
   </section>;
 }
 
@@ -387,13 +388,13 @@ function Compare({rows,range,displayBasis,applied,setApplied}){
       <header><h3>Group statistics</h3><small>{basisLabel} P/L</small></header>
       {displayBasis==='auto'&&basis==='gross'&&<p className="jr-note">Using gross P/L for both groups because some matching records have missing fees.</p>}
       {excluded>0&&<p className="jr-note">{excluded} group matches had unknown net P/L and were left out of outcome filters.</p>}
-      <div className="jr-table-scroll jr-compare-table" role="region" tabIndex={0} aria-label="Group comparison">
+      <TableScroll className="jr-table-scroll jr-compare-table" label="Group comparison">
         <table><thead><tr><th scope="col">Metric</th>{labels.map((label,index)=><th key={label} scope="col">
           {label}<small>{comparisonScope(applied[index],ranges[index])}</small></th>)}</tr></thead>
           <tbody>{metrics.map(([label,value,format])=><tr key={label}><th scope="row">{label}</th>
             {stats.map((result,index)=><td key={labels[index]}>{metricValue(value(result,index),format)}</td>)}</tr>)}</tbody>
         </table>
-      </div>
+      </TableScroll>
     </section>
     <div className="jr-charts">
       {stats.map((result,index)=><OutcomePanel key={labels[index]} result={result} title={labels[index]+' outcomes'}/>)}

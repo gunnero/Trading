@@ -20,7 +20,7 @@ export async function testRuntime({authenticated=true}={}){
   for(let i=0;i<100;i++){if(child.exitCode!==null)throw new Error(output);try{if((await fetch(`${url}/api/auth/session`)).ok)return;}catch{}await new Promise(r=>setTimeout(r,100));}
   throw new Error(`Test runtime did not start. ${output}`);
  }
- async function stop(){if(child&&child.exitCode===null){const exited=new Promise(r=>child.once('exit',r));child.kill('SIGTERM');await exited;}}
+ async function stop(){if(child&&child.exitCode===null){const exited=new Promise(r=>child.once('exit',r));child.kill('SIGTERM');return await exited;}}
  async function close(){await stop();rmSync(directory,{recursive:true,force:true});for(const key of ['SESSION','CSRF','ORIGIN']){if(prior[key]===undefined)delete process.env['OPENING_BELL_TEST_'+key];else process.env['OPENING_BELL_TEST_'+key]=prior[key];}}
  try{await start();}catch(e){await close();throw e;}
  // Rotate only this temporary fixture's factor to avoid wall-clock waits between UI scenarios.

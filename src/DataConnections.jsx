@@ -111,7 +111,7 @@ export function DataConnections({briefing,settingsOpen,onSettings}){
     id:'massive',name:'Massive Options history',description:'U.S. option premium candles',cadence:'On demand',
     health:history&&candles.state!=='configured'?candles.health:managedHealth(massive,'Historical access unverified'),
     updated:history?candles.updated:null,
-    details:<><MassiveOptionsConnection connection={massive}/><p className="connection-note">Reference data access and historical candle coverage can differ. Last success covers history requests since service start.</p></>,
+    details:<><MassiveOptionsConnection connection={massive}/>{history&&candles.lastFailure&&<p>Last history issue · {stamp(candles.lastFailure)}</p>}<p className="connection-note">Reference data access and historical candle coverage can differ. Last success covers history requests since service start.</p></>,
   },...feeds.slice(1),...providerRows(providers,stamp)];
   const busy=feeds.some(({feed})=>feed.status==='loading'||feed.refreshing);
   function refresh(){

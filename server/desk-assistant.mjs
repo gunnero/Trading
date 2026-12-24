@@ -259,11 +259,11 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
   const library=deskLibrary(db);
   const budget = key ? createDeskBudget(db) : null;
   const pendingChats = new Set();
-  let lastSuccess=null,providerError=null;
+  let lastSuccess=null,lastFailure=null,providerError=null;
   function providerStatus(){
     if(dependencies.aiPolicy?.read().block)return {state:'blocked'};
     if(!key)return {state:'disconnected'};
-    return {state:providerError||(lastSuccess?'observed':'configured'),lastSuccess};
+    return {state:providerError||(lastSuccess?'observed':'configured'),lastSuccess,lastFailure};
   }
   let busy = false, videoBusy = false, cache = null, retryAt = 0, retryMessage = '';
 
@@ -301,7 +301,7 @@ export function createDeskAssistant({db, key = configuredKey(), fetcher = fetch,
       providerError=null;
       return output;
     } catch(err) {
-      if(!signal?.aborted)providerError=failure;
+      if(!signal?.aborted){providerError=failure;lastFailure=new Date(now()).toISOString();}
       throw err;
     } finally { busy = false; }
   }

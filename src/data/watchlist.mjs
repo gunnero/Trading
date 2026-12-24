@@ -24,7 +24,21 @@ export function filterWatchlist(entries,quotes,{query='',group='All',movement='A
     const change=watchlistMove(entry,quotes);
     return movement==='All'||change!==null&&(movement==='Gainers'?change>0:movement==='Losers'?change<0:movement==='Unchanged'&&change===0);
   });
-  if(sort==='Symbol')return rows.sort((a,b)=>a.symbol.localeCompare(b.symbol)||a.id.localeCompare(b.id));
+  if(sort==='Symbol'||sort==='Symbol Z')return rows.sort((a,b)=>
+    (sort==='Symbol'?1:-1)*a.symbol.localeCompare(b.symbol)||a.id.localeCompare(b.id));
+  if(sort==='Price low'||sort==='Price high'){
+    // Compare only usable readings. Leave unknown and stale rows last in
+    // either direction and retain the saved order for ties.
+    const price=entry=>{
+      const item=listingQuote(entry,quotes);
+      return item?.status==='ok'&&Number.isFinite(item.quote?.price)?item.quote.price:null;
+    };
+    return rows.sort((a,b)=>{
+      const left=price(a),right=price(b);
+      if(left===null||right===null)return Number(left===null)-Number(right===null);
+      return sort==='Price low'?left-right:right-left;
+    });
+  }
   if(sort==='Default')return rows;
   return rows.sort((a,b)=>{
     const left=watchlistMove(a,quotes),right=watchlistMove(b,quotes);

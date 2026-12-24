@@ -64,8 +64,23 @@ test('Checking trade feed access is passive and a denied retry preserves the las
   const saved=flow.status().lastSuccess;
   now+=60000;
   await flow.read(assets);
-  assert.deepEqual(flow.status(),{state:'denied',lastSuccess:saved});
+  assert.deepEqual(flow.status(),{state:'denied',lastSuccess:saved,lastFailure:new Date(now).toISOString()});
   assert.equal(calls,2);
   flow.close();
   assert.deepEqual(flow.status(),{state:'disconnected'});
+});
+
+test('Provider reads preserve a sanitized issue timestamp without exposing the last provider message',()=>{
+  const failed='2026-12-21T16:02:14.000Z',ok='2026-12-21T15:01:00.000Z';
+  const summary=providerStatus({
+    portfolios:{read:()=>({data:{accounts:[{platform:'Trading 212',connected:true,lastSuccess:ok,lastAttempt:failed,error:'private'}]}})},
+    massive:{providerStatus:()=>({state:'denied',lastFailure:failed,lastSuccess:ok,error:'private'})},
+    optionChain:{flowStatus:()=>({state:'observed',lastSuccess:ok,lastFailure:'private'})},
+    assistant:{providerStatus:()=>({state:'blocked'})}
+  });
+  const body=summary({url:'/api/provider-status',auth:{session:{}},method:'GET'},{setHeader(){},end:JSON.parse});
+  assert.equal(body.massive.lastFailure,failed);
+  assert.equal(body.trading212.lastFailure,failed);
+  assert.equal(body.trading212.lastSuccess,ok);
+  assert.ok(!JSON.stringify(body).includes('private'));
 });

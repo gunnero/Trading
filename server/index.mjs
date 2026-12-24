@@ -59,7 +59,7 @@ const aiPolicy=deskRecord(account.db,'sharing-policy',{block:false});
 const optionChain=createOptionsChain({policy:aiPolicy,db:account.db,readTrades:()=>ibkrJournal.optionTrades(),readRisk:ibkrJournal.optionSnapshot,reviewedTrades:()=>[...ibkrJournal.read().journal.trades,...(store.read().data.journal?.trades||[])],lastSync:()=>ibkrJournal.status().lastSuccess,watchText:()=>store.read().data.watchText});
 const brokerTrades=()=>ibkrJournal.optionTrades();
 const capture=reviewEvidence(account.db,store,brokerTrades);
-const snapshots=process.env.NODE_ENV!=='test'&&entryMonitor({store,brokerTrades,market,capture});
+const snapshots=process.env.NODE_ENV==='test'?null:entryMonitor({store,brokerTrades,market,capture});
 const markets=marketDataMiddleware(market,{capture,readPrimaryChart:ibkrMarket.primaryChart});
 const rules=scanRules(dirname(store.filename));
 const chartJournal=journalCharts(dirname(store.filename));
@@ -85,7 +85,7 @@ async function assets(req,res){
   if(req.method==='HEAD'){res.end();return;}
   const stream=createReadStream(file);stream.on('error',()=>res.destroy());stream.pipe(res);
 }
-const providers=providerStatus({portfolios,optionChain,massive,assistant});
+const providers=providerStatus({portfolios,optionChain,massive,assistant,marketInternals});
 const server=createServer();
 const health=serviceHealth(dirname(store.filename));
 server.on('request',health.observe);

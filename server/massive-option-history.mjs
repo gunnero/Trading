@@ -141,7 +141,7 @@ export function createMassiveOptions(account,{fetcher=fetch,now=Date.now}={}){
       observed={state:bars.length?'observed':'no-data',lastSuccess:new Date(now()).toISOString()};
       return {status:bars.length?'ok':'archive-empty',bars};
     }catch(error){
-      if(revision===generation)observed={...observed,state:({
+      if(revision===generation)observed={...observed,lastFailure:new Date(now()).toISOString(),state:({
         'archive-auth':'denied','archive-entitlement':'denied','archive-limit':'limited',
         'archive-contract':'no-data','archive-ambiguous':'no-data'
       })[error.reason]||'failed'};

@@ -1,3 +1,4 @@
+import {TableScroll} from './TableScroll';
 import {lazy,Suspense,useId,useMemo,useRef,useState} from 'react';
 import {ArrowDown,ArrowDownRight,ArrowUp,CalendarBlank,CaretDown,CaretLeft,CaretRight,Clock,FileText,Notebook,Play,Plus,SlidersHorizontal,X} from '@phosphor-icons/react';
 import {useDisplayTime} from './DisplayTime';
@@ -249,9 +250,9 @@ export function JournalResults({trades,stats,hasTrades,onOpen,onAdd,addLabel,man
   const sortButton=<button onClick={()=>setAscending(!ascending)}>Date {ascending?<ArrowUp/>:<ArrowDown/>}</button>;
   return <section className="jt-results journal-trades" ref={resultsRef} tabIndex={-1} aria-label="Trade list"><header><h2>Trades</h2>
     {rows.length>1&&<span className="jt-mobile-sort">{sortButton}</span>}<small>{managed?'IBKR journal':'Manual journal'} · USD · {zoneLabel} / {formatLabel}</small></header>
-    {rows.length?<div className="jt-table-wrap"><table><thead><tr>
-      <th aria-sort={ascending?'ascending':'descending'}>{sortButton}</th>
-      <th>Account</th><th>Contract</th><th>Side</th><th>Qty</th><th>Entry</th><th>Exit</th><th>Net P/L</th><th><span className="sr-only">Actions</span></th>
+    {rows.length?<TableScroll className="jt-table-wrap" cardLayout label="Trade list navigation" resetOn={ascending}><table aria-label="Trade records"><thead><tr>
+      <th scope="col" aria-label="Date" aria-sort={ascending?'ascending':'descending'}>{sortButton}</th>
+      {['Account','Contract','Side','Qty','Entry','Exit','Net P/L'].map(label=><th scope="col" key={label}>{label}</th>)}<th scope="col"><span className="sr-only">Actions</span></th>
     </tr></thead><tbody>{rows.map(t=>{
       const result=tradeResult(t),call=t.optionType==='CALL'?'Call':'Put',buy=t.position==='long';
       return <tr key={t.id}>
@@ -266,7 +267,7 @@ export function JournalResults({trades,stats,hasTrades,onOpen,onAdd,addLabel,man
         <td data-label="Net P/L" title={t.exitAt?'Gross P/L '+money(result.gross)+' · fees '+money(t.fees):'Open position'}><b className={color(result.net)}>{signed(result.net)}</b></td>
         <td className="jt-row-actions"><button onClick={()=>onOpen(t,'chart')}><Play/>Replay</button><button onClick={()=>onOpen(t,'details')}><FileText/>Notes</button></td>
       </tr>;
-    })}</tbody></table></div>:<div className="jt-empty"><Clock/><strong>{hasTrades?'No trades match these filters.':'No trades recorded yet.'}</strong>
+    })}</tbody></table></TableScroll>:<div className="jt-empty"><Clock/><strong>{hasTrades?'No trades match these filters.':'No trades recorded yet.'}</strong>
       <button className="text-button" onClick={onAdd}><Plus size={15}/>{addLabel||(hasTrades?'Add a trade':'Add your first trade')}</button></div>}
     {rows.length>0&&<details className="jt-additional"><summary>Trade statistics</summary><p>{stats.wins} gross wins · {stats.losses} losses · {stats.breakeven} flat · {stats.open} open</p>
       <p>Gross profit factor {stats.profitFactor===null?'—':stats.profitFactor.toFixed(2)} · Average hold {duration(stats.averageHold)}</p></details>}

@@ -1,3 +1,4 @@
+import {TableScroll} from './TableScroll';
 import {useRef,useState} from 'react';
 import {CaretDown,CaretRight,FunnelSimple,MagnifyingGlass,Plus,Trash,UploadSimple,XCircle} from '@phosphor-icons/react';
 import {useDisplayTime} from './DisplayTime';
@@ -9,7 +10,23 @@ import './settings-watchlist.css';
 const groups = new Map([['FUND','Funds'],['STOCKS','Stocks'],['DEPOSITARY RECEIPT','Depositary receipts'],['FUTURES','Futures'],['CRYPTO','Crypto']]);
 const types = new Map([['STOCKS','Stock'],['DEPOSITARY RECEIPT','ADR'],['FUND','Fund'],['FUTURES','Futures'],['CRYPTO','Crypto']]);
 const statusOptions = ['All','Testing supply','Testing demand','Approaching supply','Approaching demand','Between zones','No levels','Today’s levels ready','Dated levels','Checking level roles','Context','Cached / old quote','Unavailable'];
-const sorts = {'Biggest move':'Biggest move (%)','Top gainers':'Top gainers (%)','Top losers':'Top losers (%)',Symbol:'Symbol A–Z',Default:'Watchlist order'};
+const sorts = {'Biggest move':'Biggest move (%)','Top gainers':'Top gainers (%)','Top losers':'Top losers (%)',Symbol:'Symbol A–Z',
+  'Symbol Z':'Symbol Z–A','Price low':'Lowest price','Price high':'Highest price',Default:'Watchlist order'};
+const orders={Symbol:['Symbol','Symbol Z'],'Last price':['Price low','Price high'],'Day change':['Top losers','Top gainers']};
+
+function ListingHeading({label,sort,setSort}){
+  const choices=orders[label];
+  if(!choices)return <th scope="col">{label}</th>;
+  const index=choices.indexOf(sort);
+  const direction=index===0?'ascending':index===1?'descending':undefined;
+  const next=choices[index+1]||'Default';
+  return <th scope="col" aria-sort={direction}>
+    <span className="listing-card-heading">{label}</span>
+    <button type="button" onClick={()=>setSort(next)} title={'Sort within each group · '+sorts[next]}>
+      {label}<span aria-hidden="true">{direction?(index?' ↓':' ↑'):' ↕'}</span>
+    </button>
+  </th>;
+}
 
 function ListingRow({entry,sheet,result,onInspect,onRemove}){
   const {quoteStamp}=useDisplayTime();
@@ -82,8 +99,8 @@ export function SettingsWatchlist({watchlist,sheet,quotes,onInspect,onAdd,onImpo
           <label>Sort within groups<select aria-label="Sort watchlist" value={sort} onChange={e=>setSort(e.target.value)}>{Object.entries(sorts).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
           <button className="text-button" onClick={clearFilters}>Reset</button></div></details>
     </div>
-    <div className="listing-table-wrap"><table className="listing-table"><caption className="sr-only">Watchlist listings grouped by asset type</caption>
-      <thead><tr>{['Symbol','Exchange','Type','Last price','Day change','What to watch'].map(label=><th scope="col" key={label}>{label}</th>)}<th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+    <TableScroll className="listing-table-wrap" cardLayout label="Grouped watchlist" resetOn={JSON.stringify([query,asset,movement,status,sort])}><table className="listing-table"><caption className="sr-only">Watchlist listings grouped by asset type · {sorts[sort]} within groups</caption>
+      <thead><tr>{['Symbol','Exchange','Type','Last price','Day change','What to watch'].map(label=><ListingHeading key={label} label={label} sort={sort} setSort={setSort}/>)}<th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
       {[...groups.keys(),...extraGroups].filter(key=>buckets.has(key)).map(key=>{
         const rows=buckets.get(key),open=!collapsed.has(key);
         return <tbody key={key}><tr className="listing-group"><th scope="rowgroup" colSpan={7}><button onClick={()=>toggleGroup(key)} aria-expanded={open}>{open?<CaretDown/>:<CaretRight/>}{groups.get(key)||key||'Unspecified'} ({rows.length})</button></th></tr>
@@ -91,7 +108,7 @@ export function SettingsWatchlist({watchlist,sheet,quotes,onInspect,onAdd,onImpo
       })}</table>
       {!matches.length&&<div className="listing-empty">
         {!watchlist.length?<><h3>Your watchlist is empty</h3><button className="button primary" onClick={onAdd}><Plus/>Add your first symbol</button></>:<><h3>No symbols match</h3><button className="button outline" onClick={clearFilters}>Reset filters</button></>}
-      </div>}</div>
+      </div>}</TableScroll>
     <footer className={'listing-source'+(removedEntry?' has-undo':'')}>
       {removedEntry&&<div className="listing-undo"><button className="icon-button" aria-label="Dismiss removal notice" onClick={onDismissRemove}><XCircle weight="fill"/></button><span role="status">Removed {removedEntry.entry.id}</span><button ref={undo} className="text-button" onClick={restore}>Undo</button></div>}
       <div className="listing-attribution"><span>Source and trade time shown per quote</span><span role="status">{pending>0?'Loading '+pending+' quotes…':''}</span></div>

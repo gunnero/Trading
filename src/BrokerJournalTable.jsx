@@ -1,3 +1,4 @@
+import {TableScroll} from './TableScroll';
 import {Fragment,useId} from 'react';
 import {CaretDown,CaretRight,CaretUp,CaretUpDown,CheckCircle,FloppyDisk,NotePencil} from '@phosphor-icons/react';
 import {useDisplayTime} from './DisplayTime';
@@ -40,12 +41,12 @@ function Detail({trade:t,editor,onChange,onSave,onClose,saving,error}){
 }
 export default function BrokerJournalTable({rows,sort,direction,onSort,editor,onSelect,onChange,onSave,onClose,saving,error}){
   const p=usePortfolioPrivacy(),{clockDate,clockTime,zoneLabel}=useDisplayTime(),prefix=useId();
-  return <div className="bj-table-scroll"><label className="bj-mobile-sort">Sort by <select value={sort+' '+direction} onChange={e=>onSort(...e.target.value.split(' '))}>
+  return <TableScroll className="bj-table-scroll" label="Broker execution list" cardLayout resetOn={sort+direction}><label className="bj-mobile-sort">Sort by <select value={sort+' '+direction} onChange={e=>onSort(...e.target.value.split(' '))}>
     {headers.filter(([key])=>!p.hideBalances||!['price','quantity','realized'].includes(key)).flatMap(([key,label])=>['asc','desc'].map(dir=><option key={key+dir} value={key+' '+dir}>{label} · {dir==='asc'?'ascending':'descending'}</option>))}
   </select></label><table className="bj-table" aria-label="Broker executions">
     <thead><tr>{headers.map(([field,title])=>{
       const active=field===sort,Icon=active?(direction==='asc'?CaretUp:CaretDown):CaretUpDown;
-      return <th key={field} scope="col" aria-sort={active?(direction==='asc'?'ascending':'descending'):undefined}>
+      return <th key={field} scope="col" aria-label={title} aria-sort={active?(direction==='asc'?'ascending':'descending'):undefined}>
         <button onClick={()=>onSort(field)} disabled={p.hideBalances&&['price','quantity','realized'].includes(field)} title={['price','realized'].includes(field)?'Sort by currency, then amount':undefined}>{title}<Icon size={13}/></button>
       </th>;
     })}<th scope="col">Notes</th></tr></thead><tbody>
@@ -62,5 +63,5 @@ export default function BrokerJournalTable({rows,sort,direction,onSort,editor,on
             onClick={e=>{e.stopPropagation();onSelect(t,true);}}>{saved&&!p.privateMode?<NotePencil size={17}/>:'—'}</button></td>
         </tr>{open&&<tr className="bj-expanded" id={detailId}><td colSpan={7}><Detail trade={t} editor={editor} onChange={onChange} onSave={onSave} onClose={onClose} saving={saving} error={error}/></td></tr>}</Fragment>;
       })}
-    </tbody></table></div>;
+    </tbody></table></TableScroll>;
 }

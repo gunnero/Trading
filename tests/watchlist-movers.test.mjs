@@ -34,3 +34,13 @@ test('Search, asset and movement filters combine, preserving exact listings and 
  assert.deepEqual(names(filterWatchlist(funds,data,{sort:'Symbol'})),['ES1!','NVDA','QQQ','QQQ']);
  assert.deepEqual(filterWatchlist([],{}),[]);
 });
+
+test('grouped watchlist header orders sort the visible prices numerically and keep unavailable values last',()=>{
+ const prices=[50,10,8,10,null,130,12];
+ const data=Object.fromEntries(entries.map(({id},index)=>[id,{status:index===5?'stale':'ok',quote:{price:prices[index]}}]));
+ const snapshot=structuredClone(entries);
+ assert.deepEqual(names(filterWatchlist(entries,data,{sort:'Price low'})),['UP','DOWN','FLAT','LAST','FIRST','STALE','MISSING']);
+ assert.deepEqual(names(filterWatchlist(entries,data,{sort:'Price high'})),['FIRST','LAST','DOWN','FLAT','UP','STALE','MISSING']);
+ assert.deepEqual(names(filterWatchlist(entries,data,{sort:'Symbol Z'})),names(entries).sort().reverse());
+ assert.deepEqual(entries,snapshot);
+});

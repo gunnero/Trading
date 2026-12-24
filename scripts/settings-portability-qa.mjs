@@ -62,14 +62,19 @@ try{
   await expect(table.getByRole('row').filter({hasText:'OpenAI'})).toContainText('Blocked');
   await expect(table.getByRole('row').filter({hasText:'Unusual Whales'})).toContainText('Disconnected');
   await expect(table.getByRole('row').filter({hasText:'NLB'})).toContainText('Protected');
+  await expect(table.getByRole('row').filter({hasText:'NYSE internals'})).toContainText('Not checked');
   expect(requests).not.toContain('/api/options/flow');
   expect(requests).not.toContain('/api/portfolio');
   expect(requests).not.toContain('/api/transfers');
   await table.getByRole('button',{name:'Trading 212',exact:true}).click();
   await expect(table).toContainText('Open Portfolio Manager');
-  await page.route('**/api/provider-status',route=>route.fulfill({json:{...snapshot,whales:{state:'denied'}}}));
+  await page.route('**/api/provider-status',route=>route.fulfill({json:{...snapshot,whales:{state:'denied'},exchanges:{NYSE:{state:'partial',values:{tick:'observed',add:'denied',trin:'delayed'}}}}}));
   await page.getByRole('button',{name:'Refresh status',exact:true}).click();
   await expect(table.getByRole('row').filter({hasText:'Unusual Whales'})).toContainText('Access denied');
+  await table.getByRole('button',{name:'NYSE internals'}).click();
+  await expect(table).toContainText('Permission denied');
+  await expect(table).toContainText('Delayed or frozen');
+  expect(requests.some(path=>path.includes('/internals/ibkr'))).toBe(false);
   for(const width of [1280,768,390,320]){
     await page.setViewportSize({width,height:820});
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);

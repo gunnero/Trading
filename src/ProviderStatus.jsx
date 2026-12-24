@@ -1,3 +1,4 @@
+import {exchangeSummary} from './data/provider-access.mjs';
 import {useEffect,useState} from 'react';
 import {restoreTransferGrant} from './transfer-grant';
 import {apiFetch} from './auth-client';
@@ -50,7 +51,7 @@ const states={
   pending:['Checking','Reading saved status.'],
   disconnected:['Disconnected','No connection configured.'],
   blocked:['Blocked','External AI requests are disabled.'],
-  configured:['Configured','No recent successful response recorded.'],
+  configured:['Access unverified','Configured. Awaiting a successful request.'],
   observed:['Last request OK','A previous request succeeded.','good'],
   denied:['Access denied','Check credentials and permissions.','warn'],
   failed:['Check failed','The most recent request failed.','warn'],
@@ -63,21 +64,36 @@ export function observedStatus(status,id){
   const record=status.state?.[id];
   const state=status.error?'unknown':!status.state?'pending':Object.hasOwn(states,record?.state)?record.state:'unknown';
   const [label,message,tone]=states[state];
-  return {state,updated:record?.lastSuccess,health:{label,message,tone}};
+  return {state,updated:record?.lastSuccess,lastFailure:record?.lastFailure,health:{label,message,tone}};
 }
 
 export function providerRows(status,stamp){
   const live=providers.map(row=>{
-    const {state,updated,health}=observedStatus(status,row.id);
+    const {state,updated,lastFailure,health}=observedStatus(status,row.id);
     if(state==='observed')health.message=row.observed;
     if(state==='failed'&&row.id==='trading212')health.message='At least one sync failed.';
     return {...row,updated,health,details:<div className="connection-details">
       <p>{row.access}</p>
       <p className="connection-note">Last success · {stamp(updated)} {row.id!=='trading212'&&' · Since service start'}</p>
+      {lastFailure&&<p className="connection-note">{row.id==='trading212'?'Most recent unresolved sync failure':'Last failure'} · {stamp(lastFailure)}</p>}
       <a href={'#'+row.href}>{row.link}</a>
     </div>};
   });
-  return [...live,{
+  const exchanges=['NYSE','NASDAQ'].map(exchange=>{
+    const record=status.state?.exchanges?.[exchange];
+    const health=status.error?{label:'Unavailable',message:'Could not read saved status.',tone:'warn'}:
+      !status.state?{label:'Checking',message:'Reading saved status.'}:exchangeSummary(record);
+    const labels={observed:'Received',denied:'Permission denied',unavailable:'Unavailable',waiting:'Waiting',delayed:'Delayed or frozen'};
+    return {id:exchange,name:exchange+' internals',description:'IBKR · ADD, TICK, TRIN',health,updated:record?.lastSuccess,cadence:'On request',
+      details:<div className="connection-details">
+        <p>Most recent check this service session · {stamp(record?.checkedAt)}</p>
+        <dl className="connection-facts">{['add','tick','trin'].map(key=><div key={key}><dt>{key.toUpperCase()}</dt><dd>{labels[record?.values?.[key]]||'Not checked'}</dd></div>)}</dl>
+        {record?.lastFailure&&<p>Last issue · {stamp(record.lastFailure)}</p>}
+        <p>Last success covers any received indicator. Refreshing this page never requests market statistics. To check again, open Markets → Participation and select {exchange}.</p>
+        <a href="#markets">Open Markets</a>
+      </div>};
+  });
+  return [...exchanges,...live,{
     id:'bank',name:'NLB',description:'Bank transaction imports',cadence:'In Transfers',
     health:{label:'Protected',message:'Sync status requires a Transfers unlock.'},
     details:<BankStatus stamp={stamp}/>

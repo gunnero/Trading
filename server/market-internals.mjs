@@ -1,3 +1,4 @@
+import {exchangeCheck} from '../src/data/provider-access.mjs';
 import {constants} from 'node:fs';
 import {open} from 'node:fs/promises';
 import {isAbsolute} from 'node:path';
@@ -25,6 +26,7 @@ export async function readInternals(path,now=Date.now()){
 
 export function createInternalsEndpoint(provider=ibkrInternals(),load=readInternals){
   let history=[];
+  const checks={};
   async function handle(req,res,next){
     const url=new URL(req.url,'http://localhost');
     const broker=url.pathname==='/api/market/internals/ibkr';
@@ -39,7 +41,9 @@ export function createInternalsEndpoint(provider=ibkrInternals(),load=readIntern
       if(req.method!=='POST')return send(405,{});
       const exchange=url.searchParams.get('exchange');
       if(!['NYSE','NASDAQ'].includes(exchange)||req.headers?.['x-desk-internals']!=='stream')return send(400,{});
-      return send(200,provider.read(exchange));
+      const result=provider.read(exchange);
+      checks[exchange]=exchangeCheck(result,checks[exchange],new Date().toISOString());
+      return send(200,result);
     }
     if(req.method!=='GET')return send(405,{});
     const result=await load(process.env.OPENING_BELL_INTERNALS_FILE);
@@ -48,6 +52,7 @@ export function createInternalsEndpoint(provider=ibkrInternals(),load=readIntern
     if(Date.parse(history.at(-1).observedAt)>Date.parse(result.observedAt))return send(200,{status:'out-of-order'});
     return send(200,{...result,history});
   }
+  handle.observedAccess=()=>({...checks});
   handle.close=()=>{history=[];provider.close();};
   return handle;
 }

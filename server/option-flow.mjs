@@ -82,6 +82,7 @@ export function createOptionFlow({now=Date.now,request=fetch}={}){
         current.next=now()+55000;
       }).catch(error=>{
         const denied=[401,403].includes(error.status),limited=error.status===429;
+        current.lastFailure=new Date(now()).toISOString();
         current.problem=denied?'denied':limited?'limited':'failed';
         current.next=denied?Infinity:now()+(limited?300000:60000);
         current.result={connected:true,status:'unavailable',message:denied?'Access denied. Check the API token and option trades entitlement.':
@@ -96,7 +97,7 @@ export function createOptionFlow({now=Date.now,request=fetch}={}){
   function status(){
     if(!session)return {state:'disconnected'};
     const lastSuccess=session.lastSuccess;
-    return {state:session.problem||(lastSuccess?'observed':'configured'),
+    return {...(session.lastFailure&&{lastFailure:session.lastFailure}),state:session.problem||(lastSuccess?'observed':'configured'),
       lastSuccess:Number.isFinite(lastSuccess)?new Date(lastSuccess).toISOString():null};
   }
   return {configure,read,status,close:()=>configure({disconnect:true})};

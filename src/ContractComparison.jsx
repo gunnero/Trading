@@ -1,3 +1,4 @@
+import {TableScroll} from './TableScroll';
 import {ExportLegs} from './ChainStudy';
 import {contractSnapshot} from './data/desk-contract.mjs';
 import {PremiumComparison} from './PremiumComparison';
@@ -11,6 +12,12 @@ const money=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).for
 const format=(n,d=3)=>Number.isFinite(n)?n.toFixed(d):'—';
 const fresh=(t,now,ms)=>Number.isFinite(t)&&t>=now-ms&&t<=now+1000;
 const fields=['Status','Ask × 100','Bid / ask','Spread','Volume','Open interest','Delta','Gamma','Theta','Vega','IV','Liquidity','Bid / ask received'];
+const metricGroups={
+  'All metrics':fields,
+  Pricing:['Ask × 100','Bid / ask','Spread'],
+  Liquidity:['Spread','Volume','Open interest','Liquidity'],
+  'Greeks and IV':['Delta','Gamma','Theta','Vega','IV'],
+};
 function metrics(leg,now,clock,stamp){
   if(!leg)return ['Outside window'];
   if(leg.reason)return [leg.reason];
@@ -28,10 +35,12 @@ function metrics(leg,now,clock,stamp){
 export function ContractComparison({askContract,frame,rows:windowRows,selected,pins,extra=[],clock,now,spot}){
   const rows=[...windowRows,...pins.filter(p=>!windowRows.some(r=>r.key===p.key)).map(p=>({...p,...extra.find(r=>r.key===p.key)}))];
   const [chart,show]=useState(false);
+  const [metric,chooseMetric]=useState('All metrics');
+  const includes=field=>field==='Status'||field==='Bid / ask received'||metricGroups[metric].includes(field);
   const [keys,set]=useState(null);
   const {clockTime,zoneLabel}=useDisplayTime();
   function start(){
-    show(false);
+    show(false);chooseMetric('All metrics');
     const atm=closest(windowRows.map(r=>r.strike),spot);
     const available=[selected,...pins.filter(p=>p.symbol===windowRows[0]?.symbol).map(p=>p.key)].filter(k=>rows.some(r=>r.key===k));
     const defaults=[...new Set([...available,...rows.filter(r=>r.strike===atm).map(r=>r.key),...rows.map(r=>r.key)])];
@@ -57,8 +66,12 @@ export function ContractComparison({askContract,frame,rows:windowRows,selected,p
           <button className="oc-date" aria-pressed={chart} onClick={()=>show(!chart)}>Compare premiums</button>
         </div>}
         {keys.length===2&&chart&&<PremiumComparison legs={keys.map(key=>rows.find(r=>r.key===key))}/>}
-        <div className="oc-compare-scroll" tabIndex={0}><table>
-          <thead><tr><th>Contract</th>{keys.map((key,i)=><th key={i}>
+        <div className="oc-actions" role="group" aria-label="Filter contract metrics">
+          {Object.keys(metricGroups).map(name=><button type="button" className="oc-date" key={name}
+            aria-pressed={metric===name} onClick={()=>chooseMetric(name)}>{name}</button>)}
+        </div>
+        <TableScroll label="Contract comparison" className="oc-compare-scroll" resetOn={metric}><table aria-label="Contract metrics">
+          <thead><tr><th scope="col">Contract</th>{keys.map((key,i)=><th scope="col" key={i}>
             <select aria-label={'Contract '+(i+1)} value={key} onChange={e=>set(keys.map((k,j)=>i===j?e.target.value:k))}>
               {!rows.some(r=>r.key===key)&&<option value={key}>Unavailable</option>}
               {rows.map(r=><option key={r.key} value={r.key} disabled={r.key!==key&&keys.includes(r.key)}>{contractLabel(r)} · {r.expiry}</option>)}
@@ -67,10 +80,10 @@ export function ContractComparison({askContract,frame,rows:windowRows,selected,p
           <tbody><tr><th scope="row">Expiration</th>{keys.map(key=>{
             const leg=rows.find(r=>r.key===key);
             return <td key={key}>{leg?leg.expiry+' · '+daysToExpiry(clock.today,leg.expiry)+' DTE':'—'}</td>;
-          })}</tr>{fields.map((field,i)=><tr key={field}><th scope="row">{field}</th>
+          })}</tr>{fields.map((field,i)=>includes(field)&&<tr key={field}><th scope="row">{field}</th>
             {columns.map((values,j)=><td key={j} className={i===0&&values[i]==='Live'?'green':''}>{values[i]??'—'}</td>)}
           </tr>)}</tbody>
-        </table></div>
+        </table></TableScroll>
         <small>Ask × 100 is the quoted premium for one contract before fees. Dashes indicate missing or stale readings. Times use {zoneLabel}.</small>
       </div>
     </Modal>}
