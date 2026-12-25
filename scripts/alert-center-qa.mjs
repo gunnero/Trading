@@ -58,6 +58,14 @@ try{
   const act=name=>dialog.getByRole('button',{name,exact:true}).click();
   const toggle=name=>dialog.locator('summary').filter({hasText:name}).first().click();
   await toggle('Manage monitoring and delivery');
+  await dialog.getByLabel('Quiet start',{exact:true}).fill('08:00');
+  await expect(dialog).toContainText('Quiet hours incomplete');
+  await dialog.getByLabel('Quiet end',{exact:true}).fill('08:00');
+  await expect(dialog).toContainText('Quiet hours off · Temporary mute off');
+  await act('Mute for 1 hour');
+  await expect(dialog).toContainText('Quiet hours off · Muted until');
+  await act('End temporary mute');
+  await expect(dialog).toContainText('Quiet hours off · Temporary mute off');
   await toggle('Create a contract rule');
   await dialog.getByRole('combobox',{name:'Contract',exact:true}).selectOption(leg.key);
   await dialog.getByLabel('Threshold',{exact:true}).fill('45');

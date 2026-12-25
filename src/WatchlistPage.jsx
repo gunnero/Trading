@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {useRecords} from './PrivateRecords';
+import {useRecords,RecordStatus} from './PrivateRecords';
 import {PageHeader} from './PageHeader';
 import {Modal} from './DeskModal';
 import {Sparkline} from './Sparkline';
@@ -31,8 +31,8 @@ function Notes({id,records,close}){
     <form className="record-panel market-panel" onSubmit={async e=>{
       e.preventDefault();if(await records.change(key,draft.text||draft.date?draft:null))close();
     }}>
-      <label>Important date <input type="date" value={draft.date} onChange={e=>edit({...draft,date:e.target.value})}/></label>
-      <textarea rows={7} aria-label="Research notes" value={draft.text} onChange={e=>edit({...draft,text:e.target.value})} maxLength={5000}/>
+      <label>Important date <input type="date" value={draft.date||''} disabled={records.busy} onChange={e=>edit({...draft,date:e.target.value})}/></label>
+      <textarea rows={7} aria-label="Research notes" value={draft.text||''} disabled={records.busy} onChange={e=>edit({...draft,text:e.target.value})} maxLength={5000}/>
       <button className="button primary" disabled={records.busy}>Save research</button>
       {records.error&&<p role="alert">{records.error}</p>}
     </form>
@@ -69,7 +69,7 @@ export default function WatchlistPage({watchlist,sheet,quotes,scan,onInspect,man
     <PageHeader title="Watchlist" description="Monitor saved listings and compare your own groups."
       actions={<button className="button secondary" onClick={manage}>Manage symbols</button>}/>
     <div className="record-line">
-      <select aria-label="Named watchlist" value={list} onChange={e=>switchList(e.target.value)}>
+      <select aria-label="Named watchlist" disabled={records.busy} value={list} onChange={e=>switchList(e.target.value)}>
         <option value="">All listings ({all.length})</option>
         {lists.map(l=><option key={l.key} value={l.key}>{l.name}{l.rules?' · Dynamic':''}</option>)}
       </select>
@@ -122,7 +122,8 @@ export default function WatchlistPage({watchlist,sheet,quotes,scan,onInspect,man
       </>}
       {active&&<button className="text-button" disabled={records.busy} onClick={async()=>{if(confirm('Delete this named list? Master listings and saved notes stay available.')&&await records.change(active.key,null))switchList('');}}>Delete list</button>}
     </div>
-    {(records.error||error)&&<p role="alert">{records.error||error}</p>}
+    <RecordStatus records={records} label="lists and notes"/>
+    {error&&<p role="alert">{error}</p>}
     {layout==='Heatmap'&&<>
       <label>Aggregate by <select value={groupBy} onChange={e=>group(e.target.value)}>
         <option value="sector">Sector</option><option value="group">Asset group</option></select></label>
@@ -148,7 +149,7 @@ export default function WatchlistPage({watchlist,sheet,quotes,scan,onInspect,man
           <Trend r={r} period={period}/>
           <div>{r.sector}<small>Vol {r.volume?.toLocaleString()??'—'}</small></div>
           <div>{r.setup==='unknown'?'No setup reading':stageLabel(r.setup)}<small>Zone distance {pct(r.distance)}</small></div>
-          <div><button className="text-button" onClick={()=>edit(r.id)}>{research?'View notes':'Add notes'}</button><small>{research?.date}</small></div>
+          <div><button className="text-button" disabled={records.busy} onClick={()=>edit(r.id)}>{!records.ready?'Notes':research?'View notes':'Add notes'}</button><small>{research?.date}</small></div>
         </article>;
       })}
     </div>

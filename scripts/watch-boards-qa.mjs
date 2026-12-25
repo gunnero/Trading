@@ -5,7 +5,7 @@ import {mockMarket} from '../tests/fixtures/market.mjs';
 import {mockBriefing} from '../tests/fixtures/briefing.mjs';
 const runtime=await testRuntime(),browser=await launchBrowser();
 try{
-  const page=await browser.newPage({viewport:{width:1270,height:810}});
+  const page=await browser.newPage({serviceWorkers:'block',viewport:{width:1270,height:810}});
   const errors=[];
   page.on('pageerror',err=>errors.push(err.message));
   await mockMarket(page);await mockBriefing(page);
@@ -20,9 +20,18 @@ try{
   await page.getByLabel('Research notes').fill('Test');
   await button('Save research').click();
   await expect(button('View notes')).toBeVisible();
+  await page.route('**/api/watchlist/boards',route=>route.fulfill({status:503,json:{}}));
   await page.reload();
+  await expect(button('Retry lists and notes')).toBeVisible();
+  await expect(page.getByLabel('Named watchlist')).toBeDisabled();
+  await expect(button('Notes').first()).toBeDisabled();
+  await page.unroute('**/api/watchlist/boards');
+  await button('Retry lists and notes').click();
   await page.getByLabel('Named watchlist').selectOption({label:'Daily'});
   await expect(button('View notes')).toBeVisible();
+  await button('View notes').click();
+  await expect(page.getByLabel('Research notes')).toHaveValue('Test');
+  await page.keyboard.press('Escape');
   await button('Heatmap').click();
   for(const width of [1280,768,390,320]){
     await page.setViewportSize({width,height:820});

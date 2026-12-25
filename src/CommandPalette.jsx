@@ -141,16 +141,20 @@ export function CommandPalette({news,sections,watchlist,trades,chain,onChoose,on
         aria-autocomplete="list" aria-activedescendant={filtered.length?'desk-result-'+index:undefined}
         placeholder="Symbol, strike, page, journal tag…" autoComplete="off" value={query}
         onChange={e=>{if(e.target.value.trim().length>=2)enable(true);search(e.target.value);move(null);expand(50);}} onKeyDown={keyDown}/>
-      <small>{filtered.length} results · ↑ ↓ to move · Enter to open · Esc to close</small>
+      <small><span role="status" aria-atomic="true">{filtered.length} {filtered.length===1?'result':'results'}</span> · ↑ ↓ to move · Enter to open · Esc to close</small>
       {!!previous.length&&<small>Recent in this tab · <button type="button" className="text-button"
-        onClick={()=>{history.clear();reset([]);move(null);}}>Clear recent destinations</button></small>}
+        onClick={()=>{history.clear();reset([]);move(null);input.current?.focus();}}>Clear recent destinations</button></small>}
       <div id="desk-results" role="listbox" aria-label="Desk results" ref={list}>
         {filtered.slice(0,count).map((item,i)=><button key={item.id} type="button" id={'desk-result-'+i}
-          role="option" tabIndex={-1} aria-selected={i===index} onClick={()=>choose(item)}>
+          role="option" tabIndex={-1} aria-posinset={i+1} aria-setsize={filtered.length} aria-selected={i===index} onClick={()=>choose(item)}>
           <span><strong>{item.title}</strong>{item.detail&&<small>{item.detail}</small>}</span><b>{i<previous.length?'Recent · ':''}{item.kind}</b>
         </button>)}
       </div>
-      {count<filtered.length&&<button className="text-button" onClick={()=>expand(count+50)}>Show more results</button>}
+      {count<filtered.length&&<button className="text-button" onClick={()=>{
+        move(filtered[count].id);
+        expand(count+50);
+        input.current?.focus();
+      }}>Show more results</button>}
       {!filtered.length&&<p>No matches. Try a symbol or a page name.</p>}
       <small>Current, pinned and saved contracts · Options journal entries
         {(paper===null||broker===null)&&' · Loading…'}{broker===false&&' · IBKR journal unavailable'}{paper===false&&' · Saved picks unavailable'}

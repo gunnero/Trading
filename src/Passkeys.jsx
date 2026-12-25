@@ -1,33 +1,22 @@
 import {useEffect,useRef,useState} from 'react';
 import {authRequest} from './auth-client';
 
-export function PasskeyLogin({busy,setBusy,setError,onAuthenticated}){
-  const [code,change]=useState(''),[assertion,hold]=useState(null);
-  async function signIn(){
-    if(busy||assertion&&!/^\d{6}$/.test(code))return;
-    setBusy(true);setError('');
-    try{
-      if(!assertion){
-        const {startAuthentication}=await import('@simplewebauthn/browser');
-        const {options,ticket}=await authRequest('passkey/start',{});
-        const response=await startAuthentication({optionsJSON:options});
-        hold({ticket,response});
-        return;
-      }
-      const session=await authRequest('passkey/login',{...assertion,code});
-      hold(null);onAuthenticated(session);
-    }catch{hold(null);setError('Passkey sign-in failed or was cancelled. Try a fresh authenticator code or use your password.');}
-    finally{change('');setBusy(false);}
-  }
+export function PasskeyStart({busy,setBusy,onReady,onError}){
   if(!window.PublicKeyCredential)return null;
-  return <div>
-    {assertion&&<label>Authenticator code for passkey<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
-      onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();signIn();}}}
-      onChange={e=>change(e.target.value.replace(/\D/g,''))}/></label>}
-    <button type="button" className="button secondary" disabled={busy||!!assertion&&code.length!==6} onClick={signIn}>
-      {assertion?'Verify authenticator code':'Sign in with passkey'}</button>
-    {assertion&&<button type="button" className="text-button" disabled={busy} onClick={()=>{hold(null);change('');}}>Cancel passkey</button>}
-  </div>;
+  async function start(){
+    if(busy)return;
+    setBusy(true);
+    try{
+      const {startAuthentication}=await import('@simplewebauthn/browser');
+      const {options,ticket}=await authRequest('passkey/start',{});
+      const response=await startAuthentication({optionsJSON:options});
+      onReady({ticket,response});
+    }catch{onError('Passkey sign-in failed or was cancelled. Try again or use your password.');}
+    finally{setBusy(false);}
+  }
+  return <button type="button" className="button secondary access-action" disabled={busy} onClick={start}>
+    Sign in with passkey
+  </button>;
 }
 
 export function Passkeys(){

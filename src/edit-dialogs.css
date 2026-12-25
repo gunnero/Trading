@@ -96,3 +96,6 @@
   .edit-pair { grid-template-columns: minmax(0,1fr); }
   .confirm-dialog .edit-footer .button { flex: 1 1 auto; }
 }
+@media (max-width:1100px) {
+  .edit-dialog .modal-header { position: sticky; top: env(safe-area-inset-top, 0px); background: var(--panel); }
+}

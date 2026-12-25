@@ -39,3 +39,11 @@
   .touch-chart-shell[data-touch-active=true] .drawing-chart-frame{touch-action:none;overscroll-behavior:contain}
   .touch-chart-shell .touch-chart-control button{min-height:44px}
 }
+/* An active plot captures touch gestures. Keep the exit control reachable
+   when rotating a phone leaves less room than the height of the chart. */
+@media screen and (pointer:coarse) and (max-height:500px){
+  .workspace-grid .chart-panel:has(.touch-chart-shell[data-touch-active=true]){overflow:clip}
+  .workspace-grid .touch-chart-shell[data-touch-active=true]>.touch-chart-control{
+    position:sticky;top:env(safe-area-inset-top,0px);z-index:6;background:var(--panel)
+  }
+}

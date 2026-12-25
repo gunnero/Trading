@@ -32,6 +32,7 @@
 .access-error svg { flex: none; margin-top: 2px; }
 .access-form-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .access-card .access-submit, .access-card .access-action { min-height: 44px; width: 100%; justify-content: center; }
+.access-credentials .access-action { margin-top: 10px; }
 .access-private { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .access-activate .access-submit { flex: 1 1 160px; }
 .access-hint, .access-help { font-size: 12px; line-height: 1.5; color: var(--muted); }

@@ -3,7 +3,7 @@ import {deliveryTypes,deviceNotice} from './device-notices';
 import {AlertRules,AlertPresets} from './AlertRules';
 import {useState,useEffect,useRef} from 'react';
 import {readView,writeView} from './useDeskView';
-import {quiet} from './data/alert-delivery.mjs';
+import {quiet,deliveryStatus} from './data/alert-delivery.mjs';
 import {MonitorStatus} from './DeskSetupAlerts';
 
 const deviceKey='desk.delivery.v1';
@@ -57,6 +57,11 @@ export function useDelivery(feed){
 
 export function Delivery({setup,contracts,go,rows,refresh,now}){
   const [cfg,set]=useState(settings),[note,report]=useState('');
+  useEffect(()=>{
+    const sync=event=>{if(event.key===deviceKey||event.key===null)set(settings());};
+    window.addEventListener('storage',sync);
+    return ()=>window.removeEventListener('storage',sync);
+  },[]);
   const save=change=>{
     const next={...settings(),...change};
     writeView(deviceKey,next);
@@ -74,7 +79,8 @@ export function Delivery({setup,contracts,go,rows,refresh,now}){
       {[['ask/alerts','Setups'],['options','Contracts and levels'],['portfolio/insights/alerts','Portfolio'],['markets/calendar','Events'],['markets/earnings','Earnings']].map(([route,title])=><button key={route} className="text-button" onClick={()=>go(route)}>{title}</button>)}
     </div>
     <AlertRules now={now} contracts={contracts} setup={setup} refresh={refresh}/>
-    <p>Browser contract rules require live quotes in the visible chain. New setup sounds and browser notifications require an open desk and may pause in the background.</p>
+    <p>Browser contract rules require live quotes in the visible chain. Sounds and browser notifications here require an open desk. Background setup alerts are configured separately below.</p>
+    <p role="status"><strong>{deliveryStatus(cfg,new Date())}</strong> · Device time</p>
     <div className="record-line">
       {['retest','loss'].map(key=><label key={key}>{key==='loss'?'Invalidation':'Retest'} sound <select value={cfg[key]||'Off'} onChange={e=>{unlock();save({[key]:e.target.value});if(!muted())ring(e.target.value);}}>
         {['Off',...Object.keys(tones)].map(t=><option key={t}>{t}</option>)}
@@ -92,7 +98,7 @@ export function Delivery({setup,contracts,go,rows,refresh,now}){
     {cfg.notify&&<div className="record-line">{Object.entries(deliveryTypes).map(([key,label])=>
       <label key={key}><input type="checkbox" checked={cfg[key]===true} onChange={e=>save({[key]:e.target.checked})}/>{label}</label>)}</div>}
     {cfg.notify&&<p>Only while the desk is open. Contract delivery requires the chain, compact monitor or notification center to receive the event. Background tabs can pause. Background setup alerts have separate controls below.</p>}
-    <p role="status">{note} Quiet hours follow device time and mute all optional browser notifications and sounds. On-screen warnings remain visible.</p>
+    <p role="status">{note} Matching start and end times turn quiet hours off. Muting silences optional notifications and sounds on this device. On-screen warnings remain visible.</p>
     <DevicePush/>
     <AlertPresets kind="Delivery" capture={()=>({retest:cfg.retest||'Off',loss:cfg.loss||'Off',start:cfg.start||'',end:cfg.end||''})}
       apply={({retest,loss,start,end})=>{

@@ -1,9 +1,19 @@
+const deviceTime=at=>[at.getHours(),at.getMinutes()].map(x=>String(x).padStart(2,'0')).join(':');
+
 export function quiet(settings,at){
   if(settings.muteUntil>at.getTime())return true;
   const {start,end}=settings;
   if(!start||!end||start===end)return false;
-  const time=[at.getHours(),at.getMinutes()].map(x=>String(x).padStart(2,'0')).join(':');
+  const time=deviceTime(at);
   return start<end?time>=start&&time<end:time>=start||time<end;
+}
+
+export function deliveryStatus({start,end,muteUntil},at){
+  let hours='Quiet hours off';
+  if(!!start!==!!end)hours='Quiet hours incomplete. Set both times or clear both';
+  else if(start&&start!==end)hours=quiet({start,end},at)?'Quiet hours active':'Outside quiet hours';
+  const mute=muteUntil>at.getTime()?'Muted until '+deviceTime(new Date(muteUntil)):'Temporary mute off';
+  return hours+' · '+mute;
 }
 
 export function allowedSetup(rule,feed,now){

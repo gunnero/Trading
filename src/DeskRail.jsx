@@ -36,7 +36,7 @@ export function DeskRail({groups,collapsed,toggle,inactive,group,section,watchli
       <Icon/><span>{label}</span>{count>0&&<small>{count>99?'99+':count}</small>}
     </button>;
   }
-  return <><SkipContent/><nav inert={inactive||undefined} className="desk-rail" aria-label="Main navigation">
+  return <>{!inactive&&<SkipContent/>}<nav inert={inactive||undefined} className="desk-rail" aria-label="Main navigation">
     <div className="rail-brand">{!collapsed&&<><ChartBar weight="fill"/>Trading Desk</>}
       <button type="button" className="rail-toggle" aria-label={label} title={label} onClick={toggle} aria-expanded={!collapsed}>
         {collapsed?<CaretDoubleRight/>:<CaretDoubleLeft/>}
@@ -52,7 +52,7 @@ export function DeskRail({groups,collapsed,toggle,inactive,group,section,watchli
     <div className="rail-footer">
       {item('settings','Settings',Gear)}
       <button type="button" aria-label="More" title="More, appearance and sign out" onClick={openMenu}
-        aria-controls="desk-navigation" aria-haspopup="dialog"><DotsThree weight="bold"/></button>
+        aria-controls="desk-navigation" aria-expanded={inactive} aria-haspopup="dialog"><DotsThree weight="bold"/></button>
       <button type="button" aria-label="Account settings" title="Account settings" onClick={()=>navigate('settings/account')}><UserCircle/></button>
     </div>
   </nav></>;

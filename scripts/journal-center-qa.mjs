@@ -6,7 +6,7 @@ import {mockBriefing} from '../tests/fixtures/briefing.mjs';
 
 const runtime=await testRuntime(),browser=await launchBrowser();
 try{
-  const page=await browser.newPage({viewport:{width:1240,height:800}});
+  const page=await browser.newPage({serviceWorkers:'block',viewport:{width:1240,height:800}});
   const errors=[];
   page.on('pageerror',err=>errors.push(err.message));
   await mockMarket(page);await mockBriefing(page);
@@ -22,8 +22,13 @@ try{
   await center.getByText(/Private attachments/).first().click();
   await center.locator('input[type=file]').first().setInputFiles({name:'qa.png',mimeType:'image/png',buffer:await page.screenshot()});
   await expect(center.getByText(/Before · qa.png/)).toBeVisible();
-  await page.reload();await open.click();
+  await page.reload();
+  await page.route('**/api/journal/reviews',route=>route.fulfill({json:{revision:1}}));
+  await open.click();
   await center.locator('summary').filter({hasText:'Skipped setups'}).click();
+  await expect(center.locator('textarea').first()).toBeDisabled();
+  await page.unroute('**/api/journal/reviews');
+  await center.getByRole('button',{name:'Retry journal reviews'}).click();
   await expect(center.locator('textarea').first()).toHaveValue('Review this setup');
   await center.getByText(/Private attachments/).first().click();
   const download=page.waitForEvent('download');

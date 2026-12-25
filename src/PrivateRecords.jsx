@@ -4,16 +4,25 @@ import './private-records.css';
 
 export function useRecords(path='/api/journal/reviews',request=apiFetch){
   const [state,apply]=useState(null),[busy,set]=useState(false),[error,report]=useState('');
+  const [attempt,retry]=useState(0);
   useEffect(()=>{
     const life=new AbortController();
-    apply(null);
+    apply(null);report('');
+    const timer=setTimeout(()=>{
+      life.abort();
+      report('Loading saved records timed out.');
+    },15000);
     request(path,{signal:life.signal}).then(async response=>{
       if(!response.ok)throw Error();
       const next=await response.json();
+      if(!Number.isSafeInteger(next.revision)||next.revision<0||!Array.isArray(next.entries)||
+        !next.entries.every(row=>typeof row?.key==='string'&&row.value&&typeof row.value==='object')||
+        !Array.isArray(next.files)||(next.history!==undefined&&!Array.isArray(next.history)))throw Error();
       if(!life.signal.aborted)apply(next);
-    }).catch(()=>{if(!life.signal.aborted)report('Saved records unavailable. Reopen to try again.');});
-    return ()=>life.abort();
-  },[path,request]);
+    }).catch(()=>{if(!life.signal.aborted)report('Saved records unavailable. Reopen to try again.');})
+      .finally(()=>clearTimeout(timer));
+    return ()=>{clearTimeout(timer);life.abort();};
+  },[path,request,attempt]);
   async function change(key,value,attachment){
     if(!state||busy)return false;
     const {revision}=state;
@@ -39,7 +48,14 @@ export function useRecords(path='/api/journal/reviews',request=apiFetch){
       setTimeout(()=>URL.revokeObjectURL(link.href),1000);
     }catch{report('Unable to download attachment.');}
   }
-  return {ready:!!state,busy:busy||!state,error,entries:state?.entries||[],history:state?.history||[],files:state?.files||[],change,download};
+  return {retry:()=>retry(n=>n+1),ready:!!state,busy:busy||!state,error,entries:state?.entries||[],history:state?.history||[],files:state?.files||[],change,download};
+}
+
+export function RecordStatus({records,label}){
+  if(records.ready)return records.error?<p role="alert">{records.error}</p>:null;
+  if(!records.error)return <p role="status">Loading {label}…</p>;
+  return <p role="alert">Could not load {label}. <button className="text-button" type="button"
+    onClick={records.retry}>Retry {label}</button></p>;
 }
 
 export function Attachments({records,scope}){

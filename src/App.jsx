@@ -214,7 +214,12 @@ function SessionDesk({workspace}) {
   useEffect(()=>{if(import.meta.env.PROD&&navigator.serviceWorker)navigator.serviceWorker.register("/desk-worker.js").catch(()=>{});},[]);
   const [toast, setToast] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
-  const sidebarRef=useRef(null);
+  const sidebarRef=useRef(null),menuTrigger=useRef(null);
+  function openMenu(event){
+    // Safari may leave focus on the previous control when a button is clicked.
+    menuTrigger.current=event?.currentTarget||document.activeElement;
+    setMenuOpen(true);
+  }
   const [chatHistoryHost,setChatHistoryHost]=useState(null);
   const [desktop,setDesktop]=useState(()=>window.innerWidth>950);
   useEffect(()=>{
@@ -225,9 +230,9 @@ function SessionDesk({workspace}) {
   },[]);
   useEffect(()=>{
     if(!menuOpen)return;
-    const trigger=document.activeElement,previous=document.body.style.overflow;
+    const trigger=menuTrigger.current,previous=document.body.style.overflow;
     document.body.style.overflow='hidden';
-    const items=()=>[...sidebarRef.current.querySelectorAll('button,a[href]')].filter(node=>node.getBoundingClientRect().height>0);
+    const items=()=>[...sidebarRef.current.querySelectorAll('button:enabled,a[href]')].filter(node=>node.getBoundingClientRect().height>0);
     items()[0]?.focus();
     const onKey=event=>{
       if(event.key==='Escape'){event.preventDefault();setMenuOpen(false);}
@@ -373,7 +378,7 @@ function SessionDesk({workspace}) {
     onClick={()=>{setMenuOpen(false);setDialog('commands');}}><MagnifyingGlass size={19}/><span>Search </span>{shortcut.hint&&<kbd aria-hidden="true">{shortcut.hint}</kbd>}</button>;
   return <RiskProvider trades={workspace.data.journal?.trades}><RangeContext.Provider value={setupAlerts}><IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}><div className="app-shell" data-collapsed={desktop&&collapsed||undefined} data-section={section} data-focus={focused||undefined} data-density={density} data-compact={compact||undefined}>
     {desktop&&!focused&&<DeskRail groups={primaryGroups} collapsed={collapsed} toggle={()=>{writeView(railKey,!collapsed);setCollapsed(!collapsed);}} inactive={menuOpen} group={group} section={section} watchlistOpen={watchlistOpen}
-      search={<div className="rail-tools">{searchButton}{floatingButton}{inboxButton}</div>} historyRef={setChatHistoryHost} navigate={navigate} openMenu={()=>setMenuOpen(true)}
+      search={<div className="rail-tools">{searchButton}{floatingButton}{inboxButton}</div>} historyRef={setChatHistoryHost} navigate={navigate} openMenu={openMenu}
       alerts={setupAlerts.feed?.unread} portfolioAlerts={notifications.feed?.unread}/>}
     <aside ref={sidebarRef} id="desk-navigation" role={menuOpen?'dialog':undefined} aria-modal={menuOpen||undefined} aria-label="Navigation" className={`sidebar ${menuOpen ? 'is-open' : ''}`}>
       <button className="icon-button drawer-close" aria-label="Close navigation menu" onClick={()=>setMenuOpen(false)}><X size={22}/></button><div className="desk-brand"><ChartBar size={30} weight="fill"/><span>Trading Desk</span></div><MarketClock onOpen={()=>{setMenuOpen(false);setDialog('market-hours');}}/>
@@ -403,14 +408,14 @@ function SessionDesk({workspace}) {
         </div>
       </div>
     </aside>
-    {menuOpen && <button tabIndex={-1} className="nav-scrim" aria-label="Close navigation" onClick={() => setMenuOpen(false)}/>}
+    {menuOpen && <div className="nav-scrim" aria-hidden="true" onClick={() => setMenuOpen(false)}/>}
     <div className="main-shell" inert={menuOpen||undefined}>
       {!desktop&&!focused&&<PhoneBar navigate={navigate} group={group} section={section}/>}
       <ReturnBrief source={briefSource} sheet={sheet} alerts={setupAlerts} inbox={()=>setDialog('inbox')}/>
       {tracked&&<ActiveTrade focused={focused} briefSource={briefSource} key={tracked.key} item={tracked} track={track} watchlist={watchlist} sheet={sheet} interval={setupInterval}
         open={contract=>chooseCommand({contract})} navigate={navigate}
         ask={section==='ask'?null:snapshot=>{if(navigate('ask')!==false)setContractDraft(snapshot);}}/>}
-      <header className="desk-mobile-header"><button className="icon-button" aria-label="Open navigation" aria-expanded={menuOpen} aria-controls="desk-navigation" onClick={()=>setMenuOpen(true)}><List size={24}/></button><span className="desk-brand"><ChartBar size={28} weight="fill"/><span>Trading Desk</span></span>{!desktop&&floatingButton}{inboxButton}<button className="icon-button mobile-account" aria-label="Account settings" onClick={()=>navigate('settings/account')}><UserCircle size={25}/></button></header>
+      <header className="desk-mobile-header"><button className="icon-button" aria-label="Open navigation" aria-expanded={menuOpen} aria-controls="desk-navigation" aria-haspopup="dialog" onClick={openMenu}><List size={24}/></button><span className="desk-brand"><ChartBar size={28} weight="fill"/><span>Trading Desk</span></span>{!desktop&&floatingButton}{inboxButton}<button className="icon-button mobile-account" aria-label="Account settings" onClick={()=>navigate('settings/account')}><UserCircle size={25}/></button></header>
       {toolbar&&<div className="desk-utilities">
         <MarketClock onOpen={()=>setDialog('market-hours')}/>
         <IbkrIndicator onOpen={()=>navigate('settings/connections')}/>
@@ -418,7 +423,7 @@ function SessionDesk({workspace}) {
       </div>}
       <MarketClock compact onOpen={()=>setDialog('market-hours')}/>
       <IbkrIndicator compact onOpen={()=>navigate('settings/connections')}/>
-      <TradeContext.Provider value={{active:tracked?.key,track}}><PageNavigation.Provider value={{expanded:menuOpen,open:()=>setMenuOpen(true),sections:group==='markets'?marketTabs:group==='portfolio'?portfolioTabs:null,sectionsLabel:group==='markets'?'Markets sections':'Portfolio sections',selected:section,unread:notifications.feed?.unread||0,navigate}}><main>
+      <TradeContext.Provider value={{active:tracked?.key,track}}><PageNavigation.Provider value={{expanded:menuOpen,open:openMenu,sections:group==='markets'?marketTabs:group==='portfolio'?portfolioTabs:null,sectionsLabel:group==='markets'?'Markets sections':'Portfolio sections',selected:section,unread:notifications.feed?.unread||0,navigate}}><main>
         <OfflineReview workspace={workspace}/>
         <UpdateNotice/>
         {['overview','options'].includes(section)&&<><RangeInbox/><SetupLossNotice feed={setupAlerts.feed} now={briefing.now}/></>}

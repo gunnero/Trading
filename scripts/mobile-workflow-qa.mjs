@@ -51,6 +51,12 @@ try{
         const b=d.getBoundingClientRect();
         return Math.max(d.scrollWidth-d.clientWidth,-b.left,b.right-innerWidth,b.bottom-innerHeight,-b.top);
       })).toBeLessThanOrEqual(2);
+      await expect.poll(()=>popup.evaluate(d=>{
+        d.scrollTop=d.scrollHeight;
+        const close=d.querySelector('.modal-header .icon-button'),r=close.getBoundingClientRect();
+        return r.top>=d.getBoundingClientRect().top-1&&r.bottom<=innerHeight&&
+          close.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+      })).toBe(true);
     }
     await style.evaluate(node=>node.remove());
     await page.setViewportSize({width:390,height:844});
@@ -92,6 +98,19 @@ try{
   await button('Morning prep').tap();
   await checkDialog('Morning prep');
   const panel=page.locator('.chart-panel').first(),chart=panel.locator('.price-chart').first();
+  await button('Interact with chart',panel).tap();
+  // In a short landscape viewport the plot captures drags. Done must remain
+  // reachable without scrolling first, and tapping it must restore page scrolling.
+  await page.setViewportSize({width:844,height:320});
+  await chart.evaluate(el=>el.scrollIntoView({block:'center'}));
+  const done=button('Done',panel);
+  await expect.poll(()=>done.evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    return r.top>=0&&r.bottom<=innerHeight&&el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+  })).toBe(true);
+  await done.tap();
+  await expect(chart).toHaveCSS('pointer-events','none');
+  await page.setViewportSize({width:390,height:844});
   await button('Interact with chart',panel).tap();
   const reserved=await chart.evaluate(el=>[['+','metaKey'],['=','ctrlKey'],['0','ctrlKey'],['ArrowLeft','altKey']]
     .map(([key,flag])=>el.dispatchEvent(new KeyboardEvent('keydown',{key,[flag]:true,bubbles:true,cancelable:true}))));

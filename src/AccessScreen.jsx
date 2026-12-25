@@ -1,4 +1,4 @@
-import {PasskeyLogin} from './Passkeys';
+import {PasskeyStart} from './Passkeys';
 import {useRef,useState} from 'react';
 import {ArrowLeft,ChartBar,Clock,Key,LockKey,Plugs,ShieldCheck,Stack,UserPlus,WarningCircle} from '@phosphor-icons/react';
 import {authRequest} from './auth-client';
@@ -7,6 +7,7 @@ import './access-screen.css';
 
 const panels={
   credentials:{title:'Welcome back',hint:'Sign in to your Trading Desk workspace.',icon:LockKey,action:'Sign in'},
+  passkey:{title:'Verify your passkey',hint:'Enter a fresh 6-digit code from your authenticator app.',icon:ShieldCheck,action:'Verify authenticator code'},
   verification:{title:'Verify your sign-in',hint:'Enter the 6-digit code from your authenticator app.',icon:ShieldCheck,action:'Verify'},
   recovery:{title:'Sign in with a recovery code',hint:'Use a saved recovery code with the password you just entered.',icon:Key,action:'Sign in'},
   activate:{title:'Activate your workspace',hint:'Choose a password for your private owner account.',icon:UserPlus,action:'Activate workspace'},
@@ -49,13 +50,15 @@ export function AccessScreen({passkeys,activation,onAuthenticated,locked=false,c
   const [identifier,setIdentifier]=useState(''),[password,setPassword]=useState('');
   const [confirmation,setConfirmation]=useState(''),[code,setCode]=useState('');
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[invalidField,setInvalidField]=useState('');
+  const [assertion,setAssertion]=useState(null);
   const form=useRef(null);
   const view=connectionError?'offline':activation?'activate':!configured?'invitation':step;
   const {title,hint,icon:Icon,action}=panels[view];
   const verifying=view==='verification'||view==='recovery';
   function changeStep(next){
     setCode('');setError('');setInvalidField('');setStep(next);
-    if(next==='credentials')setPassword('');
+    if(next==='credentials'||next==='passkey')setPassword('');
+    if(next!=='passkey')setAssertion(null);
   }
   function reportInvalid(event){
     event.preventDefault();
@@ -63,7 +66,7 @@ export function AccessScreen({passkeys,activation,onAuthenticated,locked=false,c
     if(event.target!==first)return;
     const message=first.validity.valueMissing?{
       username:'Enter your email or username.',password:'Enter your password.',confirmation:'Confirm your password.',
-      code:view==='verification'?'Enter your 6-digit authenticator code.':'Enter your saved recovery code.',
+      code:view==='verification'||view==='passkey'?'Enter your 6-digit authenticator code.':'Enter your saved recovery code.',
     }[first.name]:null;
     setInvalidField(first.name);setError(message||first.validationMessage);
     first.focus();
@@ -71,6 +74,19 @@ export function AccessScreen({passkeys,activation,onAuthenticated,locked=false,c
   async function submit(event){
     event.preventDefault();
     if(busy)return;
+    if(view==='passkey'){
+      if(!assertion||code.length!==6)return;
+      setBusy(true);
+      try{
+        const session=await authRequest('passkey/login',{...assertion,code});
+        if(!session.authenticated)throw Error();
+        setAssertion(null);setCode('');onAuthenticated(session);
+      }catch{
+        changeStep('credentials');
+        setError('Passkey sign-in failed. Try again with a fresh authenticator code or use your password.');
+      }finally{setBusy(false);}
+      return;
+    }
     if(view==='activate'&&password!==confirmation){
       setInvalidField('confirmation');setError('The passwords do not match.');form.current.elements.confirmation.focus();return;
     }
@@ -116,17 +132,24 @@ export function AccessScreen({passkeys,activation,onAuthenticated,locked=false,c
               <Password {...fieldProps('confirmation')} id="confirm-password" label="Confirm password" value={confirmation} onChange={e=>setConfirmation(e.target.value)}
                 autoComplete="new-password" maxLength={128} placeholder="Confirm your password" required/>
             </>}
+            {view==='passkey'&&<label className="auth-field"><span>Authenticator code for passkey</span>
+              <input {...fieldProps('code')} inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus required
+                value={code} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g,''))}/>
+            </label>}
             {view==='verification'&&<VerificationCode {...fieldProps('code')} value={code} onChange={setCode}/>}
             {view==='recovery'&&<label className="auth-field"><span>Recovery code</span><input {...fieldProps('code')} autoComplete="one-time-code" autoCapitalize="none" spellCheck={false}
               value={code} onChange={e=>setCode(e.target.value)} maxLength={50} placeholder="Enter your recovery code" required autoFocus/></label>}
             {invalidField!=='username'&&message}
             <div className="access-form-actions">
               {view==='activate'&&<span className="access-private"><Stack size={17}/>Private owner activation</span>}
-              <button className="button primary access-submit" type="submit" disabled={busy}>{busy?'Checking…':action}</button>
+              <button className="button primary access-submit" type="submit" disabled={busy||view==='passkey'&&code.length!==6}>{busy?'Checking…':action}</button>
             </div>
             {verifying&&<><button type="button" className="access-link" disabled={busy} onClick={()=>changeStep(view==='verification'?'recovery':'verification')}>{view==='verification'?'Use recovery code':'Use authenticator code'}</button>
               <div className="access-back"><button type="button" className="access-link" disabled={busy} onClick={()=>changeStep('credentials')}><ArrowLeft size={16}/>Back to sign in</button></div></>}
-            {passkeys&&view==='credentials'&&<PasskeyLogin {...{busy,setBusy,setError,onAuthenticated}}/>}
+            {view==='passkey'&&<button className="access-link" type="button" disabled={busy} onClick={()=>changeStep('credentials')}>Cancel passkey</button>}
+            {passkeys&&view==='credentials'&&<PasskeyStart busy={busy} setBusy={setBusy}
+              onReady={value=>{setAssertion(value);changeStep('passkey');}}
+              onError={message=>{setInvalidField('');setError(message);}}/>}
             {view==='credentials'&&<details className="access-help"><summary>Need help signing in?</summary><p>You can use a saved recovery code at the verification step. For a forgotten password, use a private owner recovery link created on the server. Sign-in lasts up to 30 days on this browser.</p></details>}
           </form>}
       </section>

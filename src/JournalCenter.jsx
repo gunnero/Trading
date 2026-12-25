@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useState} from 'react';
 import {Modal} from './DeskModal';
-import {Attachments,useRecords} from './PrivateRecords';
+import {Attachments,useRecords,RecordStatus} from './PrivateRecords';
 import {reviewKey,accountReview,unifiedJournal} from './data/review-stats.mjs';
 import {journalDay,money} from './data/journal.mjs';
 import {apiFetch} from './auth-client';
@@ -18,6 +18,7 @@ export function ExtraReview({trade}){
   const records=useRecords(),key=reviewKey(trade);
   const [draft,edit]=useState(),[saved,done]=useState(false);
   const values=draft||records.entries.find(r=>r.key===key)?.value||{};
+  const invalidGrade=values.grade&&(!Number.isFinite(+values.grade)||+values.grade<0||+values.grade>100);
   function field(k,label,type='text'){
     return <label>{label}<input type={type} maxLength={200} min="0" max="100" value={values[k]||''} disabled={records.busy}
       onChange={e=>{done(false);edit({...values,[k]:e.target.value});}}/></label>;
@@ -25,15 +26,16 @@ export function ExtraReview({trade}){
   return <details className="record-panel"><summary>Process review and attachments</summary>
     <div className="record-line">{field('emotion','Recorded emotion')}{field('setup','Setup category')}{field('grade','Rule adherence (0–100)','number')}
       {field('question','Personal review question')}{field('answer','Answer')}{field('tags','Custom tags')}</div>
-    <AdditionalFields records={records} values={values} change={next=>{done(false);edit(next);}}/>
+    {records.ready&&<AdditionalFields records={records} values={values} change={next=>{done(false);edit(next);}}/>}
+    {invalidGrade&&<small role="alert">Rule adherence must be between 0 and 100.</small>}
     {questions(values.extra).some(row=>row.label==='New field')&&<small>Give each field a name before saving.</small>}
-    <button type="button" className="button secondary" disabled={!draft||records.busy||questions(values.extra).some(row=>row.label==='New field')}
-      onClick={async()=>{if(draft.grade&&(!Number.isFinite(+draft.grade)||+draft.grade<0||+draft.grade>100))return;
+    <button type="button" className="button secondary" disabled={!draft||records.busy||!!invalidGrade||questions(values.extra).some(row=>row.label==='New field')}
+      onClick={async()=>{
         const cleaned=Object.fromEntries(Object.entries(draft).filter(([k,v])=>v.trim()&&!(k==='extra'&&!questions(v).length)));
         if(await records.change(key,Object.keys(cleaned).length?cleaned:null)){done(true);edit(null);}}}>Save process review</button>
     {saved&&<small role="status">Review saved</small>}
     <Attachments records={records} scope={key}/>
-    {records.error&&<p role="alert">{records.error}</p>}
+    <RecordStatus records={records} label="journal reviews"/>
   </details>;
 }
 
@@ -42,12 +44,12 @@ function EntryNote({records,id,initial,title}){
   const value=draft??records.entries.find(r=>r.key===id)?.value.text??initial;
   return <details>
     <summary>{title}</summary>
-    <textarea aria-label={title} rows={5} value={value} maxLength={5000} onChange={e=>{edit(e.target.value);done(false);}}/>
+    <textarea disabled={records.busy} aria-label={title} rows={5} value={records.ready?value:''} maxLength={5000} onChange={e=>{edit(e.target.value);done(false);}}/>
     <div className="record-line"><button className="button secondary" disabled={records.busy} onClick={async()=>{
       if(await records.change(id,value.trim()?{text:value}:null)){done(true);edit(null);}
     }}>Save note</button>
     {saved&&<small>Saved</small>}
-    <button className="text-button" onClick={()=>printReport(title,value)}>Print / PDF</button></div>
+    <button className="text-button" disabled={!records.ready} onClick={()=>printReport(title,value)}>Print / PDF</button></div>
     <Attachments records={records} scope={id}/>
   </details>;
 }
@@ -115,7 +117,7 @@ function Center({workspace,close}){
       </div>
       <PortfolioPrivacyControls/>
       {privacy.privateMode?<p>Journal details and exports hidden. Show names and balances to review records.</p>:<>
-      {records.error&&<p role="alert">{records.error}</p>}
+      <RecordStatus records={records} label="journal reviews"/>
       <EntryNote key={month} id={'skipped-'+month} records={records} title="Skipped setups · excluded from results" initial=""/>
       <Documents key={'documents-'+month} {...{records,month,groups}}/>
       <StrategyTest workspace={workspace.data} records={records} groups={groups} verified={verified}/>
