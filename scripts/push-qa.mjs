@@ -24,6 +24,7 @@ try{
   const config={publicKey:'B'+'A'.repeat(86),privateKey:'unused'};
   service=deskPush(owner,{config,background:false,send:async(_,body,options)=>{
     sent.push(options.topic);
+    if(fail==='auth')throw {statusCode:403,body:'{"reason":"BadJwtToken","info":"PRIVATE"}'};
     if(fail)throw {statusCode:410};
   }});
   browser=await launchBrowser();
@@ -93,11 +94,17 @@ try{
   await page.evaluate(()=>{window.device.changed=false;window.dispatchEvent(new Event('pageshow'));});
   await expect(panel).toContainText('Enrolled ·');
   await expect(bell).toHaveAttribute('data-warning','false');
+  time+=61000;fail='auth';
+  await button('Send test notification').click();
+  await panel.locator('summary').click();
+  await expect(panel.getByRole('list')).toContainText('Failed · HTTP 403 · BadJwtToken');
+  await expect(panel).not.toContainText('PRIVATE');
+  await expect(panel).toContainText('Enrolled ·');
   time+=61000;fail=true;
   await button('Send test notification').click();
   await expect(dialog).toContainText('expired this subscription');
   await expect(enable).toBeDisabled();
-  expect(sent).toEqual(['desk-test','desk-test']);
+  expect(sent).toEqual(['desk-test','desk-test','desk-test']);
   expect(actions.filter(x=>x==='subscribe')).toHaveLength(1);
   await expect(panel).toContainText('Replace this browser');
   expect(await page.evaluate(()=>window.device.removed)).toBe(0);

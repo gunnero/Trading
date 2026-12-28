@@ -328,3 +328,37 @@ test('worker displays authorized notices even with a visible tab, ignores suppli
   assert.equal((await f.request()).body.history[0].browser,'suppressed');
   assert.equal(notices.length,2);
 });
+
+test('delivery history stores safe categories only, including allowlisted Apple reasons',async t=>{
+  const apple={...enroll,subscription:{...subscription,endpoint:'https://web.push.apple.com/opaque-example-fixture'}};
+  for(const [error,reason,input=apple] of [
+    [{statusCode:403,body:'{"reason":"BadJwtToken","info":"PRIVATE"}'},'HTTP 403 · BadJwtToken'],
+    [{statusCode:403,body:'{"reason":"VapidPkHashMismatch"}'},'HTTP 403 · VapidPkHashMismatch'],
+    [{statusCode:400,body:'{"reason":"PRIVATE"}'},'HTTP 400'],
+    [{statusCode:403,body:'{"reason":"BadJwtToken"}'},'HTTP 403',enroll],
+    [{statusCode:429,body:'PRIVATE'},'HTTP 429'],
+    [{code:'EAI_AGAIN'},'DNS lookup failed'],
+    [{message:'Socket timeout'},'Connection timed out'],
+    [{code:'ECONNRESET'},'Connection failed'],
+    [{code:'CERT_HAS_EXPIRED'},'TLS negotiation failed'],
+    [{code:'ERR_CRYPTO_ECDH_INVALID_PUBLIC_KEY'},'Push key rejected locally'],
+    [{code:'PRIVATE',message:'PRIVATE'},'No provider status available'],
+  ]){
+    const f=fixture(t,{send:async()=>{throw {...error,headers:{authorization:'PRIVATE'},endpoint:'PRIVATE'};}});
+    await f.request('POST',input);
+    assert.equal((await f.request('POST',testNotice)).body.test,'failed');
+    f.advance(1000);f.alert();await f.tick();
+    f.restart();
+    const {body}=await f.request();
+    assert.equal(body.active,true);
+    assert.equal(body.result,'failed');
+    assert.equal(body.history.length,2);
+    for(const entry of body.history){
+      assert.equal(entry.outcome,'failed');
+      assert.equal(entry.failure,reason);
+    }
+    assert.doesNotMatch(JSON.stringify(body),/PRIVATE|example-fixture|endpoint|authorization|web.push.apple.com/);
+    assert.doesNotMatch(JSON.stringify(f.db.prepare('SELECT * FROM desk_push_history').all()),/PRIVATE|example-fixture|endpoint|authorization|web.push.apple.com/);
+    assert.equal((await display(f,attemptAt(f))).body.show,false);
+  }
+});

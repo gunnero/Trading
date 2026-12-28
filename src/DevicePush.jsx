@@ -117,7 +117,7 @@ export function useDevicePush(open){
   const ready=!!(info?.active&&info.available&&!warning);
   const last=info?.history?.[0];
   const problem=warning||(['failed','invalid'].includes(last?.outcome)||last?.browser==='blocked'?
-    'Last delivery failed. Check delivery history and try a test notification.':'');
+    'Last delivery failed. Check delivery history for the reason.':'');
   return {info,problem,ready,busy,supported,refresh,active,wait};
 }
 
@@ -133,9 +133,9 @@ function DeliveryHistory({items}){
     <summary>Delivery history ({items.length})</summary>
     <p>Latest 30 batches and tests for this session · {zoneLabel}. Provider acceptance alone cannot confirm a banner appeared.</p>
     {!items.length&&<p>No delivery activity recorded yet.</p>}
-    <ol>{items.map(({at,kind,outcome,browser},i)=><li key={at+'-'+i}>
+    <ol>{items.map(({at,kind,outcome,browser,failure},i)=><li key={at+'-'+i}>
       <span>{kind==='test'?'Test':'Setup'} · {clockStamp(at)}</span>
-      <strong>{reasons[outcome]?'Suppressed · '+reasons[outcome]:outcomes[outcome]}</strong>
+      <strong>{reasons[outcome]?'Suppressed · '+reasons[outcome]:failure?'Failed · '+failure:outcomes[outcome]}</strong>
       {browser?<span>{receipts[browser]}</span>:outcome==='accepted'&&<span>Browser display unconfirmed</span>}
     </li>)}</ol>
   </details>;

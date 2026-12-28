@@ -13,6 +13,37 @@ function encoded(raw,size){
   return value.length===size&&value.toString('base64url')===raw&&(size!==65||value[0]===4);
 }
 
+// Only fixed categories and numeric HTTP statuses enter delivery history.
+// Never persist provider bodies, headers, endpoints, keys or exceptions.
+const appleReasons=new Set([
+  'BadTtl','BadUrgency','BadWebPushRequest','BadWebPushTopic','VapidPkHashMismatch',
+  'IdleTimeout','BadAuthorizationHeader','BadJwtToken','BadVapidPublicKey','BadPath',
+  'MethodNotAllowed','PayloadTooLarge','TooManyRequests','InternalServerError','ServiceUnavailable','Shutdown',
+]);
+function failureCategory(error,subscription){
+  const status=error?.statusCode;
+  if(Number.isInteger(status)&&status>=300&&status<=599){
+    const label='HTTP '+status;
+    if(subscription.endpoint.startsWith('https://web.push.apple.com/')&&
+       typeof error.body==='string'&&error.body.length<2048){
+      try{
+        const reason=JSON.parse(error.body)?.reason;
+        if(appleReasons.has(reason))return label+' · '+reason;
+      }catch{/* Ignore non-JSON bodies. */}
+    }
+    return label;
+  }
+  const code=error?.code;
+  if(['ENOTFOUND','EAI_AGAIN','EAI_FAIL'].includes(code))return 'DNS lookup failed';
+  if(['ETIMEDOUT','ESOCKETTIMEDOUT'].includes(code)||error?.message==='Socket timeout')return 'Connection timed out';
+  if(['ECONNREFUSED','ECONNRESET','EHOSTUNREACH','ENETUNREACH','EPIPE'].includes(code))return 'Connection failed';
+  if(['CERT_HAS_EXPIRED','CERT_NOT_YET_VALID','UNABLE_TO_VERIFY_LEAF_SIGNATURE','UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+      'ERR_TLS_CERT_ALTNAME_INVALID','EPROTO','ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR'].includes(code))return 'TLS negotiation failed';
+  if(['ERR_CRYPTO_ECDH_INVALID_PUBLIC_KEY','ERR_CRYPTO_INVALID_KEYLEN','ERR_CRYPTO_INVALID_KEYTYPE'].includes(code))
+    return 'Push key rejected locally';
+  return 'No provider status available';
+}
+
 export function pushConfig(secure,env=process.env){
   if(!secure||env.NODE_ENV==='test'||env.OPENING_BELL_WEB_PUSH!=='1')return null;
   const {OPENING_BELL_PUSH_SUBJECT:subject,OPENING_BELL_PUSH_PUBLIC:publicKey,OPENING_BELL_PUSH_PRIVATE:privateKey}=env;
@@ -126,6 +157,12 @@ export function deskPush(account,{config=null,send=sendNotification,background=t
     // a provider endpoint or a cross-session identifier to the page.
     const binding=sub?createHash('sha256').update(JSON.stringify([account.csrf(id),sub.endpoint,sub.keys.p256dh,sub.keys.auth])).digest('hex'):null;
     const history=installed?db.prepare('SELECT kind,at,outcome,browser FROM desk_push_history WHERE session=? ORDER BY rowid DESC LIMIT 30').all(id):[];
+    for(const item of history){
+      if(item.outcome.startsWith('failed:')){
+        item.failure=item.outcome.slice(7);
+        item.outcome='failed';
+      }
+    }
     return {available:!!config,active:!!device,...(config&&{publicKey:config.publicKey}),
       ...(installed&&{history}),...(device&&{binding,schedule:scheduleFor(device),result:device.result})};
   }
@@ -251,15 +288,16 @@ export function deskPush(account,{config=null,send=sendNotification,background=t
     // messages never advance the setup cursor or consume its cooldown.
     const attempt=record(id,kind,at,'sending',sequence);
     if(kind==='setup')db.prepare("UPDATE desk_push_devices SET sent=?,sent_sequence=?,result='sending' WHERE session=?").run(at,sequence,id);
-    let result='accepted';
+    let result='accepted',failure;
     try{
       await send(subscription,JSON.stringify({attempt}),{vapidDetails:config,TTL:25,timeout:6000,urgency:'normal',
         topic:kind==='test'?'desk-test':'desk-alerts'});
     }catch(error){
       result=[404,410].includes(error?.statusCode)?'expired':'failed';
+      if(result==='failed')failure=failureCategory(error,subscription);
     }
     if(closed)return;
-    db.prepare('UPDATE desk_push_history SET outcome=? WHERE session=? AND attempt=?').run(result,id,attempt);
+    db.prepare('UPDATE desk_push_history SET outcome=? WHERE session=? AND attempt=?').run(failure?'failed:'+failure:result,id,attempt);
     if(result==='expired')db.prepare('DELETE FROM desk_push_devices WHERE session=? AND envelope=?').run(id,row.envelope);
     else if(kind==='setup')db.prepare('UPDATE desk_push_devices SET result=? WHERE session=? AND envelope=?').run(result,id,row.envelope);
     return result;
