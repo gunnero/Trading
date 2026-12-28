@@ -317,11 +317,19 @@ function SessionDesk({workspace}) {
     setDialog('plan');
   };
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 5000); return () => clearTimeout(timer); }, [toast]);
+  // In-app navigation is handled synchronously. Its later hashchange must
+  // not close a newly opened dialog or run the unsaved-work guard twice.
+  const localChanges=useRef([]);
   useEffect(() => {
     const canonicalize=()=>{const next=currentRoute();if(window.location.hash.slice(1)!==next)window.history.replaceState(window.history.state,'','#'+next);};
     if(!window.location.hash)window.history.replaceState(window.history.state,'','#'+route);
     else canonicalize();
     const syncSection = event => {
+      const index=localChanges.current.findIndex(change=>change.oldURL===event.oldURL&&change.newURL===event.newURL);
+      if(index!==-1){
+        localChanges.current.splice(index,1);
+        return;
+      }
       if(!window.dispatchEvent(new Event('desk:before-navigation',{cancelable:true}))){
         window.history.pushState(window.history.state,'',event.oldURL);return;
       }
@@ -331,7 +339,14 @@ function SessionDesk({workspace}) {
   }, []);
   const navigate = destination => { const next=canonicalRoute(destination);
     if(next!==currentRoute()&&!window.dispatchEvent(new Event('desk:before-navigation',{cancelable:true})))return false;
-    window.location.hash = next; setRoute(next); setMenuOpen(false); window.scrollTo(0, 0); };
+    const oldURL=window.location.href;
+    window.location.hash=next;
+    if(window.location.href!==oldURL){
+      localChanges.current.push({oldURL,newURL:window.location.href});
+      setDialog(null);
+    }
+    setRoute(next); setMenuOpen(false); window.scrollTo(0, 0);
+  };
   const shortcut=useDeskShortcuts(navigate,setDialog);
   const inspect = entry => { recent.visit('Chart-'+entry.id);setSelectedEntry(entry); setDialog('instrument'); };
   function chooseCommand(item){
