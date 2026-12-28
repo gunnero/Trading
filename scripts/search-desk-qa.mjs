@@ -12,7 +12,8 @@ try{
   await page.clock.setFixedTime(new Date(openAt));
   await mockMarket(page);await mockBriefing(page);
   await page.route('**/api/options/chain?*',r=>r.fulfill({json:sampleChain('QQQ')}));
-  await page.route('**/api/desk/lessons',r=>r.fulfill({json:{lessons:[{id:'a',title:'Trading guide',rules:'Wait for a bounce'}]}}));
+  await page.route('**/api/desk/lessons',r=>r.fulfill({json:{lessons:[{id:'a',title:'Trading guide',rules:'Wait for a bounce'},
+    ...Array.from({length:20},(_,i)=>({id:'fixture-'+i,title:'Playbook '+i,rules:'Review levels'}))]}}));
   await page.route('**/api/portfolio',r=>r.fulfill({json:{data:{accounts:[{id:'a',label:'Example',snapshot:{holdings:[{ticker:'DEMO',name:'Silver'}]}}]}}}));
   await page.goto(runtime.url+'/#options/QQQ');
   const button=name=>page.getByRole('button',{name,exact:typeof name==='string'});
@@ -45,6 +46,15 @@ try{
   await expect(page.getByText('Wait for a bounce')).toBeVisible();
   await button('← Back to search').click();
   await expect(input).toBeFocused();
+  await input.fill('lesson playbook');
+  await input.press('ArrowUp');
+  const selected=page.locator('#desk-results [aria-selected=true]');
+  await expect(selected).toContainText('Playbook 19');
+  await expect(selected).toBeInViewport();
+  await input.press('Enter');
+  await button('← Back to search').click();
+  await expect(input).toBeFocused();
+  await expect(selected).toBeInViewport();
   await input.fill('news Fed');
   await expect(first).toContainText('Technology earnings');
   await input.press('Enter');
@@ -60,5 +70,14 @@ try{
     window.dispatchEvent(new StorageEvent('storage',{key}));
   });
   await expect(page.locator('#desk-results')).not.toContainText('DEMO');
-  console.log('PASS return to contract and chart from search, clear recent list');
+  await input.fill('markets');
+  await expect(page.locator('#desk-results strong').filter({hasText:/^Markets$/})).toHaveCount(1);
+  await input.fill('watchlist');
+  await input.press('Enter');
+  await expect(page).toHaveURL(/#watchlist$/);
+  await page.locator('.desk-rail').getByRole('button',{name:'Search Trading Desk'}).click();
+  await input.fill('settings watchlist');
+  await input.press('Enter');
+  await expect(page).toHaveURL(/#settings\/watchlist$/);
+  console.log('PASS search recents, contracts, charts, unique Markets page, Watchlist page and settings');
 }finally{await browser?.close();await runtime.close();}

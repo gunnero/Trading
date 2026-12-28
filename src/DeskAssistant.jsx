@@ -204,7 +204,7 @@ function ReviewRules({rules,disabled,add}){
   </div>;
 }
 
-function TeachDesk({lessons, capabilities, onLessons, onUse, onClose}) {
+function TeachDesk({lessons, capabilities, capabilityNotice, lessonNotice, onLessons, onUse, onClose}) {
   const [draft, setDraft] = useState(emptyLesson);
   const [video, setVideo] = useState(null);
   const [transcript, setTranscript] = useState('');
@@ -274,7 +274,8 @@ function TeachDesk({lessons, capabilities, onLessons, onUse, onClose}) {
   return <section className="desk-ai-card desk-teach" aria-labelledby="desk-teach-title">
     <header><h2 id="desk-teach-title" tabIndex={-1} ref={heading}><BookOpen size={20}/> Teach DESK</h2>
       <button type="button" className="button secondary" onClick={onClose}><X size={16}/> Back to chat</button></header>
-    <div className="desk-teach-grid">
+    {capabilityNotice}
+    {lessonNotice || <div className="desk-teach-grid">
       <section aria-label="New lesson" className="desk-teach-input">
         <h3>Add a lesson</h3>
         <div className="desk-teach-tabs" aria-label="Lesson material">
@@ -327,7 +328,7 @@ function TeachDesk({lessons, capabilities, onLessons, onUse, onClose}) {
           </div>
         </div>)}
       </section>
-    </div>
+    </div>}
     {busy && <p role="status" className="desk-ai-muted">{busy}</p>}
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert" className="desk-ai-warning">{error}</p>}
@@ -448,6 +449,32 @@ function ChatReply({data, id, onReviewLevels, setupChart,openContract}) {
   </div>;
 }
 
+function useDeskResource(path, label) {
+  const [data, setData] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    const {signal} = controller;
+    request(path, null, signal).then(result => {
+      if (signal.aborted) return;
+      const valid = path === 'lessons'
+        ? Array.isArray(result?.lessons) && result.lessons.every(item => item?.id && typeof item.title === 'string')
+        : typeof result?.aiAvailable === 'boolean';
+      if (!valid) throw Error('Incomplete DESK response');
+      setData(result);
+    }).catch(() => {if (!signal.aborted) setFailed(true);});
+    return () => controller.abort();
+  }, [path, attempt]);
+  const notice = failed ? <p role="alert" className="desk-ai-warning">
+    Couldn’t load {label}. <button className="text-button" type="button" onClick={() => {
+      setFailed(false);
+      setAttempt(n => n + 1);
+    }}>Retry {label}</button>
+  </p> : !data && <p role="status" className="desk-ai-muted">Loading {label}…</p>;
+  return {data, setData, notice};
+}
+
 export function AskDeskPage({openContract,context,alertsRequested,sheet,pins,visible=true,floating,selectedLeg,contractDraft,newsDraft,chartView, onReviewLevels, setupAlerts,setupInterval,historyHost,openClock,setupChart}) {
   const changes=useChanges(sheet,pins,visible);
   const [image,setImage]=useState(null);
@@ -471,10 +498,12 @@ export function AskDeskPage({openContract,context,alertsRequested,sheet,pins,vis
     setShowChats(false);
     setImage(null);
   }
-  const [capabilities, setCapabilities] = useState({aiAvailable: false, videoAvailable: false});
+  const status = useDeskResource('status', 'OpenAI availability');
+  const capabilities = status.data || {aiAvailable: false, videoAvailable: false};
   const [chats, setChats] = useState([]);
   const [chat, setChat] = useState(null);
-  const [lessons, setLessons] = useState([]);
+  const playbook = useDeskResource('lessons', 'saved lessons');
+  const lessons = playbook.data?.lessons || [];
   const [selected, setSelected] = useState('');
   const [question, setQuestion] = useState(()=>newsDraft?('Review this news headline using available market data. Separate observations from possible explanations. Headline from '+newsDraft.publisher+' ('+(newsDraft.publishedAt||'time unknown')+'): “'+newsDraft.title+'”').slice(0,600):contractDraft?.comparison?'Compare these contracts for spread, sensitivity to the underlying, time decay and risk. Explain trade-offs and missing data.':contractDraft?'Review '+contractSource(contractDraft).title+' against the '+contractDraft.symbol+' break and retest setup and my current chart on '+contractDraft.frame+'. What is missing?':'');
   const [pending, setPending] = useState('');
@@ -497,8 +526,6 @@ export function AskDeskPage({openContract,context,alertsRequested,sheet,pins,vis
 
   useEffect(() => {
     const controller = new AbortController(), signal = controller.signal;
-    request('status', null, signal).then(setCapabilities).catch(() => {});
-    request('lessons', null, signal).then(data => setLessons(data.lessons)).catch(() => {});
     request('chats', null, signal).then(async ({chats: list}) => {
       setChats(list);
       const draft=contractDraft||newsDraft?null:await readSession(draftName);
@@ -595,11 +622,12 @@ export function AskDeskPage({openContract,context,alertsRequested,sheet,pins,vis
     requestAnimationFrame(()=>input.current?.focus());
   }
 
+  const lessonBlocked = !!selected && !lessons.some(lesson => lesson.id === selected);
   const imageBlocked=image&&(!image.share||!useAi||!capabilities.aiAvailable||!!image.reference&&!image.reference.share);
   async function ask(event) {
     event.preventDefault();
     const prompt = (session?sessionText:question).trim();
-    if (!prompt || active.current || loading || imageBlocked) return;
+    if (!prompt || active.current || loading || imageBlocked || lessonBlocked) return;
     if(session){
       switchTab('Chats');
       setChat(null);
@@ -610,7 +638,7 @@ export function AskDeskPage({openContract,context,alertsRequested,sheet,pins,vis
     setQuestion('');
     await chatAction(async signal => {
       try {
-        const lessonId = lessons.some(lesson => lesson.id === selected) ? selected : null;
+        const lessonId = selected || null;
         const prior=chat?.turns.at(-1)?.data.trackedContract;
         const follow=!session&&attachment?.key&&prior?.key===attachment.key;
         const current=follow?following.read():attachment;
@@ -663,7 +691,7 @@ export function AskDeskPage({openContract,context,alertsRequested,sheet,pins,vis
         changeView({key:snapshot.listing||snapshot.symbol,frame:snapshot.frame});
         if(!text.trim())fill('Review '+contractSource(snapshot).title+' with my current chart and break and retest setup.');
       }}>{attachment?'Update snapshot':'Attach selected contract'}</button>} view={view} change={next=>{if(next.key!==view.key)attach(null);changeView(next);}} initial={contractDraft?{key:contractDraft.listing||contractDraft.symbol}:floating?initial:chartView}/>
-      <button aria-label="Ask" className="button primary" type="submit" disabled={!text.trim() || busy || !!imageBlocked}><ArrowRight/>{session&&'Ask'}</button>
+      <button aria-label="Ask" className="button primary" type="submit" disabled={!text.trim() || busy || !!imageBlocked || lessonBlocked}><ArrowRight/>{session&&'Ask'}</button>
     </div>
     <div className="desk-chat-options">
       <button type="button" className="text-button" disabled={busy} onClick={()=>showLibrary({})}>Library</button>
@@ -687,6 +715,11 @@ export function AskDeskPage({openContract,context,alertsRequested,sheet,pins,vis
         <option value="">Auto for reviews and levels</option>{lessons.map(l=><option key={l.id} value={l.id}>{l.title}</option>)}
       </select></label>}
     </div>
+    {status.notice}
+    {playbook.notice}
+    {lessonBlocked && <p role="status" className="desk-ai-warning">
+      Selected lesson unavailable. <button type="button" className="text-button" onClick={() => setSelected('')}>Switch to automatic selection</button>
+    </p>}
     {useAi&&capabilities.aiAvailable&&<p className="desk-ai-muted">Shares your message, any attached contract snapshots, relevant chart and company data, the lesson used for the review, and up to ten recent or relevant messages previously shared with OpenAI in this chat. Strategy history, journal, holdings, plans, drawings and transfers use private lookup.</p>}
   </form>;
   function removeChat(item) {
@@ -742,8 +775,8 @@ export function AskDeskPage({openContract,context,alertsRequested,sheet,pins,vis
     </div>:tab==='Setup alerts'?<div className="desk-ai-content"><DeskSetupAlerts alerts={setupAlerts}/>
        <a className="text-button" href="#markets/session">Daily briefing</a></div>:
     <div className="desk-chat-layout">
-      {teaching ? <TeachDesk lessons={lessons} capabilities={capabilities} onLessons={next => {
-        setLessons(next); if (selected && !next.some(item => item.id === selected)) setSelected('');
+      {teaching ? <TeachDesk lessonNotice={playbook.notice} capabilityNotice={status.notice} lessons={lessons} capabilities={capabilities} onLessons={next => {
+        playbook.setData({lessons: next}); if (selected && !next.some(item => item.id === selected)) setSelected('');
       }} onUse={useLesson} onClose={() => {switchTab('Chats'); requestAnimationFrame(() => input.current?.focus());}}/> :
         <>
           <div className="desk-chat-main">

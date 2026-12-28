@@ -42,11 +42,14 @@ function download(){
   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
 }
 
-function Workflow({session,context}){
+function describeContext(info){
+  return `${info.browser} ${info.version||'version unavailable'} · ${info.platform} · Desk build ${info.build||'unavailable'}`;
+}
+
+function Workflow({session,context,changed}){
   const heading=useRef(null);
   const index=checks.findIndex(c=>c[0]===session.step);
   const [key,label,guidance]=checks[index],counts=summarizeChecks(session);
-  const changed=['browser','version','platform','build'].some(field=>session[field]!==context[field]);
   const safari=key==='safari'&&(context.browser!=='Safari'||context.platform!=='Mac'||session.device!=='Physical device');
   const [confirm,ask]=useState(false);
   const pending=checks.find(([id],i)=>i>index&&session.outcomes[id]==='Pending')||
@@ -61,7 +64,7 @@ function Workflow({session,context}){
   }
   return <>
     <p className="desk-check-tally" role="status">{counts.Pass} passed · {counts.Fail} failed · {counts.Skipped} skipped · {counts.Pending} pending</p>
-    {changed?<p role="alert">The browser or desk build changed. This saved run is read-only. Download it before clearing to start a fresh check.</p>:<>
+    {changed?<p role="alert">Saved run · {describeContext(session)}. The browser or Desk build changed. This run is read-only. Download it before clearing to start a fresh check.</p>:<>
       <label>Check to perform
         <select value={key} onChange={e=>select(e.target.value)}>
           {checks.map(([id,title],i)=><option key={id} value={id}>{i+1}. {title} · {session.outcomes[id]}</option>)}
@@ -117,17 +120,17 @@ export function DeskChecks(){
   const session=useSyncExternalStore(subscribe,current);
   const newer=useSyncExternalStore(subscribeBuild,availableBuild);
   const context=checkContext(navigator.userAgent,currentBuild,navigator.maxTouchPoints);
-  const info=session||context;
+  const changed=session&&['browser','version','platform','build'].some(field=>session[field]!==context[field]);
   const [site,locate]=useState('Other or unconfirmed'),[device,identify]=useState('Unconfirmed');
   const secure=location.protocol==='https:'&&!['localhost','127.0.0.1','[::1]'].includes(location.hostname);
   return <section className="workspace-panel desk-checks" aria-label="Signed-in workflow checks">
     <details>
-      <summary>Signed-in workflow checks{session&&' · Resume'}</summary>
+      <summary>Signed-in workflow checks{session&&(changed?' · Saved run (read-only)':' · Resume')}</summary>
       <p>Use your normal navigation and return to Settings → Workspace in the same tab. Observe existing records only. Leave orders, messages and connections untouched.</p>
-      <p>Browser report · {info.browser} {info.version||'version unavailable'} · {info.platform} · Desk build {info.build||'unavailable'}</p>
-      {newer&&<p role="status">A newer desk build is available. Results apply only to the version currently loaded.</p>}
+      <p>Current tab · {describeContext(context)}</p>
+      {newer&&<p role="status">A newer desk build is available. Each report identifies the build it checked.</p>}
       <p className="workspace-note">{temporary?'Tab storage unavailable. A reload may lose these checks.':'Stored in this tab only.'} The JSON download includes the browser, platform, build, run times, environment selections, counters and check outcomes. It contains no account data or page content. Nothing is sent by this checklist.</p>
-      {session?<Workflow session={session} context={context}/>:<>
+      {session?<Workflow session={session} context={context} changed={changed}/>:<>
         <div className="desk-check-actions">
           <label>Site being checked<select value={site} onChange={e=>locate(e.target.value)}>
             <option>Other or unconfirmed</option>

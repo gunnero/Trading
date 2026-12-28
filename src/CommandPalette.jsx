@@ -9,7 +9,7 @@ import {useDisplayTime} from './DisplayTime';
 import {journalBroker} from './data/journal-brokers.mjs';
 import {journalTabs} from './data/journal-navigation.mjs';
 import {CONTEXT_INSTRUMENTS,CONTEXT_TITLES} from './data/market-context.mjs';
-import {marketTabs,portfolioTabs} from './data/navigation.mjs';
+import {canonicalRoute,marketTabs,portfolioTabs} from './data/navigation.mjs';
 import {optionListings} from './data/option-listings.mjs';
 import {contractLabel,chainClock} from './data/option-chain.mjs';
 import {validDay} from './data/calendar.mjs';
@@ -59,9 +59,10 @@ export function CommandPalette({news,sections,watchlist,trades,chain,onChoose,on
       items.push({kind,title,detail,...action,id,search:[kind,title,detail,extra].join(' ').toLowerCase()});
     }
     for(const {title,id} of sections)add('Page',title,'',{route:id},id==='portfolio'?'accounts':'');
+    add('Page','Watchlist','',{route:'watchlist'});
     add('Page','Portfolio reports','',{route:'portfolio/insights/reports'});
     for(const {title,route} of [...marketTabs,...portfolioTabs]){
-      if(!sections.some(item=>item.id===route))add('Page',title,'',{route});
+      if(!sections.some(item=>canonicalRoute(item.id)===canonicalRoute(route)))add('Page',title,'',{route});
     }
     for(const {label,id} of journalTabs)if(id!=='other'||trades?.some(t=>journalBroker(t)==='other'))add('Page','Journal · '+label,'',{route:'journal/'+id});
     add('Page','Key levels','',{route:'levels'});
@@ -120,7 +121,7 @@ export function CommandPalette({news,sections,watchlist,trades,chain,onChoose,on
   const selected=filtered.findIndex(item=>item.id===cursor);
   const index=selected<0?0:selected;
   const count=Math.max(index+1,limit);
-  useEffect(()=>{list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest'});},[index,query]);
+  useEffect(()=>{list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest'});},[index,query,preview]);
   function keyDown(e){
     if(e.nativeEvent.isComposing)return;
     if(e.key==='Escape'){e.preventDefault();onClose();return;}

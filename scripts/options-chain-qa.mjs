@@ -7,6 +7,7 @@ import {mockMarket} from '../tests/fixtures/market.mjs';
 import {mockBriefing} from '../tests/fixtures/briefing.mjs';
 import {openAuthStore} from '../server/auth.mjs';
 import {createOptionPaper} from '../server/options-chain.mjs';
+import {chainClock} from '../src/data/option-chain.mjs';
 import {sampleChain,openAt} from '../tests/fixtures/chain.mjs';
 
 const runtime=await testRuntime(), dir='docs/qa/options';
@@ -20,7 +21,8 @@ try{
   expect((await (await testFetch(api+'chain?symbol=SPY')).json()).status).toBe('disabled');
   expect((await (await testFetch(api+'walls')).json()).status).toBe('disabled');
   browser=await launchBrowser();
-  const page=await browser.newPage({viewport:{width:1440,height:1040}});
+  // Keep mock quote routes in control after reload, including in WebKit.
+  const page=await browser.newPage({serviceWorkers:'block',viewport:{width:1440,height:1040}});
   const errors=[],orders=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('request',req=>{if(/\/trading\/|trading212.com/.test(req.url()))orders.push(req.url());});
@@ -30,10 +32,14 @@ try{
   const button=name=>page.getByRole('button',{name,exact:typeof name==='string'});
   await page.goto(runtime.url+'/#options');
   await expect(page.getByText('Mac TWS is not configured on this server.')).toBeVisible();
-  let chain,mode=1,reconnecting=false,claims=0,spot;
+  let chain,mode=1,reconnecting=false,offlineAt=0,claims=0,spot;
   await page.route('**/api/options/chain?*',route=>{
     const p=new URL(route.request().url()).searchParams;
     if(p.has('select'))claims++;
+    // A disconnected TWS bridge returns a successful HTTP response with
+    // the server clock but no symbol, listing, expiration or rows.
+    if(offlineAt)return route.fulfill({json:{status:'offline',message:'Mac TWS disconnected. Retrying automatically.',
+      clock:chainClock(Number.isFinite(offlineAt)?offlineAt:openAt),serverTime:offlineAt}});
     if(reconnecting)return route.fulfill({json:{symbol:chain.symbol,clock:chain.clock,status:'loading',contracts:[]}});
     chain=sampleChain(p.get('symbol'),p.get('expiry')||undefined,openAt,mode,+p.get('center'));
     if(spot)chain.stock.last=spot;
@@ -77,7 +83,9 @@ try{
   await button('Save pick').click();
   await expect(button('Remove pick')).toBeEnabled();
   const visibility=hidden=>page.evaluate(value=>{
-    Object.defineProperty(document,'hidden',{configurable:true,value});
+    // Restore the native getter so WebKit sees the real hide on reload.
+    if(value)Object.defineProperty(document,'hidden',{configurable:true,value});
+    else delete document.hidden;
     document.dispatchEvent(new Event('visibilitychange'));
   },hidden);
   const original=await page.locator('.oc-detail').elementHandle();
@@ -100,6 +108,16 @@ try{
   await visibility(true);
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   expect(await original.evaluate(node=>node.isConnected)).toBe(true);
+  offlineAt=openAt;
+  await visibility(false);
+  await expect(page.locator('.oc-source')).toContainText('Disconnected');
+  await expect(page.locator('.oc-pair')).toHaveCount(9);
+  await expect(page.locator('.oc-monitor')).toContainText('Cached');
+  await expect(button('Paper buy')).toBeDisabled();
+  expect(await canvas.evaluate(node=>node.isConnected)).toBe(true);
+  expect(await page.evaluate(()=>scrollY)).toBe(scroll);
+  await visibility(true);
+  offlineAt=0;
   reconnecting=true;
   await visibility(false);
   await expect(page.locator('.oc-source')).toContainText('Reconnecting');
@@ -153,6 +171,16 @@ try{
   await expect(button('Remove pick')).toBeEnabled();
   await button('Remove pick').click();
   await expect(page.locator('.oc-book')).toContainText('Saved picks · 0');
+  await visibility(true);
+  offlineAt=openAt+86400000;
+  await visibility(false);
+  await expect(page.locator('.oc-source')).toContainText('Disconnected');
+  await expect(page.locator('.oc-pair')).toHaveCount(0);
+  await expect(page.locator('.oc-detail')).toHaveCount(0);
+  await visibility(true);
+  offlineAt='invalid';
+  await visibility(false);
+  await expect(page.locator('.oc-empty')).toContainText('Could not verify the chain timestamp.');
   expect(errors).toEqual([]);expect(orders).toEqual([]);
   console.log('PASS private chain, switching, charts, paper persistence and fills, mobile layouts and no broker orders');
 }finally{auth?.close();await browser?.close();await runtime.close();}

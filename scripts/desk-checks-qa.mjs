@@ -76,8 +76,23 @@ try{
   expect(report.checks.find(row=>row.id==='safari').result).toBe('Skipped');
   expect(report.ownerReportedSite).toBe('Other or unconfirmed');
   expect(JSON.stringify(report)).not.toMatch(/QQQ|fixture-secret|127\.0|Mozilla/);
+  // A tab can outlive a deployment. Keep previous observations tied to their original build.
+  await page.evaluate(()=>{
+    const key='desk.workflow-checks.v1';
+    sessionStorage.setItem(key,JSON.stringify({...JSON.parse(sessionStorage.getItem(key)),build:'priorBuild'}));
+  });
+  await page.reload();
+  await expect(checks.locator('summary').first()).toContainText('Saved run (read-only)');
+  await open();
+  await expect(checks.getByText(/^Current tab/)).toContainText('Desk build '+report.deskBuild);
+  await expect(checks.getByRole('alert')).toContainText('Desk build priorBuild');
+  await expect(checks.getByRole('radio')).toHaveCount(0);
+  await expect(checks).toContainText('1 passed · 1 failed · 1 skipped');
+  const saved=page.waitForEvent('download');
+  await button('Download sanitized report').click();
+  expect(JSON.parse(await readFile(await (await saved).path(),'utf8'))).toEqual({...report,deskBuild:'priorBuild'});
   await button('Clear checks').click();await button('Confirm clear').click();
   expect(await page.evaluate(()=>sessionStorage.getItem('desk.workflow-checks.v1'))).toBeNull();
   expect(errors).toEqual([]);expect(sensitive).toEqual([]);
-  console.log('PASS local checklist, simulated return, interrupted counter, typed report and 360px layout');
+  console.log('PASS local checklist, simulated return, interrupted counter, read-only previous build, typed report and 360px layout');
 }finally{await browser?.close();await runtime.close();}

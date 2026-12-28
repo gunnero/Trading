@@ -11,22 +11,26 @@ const runtime=await testRuntime();
 let browser;
 try{
   browser=await launchBrowser();
-  const page=await browser.newPage({viewport:{width:390,height:820}});
+  const page=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:820}});
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',route=>new URL(route.request().url()).origin===runtime.url?route.continue():route.abort());
   await authenticateTestPage(page);
   await mockMarket(page);
   await mockBriefing(page);
-  const lesson={title:'Retest rules',rules:'Check stage = confirmed\nCheck frame = 2m\nAvoid noisy sessions.\nCheck stage = retesting'};
+  const lesson={id:'test-lesson',title:'Retest rules',rules:'Check stage = confirmed\nCheck frame = 2m\nAvoid noisy sessions.\nCheck stage = retesting'};
+  let chat;
+  const submitted=[];
   await page.route('**/api/desk/ask',route=>{
+    submitted.push(route.request().postDataJSON());
     const {question}=route.request().postDataJSON();
     const setup={stage:'retesting',marketKey:'QQQ',timeframe:'2m',sessionDate:'2026-11-27'};
     const data={topic:'chart',generatedAt:'2026-11-27T15:00:00Z',day:setup.sessionDate,sources:[
       {id:'setups',title:'Setups',source:'Fixture',route:'overview',status:'ok',rows:[{title:'QQQ',detail:'Retesting',setup}]},
     ]};
     data.sources.push(ruleCheck(lesson,data));
-    return route.fulfill({json:{chat:{id:'fixture',title:'Fixture',turns:[{question,data}]}}});
+    chat={id:'fixture',title:'Fixture',turns:[{question,data,lessonId:lesson.id}]};
+    return route.fulfill({json:{chat}});
   });
   await page.goto(runtime.url+'/#ask');
   const button=name=>page.getByRole('button',{name,exact:true});
@@ -49,8 +53,40 @@ try{
   await expect(rules).toHaveValue('Only trade puts\nCheck side = call\nAvoid noisy sessions.\nCheck side = put');
   await expect(page.getByText(/Lines 2 and 4 cannot both pass/)).toBeVisible();
   await expect(page.getByText('Review manually (1)')).toBeVisible();
+  // Restore a prior conversation while the lesson list and AI status are unavailable.
+  let offline=true;
+  await page.route('**/api/desk/chats',route=>route.fulfill({json:{chats:[{id:chat.id,title:chat.title}]}}));
+  await page.route('**/api/desk/chat?id=fixture',route=>route.fulfill({json:{chat}}));
+  await page.route('**/api/desk/status',route=>route.fulfill(offline?{status:503,json:{}}:{json:{aiAvailable:true,videoAvailable:false}}));
+  await page.route('**/api/desk/lessons',route=>route.fulfill({json:offline?{lessons:null}:{lessons:[lesson]}}));
+  await page.reload();
+  const message=page.getByRole('textbox',{name:'Message Ask DESK'});
+  await message.fill('Compare the latest candle');
+  await expect(button('Retry saved lessons')).toBeVisible();
+  await expect(button('Retry OpenAI availability')).toBeVisible();
+  await expect(button('Ask')).toBeDisabled();
+  await message.press('Enter');
+  await button('Playbook').click();
+  await expect(page.getByText('Saved lessons appear here.')).toHaveCount(0);
+  await expect(button('Retry saved lessons')).toBeVisible();
+  offline=false;
+  await button('Retry saved lessons').click();
+  await expect(page.getByText(lesson.title,{exact:true})).toBeVisible();
+  await button('Back to chat').click();
+  await expect(message).toHaveValue('Compare the latest candle');
+  await expect(page.getByLabel('Apply lesson')).toHaveValue(lesson.id);
+  await expect(button('Ask')).toBeEnabled();
+  await button('Retry OpenAI availability').click();
+  await expect(page.getByLabel('Use OpenAI')).not.toBeChecked();
+  await expect(button('Retry OpenAI availability')).toHaveCount(0);
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+  assert.equal(submitted.length,1);
+  await button('Ask').click();
+  await expect.poll(()=>submitted.length).toBe(2);
+  assert.equal(submitted[1].lessonId,lesson.id);
+  assert.equal(submitted[1].ai,false);
   assert.deepEqual(errors,[]);
-  console.log('PASS playbook comparisons, conflicting checks, source focus, manual approval and phone width');
+  console.log('PASS playbook comparisons, conflicting checks, source focus, manual approval, phone width and saved lesson recovery');
 }finally{
   await browser?.close();
   await runtime.close();
