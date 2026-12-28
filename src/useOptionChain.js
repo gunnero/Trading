@@ -1,3 +1,4 @@
+import {flushSync} from 'react-dom';
 import {chainClock} from './data/option-chain.mjs';
 import {onReconnect} from './reconnect.js';
 import {useEffect,useState} from 'react';
@@ -21,21 +22,46 @@ export function useOptions(path,refresh,ms,claim=false){
   useEffect(()=>{
     if(!path){set({});return;}
     const life=new AbortController();
-    let busy=false,first=true,timer,due=0;
+    let current,first=true,timer,due=0,lastRead=0;
+    // Fence requests started before the tab was hidden. Commit the cached
+    // state before Safari can freeze the page and restore its previous paint.
+    function suspend(){
+      clearTimeout(timer);
+      if(!claim)return;
+      current?.abort();
+      current=null;
+      lastRead=0;
+      flushSync(()=>set(previous=>{
+        const last=previous.data;
+        if(previous.key!==key||last?.status!=='ready'||last.cached||!last.contracts?.length)return previous;
+        return {key,path,data:{...last,status:'loading',checking:true,cached:true,stock:null,
+          contracts:last.contracts.map(row=>({...row,cached:true}))}};
+      }));
+    }
+    function freeze(event){if(event.persisted)suspend();}
+    function focus(){
+      // Switching apps need not hide a window on a second desktop. Leave a
+      // continuously updating visible feed alone.
+      if(document.hidden||!lastRead||Date.now()-lastRead<=15000)return;
+      suspend();
+      void load();
+    }
     async function load(){
-      if(document.hidden||busy||life.signal.aborted)return;
-      busy=true;
+      if(document.hidden||current||life.signal.aborted)return;
+      const request=new AbortController();
+      current=request;
       clearTimeout(timer);
       const started=performance.now();
       let next,interrupted=false;
       try{
-        next=await optionRequest(path+(first&&claim?'&select=1':''),life.signal);
+        next=await optionRequest(path+(first&&claim?'&select=1':''),request.signal);
         first=false;
       }catch(error){interrupted=!error.auth&&(error instanceof TypeError||error.name==='TimeoutError'||error.transient);next={status:'error',message:error.message};}
-      if(life.signal.aborted)return;
-      busy=false;
+      if(life.signal.aborted||request.signal.aborted)return;
+      current=null;
       if(document.hidden)return;
       const received=Date.now(),roundTrip=Math.round(performance.now()-started);
+      lastRead=received;
       if(claim&&(next.status==='offline'||next.status==='loading')&&next.serverTime!==undefined){
         const at=next.serverTime;
         if(!Number.isSafeInteger(at)||!Number.isFinite(new Date(at).getTime())||
@@ -59,7 +85,7 @@ export function useOptions(path,refresh,ms,claim=false){
           const current=chainClock(received,last.symbol);
           if((interrupted||offline||loading)&&clock?.today===current.today&&clock.first===current.first&&
              last.clock?.today===current.today&&last.expiry>=current.first){
-            return {key,path,data:{...last,health,clock,serverTime:next.serverTime??last.serverTime,
+            return {key,path,data:{...last,checking:false,health,clock,serverTime:next.serverTime??last.serverTime,
               status:offline?'offline':'loading',message:next.message,code:next.code,cached:true,stock:null,
               contracts:last.cached?last.contracts:last.contracts.map(row=>({...row,cached:true}))}};
           }
@@ -78,8 +104,9 @@ export function useOptions(path,refresh,ms,claim=false){
       timer=setTimeout(load,delay);
     }
     function change(){
+      if(document.hidden){suspend();return;}
       clearTimeout(timer);
-      if(document.hidden||busy)return;
+      if(current)return;
       // Live chain and wall subscriptions still refresh immediately on return.
       const remaining=due-Date.now();
       if((path.startsWith('history?')||path==='flow'||path==='paper')&&remaining>0&&remaining<=ms)timer=setTimeout(load,remaining);
@@ -88,7 +115,16 @@ export function useOptions(path,refresh,ms,claim=false){
     const disconnect=onReconnect(load,()=>{due=0;});
     load();
     document.addEventListener('visibilitychange',change);
-    return ()=>{disconnect();life.abort();clearTimeout(timer);document.removeEventListener('visibilitychange',change);};
+    if(claim){
+      window.addEventListener('pagehide',freeze);
+      window.addEventListener('focus',focus);
+    }
+    return ()=>{
+      disconnect();life.abort();current?.abort();clearTimeout(timer);
+      document.removeEventListener('visibilitychange',change);
+      window.removeEventListener('pagehide',freeze);
+      window.removeEventListener('focus',focus);
+    };
   },[key,ms,claim,path]);
   if(state.key===key)return state.data;
   // An explicit history refresh changes the revision, but the instrument and

@@ -36,7 +36,7 @@ export function WarningSound(){
 
 // A single warning per interruption, after a live reading. A short reconnect,
 // a new selection and ordinary market close should not set off a chime.
-export function FeedWarning({live,loss,source}){
+export function FeedWarning({live,loss,source,checking}){
   const armed=useRef(false),[shown,setShown]=useState(false);
   useEffect(()=>{
     const prepare=()=>{if(readView(soundKey)===true)unlock();};
@@ -49,6 +49,7 @@ export function FeedWarning({live,loss,source}){
   },[]);
   const interrupted=!!loss&&!live;
   useEffect(()=>{
+    if(checking)return;
     if(!interrupted){
       armed.current=live;
       setShown(false);
@@ -61,7 +62,7 @@ export function FeedWarning({live,loss,source}){
       if(readView(soundKey)===true)chime();
     },5000);
     return ()=>clearTimeout(timer);
-  },[live,interrupted]);
+  },[live,interrupted,checking]);
   if(!shown||!interrupted)return null;
   return <aside className="feed-warning" role="alert">
     <div><strong>IBKR {source} · {loss}</strong><p>Live quotes stopped. Check TWS and the feed status.</p></div>

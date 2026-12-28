@@ -8,7 +8,7 @@ import {readView,writeView} from './useDeskView';
 
 const storageKey='trading-desk.pins.v1';
 const limit=8;
-export function usePins(listings,now,rows){
+export function usePins(listings,now,rows,checking){
   const [saved,setSaved]=useState(()=>readView(storageKey));
   // The two exchange cutoffs are minute-aligned regardless of pin count.
   const minute=Math.floor(now/60000);
@@ -24,7 +24,7 @@ export function usePins(listings,now,rows){
       [...pins,{key,symbol,marketKey:listing||symbol,expiry,right,strike}].slice(0,limit);
     setSaved(next);writeView(storageKey,next);
   }
-  const inView=p=>rows.some(r=>r.key===p.key&&!r.cached);
+  const inView=p=>rows.some(r=>r.key===p.key&&(checking||!r.cached));
   const visible=JSON.stringify(pins.filter(inView).map(p=>p.key));
   useEffect(()=>{
     // Reverify older browser pins when that contract next appears in the chain.

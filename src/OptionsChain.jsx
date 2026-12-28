@@ -135,8 +135,20 @@ const Cells=memo(function Cells({right,items,mode,leg,now,fields=items}){
   if(!a.leg)return true;
   return ['askAt','bidAt','tradeTime'].every(k=>a.leg[k]===b.leg[k]&&recentReading(a.leg[k],a.now)===recentReading(b.leg[k],b.now));
 });
-function Matrix({sort,moves,data,mode,selected,pick,clock,now,matches,custom}){
+// Bid/ask are local receipts. Only IBKR's trade timestamp dates the last trade.
+function quoteTimes(leg,display,now,compact=false){
+  function stamp(price,at){
+    if(!positive(price)||!positive(at)||at>now+1000)return '—';
+    return compact&&display.displayDay(at)===display.displayDay(now)
+      ?display.clockTime(at,true):display.journalStamp(at);
+  }
+  return {bid:stamp(leg.bid,leg.bidAt),ask:stamp(leg.ask,leg.askAt),trade:stamp(leg.last,leg.tradeTime)};
+}
+function Matrix({order,sort,moves,data,mode,selected,pick,clock,now,matches,custom}){
   const matrixId=useId();
+  const display=useDisplayTime();
+  const chosen=(matches||data.contracts).find(c=>c.key===selected);
+  const times=chosen&&quoteTimes(chosen,display,now,true);
   const fields=mode==='Custom'?custom:columns[mode];
   const spot=data.stock?.last,atm=closest(data.strikes,spot);
   return <div className="oc-table" data-sort={sort} data-view={mode} style={{'--count':fields.length}} aria-label="Options by strike" role="group">
@@ -145,7 +157,7 @@ function Matrix({sort,moves,data,mode,selected,pick,clock,now,matches,custom}){
       <div><Cells right="C" items={fields} mode={mode}/></div><b>USD</b>
       <div><Cells right="P" items={fields} mode={mode}/></div>
     </div>
-    {strikeOrder(data.window,sort,matches||data.contracts,clock,now).filter(strike=>!matches||matches.some(c=>c.strike===strike)).map(strike=>{
+    {order.filter(strike=>!matches||matches.some(c=>c.strike===strike)).map(strike=>{
       function side(right){
         const row=data.contracts.find(c=>c.strike===strike&&c.right===right);
         if(!row)return <div className="oc-missing">{data.status==='loading'?'…':'Unavailable'}</div>;
@@ -162,7 +174,7 @@ function Matrix({sort,moves,data,mode,selected,pick,clock,now,matches,custom}){
         const readings=fields.map((name,i)=>name+' '+items[i]);
         return <div className="oc-side">
           <button type="button" title={description} data-strike={strike} data-side={right} data-liquidity={flags||undefined}
-            aria-label={contractLabel(row)} aria-describedby={id} aria-pressed={selected===row.key}
+            aria-label={contractLabel(row)} aria-describedby={selected===row.key?id+' '+matrixId+'-times':id} aria-pressed={selected===row.key}
             className={(money==='In the money'?'oc-itm ':'')+(['Stale','Restricted','Delayed','Incomplete'].includes(status)?'oc-muted':'')}
             onClick={()=>pick(row)}/>
           <div aria-hidden="true" className="oc-values">
@@ -173,6 +185,12 @@ function Matrix({sort,moves,data,mode,selected,pick,clock,now,matches,custom}){
       }
       return <div key={strike} className={'oc-row oc-pair'+(atm===strike?' oc-atm':'')}>
         {side('C')}<strong>{strike}{atm===strike&&<small>ATM</small>}</strong>{side('P')}
+        {chosen?.strike===strike&&<small className="oc-quote-times" id={matrixId+'-times'}>
+          <span>{chosen.right==='C'?'Call':'Put'} · {quoteState(chosen,clock,now)} · {display.zoneLabel}</span>
+          <span>Bid received <b>{times.bid}</b></span>
+          <span>Ask received <b>{times.ask}</b></span>
+          <span>Last trade <b>{times.trade}</b></span>
+        </small>}
       </div>;
     })}
   </div>;
@@ -220,7 +238,9 @@ function ContractMonitor({leg,clock,now,onOpen}){
 }
 
 function Selection({desk,askContract,onHistory,leg,stock,pinning,frame,setFrame,spot,clock,now,setup,save,book,busy,review}){
-  const {clockStamp,journalStamp,zoneLabel}=useDisplayTime();
+  const display=useDisplayTime();
+  const {clockStamp,journalStamp,zoneLabel}=display;
+  const times=quoteTimes(leg,display,now);
   const [section,choose]=useState('All');
   const saved=book.picks.some(p=>p.key===leg.key);
   const g=leg.model||{},s=spread(leg),state=quoteState(leg,clock,now);
@@ -234,7 +254,7 @@ function Selection({desk,askContract,onHistory,leg,stock,pinning,frame,setFrame,
   return <section className="oc-box oc-detail">
     <div className="oc-line oc-detail-title">
       <div><h2>{contractLabel(leg)} <span>· {date(leg.expiry)}</span></h2>
-        <small>{moneyness(leg,spot)} · {state}{leg.issue?' · IBKR '+leg.issue:''} · Last {usd(leg.last)} {leg.tradeTime?'at '+journalStamp(leg.tradeTime)+' '+zoneLabel:''}</small></div>
+        <small>{moneyness(leg,spot)} · {state}{leg.issue?' · IBKR '+leg.issue:''} · Last trade {usd(leg.last)} · {times.trade} {zoneLabel}</small></div>
       <div className="oc-actions" hidden={!['All','Actions'].includes(section)}>
         <ExportLegs legs={[leg]} now={now}/>
         <button className="button secondary" onClick={()=>askContract(contractSnapshot(leg,frame,now))}>Ask about this contract</button>
@@ -264,7 +284,7 @@ function Selection({desk,askContract,onHistory,leg,stock,pinning,frame,setFrame,
         {['All','Liquidity'].includes(section)&&<SpreadHistory key={leg.key} leg={leg} clock={clock} now={now}/>}
         <dl>{fields.map(([name,value],i)=><div hidden={section!=='All'&&section!==(i<4?'Pricing':i<6?'Liquidity':'Greeks')} key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
         <small hidden={!['Analysis','All'].includes(section)}>{alignment?alignment+' the confirmed '+setup.direction+' setup for '+setup.sessionDate+'.':'No confirmed underlying setup.'} The setup uses underlying candles. Model inputs can differ from the last underlying trade.</small>
-        <small>IBKR · {zoneLabel} · Bid received {leg.bidAt?journalStamp(leg.bidAt):'—'} · Ask {leg.askAt?journalStamp(leg.askAt):'—'} · Model {g.at?clockStamp(g.at):'—'} · OI {leg.oiAt?clockStamp(leg.oiAt):'—'}</small>
+        <small>IBKR · {zoneLabel} · Bid received {times.bid} · Ask received {times.ask} · Model {g.at?clockStamp(g.at):'—'} · OI {leg.oiAt?clockStamp(leg.oiAt):'—'}</small>
         {!fillable(leg,'ask',1,clock,now)&&<small>Paper fills require live bid, ask and sufficient size received within 15 seconds during option hours.</small>}
         {positions.map(p=><button key={p.id} className="button secondary" disabled={busy||!Number.isInteger(book.revision)||!fillable(leg,'bid',p.entry.quantity,clock,now)} onClick={()=>review({leg,position:p})}>
           Close {p.entry.quantity} paper · entry {usd(p.entry.price)} at {journalStamp(p.entry.at)}</button>)}
@@ -336,7 +356,7 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
   const {setup,instrument,sourceDate,frame,data:setupData}=useStockSetupDetails(entry||listings.get('SPY'),sheet,interval,!!entry);
   const intraday=useIntraday(entry&&marketKey);
   const roles=useZoneRoles(instrument,sourceDate,marketKey,!!entry);
-  const now=Math.max(time,data.serverTime||0),clock=data.clock||chainClock(now,symbol);
+  const now=Math.max(time,Date.now(),data.serverTime||0),clock=data.clock||chainClock(now,symbol);
   const dates=data.dates||[],expiry=data.expiry||view?.expiry||'';
   const spot=data.stock?.last,rows=data.contracts||[],strikes=data.strikes||[],window=data.window||[];
   const {layout,editor}=useTradingLayout();
@@ -351,13 +371,22 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
   const criteria=filters[marketKey]||{};
   const parsed=validFilters(criteria);
   const matches=Object.keys(criteria).length?(parsed?filterContracts(rows,parsed,clock,now):[]):null;
+  // Retain only the layout (not live eligibility) through a return check.
+  // Otherwise cached rows drop out of filters and revert to strike order.
+  const lastLayout=useRef(null);
+  const held=data.checking&&lastLayout.current?.filters===filters?lastLayout.current:null;
+  const matrixRows=held?.keys?rows.filter(row=>held.keys.includes(row.key)):matches;
+  const order=held?.sort===sort?held.order:strikeOrder(window,sort,matches||rows,clock,now);
+  useEffect(()=>{
+    if(!data.checking)lastLayout.current={filters,sort,order,keys:matches?.map(row=>row.key)};
+  },[data.checking,filters,sort,order,matches]);
   const midpoints=useRef(new Map());
   const [moves,updateMoves]=useState(()=>new Map());
   useEffect(()=>{
     if(data.status==='ready'&&!document.hidden)updateMoves(premiumMoves(midpoints.current,data.contracts||[],clock,now));
     else updateMoves(new Map());
   },[data.contracts,data.status]);
-  const pinning=usePins(listings,now,rows);
+  const pinning=usePins(listings,now,rows,data.checking);
   const active=rows.find(c=>c.key===selected);
   const recent=useRecent();
   useEffect(()=>{
@@ -405,7 +434,7 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
   const readings=rows.map(row=>quoteState(row,clock,now));
   const states=new Set(readings);
   const lastQuote=Math.max(0,...rows.flatMap(row=>[row.askAt||0,row.bidAt||0]));
-  const status=['offline','disabled'].includes(data.status)?'Disconnected':data.cached?'Reconnecting · Cached':data.status==='loading'?'Connecting':!rows.length?'Unavailable':states.size===1?[...states][0]:'Mixed coverage';
+  const status=['offline','disabled'].includes(data.status)?'Disconnected':data.checking?'Verifying · Cached':data.cached?'Reconnecting · Cached':data.status==='loading'?'Connecting':!rows.length?'Unavailable':states.size===1?[...states][0]:'Mixed coverage';
   const live=readings.filter(state=>state==='Live').length;
   useEffect(()=>visiblePoll(()=>tick(Date.now()),1000),[]);
   useEffect(()=>{
@@ -498,7 +527,7 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
         <button type="button" className="oc-date" aria-pressed={monitor} onClick={()=>monitorOnly(!monitor)}>{monitor?'Exit compact chain':'Compact chain'}</button>
       </form>
       <ChainCountdown focused={focused} calendar={calendar} now={time} onOpen={onCalendar}/>
-      <FeedWarning key={JSON.stringify(view)} source="options" live={clock.open&&live>0}
+      <FeedWarning key={JSON.stringify(view)} source="options" checking={data.checking} live={clock.open&&live>0}
         loss={chainClock(now,symbol).open&&data.status!=='other'&&(data.status!=='loading'||data.cached)&&status}/>
       <PinBar {...pinning} rows={rows} clock={clock} now={now} open={p=>{
         if(rows.some(row=>row.key===p.key)){inspect(p.key);select(p.key);detail.current.scrollIntoView({block:'center'});}
@@ -571,11 +600,11 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
         </div>
         <ContractFilters key={"filters-"+marketKey} symbol={symbol} values={criteria} count={matches?.length} total={rows.length}
           change={value=>setFilters(previous=>({...previous,[marketKey]:value}))}/>
-        {matches?.length===0&&<div className="oc-filter-empty">{parsed?'No live matches in this window.':'Check minimums, maximums and valid delta (0–1).'}
+        {matrixRows?.length===0&&<div className="oc-filter-empty">{parsed?'No live matches in this window.':'Check minimums, maximums and valid delta (0–1).'}
           <button className="text-button" onClick={()=>setFilters(old=>({...old,[marketKey]:{}}))}>Show all contracts</button></div>}
-        {!!(matches||rows).length&&<LiquidityMap rows={matches||rows} clock={clock} now={now} selected={selected}
+        {!!(matrixRows||rows).length&&<LiquidityMap rows={matrixRows||rows} clock={clock} now={now} selected={selected}
           pick={c=>{scrollToLeg.current=true;inspect(c.key);select(c.key);}}/>}
-        {window.length>0&&matches?.length!==0&&<Matrix sort={sort} moves={moves} custom={custom} matches={matches} data={data} mode={mode} selected={selected} pick={c=>{scrollToLeg.current=true;inspect(c.key);select(c.key);}} clock={clock} now={now}/>}
+        {window.length>0&&matrixRows?.length!==0&&<Matrix order={order} sort={sort} moves={moves} custom={custom} matches={matrixRows} data={data} mode={mode} selected={selected} pick={c=>{scrollToLeg.current=true;inspect(c.key);select(c.key);}} clock={clock} now={now}/>}
         {data.status!=='ready'&&!data.cached&&<div className="oc-empty" role="status"><ChartLine size={28}/>
           <strong>{data.message||'Verifying '+symbol+' contracts with IBKR…'}</strong>
           {data.code&&<span>IBKR {data.code}</span>}
