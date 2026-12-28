@@ -1,4 +1,5 @@
 import {visiblePoll} from './visiblePoll';
+import {useDailyView} from './useDeskView';
 import {marketDay} from './data/calendar.mjs';
 import {useEffect,useRef,useState} from 'react';
 import {apiFetch} from './auth-client';
@@ -92,15 +93,21 @@ export function DeskSetupAlerts({alerts}) {
   </section>;
 }
 
-export function SetupLossNotice({feed,now}){
+export function useSetupLosses(feed,now){
+  const day=marketDay(now);
+  const [saved,dismiss]=useDailyView('trading-desk.dismissed-loss.v1',day);
+  const dismissed=Number.isSafeInteger(saved)?saved:0;
+  const losses=feed?.alerts?.filter(a=>a.unread&&a.lostAt&&a.sequence>dismissed&&a.day===day)||[];
+  return {losses,dismiss:()=>dismiss(Math.max(...losses.map(item=>item.sequence)))};
+}
+
+export function SetupLossNotice({losses,dismiss,onReview}){
   const {clockStamp,zoneLabel}=useDisplayTime();
-  const [dismissed,dismiss]=useState(0);
-  const losses=feed?.alerts?.filter(a=>a.unread&&a.lostAt&&a.sequence>dismissed&&a.day===marketDay(now))||[];
   if(!losses.length)return null;
   const latest=losses[0];
   return <aside className="notice setup-loss" role="status">
     <span><b>{latest.symbol} · {latest.timeframe} {latest.direction} setup invalidated</b> · {latest.reason} · {clockStamp(latest.lostAt)} {zoneLabel}</span>
-    <a href="#ask/alerts" className="text-button">Review alerts ({losses.length})</a>
-    <button className="text-button" onClick={()=>dismiss(latest.sequence)}>Dismiss notice</button>
+    <a href="#ask/alerts" onClick={onReview} className="text-button">Review alerts ({losses.length})</a>
+    <button className="text-button" onClick={dismiss}>Dismiss notice</button>
   </aside>;
 }

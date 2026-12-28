@@ -1,4 +1,4 @@
-import {useEffect,useRef} from 'react';
+import {useEffect,useRef,useState} from 'react';
 
 // One owner's display preferences in this browser. Never serialize a workspace,
 // a trade ticket, quote data or a URL (which may contain private parameters).
@@ -59,4 +59,19 @@ export function useDeskScroll(section){
       window.removeEventListener('pagehide',save);
     };
   },[section]);
+}
+
+// Daily browser preferences follow the exchange date, including across midnight.
+export function useDailyView(key,day){
+  const [saved,setSaved]=useState(()=>readView(key));
+  useEffect(()=>{
+    const sync=e=>{if(!e.key||e.key===key)setSaved(readView(key));};
+    window.addEventListener('storage',sync);
+    return ()=>window.removeEventListener('storage',sync);
+  },[key]);
+  return [saved?.day===day?saved.value:null,value=>{
+    const next={day,value};
+    setSaved(next);
+    writeView(key,next);
+  }];
 }

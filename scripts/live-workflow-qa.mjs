@@ -113,7 +113,10 @@ try{
     zone:{low:700,high:701,type:'S'},direction:'bullish',id:'loss',unread:true,reason:'lost session VWAP',day:'2026-12-14'
   }]}}));
   await page.reload();
-  await expect(page.locator('.setup-loss')).toContainText('lost session VWAP');
+  await expect(button('Notification center').locator('.level-badge')).toHaveText('1');
+  await expect(page.locator('.setup-loss')).toHaveCount(0);
+  await button('Notification center').click();
+  await expect(page.locator('dialog .setup-loss')).toContainText('lost session VWAP');
   await page.getByRole('link',{name:'Review alerts (1)'}).click();
   await expect(page.locator('.desk-setup-alerts')).toContainText('Originally confirmed');
   await page.goto(runtime.url+'/#overview');

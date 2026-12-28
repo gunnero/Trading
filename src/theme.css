@@ -416,12 +416,17 @@ button.feed-sound { display:inline-flex; align-items:center; gap:6px; font-size:
   .app-shell[data-focus] .ibkr-compact { display:inline-flex; vertical-align:middle; }
 }
 
-.level-notices { position:fixed; z-index:45; bottom:12px; left:max(12px,var(--sidebar)); width:min(380px,100vw - 24px); max-height:32vh; overflow:auto; }
-.level-notices:empty { display:none; }
-.level-notices>div { display:flex; justify-content:space-between; align-items:center; gap:6px; border:1px solid var(--primary); background:var(--surface); color:var(--text); padding:12px; border-radius:10px; margin-top:6px; }
-.level-notices p { color:var(--muted); margin:4px 0 0; font-size:13px; }
-.level-notices button { padding:8px; }
-@media(max-width:950px){ .level-notices { left:12px; } }
+/* The bell reserves its own space. Changing counts never move a trading control. */
+.desk-inbox-button { position:relative; }
+.desk-inbox-button .level-badge { position:absolute; right:0; top:0; min-width:16px; padding:0 3px; border-radius:12px; background:var(--primary); color:var(--surface); font:700 11px/16px sans-serif; pointer-events:none; }
+.desk-inbox-button[data-warning=true] .level-badge { top:auto; bottom:0; }
+.nearby-levels { margin:10px 0; border:1px solid var(--border); border-radius:10px; padding:0 12px; }
+.nearby-levels summary { cursor:pointer; font-weight:600; padding:12px 0; }
+.nearby-levels ul { margin:0; padding:0; list-style:none; }
+.nearby-levels li { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:4px; border-top:1px solid var(--border); padding:8px 0; }
+.nearby-levels li div { flex:1 1 185px; overflow-wrap:anywhere; }
+.nearby-levels p { margin:0 0 6px; line-height:1.5; }
+.nearby-levels .text-button { display:inline-flex; align-items:center; gap:4px; min-height:44px; margin-right:10px; }
 
 .app-shell[data-section=options] .page-header-actions,
 .app-shell[data-section=overview] .page-header-actions { max-width:67%; }

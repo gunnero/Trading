@@ -1,3 +1,5 @@
+import {SetupLossNotice} from './DeskSetupAlerts';
+import {NearbyLevels} from './LevelAlerts';
 import {AlertContext} from './AlertRules';
 import {deviceNotice} from './device-notices';
 import {Delivery,recordOpen} from './AlertDelivery';
@@ -11,7 +13,7 @@ import {inboxRows,alertTarget} from './data/desk-inbox.mjs';
 import {useFeed,useMinuteClock} from './Feeds';
 import {periodRange,marketDay} from './data/calendar.mjs';
 
-export function DeskInbox({push,setup,portfolio,onClose,navigate,watchlist,openContract}){
+export function DeskInbox({invalidations,push,setup,portfolio,onClose,navigate,watchlist,openContract}){
   const {clockStamp,zoneLabel}=useDisplayTime();
   const now=useMinuteClock(),[selected,select]=useState('All');
   const calendar=useFeed('/api/calendar?'+new URLSearchParams(periodRange('upcoming',marketDay(now))));
@@ -42,6 +44,8 @@ export function DeskInbox({push,setup,portfolio,onClose,navigate,watchlist,openC
       {push.problem&&<p role="status" className="push-warning">Background alerts need attention. See Manage monitoring and delivery.</p>}
       <Delivery push={push} now={now} refresh={()=>reload(n=>n+1)} rows={recent} setup={setup} contracts={contracts} go={route=>{onClose();navigate(route);}}/>
       </AlertContext.Provider>
+      <NearbyLevels/>
+      {invalidations&&<SetupLossNotice {...invalidations} onReview={onClose}/>}
       <label>Filter notifications <select value={selected} onChange={e=>select(e.target.value)}>
         {['All','Setup','Contract','Price','Economic'].map(k=><option key={k}>{k}</option>)}
       </select></label>

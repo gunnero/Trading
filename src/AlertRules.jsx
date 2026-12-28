@@ -242,7 +242,7 @@ export function AlertRules({contracts,setup,refresh,now}){
   }
   const archive=readView('desk.alert.archive');
   return <div className="alert-rules">
-    <div className="record-line">{levels.button}<span>Overview and Options Chain · near supply or demand</span></div>
+    <div className="record-line">{levels.button}<span>Nearby supply and demand appear under the bell on Overview and Options Chain.</span></div>
     <AdditionalRules now={now} contracts={contracts} setup={setup} busy={busy} change={change}/>
     {message&&<p role="status">{message}</p>}
     {setup.error&&<p role="alert">{setup.error}</p>}

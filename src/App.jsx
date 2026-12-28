@@ -25,7 +25,6 @@ import {CrossMarket} from './CrossMarket';
 import {FloatingDesk} from './FloatingDesk';
 import {ClosingReport} from './ClosingReport';
 import {DeskInbox} from './DeskInbox';
-import {Bell as InboxBell} from '@phosphor-icons/react';
 import {ReturnBrief} from './ReturnBrief';
 import {TradeContext} from './TradeUpdates';
 import {ActiveTrade,useActiveTrade} from './ActiveTrade';
@@ -36,7 +35,7 @@ import {useDeskShortcuts} from './DeskShortcuts';
 import {CommandPalette} from './CommandPalette';
 import {SidebarRisk,RiskProvider} from './SidebarRisk';
 import {DashboardLayout,LayoutEditor,useDashboardLayout} from './DashboardLayout';
-import {useLevelAlerts,LevelAlerts} from './LevelAlerts';
+import {useLevelAlerts,LevelAlerts,InboxButton} from './LevelAlerts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {startPage,useDeskScroll,readView,writeView} from './useDeskView';
 import {usePortfolioNotifications,PortfolioNotice} from './PortfolioNotifications';
@@ -49,7 +48,7 @@ import TransfersNet from './TransfersNet';
 import {PageHeader,PageNavigation} from './PageHeader';
 import {ChatCircleText,Table,ArrowsOut,ArrowsIn,Rows} from '@phosphor-icons/react';
 import {AskDeskPage,DailyBriefing} from './DeskAssistant';
-import {SetupLossNotice,useDeskSetupAlerts} from './DeskSetupAlerts';
+import {SetupLossNotice,useDeskSetupAlerts,useSetupLosses} from './DeskSetupAlerts';
 import {canonicalRoute,routeView,routeGroup,marketTabs,portfolioTabs} from './data/navigation.mjs';
 import {journalRouteTab} from './data/journal-navigation.mjs';
 import {useDisplayTime} from './DisplayTime';
@@ -390,10 +389,14 @@ function SessionDesk({workspace}) {
   }[topic];
   const floatingButton=pageContext&&<FloatingDesk key={topic} context={{...pageContext,topic}} marketKey={marketKey||primarySymbol} frame={timeframe}
     desk={{sheet,setupChart,setupAlerts,setupInterval,openClock:()=>setDialog('market-hours'),onReviewLevels:text=>{setDraftLevels(text);setDialog('import');}}}/>;
-  const inboxButton=<button className="icon-button desk-inbox-button" data-warning={!!push.problem} aria-description={push.problem||undefined} title={push.problem||'Notification center'} aria-label="Notification center" onClick={()=>setDialog('inbox')}><InboxBell size={20}/></button>;
+  const invalidations=useSetupLosses(setupAlerts.feed,briefing.now);
+  const inboxButton=<InboxButton warning={push.problem} onClick={()=>setDialog('inbox')} losses={section==='options'?invalidations.losses.length:0}/>;
   const searchButton=<button className="desk-search-button" title="Search Trading Desk" aria-label={shortcut.hint?'Search '+shortcut.hint+' · Search Trading Desk':'Search Trading Desk'} aria-keyshortcuts={shortcut.aria}
     onClick={()=>{setMenuOpen(false);setDialog('commands');}}><MagnifyingGlass size={19}/><span>Search </span>{shortcut.hint&&<kbd aria-hidden="true">{shortcut.hint}</kbd>}</button>;
-  return <RiskProvider trades={workspace.data.journal?.trades}><RangeContext.Provider value={setupAlerts}><IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}><div className="app-shell" data-collapsed={desktop&&collapsed||undefined} data-section={section} data-focus={focused||undefined} data-density={density} data-compact={compact||undefined}>
+  return <RiskProvider trades={workspace.data.journal?.trades}><RangeContext.Provider value={setupAlerts}><IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}>
+    <LevelAlerts enabled={levelAlerts.enabled&&['overview','options'].includes(section)} sheet={sheet} watchlist={watchlist}
+      quotes={quotes} options={section==='options'} roles={{QQQ:qqqRoles,SPY:spyRoles}}>
+    <div className="app-shell" data-collapsed={desktop&&collapsed||undefined} data-section={section} data-focus={focused||undefined} data-density={density} data-compact={compact||undefined}>
     {desktop&&!focused&&<DeskRail groups={primaryGroups} collapsed={collapsed} toggle={()=>{writeView(railKey,!collapsed);setCollapsed(!collapsed);}} inactive={menuOpen} group={group} section={section} watchlistOpen={watchlistOpen}
       search={<div className="rail-tools">{searchButton}{floatingButton}{inboxButton}</div>} historyRef={setChatHistoryHost} navigate={navigate} openMenu={openMenu}
       alerts={setupAlerts.feed?.unread} portfolioAlerts={notifications.feed?.unread}/>}
@@ -443,9 +446,8 @@ function SessionDesk({workspace}) {
       <TradeContext.Provider value={{active:tracked?.key,track}}><PageNavigation.Provider value={{expanded:menuOpen,open:openMenu,sections:group==='markets'?marketTabs:group==='portfolio'?portfolioTabs:null,sectionsLabel:group==='markets'?'Markets sections':'Portfolio sections',selected:section,unread:notifications.feed?.unread||0,navigate}}><main>
         <OfflineReview workspace={workspace}/>
         <UpdateNotice/>
-        {['overview','options'].includes(section)&&<><RangeInbox/><SetupLossNotice feed={setupAlerts.feed} now={briefing.now}/></>}
-        {levelAlerts.enabled&&['overview','options'].includes(section)&&
-          <LevelAlerts sheet={sheet} watchlist={watchlist} quotes={quotes} options={section==='options'} roles={{QQQ:qqqRoles,SPY:spyRoles}}/>}
+        {['overview','options'].includes(section)&&<RangeInbox/>}
+        {section==='overview'&&<SetupLossNotice {...invalidations}/>}
         <PortfolioNotice event={notifications.notice} onOpen={()=>{navigate('activity');notifications.dismiss();}} onDismiss={notifications.dismiss}/>
         {!user.mfaEnabled&&<div className="account-security-banner"><LockKey size={17}/><span>Protect your desk with two-step verification.</span><button className="text-button" onClick={()=>navigate('settings/account')}>Set up security <CaretRight size={15}/></button></div>}
 
@@ -524,7 +526,7 @@ function SessionDesk({workspace}) {
         <footer className="app-footer"><span>TRADING DESK <span className="footer-separator">/</span> EARLY ACCESS</span><span>IBKR · Yahoo Finance · Bitstamp · U.S. Treasury</span></footer>
       </main></PageNavigation.Provider></TradeContext.Provider>
     </div>
-      {dialog==='inbox'&&<DeskInbox push={push} watchlist={watchlist} openContract={contract=>chooseCommand({contract})} setup={setupAlerts} portfolio={notifications} onClose={()=>setDialog(null)} navigate={route=>{
+      {dialog==='inbox'&&<DeskInbox invalidations={section==='options'?invalidations:null} push={push} watchlist={watchlist} openContract={contract=>chooseCommand({contract})} setup={setupAlerts} portfolio={notifications} onClose={()=>setDialog(null)} navigate={route=>{
         if(route==='markets/calendar')briefing.setCalendarPeriod('upcoming');
         navigate(route);
       }}/>}
@@ -551,7 +553,7 @@ function SessionDesk({workspace}) {
     {dialog === 'plan' && planSnapshot && <PlanDialog symbol={planSnapshot.symbol} marketKey={planSnapshot.marketKey} setup={planSnapshot.setup} context={planSnapshot.context} quote={planSnapshot.quote} onClose={() => setDialog(null)} onSave={plan => { setPlans(p => [{ ...plan, id: crypto.randomUUID(), createdAt:new Date().toISOString(), notes: '', sessionDate:planSnapshot.quote.sessionDate, priceMode:planSnapshot.quote.provider==='IBKR'?'ibkr':'yahoo', marketQuote:{price:planSnapshot.quote.price,observedAt:planSnapshot.quote.observedAt,provider:planSnapshot.quote.provider} }, ...p]); setDialog(null); navigate('journal/plans'); setToast(`${planSnapshot.symbol} draft saved to Trade journal → Plans.`); }}/ >}
     {dialog === 'instrument' && selectedEntry && (chartableEntry(selectedEntry)?<Modal title={`${selectedEntry.symbol} details`} subtitle={selectedEntry.group==='FUND'?'Fund, trading context & catalysts':'Company, trading context & catalysts'} onClose={()=>setDialog(null)} wide className="company-modal"><CompanyDetail onClose={()=>setDialog(null)} key={selectedEntry.id} entry={selectedEntry} sheet={sheet} result={listingQuote(selectedEntry,quotes)} setupInterval={setupInterval} onUseCustom={watchlist.some(entry=>entry.id===selectedEntry.id)?()=>openCustomListing(selectedEntry.id):undefined}/></Modal>:<InstrumentDialog entry={selectedEntry} sheet={sheet} result={listingQuote(selectedEntry,quotes)} onClose={() => setDialog(null)}/>)}
     {toast && <div className="toast" role="status"><Check size={19}/>{toast}<button className="icon-button" aria-label="Dismiss notification" onClick={() => setToast('')}><X size={17}/></button></div>}
-  </div></IbkrStatusProvider></RangeContext.Provider></RiskProvider>;
+  </div></LevelAlerts></IbkrStatusProvider></RangeContext.Provider></RiskProvider>;
 }
 
 function WatchlistActivity({ count, watchlist, sheet, quotes, now, view, onView, sectorBasis, onSectorBasis, onInspect, onViewAll }) {
