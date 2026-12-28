@@ -91,7 +91,8 @@ test('one generic signal per new batch, durable cursor, no backlog and short dis
   assert.equal(f.calls.length,1);
   const [device,payload,options]=f.calls[0];
   assert.deepEqual(device,subscription);
-  assert.equal(payload,'{}');
+  assert.match(JSON.parse(payload).attempt,/^[a-f0-9-]{36}$/);
+  assert.deepEqual(Object.keys(JSON.parse(payload)),['attempt']);
   assert.equal(options.TTL,25);
   assert.equal(options.topic,'desk-alerts');
   assert.equal((await f.request('GET',null,{url:path+'/display'})).body.show,true);
@@ -182,24 +183,148 @@ test('gone targets are removed, redirect and transient failures stay private wit
   }
 });
 
-test('worker ignores supplied payloads, rechecks current authorization and avoids foreground duplicates',async()=>{
-  let allowed=false,foreground=false;
+const testNotice={action:'test',confirm:true,schedule};
+const attemptAt=(f,i=0)=>JSON.parse(f.calls[i][1]).attempt;
+const display=(f,attempt)=>f.request('GET',null,{url:path+'/display',headers:{'x-desk-delivery':attempt}});
+
+test('test requires explicit owner intent, enrollment and CSRF, has a separate cooldown and no alert writes',async t=>{
+  const f=fixture(t);
+  assert.equal((await f.request('POST',testNotice)).code,409);
+  await f.request('POST',enroll);
+  assert.equal((await f.request('POST',testNotice,{headers:{}})).code,403);
+  assert.equal((await f.request('POST',{...testNotice,confirm:false})).code,409);
+  assert.equal(f.calls.length,0);
+  f.db.exec('UPDATE desk_alert_settings SET armed=NULL');
+  const results=await Promise.all([f.request('POST',testNotice),f.request('POST',testNotice)]);
+  assert.deepEqual(results.map(r=>r.code).sort(),[200,429]);
+  assert.equal(f.calls.length,1);
+  assert.equal(f.calls[0][2].topic,'desk-test');
+  const attempt=attemptAt(f);
+  assert.equal((await display(f,attempt)).body.test,true);
+  assert.equal((await display(f,attempt)).body.show,true);
+  assert.equal(f.db.prepare('SELECT count(*) n FROM desk_setup_alerts').get().n,0);
+  f.db.exec('UPDATE desk_alert_settings SET armed=1');
+  f.advance(1000);f.alert();await f.tick();
+  assert.equal(f.calls.length,2);
+  assert.equal((await display(f,attemptAt(f,1))).body.test,false);
+  assert.equal((await display(f,attempt)).body.test,true);
+  f.restart();
+  assert.equal((await f.request('POST',testNotice)).code,429);
+  f.advance(60000);
+  assert.equal((await display(f,attempt)).body.show,false);
+  assert.equal((await f.request('POST',testNotice)).body.test,'accepted');
+  const {body}=await f.request();
+  assert.deepEqual(body.history.map(h=>h.kind),['test','setup','test']);
+  assert.doesNotMatch(JSON.stringify(body),/test-token|NEVER_INCLUDE|googleapis|insecure|opaque|attempt|12345/);
+});
+
+test('test honors saved and unsynced quiet schedules, records suppressions and never replays them',async t=>{
+  const f=fixture(t);
+  await f.request('POST',enroll);
+  assert.equal((await f.request('POST',{...testNotice,schedule:{...schedule,start:''}})).body.test,'quiet');
+  f.advance(60000);
+  await f.request('POST',{action:'schedule',schedule:{...schedule,end:''}});
+  assert.equal((await f.request('POST',testNotice)).body.test,'quiet');
+  f.advance(1000);f.alert();await f.tick();
+  await f.request('POST',{action:'schedule',schedule});
+  await f.tick();
+  assert.equal(f.calls.length,0);
+  assert.deepEqual((await f.request()).body.history.map(r=>r.outcome),['quiet','quiet','quiet']);
+  f.advance(300000);f.alert(200000);await f.tick();
+  f.alert();await f.tick();
+  f.alert();await f.tick();
+  assert.deepEqual((await f.request()).body.history.slice(0,3).map(r=>r.outcome),['cooldown','accepted','stale']);
+});
+
+test('delivery outcomes and authenticated browser receipts remain separate and session scoped',async t=>{
+  const f=fixture(t);
+  await f.request('POST',enroll);
+  await f.request('POST',testNotice);
+  const attempt=attemptAt(f);
+  const receipt={action:'receipt',attempt,browser:'shown'};
+  assert.equal((await f.request('POST',receipt,{headers:{}})).code,403);
+  assert.equal((await f.request('POST',{...receipt,browser:'invalid'})).code,400);
+  assert.equal((await display(f,'other')).body.show,false);
+  f.db.exec("INSERT INTO sessions VALUES('other',2800000000000,1800000000000)");
+  const other={auth:{session:{id:'other'}}};
+  assert.deepEqual((await f.request('GET',null,other)).body.history,[]);
+  assert.equal((await f.request('GET',null,{...other,url:path+'/display',headers:{'x-desk-delivery':attempt}})).body.show,false);
+  await f.request('POST',receipt,other);
+  assert.equal((await f.request()).body.history[0].browser,null);
+  await f.request('POST',receipt);
+  await f.request('POST',{...receipt,browser:'blocked'});
+  const {body}=await f.request();
+  assert.equal(body.history[0].outcome,'accepted');
+  assert.equal(body.history[0].browser,'shown');
+  assert.equal((await display(f,attempt)).body.show,false);
+  f.db.exec('DELETE FROM sessions');
+  assert.equal(f.db.prepare('SELECT count(*) n FROM desk_push_history').get().n,0);
+});
+
+test('history survives provider expiry without retaining a recipient and is capped and removed on revoke',async t=>{
+  const f=fixture(t,{send:async()=>{throw {statusCode:410};}});
+  await f.request('POST',enroll);
+  const result=await f.request('POST',testNotice);
+  assert.equal(result.body.active,false);
+  assert.equal(result.body.history[0].outcome,'expired');
+  assert.equal((await display(f,attemptAt(f))).body.show,false);
+  await f.request('POST',enroll);
+  for(let i=0;i<40;i++){f.advance(61000);await f.request('POST',{...testNotice,schedule:null});}
+  assert.equal((await f.request()).body.history.length,30);
+  assert.equal(f.db.prepare('SELECT count(*) n FROM desk_push_history').get().n,30);
+  assert.deepEqual((await f.request('DELETE')).body.history,[]);
+});
+
+test('an in-flight test cannot update a revoked or replaced device',async t=>{
+  let release,started;
+  const start=new Promise(r=>{started=r;});
+  const f=fixture(t,{send:async()=>{started();await new Promise(r=>{release=r;});throw {statusCode:410};}});
+  await f.request('POST',enroll);
+  const pending=f.request('POST',testNotice);
+  await start;
+  assert.equal((await f.request()).body.history[0].outcome,'sending');
+  await f.request('DELETE');
+  await f.request('POST',enroll);
+  release();await pending;
+  const {body}=await f.request();
+  assert.equal(body.active,true);
+  assert.deepEqual(body.history,[]);
+});
+
+test('worker displays authorized notices even with a visible tab, ignores supplied content and reports browser outcomes',async t=>{
+  const f=fixture(t);
+  await f.request('POST',enroll);
   const handlers={},notices=[];
+  let blocked=false;
   const self={addEventListener:(name,fn)=>{handlers[name]=fn;},clients:{matchAll:async()=>[{visibilityState:'visible'}]},
-    registration:{showNotification:async(...args)=>notices.push(args)}};
-  runInNewContext(readFileSync('public/desk-worker.js','utf8'),{self,AbortSignal,fetch:async(url,opts)=>{
-    assert.equal(url,path+'/display');assert.equal(opts.redirect,'error');
-    return {ok:true,json:async()=>({show:allowed,foreground})};
-  }});
-  const deliver=async()=>{
+    registration:{showNotification:async(...args)=>{if(blocked)throw Error();notices.push(args);}}};
+  const fetch=async(url,opts)=>{
+    const headers=Object.fromEntries(Object.entries(opts.headers).map(([k,v])=>[k.toLowerCase(),v]));
+    const result=await f.request(opts.method||'GET',opts.body&&JSON.parse(opts.body),{url,headers});
+    return {ok:result.code===200,json:async()=>result.body};
+  };
+  runInNewContext(readFileSync('public/desk-worker.js','utf8'),{self,AbortSignal,fetch});
+  const deliver=async attempt=>{
     let work;
-    handlers.push({data:{text:()=> 'DO_NOT_SHOW'},waitUntil:p=>{work=p;}});
+    handlers.push({data:{json:()=>({attempt,text:'DO_NOT_SHOW'})},waitUntil:p=>{work=p;}});
     await work;
   };
-  await deliver();assert.equal(notices.length,0);
-  allowed=true;foreground=true;
-  await deliver();assert.equal(notices.length,0);
-  foreground=false;
-  await deliver();assert.equal(notices.length,1);
-  assert.doesNotMatch(JSON.stringify(notices),/DO_NOT_SHOW/);
+  await f.request('POST',testNotice);
+  await deliver('00000000-0000-0000-0000-000000000000');
+  assert.equal(notices.length,0);
+  await deliver(attemptAt(f));await deliver(attemptAt(f));
+  assert.equal(notices.length,1);
+  assert.match(notices[0][1].body,/Test notification/);
+  assert.equal((await f.request()).body.history[0].browser,'shown');
+  f.advance(1000);f.alert();await f.tick();await deliver(attemptAt(f,1));
+  assert.equal(notices.length,2);
+  assert.match(notices[1][1].body,/new alert/);
+  assert.doesNotMatch(JSON.stringify(notices),/DO_NOT_SHOW|NEVER_INCLUDE/);
+  f.advance(60000);blocked=true;await f.request('POST',testNotice);await deliver(attemptAt(f,2));
+  assert.equal((await f.request()).body.history[0].browser,'blocked');
+  f.advance(60000);blocked=false;await f.request('POST',testNotice);
+  await f.request('POST',{action:'schedule',schedule:{...schedule,end:''}});
+  await deliver(attemptAt(f,3));
+  assert.equal((await f.request()).body.history[0].browser,'suppressed');
+  assert.equal(notices.length,2);
 });

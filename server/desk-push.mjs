@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {sendNotification} from 'web-push';
 
 const time=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
@@ -79,6 +79,19 @@ export function deskPush(account,{config=null,send=sendNotification,background=t
   );
   if(config&&!db.prepare('PRAGMA table_info(desk_push_devices)').all().some(column=>column.name==='sent_sequence'))
     db.exec('ALTER TABLE desk_push_devices ADD COLUMN sent_sequence INTEGER NOT NULL DEFAULT 0');
+  // Only opaque, session-bound attempt IDs go over the push channel. Keep
+  // diagnostics independent of the endpoint so a 410 remains explainable.
+  if(installed)db.exec(`
+    CREATE TABLE IF NOT EXISTS desk_push_history(
+      session TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+      attempt TEXT PRIMARY KEY, kind TEXT NOT NULL, at INTEGER NOT NULL,
+      sequence INTEGER, outcome TEXT NOT NULL, browser TEXT
+    );
+    CREATE INDEX IF NOT EXISTS desk_push_by_session ON desk_push_history(session,at);
+    CREATE TRIGGER IF NOT EXISTS desk_push_history_cleanup AFTER DELETE ON sessions BEGIN
+      DELETE FROM desk_push_history WHERE session=OLD.id;
+    END;
+  `);
   const get=id=>installed&&db.prepare('SELECT * FROM desk_push_devices WHERE session=?').get(id);
   function remove(id){
     if(installed)db.prepare('DELETE FROM desk_push_devices WHERE session=?').run(id);
@@ -93,10 +106,40 @@ export function deskPush(account,{config=null,send=sendNotification,background=t
   function scheduleFor(row){
     try{return deviceSchedule(JSON.parse(row.schedule));}catch{return null;}
   }
+  function decode(row){
+    try{return cleanSubscription(JSON.parse(account.decrypt(row.envelope,'desk-push:'+row.session)));}
+    catch{return null;}
+  }
+  function record(id,kind,at,outcome,sequence=null){
+    const attempt=randomUUID();
+    db.prepare('INSERT INTO desk_push_history(session,attempt,kind,at,outcome,sequence) VALUES(?,?,?,?,?,?)')
+      .run(id,attempt,kind,at,outcome,sequence);
+    db.prepare(`DELETE FROM desk_push_history WHERE session=? AND rowid NOT IN
+      (SELECT rowid FROM desk_push_history WHERE session=? ORDER BY rowid DESC LIMIT 30)`).run(id,id);
+    return attempt;
+  }
+  const recentTest=id=>db.prepare("SELECT max(at) AS at FROM desk_push_history WHERE session=? AND kind='test'").get(id).at;
   function status(id){
     const device=get(id);
+    const sub=device&&decode(device);
+    // Compare the actual subscription, including rotated keys, without returning
+    // a provider endpoint or a cross-session identifier to the page.
+    const binding=sub?createHash('sha256').update(JSON.stringify([account.csrf(id),sub.endpoint,sub.keys.p256dh,sub.keys.auth])).digest('hex'):null;
+    const history=installed?db.prepare('SELECT kind,at,outcome,browser FROM desk_push_history WHERE session=? ORDER BY rowid DESC LIMIT 30').all(id):[];
     return {available:!!config,active:!!device,...(config&&{publicKey:config.publicKey}),
-      ...(device&&{schedule:scheduleFor(device),result:device.result})};
+      ...(installed&&{history}),...(device&&{binding,schedule:scheduleFor(device),result:device.result})};
+  }
+  function checkDisplay(id,attempt){
+    const device=get(id),at=now();
+    if(!config||!device)return {show:false};
+    const item=attempt?db.prepare('SELECT * FROM desk_push_history WHERE session=? AND attempt=?').get(id,attempt):
+      {kind:'setup',at:device.sent,sequence:device.sent_sequence,outcome:device.result};
+    if(!item||item.browser||!['sending','accepted'].includes(item.outcome)||item.at<device.joined)return {show:false};
+    const schedule=scheduleFor(device),settings=item.kind==='setup'?armed():null;
+    const show=at>=item.at&&at-item.at<30000&&!quietAt(schedule,at)&&
+      (item.kind==='test'||(settings?.armed!=null&&item.at>settings.armed&&item.sequence>settings.observed));
+    // Older workers use the original GET during a rolling update.
+    return attempt?{show,test:item.kind==='test',csrf:account.csrf(id)}:{show,foreground:false};
   }
   const armed=()=>db.prepare('SELECT armed,observed FROM desk_alert_settings WHERE id=1').get();
   const latest=()=>db.prepare('SELECT COALESCE(max(rowid),0) AS n FROM desk_setup_alerts').get().n;
@@ -112,23 +155,40 @@ export function deskPush(account,{config=null,send=sendNotification,background=t
       if(!id||!validSession(id))return reply(401);
       if(path.endsWith('/display')){
         if(req.method!=='GET')return reply(405);
-        const device=get(id),schedule=device&&scheduleFor(device);
-        const age=device?.sent?now()-device.sent:Infinity;
-        const settings=config&&device?armed():null;
-        const show=settings?.armed!=null&&age>=0&&age<30000&&device.sent>settings.armed&&
-          device.sent_sequence>settings.observed&&['sending','accepted'].includes(device.result)&&!quietAt(schedule,now());
-        return reply(200,{show,foreground:show&&schedule.foreground});
+        return reply(200,checkDisplay(id,req.headers['x-desk-delivery']));
       }
       if(req.method==='GET')return reply(200,status(id));
       if(!['POST','DELETE'].includes(req.method))return reply(405);
       if(!req.headers['x-csrf-token']||req.headers['x-csrf-token']!==account.csrf(id))return reply(403);
       if(req.method==='DELETE'){
         remove(id);
+        if(installed)db.prepare('DELETE FROM desk_push_history WHERE session=?').run(id);
         return reply(200,status(id));
       }
       if(!config)return reply(503);
       const data=await input(req);
       if(closed||!validSession(id))return reply(401);
+      if(data?.action==='receipt'){
+        const device=get(id);
+        if(!device||typeof data.attempt!=='string'||!['shown','blocked','suppressed'].includes(data.browser))return reply(400);
+        db.prepare(`UPDATE desk_push_history SET browser=? WHERE session=? AND attempt=? AND at>=?
+          AND outcome IN ('sending','accepted') AND browser IS NULL`)
+          .run(data.browser,id,data.attempt,Math.max(device.joined,now()-60000));
+        return reply(200);
+      }
+      if(data?.action==='test'){
+        const row=get(id),at=now();
+        if(!row||data.confirm!==true)return reply(409);
+        const last=recentTest(id);
+        if(last!==null&&at-last<60000)return reply(429);
+        if(quietAt(scheduleFor(row),at)||quietAt(deviceSchedule(data.schedule),at)){
+          record(id,'test',at,'quiet');
+          return reply(200,{...status(id),test:'quiet'});
+        }
+        const test=await dispatch(row,'test',at);
+        if(closed||!validSession(id))return reply(401);
+        return reply(200,{...status(id),test});
+      }
       const settings=deviceSchedule(data?.schedule);
       if(!settings)return reply(400);
       if(data.action==='schedule'){
@@ -160,7 +220,13 @@ export function deskPush(account,{config=null,send=sendNotification,background=t
     // duplicate timers and restarts. Never replay a stale or muted backlog.
     const claim=db.prepare('UPDATE desk_push_devices SET cursor=? WHERE session=? AND cursor=?')
       .run(upper,id,row.cursor);
-    if(!claim.changes||settings?.armed==null||quietAt(schedule,at)||at-row.sent<30000)return;
+    if(!claim.changes)return;
+    const skip=reason=>record(id,'setup',at,reason);
+    if(settings?.armed==null)return skip('paused');
+    if(quietAt(schedule,at))return skip('quiet');
+    if(at-row.sent<30000)return skip('cooldown');
+    if(upper<=settings.observed)return skip('read');
+    let reason='stale';
     const eligible=db.prepare('SELECT rowid,detail FROM desk_setup_alerts WHERE rowid>? AND rowid<=? ORDER BY rowid DESC LIMIT 250')
       .all(Math.max(row.cursor,settings.observed),upper).find(({detail})=>{
         let alert;
@@ -168,27 +234,35 @@ export function deskPush(account,{config=null,send=sendNotification,background=t
         const date=alert?.lostAt??alert?.confirmedAt;
         if(typeof date!=='string')return false;
         const instant=Date.parse(date);
-        return instant>Math.max(settings.armed,row.joined)&&instant<=at&&at-instant<180000&&
-          new Date(instant).toISOString()===date&&!quietAt(schedule,instant);
+        if(!(instant>Math.max(settings.armed,row.joined)&&instant<=at&&at-instant<180000&&new Date(instant).toISOString()===date))return false;
+        if(quietAt(schedule,instant)){reason='quiet';return false;}
+        return true;
       });
-    if(!eligible)return;
-    let subscription;
-    try{subscription=cleanSubscription(JSON.parse(account.decrypt(row.envelope,'desk-push:'+id)));}
-    catch{/* Encrypted data can be damaged or bound to another session. */}
-    if(!subscription){remove(id);return;}
-    db.prepare("UPDATE desk_push_devices SET sent=?,sent_sequence=?,result='sending' WHERE session=?").run(at,eligible.rowid,id);
+    if(!eligible)return skip(reason);
+    await dispatch(row,'setup',at,eligible.rowid);
+  }
+
+  async function dispatch(row,kind,at,sequence=null){
+    const id=row.session,subscription=decode(row);
+    if(!subscription){
+      remove(id);record(id,kind,at,'invalid');return 'invalid';
+    }
+    // The synchronous insert claims a test before any network wait. Test
+    // messages never advance the setup cursor or consume its cooldown.
+    const attempt=record(id,kind,at,'sending',sequence);
+    if(kind==='setup')db.prepare("UPDATE desk_push_devices SET sent=?,sent_sequence=?,result='sending' WHERE session=?").run(at,sequence,id);
     let result='accepted';
     try{
-      // web-push 4 uses one HTTPS request. Its transport rejects every 3xx
-      // and never follows redirects. Do not log thrown errors or responses.
-      await send(subscription,'{}',{vapidDetails:config,TTL:25,timeout:6000,urgency:'normal',topic:'desk-alerts'});
+      await send(subscription,JSON.stringify({attempt}),{vapidDetails:config,TTL:25,timeout:6000,urgency:'normal',
+        topic:kind==='test'?'desk-test':'desk-alerts'});
     }catch(error){
       result=[404,410].includes(error?.statusCode)?'expired':'failed';
     }
     if(closed)return;
-    // An in-flight result may belong to a device removed or replaced meanwhile.
+    db.prepare('UPDATE desk_push_history SET outcome=? WHERE session=? AND attempt=?').run(result,id,attempt);
     if(result==='expired')db.prepare('DELETE FROM desk_push_devices WHERE session=? AND envelope=?').run(id,row.envelope);
-    else db.prepare('UPDATE desk_push_devices SET result=? WHERE session=? AND envelope=?').run(result,id,row.envelope);
+    else if(kind==='setup')db.prepare('UPDATE desk_push_devices SET result=? WHERE session=? AND envelope=?').run(result,id,row.envelope);
+    return result;
   }
   async function tick(){
     if(!installed||busy||closed)return;

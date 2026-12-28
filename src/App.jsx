@@ -1,6 +1,7 @@
 import {useBreadthHistory} from './useBreadthHistory';
 import {PrivateDesk} from './PrivateDesk';
 import {PhoneBar} from './PhoneBar';
+import {useDevicePush} from './DevicePush';
 import {useDelivery} from './AlertDelivery';
 import {MarketReminders} from './MarketReminders';
 import {validateDrawings as validateChartScope} from './data/drawings.mjs';
@@ -210,7 +211,8 @@ function SessionDesk({workspace}) {
   useEffect(()=>{if(!user.mfaEnabled)navigate('settings/account');},[]);
   const notifications=usePortfolioNotifications();
   const setupAlerts=useDeskSetupAlerts();
-  useDelivery(setupAlerts.feed);
+  const push=useDevicePush(dialog==='inbox');
+  useDelivery(setupAlerts.feed,push.ready);
   useEffect(()=>{if(import.meta.env.PROD&&navigator.serviceWorker)navigator.serviceWorker.register("/desk-worker.js").catch(()=>{});},[]);
   const [toast, setToast] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -373,7 +375,7 @@ function SessionDesk({workspace}) {
   }[topic];
   const floatingButton=pageContext&&<FloatingDesk key={topic} context={{...pageContext,topic}} marketKey={marketKey||primarySymbol} frame={timeframe}
     desk={{sheet,setupChart,setupAlerts,setupInterval,openClock:()=>setDialog('market-hours'),onReviewLevels:text=>{setDraftLevels(text);setDialog('import');}}}/>;
-  const inboxButton=<button className="icon-button desk-inbox-button" title="Notification center" aria-label="Notification center" onClick={()=>setDialog('inbox')}><InboxBell size={20}/></button>;
+  const inboxButton=<button className="icon-button desk-inbox-button" data-warning={!!push.problem} aria-description={push.problem||undefined} title={push.problem||'Notification center'} aria-label="Notification center" onClick={()=>setDialog('inbox')}><InboxBell size={20}/></button>;
   const searchButton=<button className="desk-search-button" title="Search Trading Desk" aria-label={shortcut.hint?'Search '+shortcut.hint+' · Search Trading Desk':'Search Trading Desk'} aria-keyshortcuts={shortcut.aria}
     onClick={()=>{setMenuOpen(false);setDialog('commands');}}><MagnifyingGlass size={19}/><span>Search </span>{shortcut.hint&&<kbd aria-hidden="true">{shortcut.hint}</kbd>}</button>;
   return <RiskProvider trades={workspace.data.journal?.trades}><RangeContext.Provider value={setupAlerts}><IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}><div className="app-shell" data-collapsed={desktop&&collapsed||undefined} data-section={section} data-focus={focused||undefined} data-density={density} data-compact={compact||undefined}>
@@ -507,7 +509,7 @@ function SessionDesk({workspace}) {
         <footer className="app-footer"><span>TRADING DESK <span className="footer-separator">/</span> EARLY ACCESS</span><span>IBKR · Yahoo Finance · Bitstamp · U.S. Treasury</span></footer>
       </main></PageNavigation.Provider></TradeContext.Provider>
     </div>
-      {dialog==='inbox'&&<DeskInbox watchlist={watchlist} openContract={contract=>chooseCommand({contract})} setup={setupAlerts} portfolio={notifications} onClose={()=>setDialog(null)} navigate={route=>{
+      {dialog==='inbox'&&<DeskInbox push={push} watchlist={watchlist} openContract={contract=>chooseCommand({contract})} setup={setupAlerts} portfolio={notifications} onClose={()=>setDialog(null)} navigate={route=>{
         if(route==='markets/calendar')briefing.setCalendarPeriod('upcoming');
         navigate(route);
       }}/>}

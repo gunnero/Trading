@@ -24,7 +24,7 @@ function ring(name){
   voice.connect(gain).connect(audio.destination);voice.start();voice.stop(start+.41);
 }
 export function muted(){return quiet(settings(),new Date());}
-export function useDelivery(feed){
+export function useDelivery(feed,backgroundReady){
   const initial=useRef(null);
   useEffect(()=>{
     function prepare(){if(settings().loss||settings().retest)unlock();}
@@ -47,15 +47,15 @@ export function useDelivery(feed){
     writeView(key,newest);
     const cfg=settings();
     ring(event.lostAt?cfg.loss:cfg.retest);
-    if(cfg.notify&&window.Notification?.permission==='granted'){
+    if(!backgroundReady&&cfg.notify&&window.Notification?.permission==='granted'){
       const title=event.lostAt?'Trading Desk · Setup invalidated':'Trading Desk · Retest confirmed';
       try{new Notification(title,{tag:'desk-'+newest,silent:true});}
       catch{navigator.serviceWorker?.getRegistration().then(worker=>worker?.showNotification(title,{tag:'desk-'+newest,silent:true})).catch(()=>{});}
     }
-  },[feed]);
+  },[feed,backgroundReady]);
 }
 
-export function Delivery({setup,contracts,go,rows,refresh,now}){
+export function Delivery({push,setup,contracts,go,rows,refresh,now}){
   const [cfg,set]=useState(settings),[note,report]=useState('');
   useEffect(()=>{
     const sync=event=>{if(event.key===deviceKey||event.key===null)set(settings());};
@@ -99,7 +99,7 @@ export function Delivery({setup,contracts,go,rows,refresh,now}){
       <label key={key}><input type="checkbox" checked={cfg[key]===true} onChange={e=>save({[key]:e.target.checked})}/>{label}</label>)}</div>}
     {cfg.notify&&<p>Only while the desk is open. Contract delivery requires the chain, compact monitor or notification center to receive the event. Background tabs can pause. Background setup alerts have separate controls below.</p>}
     <p role="status">{note} Matching start and end times turn quiet hours off. Muting silences optional notifications and sounds on this device. On-screen warnings remain visible.</p>
-    <DevicePush/>
+    <DevicePush push={push}/>
     <AlertPresets kind="Delivery" capture={()=>({retest:cfg.retest||'Off',loss:cfg.loss||'Off',start:cfg.start||'',end:cfg.end||''})}
       apply={({retest,loss,start,end})=>{
         if(![retest,loss].every(t=>t==='Off'||Object.hasOwn(tones,t))||![start,end].every(v=>v===''||/^([01]\d|2[0-3]):[0-5]\d$/.test(v)))return false;

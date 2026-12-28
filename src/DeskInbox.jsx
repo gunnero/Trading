@@ -11,7 +11,7 @@ import {inboxRows,alertTarget} from './data/desk-inbox.mjs';
 import {useFeed,useMinuteClock} from './Feeds';
 import {periodRange,marketDay} from './data/calendar.mjs';
 
-export function DeskInbox({setup,portfolio,onClose,navigate,watchlist,openContract}){
+export function DeskInbox({push,setup,portfolio,onClose,navigate,watchlist,openContract}){
   const {clockStamp,zoneLabel}=useDisplayTime();
   const now=useMinuteClock(),[selected,select]=useState('All');
   const calendar=useFeed('/api/calendar?'+new URLSearchParams(periodRange('upcoming',marketDay(now))));
@@ -39,7 +39,8 @@ export function DeskInbox({setup,portfolio,onClose,navigate,watchlist,openContra
   return <Modal title="Notification center" subtitle="Manage rules, delivery and recent activity." onClose={onClose}>
     <div className="desk-inbox">
       <AlertContext.Provider value={{watchlist,calendar,listings}}>
-      <Delivery now={now} refresh={()=>reload(n=>n+1)} rows={recent} setup={setup} contracts={contracts} go={route=>{onClose();navigate(route);}}/>
+      {push.problem&&<p role="status" className="push-warning">Background alerts need attention. See Manage monitoring and delivery.</p>}
+      <Delivery push={push} now={now} refresh={()=>reload(n=>n+1)} rows={recent} setup={setup} contracts={contracts} go={route=>{onClose();navigate(route);}}/>
       </AlertContext.Provider>
       <label>Filter notifications <select value={selected} onChange={e=>select(e.target.value)}>
         {['All','Setup','Contract','Price','Economic'].map(k=><option key={k}>{k}</option>)}
