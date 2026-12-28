@@ -2,10 +2,12 @@ import {createHash,randomUUID} from 'node:crypto';
 import {sendNotification} from 'web-push';
 
 const time=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
+const appleOrigin='https://web.push.apple.com';
+const isApplePush=subscription=>subscription.endpoint.startsWith(appleOrigin+'/');
 const endpoints=new Map([
   ['https://fcm.googleapis.com',/^\/fcm\/send\/[a-zA-Z0-9_:-]{16,2048}$/],
   ['https://updates.push.services.mozilla.com',/^\/wpush\/v2\/[a-zA-Z0-9_-]{16,2048}$/],
-  ['https://web.push.apple.com',/^\/[a-zA-Z0-9_-]{16,2048}$/],
+  [appleOrigin,/^\/[a-zA-Z0-9_-]{16,2048}$/],
 ]);
 function encoded(raw,size){
   if(typeof raw!=='string'||raw.length>128||!/^[A-Za-z0-9_-]+$/.test(raw))return false;
@@ -24,7 +26,7 @@ function failureCategory(error,subscription){
   const status=error?.statusCode;
   if(Number.isInteger(status)&&status>=300&&status<=599){
     const label='HTTP '+status;
-    if(subscription.endpoint.startsWith('https://web.push.apple.com/')&&
+    if(isApplePush(subscription)&&
        typeof error.body==='string'&&error.body.length<2048){
       try{
         const reason=JSON.parse(error.body)?.reason;
@@ -290,8 +292,10 @@ export function deskPush(account,{config=null,send=sendNotification,background=t
     if(kind==='setup')db.prepare("UPDATE desk_push_devices SET sent=?,sent_sequence=?,result='sending' WHERE session=?").run(at,sequence,id);
     let result='accepted',failure;
     try{
-      await send(subscription,JSON.stringify({attempt}),{vapidDetails:config,TTL:25,timeout:6000,urgency:'normal',
-        topic:kind==='test'?'desk-test':'desk-alerts'});
+      const options={vapidDetails:config,TTL:25,timeout:6000,urgency:'normal'};
+      // Apple rejected the optional Topic header. Desk already deduplicates each batch.
+      if(!isApplePush(subscription))options.topic=kind==='test'?'desk-test':'desk-alerts';
+      await send(subscription,JSON.stringify({attempt}),options);
     }catch(error){
       result=[404,410].includes(error?.statusCode)?'expired':'failed';
       if(result==='failed')failure=failureCategory(error,subscription);

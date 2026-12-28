@@ -1,4 +1,6 @@
 import {test} from 'node:test';
+import {randomBytes} from 'node:crypto';
+import {generateRequestDetails,generateVAPIDKeys} from 'web-push';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {Readable} from 'node:stream';
@@ -360,5 +362,29 @@ test('delivery history stores safe categories only, including allowlisted Apple 
     assert.doesNotMatch(JSON.stringify(body),/PRIVATE|example-fixture|endpoint|authorization|web.push.apple.com/);
     assert.doesNotMatch(JSON.stringify(f.db.prepare('SELECT * FROM desk_push_history').all()),/PRIVATE|example-fixture|endpoint|authorization|web.push.apple.com/);
     assert.equal((await display(f,attemptAt(f))).body.show,false);
+  }
+});
+
+test('Apple test and setup requests omit Topic while other providers retain separate topics',async t=>{
+  // Inspect the actual request builder with ephemeral keys. No network or provider calls.
+  const vapidDetails={subject:'mailto:test@example.org',...generateVAPIDKeys()};
+  const keys={p256dh:generateVAPIDKeys().publicKey,auth:randomBytes(16).toString('base64url')};
+  for(const endpoint of ['https://web.push.apple.com/opaque-example-fixture',subscription.endpoint,
+    'https://updates.push.services.mozilla.com/wpush/v2/opaque-example-fixture']){
+    const f=fixture(t);
+    await f.request('POST',{...enroll,subscription:{endpoint,keys}});
+    assert.equal((await f.request('POST',testNotice)).body.test,'accepted');
+    f.advance(1000);f.alert();await f.tick();
+    assert.equal(f.calls.length,2);
+    for(const [i,[device,body,options]] of f.calls.entries()){
+      const {headers}=generateRequestDetails(device,body,{...options,vapidDetails});
+      assert.equal(headers.TTL,25);
+      assert.equal(headers.Urgency,'normal');
+      assert.ok(headers.Authorization);
+      if(endpoint.startsWith('https://web.push.apple.com/')){
+        assert.ok(!Object.keys(headers).some(name=>name.toLowerCase()==='topic'),'Apple request must omit Topic');
+      }else assert.equal(headers.Topic,i===0?'desk-test':'desk-alerts');
+      assert.equal((await display(f,attemptAt(f,i))).body.test,i===0);
+    }
   }
 });

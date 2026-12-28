@@ -20,10 +20,10 @@ try{
     INSERT INTO desk_alert_settings VALUES(1,NULL,0);`);
   const owner={db,now:()=>time,csrf:()=>process.env.OPENING_BELL_TEST_CSRF,
     profile:row=>({idleExpiresAt:row.expires}),encrypt:value=>value,decrypt:value=>value};
-  const sent=[],errors=[],actions=[];
+  const hasTopic=[],errors=[],actions=[];
   const config={publicKey:'B'+'A'.repeat(86),privateKey:'unused'};
   service=deskPush(owner,{config,background:false,send:async(_,body,options)=>{
-    sent.push(options.topic);
+    hasTopic.push(Object.hasOwn(options,'topic'));
     if(fail==='auth')throw {statusCode:403,body:'{"reason":"BadJwtToken","info":"PRIVATE"}'};
     if(fail)throw {statusCode:410};
   }});
@@ -71,14 +71,14 @@ try{
   await page.reload();
   await open();
   await expect(panel).toContainText('Enrolled ·');
-  expect(sent).toEqual([]);
+  expect(hasTopic).toEqual([]);
   await button('Send test notification').click();
   await expect(panel).toContainText('Push provider accepted');
   await panel.locator('summary').click();
   await expect(panel.getByRole('list')).toContainText('Browser display unconfirmed');
   await button('Send test notification').click();
   await expect(panel).toContainText('Wait one minute');
-  expect(sent).toEqual(['desk-test']);
+  expect(hasTopic).toEqual([false]);
   await page.setViewportSize({width:320,height:680});
   expect(await panel.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
   await page.keyboard.press('Escape');
@@ -104,7 +104,7 @@ try{
   await button('Send test notification').click();
   await expect(dialog).toContainText('expired this subscription');
   await expect(enable).toBeDisabled();
-  expect(sent).toEqual(['desk-test','desk-test','desk-test']);
+  expect(hasTopic).toEqual([false,false,false]);
   expect(actions.filter(x=>x==='subscribe')).toHaveLength(1);
   await expect(panel).toContainText('Replace this browser');
   expect(await page.evaluate(()=>window.device.removed)).toBe(0);
