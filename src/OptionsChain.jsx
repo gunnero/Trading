@@ -600,7 +600,7 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
         {rows.length>0&&<small className="oc-note">{data.cached?'Cached snapshot':rows.length+' verified contracts · '+live+' live'} · {status==='Frozen'?'Frozen quotes. ':''}
           {rows.length<window.length*2?'Partial window. Refresh to retry missing contracts. ':''}Select a call or put for details. Strikes vary by expiration. Width % uses the midpoint. DTE counts New York calendar days.</small>}
         </div></div>
-        </>,details:<div ref={detail}>{active?<Selection desk={desk} askContract={askContract} onHistory={setPremium} leg={active} stock={data.stock} pinning={pinning} frame={premiumFrame} setFrame={setPremiumFrame} spot={spot} clock={clock} now={now} setup={setup} book={book} busy={busy||data.cached} save={save}
+        </>,details:<div className="oc-detail-anchor" ref={detail}>{active?<Selection desk={desk} askContract={askContract} onHistory={setPremium} leg={active} stock={data.stock} pinning={pinning} frame={premiumFrame} setFrame={setPremiumFrame} spot={spot} clock={clock} now={now} setup={setup} book={book} busy={busy||data.cached} save={save}
         review={value=>{setError('');review({...value,revision:book.revision});}}/>:
         selected&&data.status==='ready'?<p role="status">This contract could not be verified in the selected window.</p>:null}</div>}}
         </TradingPanels>:<p>Select a current watchlist listing, SPY or QQQ to review its contracts.</p>}
