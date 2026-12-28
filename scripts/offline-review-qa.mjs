@@ -47,6 +47,9 @@ try{
   expect(outbound).toEqual([]);
   await copy.close();
   console.log('PASS private download, offline opening in a new context, bad password, relock and no network');
+  // A loopback-only test host remains offline even after Playwright
+  // removes its network override. Exercise the browser event in that case.
+  const isolated=await page.evaluate(()=>!navigator.onLine);
   await page.context().setOffline(true);
   const review=page.getByLabel('Offline review');
   await review.getByText('Review saved records').click();
@@ -61,6 +64,10 @@ try{
   expect(await review.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain('Sample review evidence');
   await page.context().setOffline(false);
+  if(isolated)await page.evaluate(()=>{
+    Object.defineProperty(navigator,'onLine',{configurable:true,value:true});
+    window.dispatchEvent(new Event('online'));
+  });
   await expect(review).toContainText('Back online');
   await review.getByText('Close review').click();
   await expect(review).toHaveCount(0);

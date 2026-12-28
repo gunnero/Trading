@@ -126,7 +126,32 @@ export function deskPush(account,{config=null,send=sendNotification,background=t
     END;
   `);
   const get=id=>installed&&db.prepare('SELECT * FROM desk_push_devices WHERE session=?').get(id);
+  // One short-lived owner test per session. Never persist or replay one on
+  // restart. Revalidate the exact enrollment and quiet hours at send time.
+  const pendingTests=new Map();
+  function cancelTest(id){
+    clearTimeout(pendingTests.get(id));
+    pendingTests.delete(id);
+  }
+  function scheduleTest(id,envelope,requested,schedule){
+    const timer=setTimeout(async()=>{
+      pendingTests.delete(id);
+      try{
+        if(closed||!validSession(id))return;
+        const row=get(id),at=now();
+        if(!row||row.envelope!==envelope||at<requested||at-requested>30000)return;
+        if(quietAt(scheduleFor(row),at)||quietAt(schedule,at)){
+          record(id,'test',at,'quiet');
+          return;
+        }
+        await dispatch(row,'test',at);
+      }catch{/* No retry after an uncertain delivery. */}
+    },15000);
+    timer.unref?.();
+    pendingTests.set(id,timer);
+  }
   function remove(id){
+    cancelTest(id);
     if(installed)db.prepare('DELETE FROM desk_push_devices WHERE session=?').run(id);
   }
   function validSession(id){
@@ -215,14 +240,18 @@ export function deskPush(account,{config=null,send=sendNotification,background=t
           .run(data.browser,id,data.attempt,Math.max(device.joined,now()-60000));
         return reply(200);
       }
-      if(data?.action==='test'){
+      if(data?.action==='test'||data?.action==='test-after-lock'){
         const row=get(id),at=now();
         if(!row||data.confirm!==true)return reply(409);
         const last=recentTest(id);
-        if(last!==null&&at-last<60000)return reply(429);
+        if(pendingTests.has(id)||(last!==null&&at-last<60000))return reply(429);
         if(quietAt(scheduleFor(row),at)||quietAt(deviceSchedule(data.schedule),at)){
           record(id,'test',at,'quiet');
           return reply(200,{...status(id),test:'quiet'});
+        }
+        if(data.action==='test-after-lock'){
+          scheduleTest(id,row.envelope,at,deviceSchedule(data.schedule));
+          return reply(202,{test:'scheduled'});
         }
         const test=await dispatch(row,'test',at);
         if(closed||!validSession(id))return reply(401);
@@ -242,6 +271,7 @@ export function deskPush(account,{config=null,send=sendNotification,background=t
         const envelope=account.encrypt(JSON.stringify(subscription),'desk-push:'+id);
         db.prepare('INSERT OR REPLACE INTO desk_push_devices(session,recipient,envelope,schedule,joined,cursor) VALUES(?,?,?,?,?,?)')
           .run(id,recipient,envelope,JSON.stringify(settings),now(),latest());
+        cancelTest(id);
       }else return reply(400);
       return reply(200,status(id));
     }catch{return reply(503);}
@@ -316,5 +346,5 @@ export function deskPush(account,{config=null,send=sendNotification,background=t
     finally{busy=false;}
   }
   const timer=installed&&background?setInterval(tick,15000).unref():null;
-  return {middleware,tick,close(){closed=true;clearInterval(timer);}};
+  return {middleware,tick,close(){closed=true;clearInterval(timer);for(const id of pendingTests.keys())cancelTest(id);}};
 }

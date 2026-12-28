@@ -83,7 +83,7 @@ export function useDevicePush(open){
         if(!current())return;
         if(info.active&&window.Notification?.permission==='denied'){
           info=await request('revoke');
-        }else if(info.active&&info.available&&info.schedule&&JSON.stringify(info.schedule)!==JSON.stringify(schedule())){
+        }else if(!warning&&info.active&&info.available&&info.schedule&&JSON.stringify(info.schedule)!==JSON.stringify(schedule())){
           info=await request({action:'schedule',schedule:schedule()});
         }
         if(current())setState({info,warning});
@@ -151,7 +151,7 @@ export function DevicePush({push}){
   },[locked]);
   useEffect(()=>{
     if(!testAt)return;
-    const timers=[2500,9000,30000].map(ms=>setTimeout(refresh,ms));
+    const timers=[2500,9000,18000,30000].map(ms=>setTimeout(refresh,ms));
     return ()=>timers.forEach(clearTimeout);
   },[testAt]);
   async function change(test=false){
@@ -164,9 +164,10 @@ export function DevicePush({push}){
       if(test){
         if(!ready)return;
         if(await checkBrowser(status,token)||!current())throw Error();
-        const {test:result}=await request({action:'test',confirm:true,schedule:schedule()});
+        const {test:result}=await request({action:test==='delay'?'test-after-lock':'test',confirm:true,schedule:schedule()});
         tested(Date.now());
-        say(result==='accepted'?'Push provider accepted the test. Look for a Trading Desk notification.':
+        say(result==='scheduled'?'Test requested. Lock your phone now or switch apps. Check delivery history after 30 seconds.':
+          result==='accepted'?'Push provider accepted the test. Look for a Trading Desk notification.':
           result==='quiet'?'Test suppressed. Check quiet hours and temporary mute.':'Test failed. Check delivery history.');
       }else if(status.active){
         let revoked=false,removed=false;
@@ -206,19 +207,26 @@ export function DevicePush({push}){
   }
   if(!status)return problem?<button type="button" className="text-button" onClick={refresh}>Retry background alert check</button>:null;
   if(!status.available&&!status.active)return <small>Background push is disabled by the administrator.</small>;
+  // Installation hints only. The available browser APIs determine support.
+  const appleMobile=/iPhone|iPad|iPod/.test(navigator.userAgent)||/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1;
+  const standalone=navigator.standalone===true||window.matchMedia('(display-mode: standalone)').matches;
+  const homeHint=appleMobile&&!standalone&&!status.active;
   const partial=!!status.schedule?.start!==!!status.schedule?.end;
   return <div className="desk-background-push">
     <strong>Background setup alerts</strong>
     <p>Receive generic notices for new setup confirmations and invalidations while monitoring is on. Signing out removes enrollment.</p>
+    {homeHint&&<p>Open Trading Desk from its Home Screen icon and return here to enroll. To add the icon, use Safari → Share → Add to Home Screen. Keep Open as Web App on if shown.</p>}
+    {appleMobile&&standalone&&<p>Home Screen app · {supported?'Background notices are silent. Look in Notification Center after a test.':'Background push is unavailable here. Check whether this device supports web notifications.'}</p>}
     {!status.active&&supported&&<label><input type="checkbox" disabled={busy} checked={consent} onChange={event=>confirm(event.target.checked)}/>
       {replaceExpired?'Replace this browser’s expired subscription and share its new push subscription':'Allow this device and share its push subscription'} and quiet schedule with the desk. Your browser’s push service can see delivery timing. Alerts can appear on the lock screen.</label>}
     {status.active&&<p>{ready?'Enrolled':'Enrollment needs attention'} · {status.schedule?.zone} · {partial?'Paused until both quiet times are set':'Follows saved quiet hours and temporary mute.'}</p>}
     <div className="record-line">
       {status.active&&<button type="button" className="button secondary" disabled={!ready||busy} onClick={()=>change(true)}>Send test notification</button>}
+      {status.active&&<button type="button" className="button secondary" disabled={!ready||busy} onClick={()=>change('delay')}>Send test in 15 seconds</button>}
       <button type="button" className="text-button" disabled={busy} onClick={refresh}>Check again</button>
-      {!supported&&!status.active?<p>This browser cannot enable background push here.</p>:
-        <button type="button" className="text-button" disabled={busy||!status.active&&!consent} onClick={()=>change()}>
-          {status.active?'Revoke background alerts':'Enable background alerts'}</button>}
+      {!supported&&!status.active&&!appleMobile&&<p>This browser cannot enable background push here.</p>}
+      {(supported||status.active)&&<button type="button" className="text-button" disabled={busy||!status.active&&!consent} onClick={()=>change()}>
+        {status.active?'Revoke background alerts':'Enable background alerts'}</button>}
     </div>
     {ready&&<small>One test per minute. Tests use your saved schedule and work without a market event.</small>}
     {notice&&<p role="status">{notice}</p>}

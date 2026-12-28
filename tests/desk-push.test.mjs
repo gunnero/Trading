@@ -388,3 +388,39 @@ test('Apple test and setup requests omit Topic while other providers retain sepa
     }
   }
 });
+
+test('lock screen test waits for the server timer, rate limits and leaves automatic setup delivery independent',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const f=fixture(t),delayed={...testNotice,action:'test-after-lock'};
+  await f.request('POST',enroll);
+  assert.equal((await f.request('POST',{...delayed,confirm:false})).code,409);
+  assert.equal((await f.request('POST',delayed)).code,202);
+  assert.equal((await f.request('POST',testNotice)).code,429);
+  assert.equal((await f.request('POST',delayed)).code,429);
+  f.advance(14999);t.mock.timers.tick(14999);
+  assert.equal(f.calls.length,0);
+  f.advance(1);t.mock.timers.tick(1);
+  assert.equal(f.calls.length,1);
+  assert.equal(f.calls[0][2].topic,'desk-test');
+  assert.equal((await f.request('POST',testNotice)).code,429);
+  f.advance(1000);f.alert();await f.tick();
+  assert.equal(f.calls.length,2);
+});
+
+test('delayed test checks mute, revocation, replacement, session expiry, restart and overdue timers before delivery',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  for(const reason of ['mute','revoke','replace','expiry','restart','late']){
+    const f=fixture(t);
+    await f.request('POST',enroll);
+    assert.equal((await f.request('POST',{...testNotice,action:'test-after-lock'})).code,202);
+    if(reason==='mute')await f.request('POST',{action:'schedule',schedule:{...schedule,start:'10:00',end:'19:00'}});
+    if(reason==='revoke')await f.request('DELETE');
+    if(reason==='replace')await f.request('POST',enroll);
+    if(reason==='expiry')f.db.exec('DELETE FROM sessions');
+    if(reason==='restart')f.restart();
+    if(reason==='late')f.advance(31000);
+    f.advance(15000);t.mock.timers.tick(15000);
+    assert.equal(f.calls.length,0,reason);
+    if(reason==='mute')assert.equal((await f.request()).body.history[0].outcome,'quiet');
+  }
+});

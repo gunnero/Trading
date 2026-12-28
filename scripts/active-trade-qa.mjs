@@ -8,7 +8,8 @@ import {openAt,sampleChain} from '../tests/fixtures/chain.mjs';
 
 const runtime=await testRuntime(),browser=await launchBrowser();
 try{
-  const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+  // Let Playwright route the disposable broker fixtures after a WebKit reload.
+  const page=await browser.newPage({serviceWorkers:'block',viewport:{width:1440,height:900},reducedMotion:'reduce'});
   const errors=[],orders=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('request',req=>{if(req.method()!=='GET'&&new URL(req.url()).pathname!=='/api/options/pins'&&new URL(req.url()).pathname!=='/api/options/plans'&&new URL(req.url()).pathname!=='/api/options/trade-notes'&&/options|trading212/.test(req.url()))orders.push(req.url());});
@@ -102,15 +103,43 @@ try{
   await page.goto(runtime.url+'/#journal/plans');
   await page.getByText('Live trade notes',{exact:true}).click();
   await expect(page.locator('.trade-notes')).toContainText('Calm and focused');
+  // The trade panel persists across navigation. Its presence alone
+  // doesn't mean Overview has finished loading its mock market reads.
+  // Reloading mid-response makes WebKit cancel the fixture routes.
+  const pending=new Set();
+  const track=req=>{if(req.url().includes('/api/market/'))pending.add(req);};
+  let finished=0;
+  const done=req=>{if(pending.delete(req))finished=Date.now();};
+  page.on('request',track);
+  page.on('requestfinished',done);
+  page.on('requestfailed',done);
+  const intraday=page.waitForEvent('requestfinished',req=>req.url().includes('/api/market/intraday?'));
   await page.goto(runtime.url+'/#overview');
   await expect(panel).toContainText('QQQ 612 Call');
+  await intraday;
+  // The scanner requests its listings in batches, with gaps between them.
+  await expect.poll(()=>pending.size===0&&Date.now()-finished>=600,{timeout:12000}).toBe(true);
+  page.off('request',track);
+  page.off('requestfinished',done);
+  page.off('requestfailed',done);
   await page.reload();
   await expect(panel).toContainText('Live');
   await page.setViewportSize({width:390,height:844});
   await expect(panel).toBeInViewport();
   expect(await panel.evaluate(p=>p.scrollWidth<=p.clientWidth)).toBeTruthy();
+  // Keep the connection to the fixture. Explicitly show the offline review
+  // so the test exercises overlap even on hosts with a network interface.
+  await page.evaluate(()=>{
+    Object.defineProperty(navigator,'onLine',{configurable:true,value:false});
+    window.dispatchEvent(new Event('offline'));
+  });
+  await expect(page.getByLabel('Offline review')).toBeVisible();
   await button('Minimize active trade').click();
   await button('Expand active trade').click();
+  await page.evaluate(()=>{
+    delete navigator.onLine;
+    window.dispatchEvent(new Event('online'));
+  });
   await panel.getByRole('button',{name:'Open chain'}).click();
   await expect(page.locator('.oc-detail-title')).toContainText('QQQ 612 Call');
   await button('Stop tracking contract').click();

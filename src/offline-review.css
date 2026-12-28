@@ -12,3 +12,14 @@
 .offline-save form{display:flex;flex-wrap:wrap;align-items:end;gap:12px}
 .offline-save form label{display:grid;gap:6px;min-width:0}
 .offline-save input[type=password]{max-width:100%;min-width:0;box-sizing:border-box;border:1px solid var(--border);background:var(--panel);color:var(--text);padding:8px;border-radius:6px}
+/* The phone bar and trade controls occupy the bottom edge. Keep the
+   review in the document when a trade monitor is present. */
+@media screen and (max-width:950px){
+  .main-shell:has(.phone-bar) .offline-review{
+    bottom:calc(65px + env(safe-area-inset-bottom));
+    max-height:calc(100dvh - 100px - env(safe-area-inset-bottom));
+  }
+}
+.main-shell:has(.active-trade) .offline-review{
+  position:static;width:100%;max-height:none;box-shadow:none;
+}
