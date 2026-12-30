@@ -68,3 +68,23 @@
 .fv-distribution {display:grid; gap:6px; font-size:13px}
 .fv-distribution b:first-child {color:var(--primary)}
 .fv-distribution b:last-child {color:var(--amber)}
+
+.fc-context {font-variant-numeric:tabular-nums; overflow-wrap:anywhere}
+.fc-context>.oc-switch {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); width:100%}
+.fc-strikes {display:grid; gap:10px}
+.fc-strikes>div {padding:12px; display:grid; gap:7px; background:var(--panel); border-radius:10px}
+.fc-bar {display:flex; height:8px; border-radius:5px; background:var(--border); overflow:hidden}
+.fc-bar i:first-child {background:var(--primary)}
+.fc-bar i:last-child {background:var(--amber)}
+.fc-legs {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
+.fc-legs button {border:1px solid var(--border); background:var(--surface); font:inherit; font-size:13px; font-weight:600; border-radius:7px; min-height:44px}
+.fc-legs button:first-child,.fc-days b:nth-child(2) {color:var(--primary)}
+.fc-legs button:last-child,.fc-days b:nth-child(3) {color:var(--amber)}
+.fc-pair {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:10px}
+.fc-days {display:grid; grid-template-columns:1.6fr 1fr 1fr .8fr; text-align:right; align-items:center; font-size:13px; gap:4px}
+.fc-days>:first-child {text-align:left}
+.fc-context select {min-width:0; width:100%; max-width:100%}
+@container(max-width:600px){
+  .fc-context>.oc-switch {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fc-days {font-size:12px}
+}

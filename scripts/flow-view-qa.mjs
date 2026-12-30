@@ -30,17 +30,20 @@ try{
   await page.route('**/api/options/chain?*',route=>{
     const symbol=new URL(route.request().url()).searchParams.get('symbol');
     const data=make(symbol,at,6+(at-openAt)/60000);
-    if(new URL(route.request().url()).searchParams.has('aggregate'))
-      Object.assign(data.stock,{callVolume:50000,putVolume:75000,callVolumeAt:at,putVolumeAt:at});
+    if(new URL(route.request().url()).searchParams.has('aggregate')){
+      Object.assign(data.stock,{close:610,callVolume:50000,putVolume:75000,callVolumeAt:at,putVolumeAt:at});
+      data.comparisons={peer:{...data.stock,symbol:'SPY',last:701,close:700,callVolume:95000},
+        pair:data.contracts.slice(8,10).map(r=>({...r,expiry:data.dates[1],volume:1000}))};
+    }
     return route.fulfill({json:offline?{...data,status:'offline',cached:true}:data});
   });
   await page.route('**/api/options/observations?*',route=>{
     const {listing,day}=Object.fromEntries(new URL(route.request().url()).searchParams);
     const records=Array.from({length:7},(_,i)=>{
-      const stamp=openAt+(i-6)*60000,chain=make(listing,stamp,i);
+      const stamp=Date.parse(day+'T16:00:00Z')+(i-6)*60000,chain=make(listing,stamp,i);
       return {at:stamp,spot:chain.stock.last,expiry:day,rows:chain.contracts.map(r=>({...r,qualified:true}))};
     });
-    return route.fulfill({json:{listing,dates:[day],selected:day,records}});
+    return route.fulfill({json:{listing,dates:[day,'2026-12-11','2026-12-10','2026-12-09'],selected:day,records}});
   });
   await page.goto(runtime.url+'/#options/QQQ');
   const button=name=>page.getByRole('button',{name,exact:true});
@@ -68,15 +71,44 @@ try{
   await page.locator('[aria-label="Review measure"]').selectOption('recent');
   await expect(view.locator('.fv-sample')).toHaveCount(0);
   await page.locator('[aria-label="Review measure"]').selectOption('cumulative');
+  const context=view.locator('.fc-context');
+  const choose=name=>context.getByRole('button',{name,exact:true}).click();
+  await expect(context).toContainText('Top 3 of 9 strikes');
+  await choose('Open interest');
+  await expect(context).toContainText('of open interest');
+  await choose('Volume');
+  await context.locator('.fc-legs button').first().click();
+  await expect(page.locator('.oc-monitor-title')).toContainText('607');
+  await choose('0DTE vs later');
+  await expect(context).toContainText('0DTE share 69.2%');
+  await choose('Open interest');
+  await expect(context).toContainText('0DTE share 50.0%');
+  await choose('SPY vs QQQ');
+  await expect(context).toContainText('Price · Aligned');
+  await expect(context).toContainText('Volume · Split');
+  await choose('History');
+  await expect(context).toContainText('3/3 prior sessions');
+  await expect(context).toContainText('1.00× median');
+  await context.locator('select').selectOption({index:2});
+  await expect(context).toContainText('10:59 New York');
   for(const width of [320,390,720,1440]){
     await page.setViewportSize({width,height:850});
+    for(const [index,tab] of ['History','SPY vs QQQ','0DTE vs later','Strike concentration'].entries()){
+      await choose(tab);
+      expect(await context.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
+      if(process.env.DESK_ENGINE==='chromium'&&width===390){
+        await page.evaluate(()=>document.documentElement.dataset.theme='dark');
+        await page.setViewportSize({width:390,height:1500});
+        await context.screenshot({path:'../context-'+index+'.png',style:'.oc-monitor,.offline-review,nav{visibility:hidden!important}'});
+      }
+    }
     const bad=await view.evaluate(el=>[el,...el.querySelectorAll('.fv-body,.fv-row,.fv-grid,.fv-map,.fv-sample,.fv-strip,.fv-amount,.fv-timeline,.fv-print')].filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.className));
     expect(bad).toEqual([]);
     if(process.env.DESK_ENGINE==='chromium'&&width===390){
       await page.evaluate(()=>document.documentElement.dataset.theme='dark');
       await page.setViewportSize({width:390,height:1650});
-      await view.locator('.fv-panel').nth(2).screenshot({path:'../timeline.png',style:'.oc-monitor,.offline-review,nav{visibility:hidden!important}'});
-      await view.locator('.fv-panel').nth(1).screenshot({path:'../phone.png',style:'.oc-monitor,.offline-review,nav{visibility:hidden!important}'});
+      await view.locator('.fv-panel').nth(3).screenshot({path:'../timeline.png',style:'.oc-monitor,.offline-review,nav{visibility:hidden!important}'});
+      await view.locator('.fv-panel').nth(2).screenshot({path:'../phone.png',style:'.oc-monitor,.offline-review,nav{visibility:hidden!important}'});
     }
   }
   await button('Ticker totals').click();
@@ -92,8 +124,15 @@ try{
   await expect(view).toHaveCount(0);
   await expect(page.locator('.oc-monitor-title')).toContainText('613');
   await button('Flow').click();
+  // Wait for the new view's three archive reads before destroying the document.
+  // Verify the complete comparison again on the other side of the reload.
+  await choose('History');
+  await expect(context).toContainText('3/3 prior sessions');
   await page.reload();
   await expect(view).toContainText('Price fell in 2');
+  await choose('History');
+  await expect(context).toContainText('3/3 prior sessions');
+  await choose('Strike concentration');
   await view.locator('summary').filter({hasText:'Flow alerts'}).click();
   await button('Flow alerts · Off').click();
   await page.getByLabel('Window (min)').selectOption('1');
@@ -114,6 +153,8 @@ try{
   await page.evaluate(()=>window.dispatchEvent(new Event('online')));
   await expect(view).toContainText('Live comparison paused');
   await expect(view.locator('.fv-leg')).toHaveCount(0);
+  await expect(context).toContainText('Comparisons paused');
+  await expect(context.locator('.fc-legs')).toHaveCount(0);
   await expect(view.locator('.fv-print')).toHaveCount(0);
   await expect(page.getByLabel('Live timeline interval')).toHaveCount(0);
   await view.getByText('Ask DESK about this interval').click();
@@ -121,5 +162,5 @@ try{
   await expect(page.locator('.desk-chat-composer textarea').first()).toHaveValue(/recorded IBKR sample/);
   expect(writes).toEqual([]);
   expect(errors).toEqual([]);
-  console.log('PASS Classic, Flow, matched history, phone and desktop sizing, heatmap, selection, paused feed, Ask draft, no options writes');
+  console.log('PASS Classic, Flow, strike concentration, expiry, alignment, same-minute history, phone and desktop sizing, heatmap, selection, paused feed, Ask draft, no options writes');
 }finally{await browser?.close();await runtime.close();}

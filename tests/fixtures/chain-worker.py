@@ -26,9 +26,9 @@ class Fixture(worker['Window']):
         self.lookups += 1
         c.conId = i
         if c.secType == 'OPT':
-            if c.strike == 699:
+            if c.strike == 699 and not getattr(self,'future',False):
                 c.multiplier = '10'
-            if c.strike == 700 and c.right == 'P':
+            if c.strike == 700 and c.right == 'P' and not getattr(self,'future',False):
                 self.error(i, 0, 200, 'no match')
                 return
         self.contractDetails(i, SimpleNamespace(contract=c))
@@ -39,12 +39,12 @@ class Fixture(worker['Window']):
 
     def reqSecDefOptParams(self, i, symbol, exchange, kind, underlying):
         self.securityDefinitionOptionParameter(i, 'SMART', underlying, symbol, '100',
-            ['20261211', '20261214'], list(range(680, 720)))
+            ['20261211', '20261214'] + (['20261215'] if getattr(self, 'future', False) else []), list(range(680, 720)))
         self.securityDefinitionOptionParameterEnd(i)
 
     def reqMktData(self, i, c, generic, snapshot, regulatory, options):
         self.active.add(i)
-        assert len(self.active) <= 19
+        assert len(self.active) <= (22 if getattr(self, "future", False) else 19)
         self.marketDataType(i, self.mode)
         if c.secType == 'STK':
             if generic == '100,101':
@@ -71,6 +71,7 @@ class Fixture(worker['Window']):
         else:
             assert generic == '101'
         if self.mode == 1:
+            self.tickSize(i, 8, 1111)
             self.tickSize(i, 27, 23)
             self.tickSize(i, 28, 45)
         if self.mode == 2 or not self.frozen:
@@ -99,6 +100,7 @@ for generation, mode in enumerate([2, 1]):
                            expiry='', center=0, first='20261212'))
     client.commands.get_nowait()
     snapshot = json.loads(captured.getvalue().splitlines()[-1])
+    assert 'comparisons' not in snapshot
     assert snapshot['dates'] == ['20261214'] and snapshot['window'][4] == 701
     assert len(snapshot['contracts']) == 15
     assert client.lookups == 19 + generation * 3  # Retry only the missing legs.
@@ -159,3 +161,22 @@ assert sample.summary(64000)['prints'] == 0
 sample.quote(dict(bid=1, ask=1, bidAt=64000, askAt=64000))
 sample.receive('1;1;64003;12;1;true', 64004)
 assert sample.summary(64004)['unknown'] == [1,10000]
+
+for deny in [False,True]:
+    client=Fixture()
+    client.denied=deny
+    client.frozen=False
+    client.future=True
+    with contextlib.redirect_stdout(io.StringIO()) as captured:
+        client.window(dict(symbol='QQQ', generation=7, mode=1, aggregate=True,
+                           expiry='', center=0, first='20261214'))
+    snapshot=json.loads(captured.getvalue().splitlines()[-1])
+    extra=snapshot['comparisons']
+    assert len(snapshot['contracts']) == 18 and len(client.active) == 22
+    assert ('peer' not in extra) if deny else (extra['peer']['symbol']=='SPY' and extra['peer']['putVolume']==700)
+    assert extra['C']['strike']==extra['P']['strike']==701
+    assert extra['C']['expiry']=='20261215' and extra['P']['volume']==1111
+    assert extra['C']['oi']==23 and extra['P']['oi']==45
+    assert 'id' not in extra['C'] and 'id' not in extra.get('peer', {})
+    client.stop_ticks(list(client.ticks))
+    assert not client.samples and not client.active

@@ -33,7 +33,23 @@ function normalize(msg,symbol,listing){
     const key=createHash('sha256').update(JSON.stringify([listing||symbol,expiry,right,strike,id])).digest('hex');
     return {...tick,key,id,symbol,...(listing&&{listing}),expiry,right,strike};
   });
+  const comparisons={};
+  const {peer,C,P}=msg.comparisons||{};
+  const other=symbol==='SPY'?'QQQ':symbol==='QQQ'?'SPY':null;
+  const live=r=>r?.mode===1&&!r.issue&&!r.cached;
+  if(other&&live(peer)&&peer.symbol===other){
+    const {last,close,tradeTime,callVolume,callVolumeAt,putVolume,putVolumeAt}=peer;
+    comparisons.peer={symbol:other,mode:1,last,close,tradeTime,callVolume,callVolumeAt,putVolume,putVolumeAt};
+  }
+  if(live(C)&&live(P)&&C.strike===P.strike&&window.includes(C.strike)&&C.symbol===symbol&&P.symbol===symbol&&
+    C.right==='C'&&P.right==='P'&&C.expiry===P.expiry&&/^\d{8}$/.test(C.expiry)&&typeof C.expiry==='string'&&
+    dates.includes(iso(C.expiry))&&iso(C.expiry)!==expiry){
+    comparisons.pair=[C,P].map(({right,strike,volume,volumeAt,oi,oiAt})=>({
+      symbol,expiry:iso(C.expiry),mode:1,right,strike,volume,volumeAt,oi,oiAt
+    }));
+  }
   return {symbol,...(listing&&{listing}),expiry,dates,window,contracts,strikes:msg.strikes||[],stock:msg.stock,at:msg.at,
+    ...(msg.comparisons&&{comparisons}),
     status:msg.error?'unavailable':msg.loading?'loading':'ready',message:messages[msg.error],code:msg.code};
 }
 

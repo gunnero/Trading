@@ -6,6 +6,7 @@ import {marketDay} from './data/calendar.mjs';
 import {contractLabel,daysToExpiry} from './data/option-chain.mjs';
 import {acceleration,addSample,broadTotals,buckets,pairs,compare,describe,lead,liveFrame,printsAt,relative,unusual} from './data/flow-review.mjs';
 import {FlowHistory,compact,fmt,Period,signed,Switch,useRecords} from './FlowHistory';
+import {FlowContext} from './FlowContext';
 import {FlowAlerts,useFlowRules} from './FlowAlerts';
 import {Divergence,FlowTimeline,TradePressure} from './FlowTape';
 import './flow-view.css';
@@ -162,6 +163,7 @@ export function FlowView({chain,flow,now,roles,listing,inspect,ask,notify}){
   const day=marketDay(now),archive=useRecords(listing,day);
   const earlier=archive.dates.filter(d=>d<day);
   const d1=useRecords(earlier[0]?listing:null,earlier[0]),d2=useRecords(earlier[1]?listing:null,earlier[1]),d3=useRecords(earlier[2]?listing:null,earlier[2]);
+  const prior=useMemo(()=>[d1.rows,d2.rows,d3.rows],[d1.rows,d2.rows,d3.rows]);
   const live=liveFrame(chain,now);
   useEffect(()=>{
     const clear=()=>save([]);
@@ -186,6 +188,9 @@ export function FlowView({chain,flow,now,roles,listing,inspect,ask,notify}){
       {frame?<Pace now={now} frame={frame} samples={valid?history:[]} minutes={minutes} change={select} pace={pace} ask={ask} chain={chain}/>
         :<p>Live comparison paused. Check Session review for recorded windows.</p>}
     </Panel>
+    <Panel title="Flow comparisons" id="comparisons" initial badge={'IBKR · '+listing}>
+      <FlowContext key={listing} {...{frame,chain,now,minutes,delta:pace.delta,inspect,archive,prior,day}}/>
+    </Panel>
     <Panel title="Trade pressure & premium" id="tape" initial badge="IBKR · Sample">
       {frame?<TradePressure frame={frame} displayed={chain.window.length}/>:<p>Trade sampling paused. A live chain is required.</p>}
     </Panel>
@@ -196,7 +201,7 @@ export function FlowView({chain,flow,now,roles,listing,inspect,ask,notify}){
       {frame?<Heatmap {...{frame,chain,delta:pace.delta,minutes,inspect,premiums,zones,reason}}/>:<p>Waiting for a live chain.</p>}
     </Panel>
     <Panel title="Unusual options activity" id="activity" initial badge={frame?list.length+' matches':''}>
-      <Ranking rows={list} minutes={minutes} inspect={inspect} prior={[d1.rows,d2.rows,d3.rows]}/>
+      <Ranking rows={list} minutes={minutes} inspect={inspect} prior={prior}/>
     </Panel>
     <Panel title="Flow alerts" id="alerts" badge={config.enabled?'On':'Off'}>
       <FlowAlerts {...{config,update,frame,listing,notify,...rulePace}} activity={matches(rulePace.delta)}/>

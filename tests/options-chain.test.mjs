@@ -167,3 +167,29 @@ test('TWS worker validates legs, separates OI and frozen quotes, releases lines 
   assert.ifError(result.error);
   assert.equal(result.status,0,result.stderr);
 });
+
+test('comparison data is separate from actionable contracts and rejects mismatched legs',t=>{
+  const child=Object.assign(new EventEmitter(),{stdout:new PassThrough(),stdin:new PassThrough(),kill(){}});
+  const feed=createChainFeed({python:'/test',port:'17496',clientId:75,now:()=>openAt,launch:()=>child});
+  t.after(feed.close);
+  const view={symbol:'SPY',center:0,expiry:'',aggregate:true};
+  const C={symbol:'SPY',strike:702,right:'C',id:888,key:'excluded',mode:1,volume:4,expiry:'20261215'};
+  const P={...C,right:'P',id:889};
+  const peer={symbol:'QQQ',mode:1,last:611,id:900};
+  const emit=comparisons=>child.stdout.write(JSON.stringify({generation:1,expiry:'20261214',dates:['20261214','20261215'],
+    window:[702],strikes:[702],contracts:[{id:8,right:'C',strike:702}],at:openAt,comparisons})+'\n');
+  feed.read(view,true);
+  emit({C,P,peer});
+  const {comparisons,contracts}=feed.read(view);
+  assert.equal(comparisons.pair[0].expiry,'2026-12-15');
+  assert.equal(comparisons.pair[1].volume,4);
+  assert.equal(comparisons.peer.last,611);
+  assert.equal(comparisons.peer.id,undefined);
+  assert.equal(comparisons.pair[0].id,undefined);
+  assert.equal(comparisons.pair[0].key,undefined);
+  assert.deepEqual(feed.currentKeys(),[contracts[0].key]);
+  assert.throws(()=>feed.resolve('excluded'),{status:409});
+  emit({C,P:{...P,strike:703},peer:{...peer,mode:3}});
+  assert.deepEqual(feed.read(view).comparisons,{});
+  assert.equal(feed.read(view).status,'ready');
+});

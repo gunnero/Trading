@@ -253,6 +253,56 @@ class Window(EWrapper, EClient):
             time.sleep(.08)
         return self.commands.empty() and self.isConnected()
 
+    def comparisons(self, symbol, expiry, today, dates, options, spot):
+        # Only after all primary lines have been requested. Never place these
+        # extra contracts in the selectable/actionable window or its archive.
+        pending = {}
+        peer = {'SPY': 'QQQ', 'QQQ': 'SPY'}.get(symbol)
+        if peer:
+            c = contract(peer, 'STK')
+            c.primaryExchange = VENUES[peer][0]
+            pending['peer'] = (self.resolve(c), peer, None)
+        other = (dates[1] if expiry == today and len(dates) > 1 else
+                 today if expiry > today and today in dates else None)
+        strikes = {c.strike for c in options if c.right == 'C'} & {c.strike for c in options if c.right == 'P'}
+        if other and strikes and spot and not spot.get('issue') and spot.get('last'):
+            strike = min(strikes, key=lambda k:(abs(k-spot['last']), k))
+            for side in 'CP':
+                if not self.wait(.06):
+                    break
+                c = contract(symbol, 'OPT')
+                c.tradingClass, c.lastTradeDateOrContractMonth = symbol, other
+                c.strike, c.right, c.multiplier = strike, side, '100'
+                pending[side] = (self.resolve(c), symbol, (other, strike, side))
+        return pending
+
+    def comparison_lines(self, pending, lines):
+        for name, (i, symbol, key) in list(pending.items()):
+            if not self.lookup[i].is_set():
+                continue
+            del pending[name]
+            c = self.pick(i, symbol, VENUES.get(symbol, []), key)
+            if c and self.commands.empty():
+                lines[name] = (self.subscribe(c, name == 'peer'), symbol, key)
+                if not self.wait(.06):
+                    break
+
+    def comparison_snapshot(self, lines):
+        result = {}
+        for name, (i, symbol, key) in lines.items():
+            tick = self.ticks[i]
+            if tick.get('mode') != 1 or tick.get('issue'):
+                continue
+            if key is None:
+                result[name] = dict(tick, symbol=symbol)
+            else:
+                expiry, strike, side = key
+                oi = 'callOI' if side == 'C' else 'putOI'
+                result[name] = dict(symbol=symbol, expiry=expiry, right=side, strike=strike,
+                                    volume=tick.get('volume'), volumeAt=tick.get('volumeAt'),
+                                    oi=tick.get(oi), oiAt=tick.get(oi+'At'), mode=1)
+        return result
+
     def window(self, view):
         symbol, generation = view['symbol'], view['generation']
         mode = view['mode']
@@ -373,8 +423,13 @@ class Window(EWrapper, EClient):
             self.reqMarketDataType(2)
             if not stream():
                 return
+        pending, lines = {}, {}
+        if aggregate and not any(self.ticks[i].get('issue') == 101 for i in quotes):
+            pending = self.comparisons(symbol, expiry, view['first'], dates, options, spot)
         heartbeat = time.monotonic()
         while self.isConnected() and self.commands.empty():
+            if pending:
+                self.comparison_lines(pending, lines)
             # Retry denied optional subscriptions once with the Classic fields.
             for i in list(quotes):
                 if i in self.samples and self.ticks[i].get('issue'):
@@ -393,6 +448,8 @@ class Window(EWrapper, EClient):
                     rows.append(dict(tick, strike=c.strike, right=c.right, id=c.conId, oi=oi, oiAt=received))
                     if i in self.samples and tick.get('mode') == 1 and not tick.get('issue'):
                         rows[-1]['tape'] = self.samples[i].summary(now)
+                if aggregate:
+                    meta['comparisons'] = self.comparison_snapshot(lines)
                 emit(**meta, window=window, stock=spot, contracts=rows, at=now)
             if time.monotonic()-heartbeat>15:
                 self.reqCurrentTime()
