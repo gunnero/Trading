@@ -1,15 +1,17 @@
 import {useEffect,useState} from 'react';
 import {ArrowDown,ArrowUp,PushPin} from '@phosphor-icons/react';
 import {readView,writeView} from './useDeskView';
+import {withFlowDestination} from './data/navigation.mjs';
 import {primaryGroups} from './DeskRail';
 
 const key='trading-desk.navigation.v1';
 const all=primaryGroups.flatMap(([,links])=>links);
 const identifiers=all.map(([id])=>id);
 export function normalizeMenu(saved){
-  const valid=Array.isArray(saved?.order)&&saved.order.length===all.length&&
-    identifiers.every(id=>saved.order.includes(id))&&Array.isArray(saved.pinned);
-  return valid?{order:saved.order,pinned:identifiers.filter(id=>saved.pinned.includes(id))}:{order:identifiers,pinned:[]};
+  const order=withFlowDestination(saved?.order,identifiers);
+  const valid=Array.isArray(order)&&order.length===all.length&&
+    identifiers.every(id=>order.includes(id))&&Array.isArray(saved.pinned);
+  return valid?{order,pinned:identifiers.filter(id=>saved.pinned.includes(id))}:{order:identifiers,pinned:[]};
 }
 export function readMenu(){return normalizeMenu(readView(key));}
 export function restoreMenu(value){

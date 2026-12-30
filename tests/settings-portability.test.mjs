@@ -17,6 +17,15 @@ test('Display exports support earlier layouts and explicitly selected preference
   assert.deepEqual(displayProfile({format:1,...profile},pages),{format:1,...profile});
 });
 
+test('Existing profiles gain Flow after Options Chain without losing order or pins',()=>{
+  const order=['ask','options'],destinations=['options','options/flow','ask'];
+  const migrated=displayProfile({...file,menu:{...file.menu,order}},destinations);
+  assert.deepEqual(migrated.menu,{order:['ask','options','options/flow'],pinned:['ask']});
+  assert.deepEqual(migrated.profiles.Research.menu,{order:destinations,pinned:['ask']});
+  assert.throws(()=>displayProfile({...file,menu:{order:['options','options'],pinned:[]}},destinations));
+  assert.deepEqual(order,['ask','options']);
+});
+
 test('Display imports reject unknown fields, repeated destinations, hidden dashboards and untrusted commands',()=>{
   for(const input of [
     {token:'secret'}, {profiles:{Research:{...profile,account:1}}}, {layout:[{...layout[0],account:1},...layout.slice(1)]},

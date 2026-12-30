@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useLayoutEffect,useMemo,useState} from 'react';
 import {readView,writeView} from './useDeskView';
 import {useDisplayTime} from './DisplayTime';
 import {levelDistances} from './data/setup-checklist.mjs';
@@ -6,6 +6,8 @@ import {marketDay} from './data/calendar.mjs';
 import {contractLabel,daysToExpiry} from './data/option-chain.mjs';
 import {acceleration,addSample,broadTotals,buckets,pairs,compare,describe,lead,liveFrame,printsAt,relative,unusual} from './data/flow-review.mjs';
 import {FlowHistory,compact,fmt,Period,signed,Switch,useRecords} from './FlowHistory';
+import {flowSummary,sampleNote,scopeNote} from './data/flow-summary.mjs';
+import {tapeTotals} from './data/flow-tape.mjs';
 import {FlowContext} from './FlowContext';
 import {FlowAlerts,useFlowRules} from './FlowAlerts';
 import {Divergence,FlowTimeline,TradePressure} from './FlowTape';
@@ -156,34 +158,72 @@ function paceAt(samples,minutes){
   return {delta,speed:acceleration(delta,prior)};
 }
 
-export function FlowView({chain,flow,now,roles,listing,inspect,ask,notify}){
-  const [minutes,select]=useState(5);
-  const [config,update]=useFlowRules();
+function useFlowWindow(chain,now,minutes){
   const [history,save]=useState([]);
-  const day=marketDay(now),archive=useRecords(listing,day);
-  const earlier=archive.dates.filter(d=>d<day);
-  const d1=useRecords(earlier[0]?listing:null,earlier[0]),d2=useRecords(earlier[1]?listing:null,earlier[1]),d3=useRecords(earlier[2]?listing:null,earlier[2]);
-  const prior=useMemo(()=>[d1.rows,d2.rows,d3.rows],[d1.rows,d2.rows,d3.rows]);
   const live=liveFrame(chain,now);
   useEffect(()=>{
     const clear=()=>save([]);
     document.addEventListener('visibilitychange',clear);
     return ()=>document.removeEventListener('visibilitychange',clear);
   },[]);
-  useEffect(()=>{
+  // Commit the new sample before painting so the summary does not flash back
+  // to the collecting state on every quote update.
+  useLayoutEffect(()=>{
     if(!document.hidden)save(prev=>!live&&!prev.length?prev:addSample(prev,live));
   },[chain,live?.scope]);
   const valid=!!live&&history.at(-1)?.scope===live.scope&&history.at(-1).at===live.at;
   const pace=useMemo(()=>paceAt(valid?history:[],minutes),[history,minutes,valid]);
+  return {history,valid,pace,frame:live&&describe(live)};
+}
+
+function Summary({chain,now,frame,pace,minutes,preference,mini=false}){
+  const {clockTime,zoneLabel}=useDisplayTime();
+  const {headline,interval,session}=flowSummary(frame,pace,minutes,chain.symbol);
+  const ticker=!mini&&scopeNote(frame,broadTotals(chain,now).volume,chain.stock);
+  const sample=!mini&&frame&&sampleNote(tapeTotals(frame));
+  const oldest=frame?.volume&&Math.min(...frame.volumePairs.flatMap(p=>[p.C.leg.volumeAt,p.P.leg.volumeAt]));
+  return <section tabIndex={-1} aria-label="Flow summary" className={'oc-box fv-summary'+(mini?' fv-mini':'')}>
+    <div className="oc-line">
+      <h2>Flow summary</h2>
+      {mini?<button type="button" className="text-button" onClick={()=>preference.change(false)}>Hide summary</button>:
+        <label><input type="checkbox" checked={preference.enabled} onChange={e=>preference.change(e.target.checked)}/>Show compact summary in Classic</label>}
+    </div>
+    {frame&&<small>IBKR · {chain.symbol} · {chain.expiry} · {frame.volume?.count||0}/{chain.window.length} displayed strikes paired
+      {oldest!=null&&<> · Oldest volume {clockTime(oldest,true)} {zoneLabel}</>}</small>}
+    <strong>{headline}</strong>
+    {session&&<p>{session}{mini&&<> · {pace.delta.count} matched {pace.delta.count===1?'strike':'strikes'} in 5m</>}</p>}
+    {!mini&&interval&&<p>{interval}</p>}
+    {ticker&&<p>{ticker}</p>}
+    {sample&&<small>{sample}</small>}
+    {frame?.volume&&<small>{mini?'Volume does not establish trade direction.':'Each trade has two sides. These readings cannot tell who opened, closed or hedged a position.'}</small>}
+  </section>;
+}
+
+// Classic uses only the chain it already receives. No history, aggregate
+// subscription, alert rules or comparison legs are requested by this card.
+export function CompactFlow({chain,now,preference}){
+  const minutes=5;
+  const {frame,pace}=useFlowWindow(chain,now,minutes);
+  return <Summary mini {...{chain,now,frame,pace,minutes,preference}}/>;
+}
+
+export function FlowView({chain,flow,now,roles,listing,inspect,ask,notify,preference}){
+  const [minutes,select]=useState(5);
+  const [config,update]=useFlowRules();
+  const {history,valid,pace,frame}=useFlowWindow(chain,now,minutes);
+  const day=marketDay(now),archive=useRecords(listing,day);
+  const earlier=archive.dates.filter(d=>d<day);
+  const d1=useRecords(earlier[0]?listing:null,earlier[0]),d2=useRecords(earlier[1]?listing:null,earlier[1]),d3=useRecords(earlier[2]?listing:null,earlier[2]);
+  const prior=useMemo(()=>[d1.rows,d2.rows,d3.rows],[d1.rows,d2.rows,d3.rows]);
   const rulePace=useMemo(()=>paceAt(config.enabled&&valid?history:[],config.minutes),[history,config.minutes,config.enabled,valid]);
-  const frame=live&&describe(live);
-  const {reason}=levelDistances(roles,live&&chain.stock,now);
+  const {reason}=levelDistances(roles,frame&&chain.stock,now);
   const zones=reason?[]:roles.instrument.zones.filter(z=>['S','D'].includes(z.type));
   const premiums=printsAt(flow,chain,now);
   const readings=archive.rows.filter(f=>f.expiry===chain.expiry);
   const matches=delta=>unusual(frame,delta,premiums,readings,zones);
   const list=matches(pace.delta);
   return <div className="flow-view" id="flow-analysis">
+    <Summary {...{chain,now,frame,pace,minutes,preference}}/>
     <Panel title="Calls vs puts" id="pace" initial badge={frame?listing:'Waiting for live readings'}>
       {frame?<Pace now={now} frame={frame} samples={valid?history:[]} minutes={minutes} change={select} pace={pace} ask={ask} chain={chain}/>
         :<p>Live comparison paused. Check Session review for recorded windows.</p>}

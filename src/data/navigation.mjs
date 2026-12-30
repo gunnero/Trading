@@ -1,6 +1,16 @@
 const aliases={briefing:'markets/calendar',earnings:'markets/earnings',news:'markets/news',insights:'portfolio/insights',activity:'portfolio/activity',review:'journal/review',transfers:'settings/transfers'};
 const roots=new Set(['watchlist','overview','options','levels','markets','portfolio','journal','sentiment','settings','ask']);
 
+// Previous saved menus lack just the Flow destination. Leave validation of
+// the complete set (including duplicates) to each caller.
+export function withFlowDestination(order,destinations){
+  if(!Array.isArray(order)||!destinations.includes('options/flow')||
+    order.length!==destinations.length-1||order.includes('options/flow')||!order.includes('options'))return order;
+  const next=[...order];
+  next.splice(next.indexOf('options')+1,0,'options/flow');
+  return next;
+}
+
 export function canonicalRoute(value=''){
   const route=value.replace(/^#/,''),root=route.split(/[/?]/)[0];
   if(aliases[root])return aliases[root]+route.slice(root.length);

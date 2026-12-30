@@ -16,7 +16,7 @@ try{
  let tradeWrites=0;page.on('request',r=>{if(r.method()==='POST'&&/\/trading\/(preview|submit)/.test(r.url()))tradeWrites++;});
  const before=await read();await page.goto(runtime.url+'/#overview');
  const main=page.getByRole('navigation',{name:'Main navigation'});
- await expect(main.locator('.rail-section button')).toHaveText(['Overview','Options Chain','Ask DESK','Journal','Markets','Watchlist','Portfolio16','News']);
+ await expect(main.locator('.rail-section button')).toHaveText(['Overview','Options Chain','Options Flow','Ask DESK','Journal','Markets','Watchlist','Portfolio16','News']);
  await expect(page.getByRole('button',{name:'Account settings',exact:true})).toBeVisible();
  await page.locator('.page-header').getByRole('button',{name:'Key levels',exact:true}).click();await expect(page).toHaveURL(/#levels$/);await expect(main.getByRole('button',{name:'Overview',exact:true})).toHaveAttribute('aria-current','page');
  await page.getByRole('button',{name:'Back to Overview',exact:true}).click();await expect(page).toHaveURL(/#overview$/);

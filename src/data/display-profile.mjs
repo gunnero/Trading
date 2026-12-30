@@ -1,3 +1,4 @@
+import {withFlowDestination} from './navigation.mjs';
 import {validateDisplayTime} from './display-time.mjs';
 import {choices} from './theme-colors.mjs';
 
@@ -15,7 +16,7 @@ function ids(values,allowed,complete=false){
 }
 function layoutProfile({menu,density,layout},destinations){
   fields(menu,['order','pinned']);
-  const order=ids(menu.order,destinations,true),pinned=ids(menu.pinned,destinations);
+  const order=ids(withFlowDestination(menu.order,destinations),destinations,true),pinned=ids(menu.pinned,destinations);
   assert(['comfortable','compact','extra'].includes(density));
   assert(Array.isArray(layout)&&layout.some(row=>row?.visible===true));
   ids(layout.map(row=>row.id),Object.keys(sizes),true);

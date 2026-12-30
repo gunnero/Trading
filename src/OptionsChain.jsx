@@ -40,6 +40,7 @@ import {PageHeader} from './PageHeader';
 import {useDisplayTime} from './DisplayTime';
 import {optionKey,readView,writeView} from './useDeskView';
 import {optionListings,contractView,restoreChain} from './data/option-listings.mjs';
+import {CompactFlow} from './FlowView';
 import {OptionFlow} from './OptionFlow';
 import {ZeroDay} from './ZeroDay';
 import {useStockSetupDetails} from './useStockSetup';
@@ -323,6 +324,7 @@ function tickerState(id){
   return saved?.marketKey===id?saved:null;
 }
 
+const summaryKey='desk.flow.compact.v1';
 export default function OptionsChain({flowView,switchView,notifyFlow,focused,desk,askContract,setupAlerts,actions,pending,calendar,onCalendar,primary,alertButton,recapButton,focusButton,explicit,sheet,interval,watchlist}){
   const listings=useMemo(()=>optionListings(watchlist),[watchlist]);
   const [requested]=useState(()=>pending.current?.marketKey===explicit?pending.current:null);
@@ -338,6 +340,12 @@ export default function OptionsChain({flowView,switchView,notifyFlow,focused,des
   const [premiumFrame,setPremiumFrame]=useState(restored?.frame||'2m');
   const [view,setView]=useState(()=>restored?.view||(listings.has(primary)?contractView(primary,listings.get(primary)):null));
   const marketKey=view?.listing||view?.symbol,entry=listings.get(marketKey);
+  const [summary,setSummary]=useState(()=>readView(summaryKey)===true);
+  const preference={enabled:summary,change:value=>{
+    setSummary(value);
+    writeView(summaryKey,value);
+    if(readView(summaryKey)!==value)setNotice('Summary preference applies to this view only. Browser storage unavailable.');
+  }};
   const [flowRefresh,reloadFlow]=useState(0);
   const [alertRevision,reloadAlerts]=useState(0);
   const remote=useOptions(entry?'alerts':null,alertRevision,5000);
@@ -512,7 +520,7 @@ export default function OptionsChain({flowView,switchView,notifyFlow,focused,des
     finally{setBusy(false);}
   }
   return <div ref={top}>
-    <PageHeader title="Options Chain" titleAccessory={focusButton} description="Watchlist · SMART · USD per share" actions={
+    <PageHeader title={flowView?'Options Flow':'Options Chain'} helpTopic="Options Chain" titleAccessory={focusButton} description="Watchlist · SMART · USD per share" actions={
       <div className="oc-actions"><FloatingDesk focused={focused} desk={{...desk,pins:pinning.pins.map(p=>rows.find(x=>x.key===p.key)||pinning.extra.find(x=>x.key===p.key)||p)}} marketKey={marketKey} leg={active} frame={premiumFrame} now={now}/><ChainKeys root={top} chain={data} marketKey={marketKey} change={change}/><WarningSound/>
         {!focused&&editor(split,(value,saved)=>{
           writeView(splitKey,value);setSplit(value);
@@ -526,7 +534,11 @@ export default function OptionsChain({flowView,switchView,notifyFlow,focused,des
           <button aria-pressed={!flowView} onClick={()=>!flowView||switchView(false)}>Classic</button>
           <button aria-pressed={flowView} onClick={()=>flowView||switchView(true)}>Flow</button>
         </div>
-        {flowView&&!focused&&!monitor&&<button className="text-button" onClick={()=>document.getElementById('flow-analysis')?.scrollIntoView()}>Jump to flow analysis ↓</button>}
+        {(flowView||summary)&&entry&&!focused&&!monitor&&<button className="text-button" onClick={()=>{
+          const card=top.current.querySelector('.fv-summary');
+          card?.focus({preventScroll:true});
+          card?.scrollIntoView({block:'start'});
+        }}>Jump to Flow summary ↓</button>}
       </div>
       <form className="chain-find" onSubmit={findContract}>
         <input aria-label="Find contract" placeholder="QQQ 2027-01-15 670 C" maxLength={70} value={query} onChange={e=>typeQuery(e.target.value)}/>
@@ -644,7 +656,8 @@ export default function OptionsChain({flowView,switchView,notifyFlow,focused,des
       {notice&&<p role="status">{notice}</p>}
       {error&&!ticket&&<p role="alert">{error}</p>}
       <div hidden={focused||monitor} className="oc-secondary-panels">
-      <OptionFlow analysis={flowView&&entry?{roles,listing:marketKey,notify:notifyFlow,
+      {!flowView&&summary&&entry&&!focused&&!monitor&&<CompactFlow chain={data} now={now} preference={preference}/>}
+      <OptionFlow analysis={flowView&&entry?{preference,roles,listing:marketKey,notify:notifyFlow,
           ask:flowQuestion=>askContract({flowQuestion,listing:marketKey,symbol,frame:'2m'})}:null} flow={flow} refresh={()=>reloadFlow(n=>n+1)} chain={data} now={now}
         inspect={c=>{inspect(c.key);select(c.key);scrollToLeg.current=true;detail.current.scrollIntoView({block:'nearest'});}}
         review={r=>{change(r.key,r.expiry,r.strike);top.current.scrollIntoView();}}/>

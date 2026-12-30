@@ -50,15 +50,15 @@ try{
     if(process.env.DESK_CAPTURE)await page.screenshot({path:process.env.DESK_CAPTURE+'/'+name+'.png'});
   }
   const items=await nav.locator('.rail-section button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')));
-  expect(items).toEqual(['Overview','Options Chain','Ask DESK','Journal','Markets','Watchlist','Portfolio Manager','News']);
+  expect(items).toEqual(['Overview','Options Chain','Options Flow','Ask DESK','Journal','Markets','Watchlist','Portfolio Manager','News']);
   await page.goto(runtime.url+'/#settings/workspace');
   const settings=page.getByRole('region',{name:'Menu order'});
   await settings.getByRole('button',{name:'Move Journal up',exact:true}).click();
-  await expect(nav.locator('.rail-section button').nth(2)).toHaveText('Journal');
+  await expect(nav.locator('.rail-section button').nth(3)).toHaveText('Journal');
   await settings.getByRole('button',{name:'Pin News',exact:true}).click();
   await page.reload();
   await expect(nav.locator('.rail-section button').first()).toHaveText('News');
-  await expect(nav.locator('.rail-section button')).toHaveCount(8);
+  await expect(nav.locator('.rail-section button')).toHaveCount(9);
   await settings.getByText('Restore menu order').click();
   await expect(nav.locator('.rail-section button').first()).toHaveText('Overview');
   const searchKey=page.getByLabel('Search shortcut',{exact:true});

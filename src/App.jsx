@@ -108,7 +108,7 @@ const SettingsWatchlist=lazyPage(()=>import('./SettingsWatchlist').then(m=>({def
 import {DrawingProvider} from './ChartDrawings';
 import {ChartSettingsProvider,ChartHeader,ChartLevels,useSavedTimeframe} from './ChartSettings';
 
-const sections = [{id:'overview',title:'Overview',icon:SquaresFour},{id:'options',title:'Options Chain',icon:Table},{id:'markets',title:'Markets',icon:CalendarBlank},{id:'portfolio',title:'Portfolio Manager',icon:Briefcase},{id:'journal',title:'Journal',icon:Notebook},{id:'ask',title:'Ask DESK',icon:ChatCircleText},{id:'sentiment',title:'Fear & Greed',icon:Gauge},{id:'settings',title:'Settings',icon:Gear}];
+const sections = [{id:'overview',title:'Overview',icon:SquaresFour},{id:'options',title:'Options Chain',icon:Table},{id:'options/flow',title:'Options Flow',icon:Table},{id:'markets',title:'Markets',icon:CalendarBlank},{id:'portfolio',title:'Portfolio Manager',icon:Briefcase},{id:'journal',title:'Journal',icon:Notebook},{id:'ask',title:'Ask DESK',icon:ChatCircleText},{id:'sentiment',title:'Fear & Greed',icon:Gauge},{id:'settings',title:'Settings',icon:Gear}];
 const currentRoute=()=>canonicalRoute(window.location.hash.slice(1));
 const groupLabels = { STOCKS: 'Stocks', 'DEPOSITARY RECEIPT': 'Depositary receipts', FUND: 'Funds', FUTURES: 'Futures', CRYPTO: 'Crypto' };
 function Status({ text, tone }) { return <span className={`status ${tone || toneFor(text)}`}>{text}</span>; }
@@ -193,6 +193,7 @@ function SessionDesk({workspace}) {
   const [tracked,track]=useActiveTrade();
   const [flowEvents,setFlowEvents]=useState([]);
   const flowView=route==='options/flow';
+  const railGroup=flowView?route:group;
   const optionListing=flowView?'':route.slice(8);
   const [newsDraft,setNewsDraft]=useState(null);
   const [contractDraft,setContractDraft]=useState(null);
@@ -400,7 +401,7 @@ function SessionDesk({workspace}) {
     <LevelAlerts enabled={levelAlerts.enabled&&['overview','options'].includes(section)} sheet={sheet} watchlist={watchlist}
       quotes={quotes} options={section==='options'} roles={{QQQ:qqqRoles,SPY:spyRoles}}>
     <div className="app-shell" data-collapsed={desktop&&collapsed||undefined} data-section={section} data-focus={focused||undefined} data-density={density} data-compact={compact||undefined}>
-    {desktop&&!focused&&<DeskRail groups={primaryGroups} collapsed={collapsed} toggle={()=>{writeView(railKey,!collapsed);setCollapsed(!collapsed);}} inactive={menuOpen} group={group} section={section} watchlistOpen={watchlistOpen}
+    {desktop&&!focused&&<DeskRail groups={primaryGroups} collapsed={collapsed} toggle={()=>{writeView(railKey,!collapsed);setCollapsed(!collapsed);}} inactive={menuOpen} group={railGroup} section={section} watchlistOpen={watchlistOpen}
       search={<div className="rail-tools">{searchButton}{floatingButton}{inboxButton}</div>} historyRef={setChatHistoryHost} navigate={navigate} openMenu={openMenu}
       alerts={setupAlerts.feed?.unread} portfolioAlerts={notifications.feed?.unread}/>}
     <aside ref={sidebarRef} id="desk-navigation" role={menuOpen?'dialog':undefined} aria-modal={menuOpen||undefined} aria-label="Navigation" className={`sidebar ${menuOpen ? 'is-open' : ''}`}>
@@ -410,7 +411,7 @@ function SessionDesk({workspace}) {
       <nav aria-label="Main navigation">{primaryGroups.map(([name,links])=><React.Fragment key={name}>
         <h2 className="drawer-group">{name}</h2>
         {links.map(([id,label,Icon,title=label])=>{
-          const active=activeDestination(group,section,watchlistOpen)===id;
+          const active=activeDestination(railGroup,section,watchlistOpen)===id;
           const count=id==='portfolio'?notifications.feed?.unread:id==='ask'&&!active?setupAlerts.feed?.unread:0;
           return <button key={id} aria-label={title} title={title} className={`nav-item ${active?'active':''}`}
             onClick={()=>navigate(id)} aria-current={active?'page':undefined}>

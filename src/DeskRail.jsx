@@ -1,12 +1,12 @@
 import {SkipContent} from './SkipContent';
 import {useEffect,useRef} from 'react';
 import {warmPage} from './route-loading';
-import {CaretDoubleLeft,CaretDoubleRight,BookmarkSimple,ChartBar,ChatCircleDots,DotsThree,Gear,Newspaper,Notebook,SquaresFour,Stack,Table,UserCircle} from '@phosphor-icons/react';
+import {CaretDoubleLeft,CaretDoubleRight,BookmarkSimple,ChartLine,ChartBar,ChatCircleDots,DotsThree,Gear,Newspaper,Notebook,SquaresFour,Stack,Table,UserCircle} from '@phosphor-icons/react';
 import './desk-navigation.css';
 
 export const primaryGroups=[
   ['Trading',[
-    ['overview','Overview',SquaresFour],['options','Options Chain',Table],
+    ['overview','Overview',SquaresFour],['options','Options Chain',Table],['options/flow','Options Flow',ChartLine],
     ['ask','Ask DESK',ChatCircleDots],['journal','Journal',Notebook]
   ]],
   ['Research',[
@@ -24,7 +24,7 @@ export function DeskRail({groups,collapsed,toggle,inactive,group,section,watchli
   useEffect(()=>cancel,[]);
   function prepare(id){
     cancel();
-    hover.current=setTimeout(()=>warmPage(id),120);
+    hover.current=setTimeout(()=>warmPage(id==='options/flow'?'options':id),120);
   }
   const label=collapsed?'Expand sidebar':'Collapse sidebar';
   function item(id,label,Icon,count,title=label){
