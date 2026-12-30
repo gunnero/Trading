@@ -8,6 +8,7 @@ import {acceleration,addSample,broadTotals,buckets,pairs,compare,describe,lead,l
 import {FlowHistory,compact,fmt,Period,signed,Switch,useRecords} from './FlowHistory';
 import {flowSummary,sampleNote,scopeNote} from './data/flow-summary.mjs';
 import {tapeTotals} from './data/flow-tape.mjs';
+import {FlowReading} from './FlowReading';
 import {FlowContext} from './FlowContext';
 import {FlowAlerts,useFlowRules} from './FlowAlerts';
 import {Divergence,FlowTimeline,TradePressure} from './FlowTape';
@@ -193,8 +194,10 @@ function Summary({chain,now,frame,pace,minutes,preference,mini=false}){
     <strong>{headline}</strong>
     {session&&<p>{session}{mini&&<> · {pace.delta.count} matched {pace.delta.count===1?'strike':'strikes'} in 5m</>}</p>}
     {!mini&&interval&&<p>{interval}</p>}
-    {ticker&&<p>{ticker}</p>}
-    {sample&&<small>{sample}</small>}
+    {!mini&&frame&&<>
+      <p className="fv-ticker">{ticker||'Ticker comparison waiting for synchronized volume across expirations.'}</p>
+      <small className="fv-sampling">{sample||'Waiting for recent IBKR trades on both sides of a strike.'}</small>
+    </>}
     {frame?.volume&&<small>{mini?'Volume does not establish trade direction.':'Each trade has two sides. These readings cannot tell who opened, closed or hedged a position.'}</small>}
   </section>;
 }
@@ -222,7 +225,7 @@ export function FlowView({chain,flow,now,roles,listing,inspect,ask,notify,prefer
   const readings=archive.rows.filter(f=>f.expiry===chain.expiry);
   const matches=delta=>unusual(frame,delta,premiums,readings,zones);
   const list=matches(pace.delta);
-  return <div className="flow-view" id="flow-analysis">
+  return <FlowReading chain={chain} records={archive.rows} samples={history} minutes={minutes} second={Math.floor(now/1000)}>
     <Summary {...{chain,now,frame,pace,minutes,preference}}/>
     <Panel title="Calls vs puts" id="pace" initial badge={frame?listing:'Waiting for live readings'}>
       {frame?<Pace now={now} frame={frame} samples={valid?history:[]} minutes={minutes} change={select} pace={pace} ask={ask} chain={chain}/>
@@ -246,5 +249,5 @@ export function FlowView({chain,flow,now,roles,listing,inspect,ask,notify,prefer
     <Panel title="Flow alerts" id="alerts" badge={config.enabled?'On':'Off'}>
       <FlowAlerts {...{config,update,frame,listing,notify,...rulePace}} activity={matches(rulePace.delta)}/>
     </Panel>
-  </div>;
+  </FlowReading>;
 }

@@ -16,7 +16,7 @@ try{
   await page.clock.setFixedTime(new Date(openAt));
   await mockMarket(page);
   await mockBriefing(page);
-  let at=openAt,offline=false,aggregateReads=0,archiveReads=0;
+  let at=openAt,offline=false,missing=false,aggregateReads=0,archiveReads=0;
   const reads=()=>[aggregateReads,archiveReads];
   function make(symbol,t,n){
     const data=sampleChain(symbol,undefined,t);
@@ -36,6 +36,13 @@ try{
       Object.assign(data.stock,{close:610,callVolume:50000,putVolume:75000,callVolumeAt:at,putVolumeAt:at});
       data.comparisons={peer:{...data.stock,symbol:'SPY',last:701,close:700,callVolume:95000},
         pair:data.contracts.slice(8,10).map(r=>({...r,expiry:data.dates[1],volume:1000}))};
+    }
+    if(missing){
+      delete data.stock.callVolumeAt;
+      for(const row of data.contracts){
+        delete row.tape;
+        row.askAt=at-90000;
+      }
     }
     return route.fulfill({json:offline?{...data,status:'offline',cached:true}:data});
   });
@@ -78,6 +85,31 @@ try{
   await expect(view.locator('.fv-diverge').first()).toContainText('Puts led during this interval');
   await expect(view.locator('.fv-print').first()).toContainText('$4,725.00');
   await expect(view.locator('.fv-print').first()).toContainText('Unknown');
+  // While reading, ticker totals and tape can drop out independently of
+  // the chain. A stale ask also adds a warning above the entire Flow view.
+  const pressure=view.locator('.fv-print').first();
+  const review=view.locator('.fv-panel').nth(3);
+  const measure=()=>view.evaluate(el=>[el.querySelector('.fv-summary'),...el.querySelectorAll('.fv-panel')].slice(0,5)
+    .map(node=>node.getBoundingClientRect().top));
+  for(const width of [390,1440]){
+    await page.setViewportSize({width,height:844});
+    await button('Jump to Flow summary ↓').click();
+    for(const section of [summary,review]){
+      if(section===review)await review.evaluate(el=>window.scrollBy(0,el.getBoundingClientRect().top-130));
+      await expect(section).toBeInViewport();
+      const before=await measure();
+      for(const unavailable of [true,false]){
+        missing=unavailable;
+        await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+        await expect(summary).toContainText(missing?'Waiting for recent IBKR trades':'unclassified');
+        await expect(summary).toContainText(missing?'Ticker comparison waiting':'60.0% of ticker volume');
+        await expect(pressure).toContainText(missing?'Calls—':'$4,725.00');
+        const after=await measure();
+        for(const [i,y] of after.entries())expect(Math.abs(y-before[i]),width+'px panel '+i).toBeLessThanOrEqual(1);
+      }
+    }
+  }
+  await page.setViewportSize({width:390,height:844});
   await button('Contracts').click();
   await expect(view.locator('.fv-print').first()).toContainText('Calls54');
   await button('Gross premium').click();
@@ -209,5 +241,5 @@ try{
   await expect(page.locator('.desk-chat-composer textarea').first()).toHaveValue(/recorded IBKR sample/);
   expect(writes).toEqual([]);
   expect(errors).toEqual([]);
-  console.log('PASS Classic opt-in and reload, sidebar, Flow summary, strike concentration, expiry, alignment, same-minute history, phone and desktop sizing, heatmap, selection, paused feed, Ask draft, no options writes');
+  console.log('PASS steady Flow under quote and sample changes, Classic opt-in and reload, sidebar, Flow summary, strike concentration, expiry, alignment, same-minute history, phone and desktop sizing, heatmap, selection, paused feed, Ask draft, no options writes');
 }finally{await browser?.close();await runtime.close();}

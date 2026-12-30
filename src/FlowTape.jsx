@@ -23,36 +23,34 @@ export function TradePressure({frame,displayed}){
   const sample=tapeTotals(frame);
   const [metric,set]=useState(1);
   const show=n=>metric?usd(n):count(n);
-  if(!sample)return <p>Waiting for IBKR single trades on both sides of a strike. Premium and pressure are unavailable until a pair reports.</p>;
   const time=t=>clockTime(t,true);
-  const call=sample.C.total[metric],put=sample.P.total[metric];
-  const share=100*call/(call+put);
+  const share=sample?100*sample.C.total[metric]/(sample.C.total[metric]+sample.P.total[metric]):null;
   return <div className="fv-stack">
-    <div className="oc-line"><b>Last 60 seconds</b><small>{sample.count}/{displayed} strikes with paired prints</small></div>
-    <small>{sample.prints} sampled trades · Latest {time(sample.last)} {zoneLabel}
+    <div className="oc-line"><b>Last 60 seconds</b><small>{sample?.count??0}/{displayed} strikes with paired prints</small></div>
+    <small className="fv-sampling">{sample?<>{sample.prints} sampled trades · Latest {time(sample.last)} {zoneLabel}
       {sample.shortest>frame.at-60000?' · Partial window, still collecting':''}
-      {sample.clipped?' · Sample capped':''}</small>
+      {sample.clipped?' · Sample capped':''}</>:'Waiting for paired trades. Premium and pressure unavailable.'}</small>
     <div className="oc-switch" role="group" aria-label="Pressure measure">
       {['Gross premium','Contracts'].map((label,i)=><button key={label} type="button" aria-pressed={metric===1-i} onClick={()=>set(1-i)}>{label}</button>)}
     </div>
     <div className="fv-distribution">
-      <div className="oc-line"><b>Calls {share.toFixed(1)}%</b><small>{metric?'USD':'Size'}</small><b>Puts {(100-share).toFixed(1)}%</b></div>
-      <div className="fv-bar"><i style={{width:share+'%'}}/></div>
+      <div className="oc-line"><b>Calls {sample?share.toFixed(1)+'%':'—'}</b><small>{metric?'USD':'Size'}</small><b>Puts {sample?(100-share).toFixed(1)+'%':'—'}</b></div>
+      <div className="fv-bar">{sample&&<i style={{width:share+'%'}}/>}</div>
     </div>
     <div className="fv-cards">{['C','P'].map(right=>{
-      const row=sample[right],total=row.total[metric];
+      const row=sample?.[right],total=row?.total[metric];
       return <div key={right} className="fv-split fv-print">
-        <div className="oc-line"><h3>{right==='C'?'Calls':'Puts'}</h3><b>{show(total)}</b></div>
-        <div className="fv-pressure" aria-hidden="true">{['ask','bid','unknown'].map(k=>
+        <div className="oc-line"><h3>{right==='C'?'Calls':'Puts'}</h3><b>{row?show(total):'—'}</b></div>
+        <div className="fv-pressure" aria-hidden="true">{row&&['ask','bid','unknown'].map(k=>
           <i key={k} className={'fv-'+k} style={{width:(100*row[k][metric]/total)+'%'}}/>)}</div>
         {[['ask','At ask'],['bid','At bid'],['unknown','Unknown']].map(([k,label])=>
-          <div className="fv-amount" key={k}><span><i className={'fv-'+k}/>{label}</span><b>{show(row[k][metric])}</b>
-            <small>{(100*row[k][metric]/total).toFixed(1)}%</small></div>)}
+          <div className="fv-amount" key={k}><span><i className={'fv-'+k}/>{label}</span><b>{row?show(row[k][metric]):'—'}</b>
+            <small>{row?(100*row[k][metric]/total).toFixed(1)+'%':'—'}</small></div>)}
       </div>;
     })}</div>
     <p>At ask suggests buyer pressure. At bid suggests seller pressure. These are estimates from sampled quotes. Trade intent is unknown.</p>
     <details><summary>How IBKR prints are counted</summary>
-      <p>Sample from {time(sample.start)} to {time(frame.at)} {zoneLabel}. Each leg starts when subscribed. Only strikes with a single-trade report for both call and put count. Gross premium is trade price × contracts × 100 USD. It includes unknown sides and excludes combined reports.</p>
+      <p>{sample&&<>Sample from {time(sample.start)} to {time(frame.at)} {zoneLabel}. </>}Each leg starts when subscribed. Only strikes with a single-trade report for both call and put count. Gross premium is trade price × contracts × 100 USD. It includes unknown sides and excludes combined reports.</p>
       <p>Desk matches exact prices to the last bid and ask received before the trade, both within two seconds. Inside, outside, locked, crossed or stale quotes stay unknown. Timing differences can affect the match. This sample cannot establish net buying or total turnover.</p>
     </details>
   </div>;

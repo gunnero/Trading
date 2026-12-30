@@ -95,3 +95,12 @@
 .fv-summary input[type=checkbox] { width:18px; height:18px; margin:0; accent-color:var(--primary); flex:none; }
 .fv-mini { padding:9px 14px; gap:4px; }
 .oc .fv-mini h2,.fv-mini strong { font-size:14px; }
+
+/* Keep the same space as observations come in and expire. Allow longer
+   values and larger text to wrap instead of clipping the explanation. */
+@container (max-width:700px){
+  .fv-ticker,.fv-sampling,.fv-summary strong {min-block-size:2lh}
+}
+@container (max-width:360px){
+  .fv-sampling {min-block-size:3lh}
+}
