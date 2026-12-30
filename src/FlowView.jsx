@@ -7,6 +7,7 @@ import {contractLabel,daysToExpiry} from './data/option-chain.mjs';
 import {acceleration,addSample,broadTotals,buckets,pairs,compare,describe,lead,liveFrame,printsAt,relative,unusual} from './data/flow-review.mjs';
 import {FlowHistory,compact,fmt,Period,signed,Switch,useRecords} from './FlowHistory';
 import {FlowAlerts,useFlowRules} from './FlowAlerts';
+import {Divergence,FlowTimeline,TradePressure} from './FlowTape';
 import './flow-view.css';
 
 function Panel({title,id,initial=false,badge,children}){
@@ -58,6 +59,7 @@ function Pace({frame,samples,minutes,change,pace,ask,chain,now}){
       <div className="oc-line"><strong>{label==='Collecting'?wait:label==='Even'?'Equal added volume':label+' led added volume'}</strong>
         <b>{delta?caption:''}</b></div>
       <small>{delta?clockTime(delta.start,true)+' – '+clockTime(delta.at,true)+' '+zoneLabel+' · '+delta.count+' matched pairs':'Keep this window visible for live changes. See Session review for earlier readings.'}</small>
+      <Divergence delta={delta}/>
       <Period value={minutes} change={change}/>
     </div>
     <Switch label="Volume coverage" value={scope} change={setScope} options={[[ 'displayed','Displayed strikes'],['ticker','Ticker totals']]}/>
@@ -79,6 +81,7 @@ function Pace({frame,samples,minutes,change,pace,ask,chain,now}){
       {delta&&<p>Session P/C change {signed(delta.shift)} · pace vs previous {minutes}m {speed?'· calls '+signed(speed.calls)+' · puts '+signed(speed.puts):'needs two matched intervals'}</p>}
     </div>
     </>}
+    <FlowTimeline frames={samples} live/>
     <p>Every contract has a buyer and a seller. Calls can lead while price falls. P/C divides puts by calls. A dash means missing data or zero calls.</p>
     {all&&scope==='displayed'&&<button className="text-button" onClick={()=>ask(message)}>Ask DESK about this reading</button>}
   </>;
@@ -182,6 +185,9 @@ export function FlowView({chain,flow,now,roles,listing,inspect,ask,notify}){
     <Panel title="Calls vs puts" id="pace" initial badge={frame?listing:'Waiting for live readings'}>
       {frame?<Pace now={now} frame={frame} samples={valid?history:[]} minutes={minutes} change={select} pace={pace} ask={ask} chain={chain}/>
         :<p>Live comparison paused. Check Session review for recorded windows.</p>}
+    </Panel>
+    <Panel title="Trade pressure & premium" id="tape" initial badge="IBKR · Sample">
+      {frame?<TradePressure frame={frame} displayed={chain.window.length}/>:<p>Trade sampling paused. A live chain is required.</p>}
     </Panel>
     <Panel title="Session review" id="review" initial badge={day}>
       <FlowHistory key={listing} listing={listing} now={now} change={select} todayRecords={archive} expiry={chain.expiry} minutes={minutes} ask={ask}/>

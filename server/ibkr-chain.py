@@ -1,5 +1,6 @@
 """One read-only TWS option window. stdin changes the view, stdout carries snapshots."""
 import datetime
+from collections import deque
 import json
 import logging
 import math
@@ -36,6 +37,63 @@ def contract(symbol, kind):
     return c
 
 
+class TradeSample:
+    """One verified standard option. Only aggregates leave this window."""
+    def __init__(self):
+        self.since = stamp()
+        self.quotes = deque(maxlen=128)
+        self.prints = deque(maxlen=1024)
+        self.total = 0
+        self.latest = 0
+        self.clipped = 0
+
+    def quote(self, row):
+        self.quotes.append((row.get('bid'), row.get('ask'), row.get('bidAt', 0), row.get('askAt', 0)))
+
+    def receive(self, value, now):
+        # RTTradeVolume (77) is sampled. Never combine it with RTVolume (48)
+        # or construct prints from separately arriving last price and size.
+        if not isinstance(value, str) or len(value) > 256:
+            return
+        try:
+            price, size, at, total, _, single = value.split(';')
+            price, size, at, total = float(price), float(size), int(at), float(total)
+        except (ValueError, OverflowError):
+            return
+        if (single != 'true' or not valid(price, .000001, 100000)
+                or not valid(size, 1, 1000000) or not size.is_integer()
+                or not valid(total, size, 1e11) or not total.is_integer()
+                or not max(self.since, now-5000, self.latest) <= at <= now
+                or total < self.total + size):
+            return
+        self.total, self.latest = total, at
+        side = 'unknown'
+        for bid, ask, bt, qt in reversed(self.quotes):
+            if max(bt, qt) >= at:
+                continue
+            if bid and ask and bid < ask and min(bt, qt) >= at-2000 and bid <= price <= ask:
+                if price == ask:
+                    side = 'ask'
+                elif price == bid:
+                    side = 'bid'
+            break
+        if len(self.prints) == self.prints.maxlen:
+            self.clipped = self.prints[0][0]
+        # pick() rejects all multipliers except 100. Store integer cents.
+        self.prints.append((at, side, int(size), round(price * size * 10000)))
+
+    def summary(self, now):
+        while self.prints and self.prints[0][0] <= now-60000:
+            self.prints.popleft()
+        result = dict(start=max(self.since, now-60000), prints=len(self.prints),
+                      last=self.prints[-1][0] if self.prints else None,
+                      clipped=self.clipped > now-60000, ask=[0,0], bid=[0,0], unknown=[0,0])
+        for _, side, size, cents in self.prints:
+            result[side][0] += size
+            result[side][1] += cents
+        return result
+
+
 class Window(EWrapper, EClient):
     def __init__(self):
         EClient.__init__(self, self)
@@ -48,6 +106,7 @@ class Window(EWrapper, EClient):
         self.params = {}
         self.details = {}
         self.ticks = {}
+        self.samples = {}
         self.errors = {}
         self.lock = threading.RLock()
 
@@ -95,6 +154,8 @@ class Window(EWrapper, EClient):
             if row is not None:
                 if row.get('mode') and row['mode'] != marketDataType:
                     row.clear()
+                    if reqId in self.samples:
+                        self.samples[reqId] = TradeSample()
                 row['mode'] = marketDataType
 
     def tickGeneric(self, reqId, tickType, value):
@@ -109,9 +170,13 @@ class Window(EWrapper, EClient):
             if field and row is not None:
                 row[field] = price if valid(price, .000001) else None
                 row[field+'At'] = stamp()
+                if field in ('ask', 'bid') and reqId in self.samples and row.get('mode') == 1:
+                    self.samples[reqId].quote(row)
 
     def tickString(self, reqId, tickType, value):
         with self.lock:
+            if tickType == 77 and reqId in self.samples and self.ticks[reqId].get('mode') == 1:
+                self.samples[reqId].receive(value, stamp())
             if reqId in self.ticks and tickType == 45 and value.isdigit():
                 self.ticks[reqId]['tradeTime'] = int(value)*1000
 
@@ -142,6 +207,9 @@ class Window(EWrapper, EClient):
         i = self.request()
         self.ticks[i] = {}
         generic = '101' if c.secType == 'OPT' else '' if c.symbol in VENUES else '106'
+        if aggregate and c.secType == 'OPT' and c.multiplier == '100':
+            self.samples[i] = TradeSample()
+            generic = '101,375'
         if aggregate and c.secType == 'STK':
             # Underlying totals are independent of the displayed expiry.
             generic = '100,101' + (','+generic if generic else '')
@@ -171,7 +239,9 @@ class Window(EWrapper, EClient):
 
     def stop_ticks(self, ids):
         for i in ids:
-            self.ticks.pop(i, None)
+            with self.lock:
+                self.samples.pop(i, None)
+                self.ticks.pop(i, None)
             self.cancelMktData(i)
             time.sleep(.035)
 
@@ -279,7 +349,7 @@ class Window(EWrapper, EClient):
         interest = {}
         def stream():
             for c in options:
-                quotes[self.subscribe(c)] = c
+                quotes[self.subscribe(c, aggregate)] = c
                 if not self.wait(.05):
                     return False
             return True
@@ -305,14 +375,25 @@ class Window(EWrapper, EClient):
                 return
         heartbeat = time.monotonic()
         while self.isConnected() and self.commands.empty():
+            # Retry denied optional subscriptions once with the Classic fields.
+            for i in list(quotes):
+                if i in self.samples and self.ticks[i].get('issue'):
+                    c = quotes.pop(i)
+                    self.stop_ticks([i])
+                    quotes[self.subscribe(c)] = c
+                    if not self.wait(.05):
+                        return
             with self.lock:
+                now = stamp()
                 rows = []
                 for i,c in quotes.items():
                     tick = self.ticks[i]
                     field = 'callOI' if c.right=='C' else 'putOI'
                     oi, received = interest.get(c.conId, (tick.get(field), tick.get(field+'At')))
                     rows.append(dict(tick, strike=c.strike, right=c.right, id=c.conId, oi=oi, oiAt=received))
-                emit(**meta, window=window, stock=spot, contracts=rows, at=stamp())
+                    if i in self.samples and tick.get('mode') == 1 and not tick.get('issue'):
+                        rows[-1]['tape'] = self.samples[i].summary(now)
+                emit(**meta, window=window, stock=spot, contracts=rows, at=now)
             if time.monotonic()-heartbeat>15:
                 self.reqCurrentTime()
                 heartbeat = time.monotonic()

@@ -61,7 +61,15 @@ class Fixture(worker['Window']):
                 self.tickGeneric(i, 24, .34)
             self.tickPrice(i, 4, 701.08, None)
             return
-        assert generic == '101' and c.multiplier == '100'
+        assert c.multiplier == '100'
+        if generic == '101,375':
+            assert self.mode == 1 and c.symbol == 'QQQ'
+            if self.denied:
+                self.error(i, 0, 10090, 'unavailable trade reports')
+                return
+            self.tickString(i, 77, f'1.13;3.0000;{worker["stamp"]()};181.0000;1.17;true')
+        else:
+            assert generic == '101'
         if self.mode == 1:
             self.tickSize(i, 27, 23)
             self.tickSize(i, 28, 45)
@@ -95,6 +103,7 @@ for generation, mode in enumerate([2, 1]):
     assert len(snapshot['contracts']) == 15
     assert client.lookups == 19 + generation * 3  # Retry only the missing legs.
     for row in snapshot['contracts']:
+        assert 'tape' not in row
         assert row['strike'] != 699 and (row['strike'], row['right']) != (700, 'P')
         assert row['oi'] == (23 if row['right'] == 'C' else 45)
         assert row['mode'] == mode and row['oiAt'] and row['model']['theta'] == -.39
@@ -119,6 +128,11 @@ for denied in (False, True):
         client.window(dict(symbol='QQQ', generation=4, mode=1, aggregate=True,
                            expiry='', center=0, first='20261212'))
     snapshot = json.loads(captured.getvalue().splitlines()[-1])
+    for row in snapshot['contracts']:
+        if denied:
+            assert 'tape' not in row and not row.get('issue') and row['bid'] == 1.12
+        else:
+            assert row['tape']['unknown'] == [3, 33900]
     stock = snapshot['stock']
     assert stock['last'] == 701.08 and not stock.get('issue')
     if denied:
@@ -127,3 +141,21 @@ for denied in (False, True):
         assert stock['callVolume'] == 500 and stock['putVolume'] == 700
         assert stock['callOI'] == 123 and stock['putOI'] == 456 and stock['callVolumeAt']
     client.stop_ticks(list(client.ticks))
+    assert not client.samples
+
+sample = worker['TradeSample']()
+sample.since = 1
+sample.quote(dict(bid=1, ask=1.02, bidAt=950, askAt=990))
+sample.quote(dict(bid=.99, ask=1, bidAt=1020, askAt=1020))
+for value in ['1;2;1000;2;1;true', '1;2;1000;2;1;true', '1.02;3.000;1001;5;1;true',
+              '1.01;1;1002;6;1;true', '1;4;1030;10;1;true', '1;1;4000;11;1;true',
+              '1;1;4999;12;1;false', '1;0;4999;12;1;true', 'nan;2;4999;13;1;true',
+              '1;1;5001;14;1;true', '1;1;4999;2;1;true', 'invalid', None]:
+    sample.receive(value, 5000)
+out = sample.summary(5000)
+assert out['prints'] == 5 and out['bid'] == [2, 20000] and out['ask'] == [7,70600]
+assert out['unknown'] == [2,20100]
+assert sample.summary(64000)['prints'] == 0
+sample.quote(dict(bid=1, ask=1, bidAt=64000, askAt=64000))
+sample.receive('1;1;64003;12;1;true', 64004)
+assert sample.summary(64004)['unknown'] == [1,10000]

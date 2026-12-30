@@ -50,3 +50,21 @@
 @media(max-width:720px){
   .oc:has(.flow-view):not(.oc-monitor-mode) .oc-monitor {position:static}
 }
+
+.fv-diverge {padding:10px 12px; border-left:3px solid var(--amber); border-radius:5px; background:color-mix(in srgb,var(--amber) 7%,transparent); font-size:13px; line-height:1.5}
+.fv-diverge b,.fv-sample .fv-diverge b {display:block; color:var(--amber); font-size:14px}
+.fv-print,.fv-timeline {font-variant-numeric:tabular-nums; overflow-wrap:anywhere}
+.fv-pressure {display:flex; height:7px; background:var(--border); border-radius:5px; overflow:hidden}
+.fv-ask,.fv-timeline .oc-line b:first-child {--side:var(--primary)}
+.fv-bid,.fv-timeline .oc-line b:last-child {--side:var(--amber)}
+.fv-unknown {--side:var(--muted)}
+.fv-pressure i,.fv-amount i {background:var(--side)}
+.fv-amount {display:grid; grid-template-columns:auto minmax(0,1fr) 48px; gap:6px; align-items:center; font-size:13px; text-align:right}
+.fv-amount i {display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px}
+.fv-timeline {display:grid; grid-template-columns:minmax(0,1fr); gap:8px; padding:12px; background:var(--panel); border-radius:10px}
+.fv-timeline svg {display:block; width:100%; max-width:730px; margin:auto}
+.fv-timeline select {min-width:0; width:100%}
+.fv-timeline .oc-line b {color:var(--side); font-size:14px}
+.fv-distribution {display:grid; gap:6px; font-size:13px}
+.fv-distribution b:first-child {color:var(--primary)}
+.fv-distribution b:last-child {color:var(--amber)}

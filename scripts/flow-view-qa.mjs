@@ -22,6 +22,7 @@ try{
     for(const row of data.contracts){
       row.volume=(row.right==='C'?3000+Math.round(n*10):1200+Math.round(n*40)+Math.max(0,Math.round((n-6)*500)));
       row.volumeAt=t;
+      row.tape={start:t-60000,prints:3,last:t-350,ask:[3,30000],bid:[2,15000],unknown:[1,7500]};
     }
     data.stock.last+=.1*(6-n);
     return data;
@@ -50,6 +51,16 @@ try{
   const view=page.locator('.flow-view');
   await expect(view).toContainText('Price fell in 2 of 2 matched intervals');
   await expect(view).toContainText('calls led in 2 session totals and 0 interval totals');
+  await expect(view.locator('.fv-diverge').first()).toContainText('session volume only');
+  await expect(view.locator('.fv-diverge').first()).toContainText('Puts led during this interval');
+  await expect(view.locator('.fv-print').first()).toContainText('$4,725.00');
+  await expect(view.locator('.fv-print').first()).toContainText('Unknown');
+  await button('Contracts').click();
+  await expect(view.locator('.fv-print').first()).toContainText('Calls54');
+  await button('Gross premium').click();
+  await page.getByLabel('Session timeline interval').selectOption({index:2});
+  await expect(view.locator('.fv-timeline').first()).toContainText('Calls +90');
+  await expect(view.locator('.fv-timeline').first()).toContainText('Puts +360');
   await expect(page.locator('.oc-monitor-title')).toContainText('612');
   await expect(page.locator('.oc-comparison')).toHaveCount(0);
   await expect(view.locator('.fv-map').first().getByRole('button')).toHaveCount(18);
@@ -59,11 +70,12 @@ try{
   await page.locator('[aria-label="Review measure"]').selectOption('cumulative');
   for(const width of [320,390,720,1440]){
     await page.setViewportSize({width,height:850});
-    const bad=await view.evaluate(el=>[el,...el.querySelectorAll('.fv-body,.fv-row,.fv-grid,.fv-map,.fv-sample,.fv-strip')].filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.className));
+    const bad=await view.evaluate(el=>[el,...el.querySelectorAll('.fv-body,.fv-row,.fv-grid,.fv-map,.fv-sample,.fv-strip,.fv-amount,.fv-timeline,.fv-print')].filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.className));
     expect(bad).toEqual([]);
     if(process.env.DESK_ENGINE==='chromium'&&width===390){
       await page.evaluate(()=>document.documentElement.dataset.theme='dark');
       await page.setViewportSize({width:390,height:1650});
+      await view.locator('.fv-panel').nth(2).screenshot({path:'../timeline.png',style:'.oc-monitor,.offline-review,nav{visibility:hidden!important}'});
       await view.locator('.fv-panel').nth(1).screenshot({path:'../phone.png',style:'.oc-monitor,.offline-review,nav{visibility:hidden!important}'});
     }
   }
@@ -77,6 +89,7 @@ try{
   await expect(page.locator('.oc-monitor-title')).toContainText('613');
   await button('Classic').click();
   await expect(page.locator('.oc-comparison')).toBeVisible();
+  await expect(view).toHaveCount(0);
   await expect(page.locator('.oc-monitor-title')).toContainText('613');
   await button('Flow').click();
   await page.reload();
@@ -92,6 +105,7 @@ try{
     await page.evaluate(()=>window.dispatchEvent(new Event('online')));
     await expect(view).toContainText('Observing '+i*10+' / 300 sec');
   }
+  await expect(page.getByLabel('Live timeline interval')).toBeVisible();
   await expect(page.locator('.oc-volume-alert')).toHaveCount(0);
   await button('Notification center').first().click();
   await expect(page.locator('.desk-inbox')).toContainText('Flow alerts · 1');
@@ -100,6 +114,8 @@ try{
   await page.evaluate(()=>window.dispatchEvent(new Event('online')));
   await expect(view).toContainText('Live comparison paused');
   await expect(view.locator('.fv-leg')).toHaveCount(0);
+  await expect(view.locator('.fv-print')).toHaveCount(0);
+  await expect(page.getByLabel('Live timeline interval')).toHaveCount(0);
   await view.getByText('Ask DESK about this interval').click();
   await expect(page).toHaveURL(/#ask$/);
   await expect(page.locator('.desk-chat-composer textarea').first()).toHaveValue(/recorded IBKR sample/);

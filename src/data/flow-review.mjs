@@ -100,7 +100,9 @@ export function audit(frames,minutes){
   const falling=checks.filter(r=>r.move<0);
   const cumulative=falling.filter(r=>r.after.calls>r.after.puts);
   const recent=falling.filter(r=>r.calls>r.puts);
-  return {checks,falling,cumulative,recent};
+  const rising=checks.filter(r=>r.move>0&&r.after.puts>r.after.calls);
+  const puts=checks.filter(r=>r.move>0&&r.puts>r.calls);
+  return {checks,falling,cumulative,recent,rising,puts};
 }
 
 export function trend(frames){

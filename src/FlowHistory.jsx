@@ -2,6 +2,7 @@ import {memo,useMemo,useState} from 'react';
 import {useOptions} from './useOptionChain';
 import {useDisplayTime} from './DisplayTime';
 import {audit,intervals,records,trend} from './data/flow-review.mjs';
+import {Divergence,FlowTimeline} from './FlowTape';
 import {marketDay} from './data/calendar.mjs';
 
 export const compact=new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:1}).format;
@@ -78,8 +79,9 @@ export function FlowHistory({listing,now,todayRecords,expiry,minutes,ask,change}
   const frames=useMemo(()=>rows.filter(r=>r.expiry===selected),[rows,selected]);
   const summary=useMemo(()=>audit(frames,minutes),[frames,minutes]);
   const [mode,setMode]=useState('cumulative');
+  const rising=mode==='rising'||mode==='puts';
   const candidates=summary[mode], [focus,seek]=useState(null);
-  const hit=candidates.find(r=>r.at===focus)||candidates.reduce((best,r)=>!best||r.move<best.move?r:best,null);
+  const hit=candidates.find(r=>r.at===focus)||candidates.reduce((best,r)=>!best||(rising?r.move>best.move:r.move<best.move)?r:best,null);
   const peer=listing==='SPY'?'QQQ':listing==='QQQ'?'SPY':null;
   const time=t=>clockTime(t,true);
   return <div className="fv-stack">
@@ -95,20 +97,25 @@ export function FlowHistory({listing,now,todayRecords,expiry,minutes,ask,change}
     <Period value={minutes} change={change}/>
     <small>{listing} · IBKR archive · {frames.length} readings · {minutes}m comparison · {zoneLabel}</small>
     {frames.length?<><Chart frames={frames} hit={hit}/>
+      <FlowTimeline frames={frames}/>
       <h3>Did calls lead while price fell?</h3>
       <select aria-label="Review measure" value={mode} onChange={e=>{setMode(e.target.value);seek(null);}}>
-        <option value="cumulative">Calls led in session volume</option>
-        <option value="recent">Calls led in added volume</option>
+        <option value="cumulative">Price fell · calls led session volume</option>
+        <option value="recent">Price fell · calls led added volume</option>
+        <option value="rising">Price rose · puts led session volume</option>
+        <option value="puts">Price rose · puts led added volume</option>
         <option value="falling">All falling windows</option>
         <option value="checks">All matched windows</option>
       </select>
       <p>{summary.checks.length?<>Price fell in {summary.falling.length} of {summary.checks.length} matched intervals. Of those, calls led in {summary.cumulative.length} session totals and {summary.recent.length} interval totals.</>:'Insufficient matched prices and strikes for this interval.'}</p>
+      {rising&&<p>Price rose in {summary.checks.filter(r=>r.move>0).length} matched intervals. Puts led in {candidates.length} by the selected measure.</p>}
       {!hit&&!!summary.checks.length&&<small>No interval matches this filter.</small>}
       {hit&&<div className="fv-sample">
-        <div className="oc-line"><b>{listing} {signed(hit.move)}%</b><small>{focus===hit.at?'Selected interval':hit.move<0?'Largest decline in selection':'Lowest change in selection'}</small></div>
+        <div className="oc-line"><b>{listing} {signed(hit.move)}%</b><small>{focus===hit.at?'Selected interval':rising?'Largest rise in selection':hit.move<0?'Largest decline in selection':'Lowest change in selection'}</small></div>
         <select aria-label="Review interval" value={hit.at} onChange={e=>seek(+e.target.value)}>
           {candidates.map(r=><option value={r.at} key={r.at}>{time(r.start)} – {time(r.at)} · {signed(r.move)}%</option>)}
         </select>
+        <Divergence delta={hit}/>
         <p>Underlying ${fmt(hit.startPrice)} → ${fmt(hit.endPrice)}</p>
         <details><summary>{hit.count} matched pairs · inspect strikes</summary><small>{hit.strikes.join(', ')}</small></details>
         <div className="fv-grid"><small>Volume</small><small>Calls</small><small>Puts</small><small>P/C</small></div>
