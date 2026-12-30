@@ -47,8 +47,17 @@ class Fixture(worker['Window']):
         assert len(self.active) <= 19
         self.marketDataType(i, self.mode)
         if c.secType == 'STK':
-            assert generic == ('106' if c.symbol == 'NVDA' else '')
-            if generic:
+            if generic == '100,101':
+                if getattr(self, 'denied', False):
+                    self.error(i, 0, 10090, 'missing optional fields')
+                    return
+                self.tickSize(i, 29, 500)
+                self.tickSize(i, 30, 700)
+                self.tickSize(i, 27, 123)
+                self.tickSize(i, 28, 456)
+            else:
+                assert generic == ('106' if c.symbol == 'NVDA' else '')
+            if generic == '106':
                 self.tickGeneric(i, 24, .34)
             self.tickPrice(i, 4, 701.08, None)
             return
@@ -101,3 +110,20 @@ assert snapshot['stock']['iv30'] == .34 and snapshot['stock']['iv30At']
 assert client.listings['NVDA', 'NASDAQ'][1].primaryExchange == 'NASDAQ'
 assert len(snapshot['contracts']) == 15
 client.stop_ticks(list(client.ticks))
+
+for denied in (False, True):
+    client = Fixture()
+    client.frozen = False
+    client.denied = denied
+    with contextlib.redirect_stdout(io.StringIO()) as captured:
+        client.window(dict(symbol='QQQ', generation=4, mode=1, aggregate=True,
+                           expiry='', center=0, first='20261212'))
+    snapshot = json.loads(captured.getvalue().splitlines()[-1])
+    stock = snapshot['stock']
+    assert stock['last'] == 701.08 and not stock.get('issue')
+    if denied:
+        assert 'callVolume' not in stock
+    else:
+        assert stock['callVolume'] == 500 and stock['putVolume'] == 700
+        assert stock['callOI'] == 123 and stock['putOI'] == 456 and stock['callVolumeAt']
+    client.stop_ticks(list(client.ticks))

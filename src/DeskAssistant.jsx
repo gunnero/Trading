@@ -478,7 +478,7 @@ function useDeskResource(path, label) {
 export function AskDeskPage({openContract,context,alertsRequested,sheet,pins,visible=true,floating,selectedLeg,contractDraft,newsDraft,chartView, onReviewLevels, setupAlerts,setupInterval,historyHost,openClock,setupChart}) {
   const changes=useChanges(sheet,pins,visible);
   const [image,setImage]=useState(null);
-  const [attachment,attach]=useState(contractDraft?.comparison?null:contractDraft);
+  const [attachment,attach]=useState(contractDraft?.comparison||contractDraft?.flowQuestion?null:contractDraft);
   const [comparison,compare]=useState(contractDraft?.comparison);
   const [initial]=useState(chartView);
   const [view,changeView]=useState(()=>contractDraft?{key:contractDraft.listing||contractDraft.symbol,frame:contractDraft.frame}:({key:chartView?.key||'QQQ',frame:setupInterval==='source'?chartView?.frame||'2m':setupInterval||'2m'}));
@@ -505,7 +505,7 @@ export function AskDeskPage({openContract,context,alertsRequested,sheet,pins,vis
   const playbook = useDeskResource('lessons', 'saved lessons');
   const lessons = playbook.data?.lessons || [];
   const [selected, setSelected] = useState('');
-  const [question, setQuestion] = useState(()=>newsDraft?('Review this news headline using available market data. Separate observations from possible explanations. Headline from '+newsDraft.publisher+' ('+(newsDraft.publishedAt||'time unknown')+'): “'+newsDraft.title+'”').slice(0,600):contractDraft?.comparison?'Compare these contracts for spread, sensitivity to the underlying, time decay and risk. Explain trade-offs and missing data.':contractDraft?'Review '+contractSource(contractDraft).title+' against the '+contractDraft.symbol+' break and retest setup and my current chart on '+contractDraft.frame+'. What is missing?':'');
+  const [question, setQuestion] = useState(()=>contractDraft?.flowQuestion?contractDraft.flowQuestion.slice(0,600):newsDraft?('Review this news headline using available market data. Separate observations from possible explanations. Headline from '+newsDraft.publisher+' ('+(newsDraft.publishedAt||'time unknown')+'): “'+newsDraft.title+'”').slice(0,600):contractDraft?.comparison?'Compare these contracts for spread, sensitivity to the underlying, time decay and risk. Explain trade-offs and missing data.':contractDraft?'Review '+contractSource(contractDraft).title+' against the '+contractDraft.symbol+' break and retest setup and my current chart on '+contractDraft.frame+'. What is missing?':'');
   const [pending, setPending] = useState('');
   const [useAi, setUseAi] = useState(false);
   const [showChats, setShowChats] = useState(false);

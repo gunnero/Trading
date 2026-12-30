@@ -88,7 +88,7 @@ export function Delivery({push,setup,contracts,go,rows,refresh,now}){
       {['start','end'].map(key=><label key={key}>Quiet {key} <input type="time" value={cfg[key]||''} onChange={e=>save({[key]:e.target.value})}/></label>)}
       <button className="text-button" onClick={()=>save({muteUntil:cfg.muteUntil>Date.now()?0:Date.now()+3600000})}>{cfg.muteUntil>Date.now()?'End temporary mute':'Mute for 1 hour'}</button>
       <button className="text-button" onClick={async()=>{
-        if(cfg.notify){if(save({notify:false,contracts:false,prices:false,reminders:false,ranges:false}))report('');return;}
+        if(cfg.notify){if(save({notify:false,flow:false,contracts:false,prices:false,reminders:false,ranges:false}))report('');return;}
         try{
           if(!window.Notification||await Notification.requestPermission()!=='granted')throw Error();
           if(save({notify:true}))report('Enabled on this device while the desk is open.');

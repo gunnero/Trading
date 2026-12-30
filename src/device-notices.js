@@ -1,7 +1,7 @@
 import {readView,writeView} from './useDeskView';
 import {quiet} from './data/alert-delivery.mjs';
 
-export const deliveryTypes={reminders:'Scheduled market reminders',contracts:'Contract conditions',ranges:'Opening ranges',prices:'Portfolio price alerts'};
+export const deliveryTypes={flow:'Options activity while Flow is visible',reminders:'Scheduled market reminders',contracts:'Contract conditions',ranges:'Opening ranges',prices:'Portfolio price alerts'};
 export function deviceNotice(kind,id,label,at){
   const cfg=readView('desk.delivery.v1')||{};
   const time=typeof at==='number'?at:Date.parse(at);

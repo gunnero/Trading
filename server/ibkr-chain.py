@@ -116,7 +116,8 @@ class Window(EWrapper, EClient):
                 self.ticks[reqId]['tradeTime'] = int(value)*1000
 
     def tickSize(self, reqId, tickType, size):
-        field = {0:'bidSize', 3:'askSize', 8:'volume', 27:'callOI', 28:'putOI'}.get(tickType)
+        field = {0:'bidSize', 3:'askSize', 8:'volume', 27:'callOI', 28:'putOI',
+                 29:'callVolume', 30:'putVolume'}.get(tickType)
         with self.lock:
             if field and reqId in self.ticks and valid(float(size), 0, 1e11):
                 self.ticks[reqId][field] = float(size)
@@ -137,10 +138,13 @@ class Window(EWrapper, EClient):
                     model[name] = value
             self.ticks[reqId]['model'] = model
 
-    def subscribe(self, c):
+    def subscribe(self, c, aggregate=False):
         i = self.request()
         self.ticks[i] = {}
         generic = '101' if c.secType == 'OPT' else '' if c.symbol in VENUES else '106'
+        if aggregate and c.secType == 'STK':
+            # Underlying totals are independent of the displayed expiry.
+            generic = '100,101' + (','+generic if generic else '')
         self.reqMktData(i, c, generic, False, False, [])
         return i
 
@@ -208,10 +212,19 @@ class Window(EWrapper, EClient):
             self.reqSecDefOptParams(params_id, symbol, '', 'STK', stock.conId)
         if mode == 2:
             self.reqMarketDataType(2)
-        spot_id = self.subscribe(stock)
+        aggregate = mode == 1 and view.get('aggregate') is True
+        spot_id = self.subscribe(stock, aggregate)
         spot = self.ticks[spot_id]
-        if not self.wait(12, lambda:(params_id is None or self.lookup[params_id].is_set()) and spot.get('last')):
+        if not self.wait(12, lambda:(aggregate and spot.get('issue')) or
+                         ((params_id is None or self.lookup[params_id].is_set()) and spot.get('last'))):
             return
+        # An optional field entitlement must not take the basic chain down.
+        if aggregate and (spot.get('issue') or not spot.get('last')):
+            self.stop_ticks([spot_id])
+            spot_id = self.subscribe(stock)
+            spot = self.ticks[spot_id]
+            if not self.wait(12, lambda:(params_id is None or self.lookup[params_id].is_set()) and spot.get('last')):
+                return
         if params_id is not None:
             dates, strikes = self.params.get((params_id, stock.conId, symbol), ([], []))
             if dates and strikes and self.lookup[params_id].is_set():

@@ -69,13 +69,13 @@ export function LevelAlerts({enabled,sheet,watchlist,quotes,options,roles,childr
   return <Nearby.Provider value={value}>{subscriptions}{children}</Nearby.Provider>;
 }
 
-export function InboxButton({warning,onClick,losses}){
+export function InboxButton({warning,onClick,losses,flowCount=0}){
   const count=useContext(Nearby)?.items.length||0;
-  const description=[warning,count&&('Nearby levels: '+count),losses&&('Setup invalidations: '+losses)].filter(Boolean).join('. ');
+  const description=[warning,flowCount&&('Flow alerts: '+flowCount),count&&('Nearby levels: '+count),losses&&('Setup invalidations: '+losses)].filter(Boolean).join('. ');
   return <button className="icon-button desk-inbox-button" data-warning={!!warning}
     aria-description={description||undefined} title={description||'Notification center'} aria-label="Notification center" onClick={onClick}>
     <Bell size={20}/>
-    {!!(count||losses)&&<b className="level-badge" aria-hidden="true">{count+losses>99?'99+':count+losses}</b>}
+    {!!(count||losses||flowCount)&&<b className="level-badge" aria-hidden="true">{count+losses+flowCount>99?'99+':count+losses+flowCount}</b>}
   </button>;
 }
 

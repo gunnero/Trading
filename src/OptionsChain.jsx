@@ -323,7 +323,7 @@ function tickerState(id){
   return saved?.marketKey===id?saved:null;
 }
 
-export default function OptionsChain({focused,desk,askContract,setupAlerts,actions,pending,calendar,onCalendar,primary,alertButton,recapButton,focusButton,explicit,sheet,interval,watchlist}){
+export default function OptionsChain({flowView,switchView,notifyFlow,focused,desk,askContract,setupAlerts,actions,pending,calendar,onCalendar,primary,alertButton,recapButton,focusButton,explicit,sheet,interval,watchlist}){
   const listings=useMemo(()=>optionListings(watchlist),[watchlist]);
   const [requested]=useState(()=>pending.current?.marketKey===explicit?pending.current:null);
   useEffect(()=>{pending.current=null;},[pending]);
@@ -350,7 +350,7 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
   const [time,tick]=useState(Date.now);
   const top=useRef(null),detail=useRef(null),scrollToLeg=useRef(!!requested);
   const symbol=entry?.symbol,{zoneLabel,journalStamp,clockTime,displayDay}=useDisplayTime();
-  const data=useOptions(entry?'chain?'+new URLSearchParams(view):null,refresh,2000,true);
+  const data=useOptions(entry?'chain?'+new URLSearchParams(view)+(flowView?'&aggregate=1':''):null,refresh,2000,true);
   const ledger=useOptions('paper',bookRefresh,30000);
   const book={picks:[],positions:[],...ledger};
   const {setup,instrument,sourceDate,frame,data:setupData}=useStockSetupDetails(entry||listings.get('SPY'),sheet,interval,!!entry);
@@ -521,6 +521,13 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
         <FeedHealth chain={data} symbol={symbol} now={now} clock={clock} status={status} remote={remote} setupAlerts={setupAlerts} intraday={intraday} active={active}/>
         {!focused&&alertButton}{!focused&&recapButton}<button className="button secondary" onClick={()=>reload(n=>n+1)}><ArrowClockwise size={16}/>Refresh</button></div>}/>
     <div className={'oc'+(monitor?' oc-monitor-mode':'')}>
+      <div className="oc-line">
+        <div className="oc-switch" role="group" aria-label="Options Chain view">
+          <button aria-pressed={!flowView} onClick={()=>!flowView||switchView(false)}>Classic</button>
+          <button aria-pressed={flowView} onClick={()=>flowView||switchView(true)}>Flow</button>
+        </div>
+        {flowView&&!focused&&!monitor&&<button className="text-button" onClick={()=>document.getElementById('flow-analysis')?.scrollIntoView()}>Jump to flow analysis ↓</button>}
+      </div>
       <form className="chain-find" onSubmit={findContract}>
         <input aria-label="Find contract" placeholder="QQQ 2027-01-15 670 C" maxLength={70} value={query} onChange={e=>typeQuery(e.target.value)}/>
         <button type="submit" className="oc-date">Find contract</button>
@@ -637,7 +644,8 @@ export default function OptionsChain({focused,desk,askContract,setupAlerts,actio
       {notice&&<p role="status">{notice}</p>}
       {error&&!ticket&&<p role="alert">{error}</p>}
       <div hidden={focused||monitor} className="oc-secondary-panels">
-      <OptionFlow flow={flow} refresh={()=>reloadFlow(n=>n+1)} chain={data} now={now}
+      <OptionFlow analysis={flowView&&entry?{roles,listing:marketKey,notify:notifyFlow,
+          ask:flowQuestion=>askContract({flowQuestion,listing:marketKey,symbol,frame:'2m'})}:null} flow={flow} refresh={()=>reloadFlow(n=>n+1)} chain={data} now={now}
         inspect={c=>{inspect(c.key);select(c.key);scrollToLeg.current=true;detail.current.scrollIntoView({block:'nearest'});}}
         review={r=>{change(r.key,r.expiry,r.strike);top.current.scrollIntoView();}}/>
       <Book book={book} save={save} busy={busy} now={now} listings={listings} load={c=>{change(c.listing||c.symbol,c.expiry,c.strike,c.key);top.current.scrollIntoView();}}/>

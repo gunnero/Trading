@@ -231,6 +231,7 @@ export function createOptionsChain({db,policy,now=Date.now,readTrades=null,readR
       }
       if(pathname==='/api/options/chain'){
         const view=parseSelection(params,params.has('listing')?listings():null);
+        if(params.get('aggregate')==='1')view.aggregate=true;
         const data={...feed.read(view,params.get('select')==='1'),clock:chainClock(now(),view.symbol),serverTime:now()};
         try{archive.capture(data);}catch{data.archiveUnavailable=true;}
         try{evidence?.capture(data,key=>feed.resolve(key));}catch{/* Cache failure must never block quotes. */}

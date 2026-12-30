@@ -1,3 +1,4 @@
+import {FlowView} from './FlowView';
 import {PrintStudy,filtered} from './PrintStudy';
 import {observedActivity} from './data/activity-records.mjs';
 import {marketDay} from './data/calendar.mjs';
@@ -135,7 +136,7 @@ function WindowComparison({chain,now,inspect}){
   </section>;
 }
 
-export function OptionFlow({flow,refresh,chain,now,inspect,review}){
+export function OptionFlow({analysis,flow,refresh,chain,now,inspect,review}){
   const {clockTime,journalStamp,zoneLabel}=useDisplayTime();
   const activity=activeContracts(chain,now);
   useEffect(()=>{
@@ -151,9 +152,10 @@ export function OptionFlow({flow,refresh,chain,now,inspect,review}){
   const {premium,count}=totals(rows);
   const stockCutoff=chainClock(now,'stock').first,fundCutoff=chainClock(now).first;
   return <>
-  <WindowComparison chain={chain} now={now} inspect={inspect}/>
-  <section className="oc-box oc-flow" aria-label="Unusual options activity">
-    <div>
+  {analysis?<FlowView {...analysis} chain={chain} flow={flow} now={now} inspect={inspect}/>:
+    <WindowComparison chain={chain} now={now} inspect={inspect}/>}
+  <section className="oc-box oc-flow" aria-label={analysis?'Watchlist prints':'Unusual options activity'}>
+    {!analysis&&<div>
       <div className="oc-line">
         <h2>Unusual options activity</h2>
         <span className="muted">IBKR{chain.symbol&&<> · <strong>{chain.symbol}</strong></>}{chain.expiry&&' · Expires '+chain.expiry}</span>
@@ -166,7 +168,7 @@ export function OptionFlow({flow,refresh,chain,now,inspect,review}){
         {['C','P'].map(right=><ActivitySide key={right} right={right} activity={activity} inspect={inspect}/>)}
       </div>:<p>No verified matches in the current live window.</p>}
       <small>Only readings received in the last 5 minutes qualify. Totals don’t show individual trades or direction.</small>
-    </div>
+    </div>}
     <div>
       <div className="oc-line">
         <h3>Unusual Whales · Watchlist prints</h3>

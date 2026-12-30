@@ -191,6 +191,9 @@ function SessionDesk({workspace}) {
   const [dialog, setDialog] = useState(null);
   const briefSource=useRef(null);
   const [tracked,track]=useActiveTrade();
+  const [flowEvents,setFlowEvents]=useState([]);
+  const flowView=route==='options/flow';
+  const optionListing=flowView?'':route.slice(8);
   const [newsDraft,setNewsDraft]=useState(null);
   const [contractDraft,setContractDraft]=useState(null);
   useEffect(()=>{if(section!=='ask'){setContractDraft(null);setNewsDraft(null);}},[section]);
@@ -390,7 +393,7 @@ function SessionDesk({workspace}) {
   const floatingButton=pageContext&&<FloatingDesk key={topic} context={{...pageContext,topic}} marketKey={marketKey||primarySymbol} frame={timeframe}
     desk={{sheet,setupChart,setupAlerts,setupInterval,openClock:()=>setDialog('market-hours'),onReviewLevels:text=>{setDraftLevels(text);setDialog('import');}}}/>;
   const invalidations=useSetupLosses(setupAlerts.feed,briefing.now);
-  const inboxButton=<InboxButton warning={push.problem} onClick={()=>setDialog('inbox')} losses={section==='options'?invalidations.losses.length:0}/>;
+  const inboxButton=<InboxButton flowCount={flowEvents.length} warning={push.problem} onClick={()=>setDialog('inbox')} losses={section==='options'?invalidations.losses.length:0}/>;
   const searchButton=<button className="desk-search-button" title="Search Trading Desk" aria-label={shortcut.hint?'Search '+shortcut.hint+' · Search Trading Desk':'Search Trading Desk'} aria-keyshortcuts={shortcut.aria}
     onClick={()=>{setMenuOpen(false);setDialog('commands');}}><MagnifyingGlass size={19}/><span>Search </span>{shortcut.hint&&<kbd aria-hidden="true">{shortcut.hint}</kbd>}</button>;
   return <RiskProvider trades={workspace.data.journal?.trades}><RangeContext.Provider value={setupAlerts}><IbkrStatusProvider active={section==='overview'||watchlistOpen} connectionsOpen={section==='settings'&&category==='connections'}>
@@ -501,7 +504,7 @@ function SessionDesk({workspace}) {
         <MarketReminders briefing={briefing} watchlist={watchlist}/>
         {section==='markets'&&<React.Suspense fallback={<p>Loading markets…</p>}><MarketsHome {...{marketContext,quotes,briefing,watchlist,breadth}}/></React.Suspense>}
         {section === 'briefing' && <EconomicCalendar briefing={briefing}/>}
-        {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain focused={focused} desk={{briefSource,track,tracked,sheet,setupChart,setupAlerts,setupInterval,openClock:()=>setDialog('market-hours'),onReviewLevels:text=>{setDraftLevels(text);setDialog('import');}}} askContract={snapshot=>{if(navigate('ask')!==false)setContractDraft(snapshot);}} setupAlerts={setupAlerts} key={route} actions={chainActions} pending={pendingContract} calendar={briefing.calendar} onCalendar={()=>{briefing.setCalendarPeriod('upcoming');navigate('briefing');}} alertButton={levelAlerts.button} recapButton={recapButton} focusButton={focusButton} watchlist={watchlist} explicit={route.slice(8)} primary={route.slice(8)||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}
+        {section === 'options' && <React.Suspense fallback={<p role="status">Loading options…</p>}><OptionsChain focused={focused} desk={{briefSource,track,tracked,sheet,setupChart,setupAlerts,setupInterval,openClock:()=>setDialog('market-hours'),onReviewLevels:text=>{setDraftLevels(text);setDialog('import');}}} askContract={snapshot=>{if(navigate('ask')!==false)setContractDraft(snapshot);}} setupAlerts={setupAlerts} flowView={flowView} switchView={next=>navigate(next?'options/flow':'options')} notifyFlow={setFlowEvents} key={optionListing} actions={chainActions} pending={pendingContract} calendar={briefing.calendar} onCalendar={()=>{briefing.setCalendarPeriod('upcoming');navigate('briefing');}} alertButton={levelAlerts.button} recapButton={recapButton} focusButton={focusButton} watchlist={watchlist} explicit={optionListing} primary={optionListing||extra?.id||primarySymbol} sheet={sheet} interval={setupInterval}/></React.Suspense>}
         {section === 'daily-briefing' && <DailyBriefing sheet={sheet} archives={workspace.data.levelHistory} primarySymbol={primarySymbol}/>}
         {section === 'ask' && <AskDeskPage openContract={contract=>chooseCommand({contract})} newsDraft={newsDraft} alertsRequested={route==="ask/alerts"} sheet={sheet} contractDraft={contractDraft} setupChart={setupChart} historyHost={desktop&&!collapsed?chatHistoryHost:null} openClock={()=>setDialog('market-hours')}
           setupInterval={setupInterval} chartView={marketKey?{key:marketKey,frame:timeframe}:lastOverviewChart.current} setupAlerts={setupAlerts} onReviewLevels={text=>{setDraftLevels(text);setDialog('import');}}/>}
@@ -526,7 +529,7 @@ function SessionDesk({workspace}) {
         <footer className="app-footer"><span>TRADING DESK <span className="footer-separator">/</span> EARLY ACCESS</span><span>IBKR · Yahoo Finance · Bitstamp · U.S. Treasury</span></footer>
       </main></PageNavigation.Provider></TradeContext.Provider>
     </div>
-      {dialog==='inbox'&&<DeskInbox invalidations={section==='options'?invalidations:null} push={push} watchlist={watchlist} openContract={contract=>chooseCommand({contract})} setup={setupAlerts} portfolio={notifications} onClose={()=>setDialog(null)} navigate={route=>{
+      {dialog==='inbox'&&<DeskInbox flowEvents={flowEvents} clearFlow={()=>setFlowEvents([])} invalidations={section==='options'?invalidations:null} push={push} watchlist={watchlist} openContract={contract=>chooseCommand({contract})} setup={setupAlerts} portfolio={notifications} onClose={()=>setDialog(null)} navigate={route=>{
         if(route==='markets/calendar')briefing.setCalendarPeriod('upcoming');
         navigate(route);
       }}/>}
